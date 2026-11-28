@@ -83,8 +83,11 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
             "工程中找不到发音词典：{dictionary}"
         )));
     }
-    if !input.voice.track_options.is_empty() || !input.project_options.is_empty() {
-        return unsupported("additional track/project synthesis options");
+    if let Some(key) = input.voice.track_options.keys().next() {
+        return unsupported(format!("track option {key}"));
+    }
+    if let Some(key) = input.project_options.keys().next() {
+        return unsupported(format!("project option {key}"));
     }
     if let Some(key) = input.output_options.keys().next() {
         return unsupported(format!("render option {key}"));

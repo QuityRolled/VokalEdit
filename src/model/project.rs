@@ -137,6 +137,8 @@ pub struct GroupRef {
     pub mute: bool,
     #[serde(default = "empty_database")]
     pub database: Value,
+    #[serde(default, rename = "rynthvAlternateDatabase", skip_serializing_if = "Option::is_none")]
+    pub(crate) alternate_database: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "shared_pitch")]
     pub system_pitch_delta: Option<Arc<Automation>>,
     #[serde(flatten)]
@@ -174,6 +176,7 @@ impl GroupRef {
             mute: false,
             system_pitch_delta: None,
             database: json!({"name":"","language":"","phoneset":"","languageOverride":"","phonesetOverride":"","backendType":"","version":"-2"}),
+            alternate_database: None,
             extra: BTreeMap::from([
                 ("isInstrumental".into(), json!(false)),
                 ("dictionary".into(), json!("")),
@@ -231,6 +234,11 @@ pub struct Track {
     pub mixer: Extra,
     #[serde(default, rename = "rynthvRocoflex", skip_serializing_if = "Option::is_none")]
     pub rocoflex: Option<RocoflexTrack>,
+    // Persisted editor/source information is separate from synthesis extensions.
+    #[serde(default, rename = "rynthvAlternateTrackSource", skip_serializing_if = "Option::is_none")]
+    pub(crate) alternate_track_source: Option<super::track_type::TrackSource>,
+    #[serde(default, rename = "yamahaXfLyricSource", skip_serializing_if = "Option::is_none")]
+    pub lyric_source: Option<Value>,
 
     #[serde(skip)]
     pub instrumental: Option<InstrumentalTrack>,
@@ -259,6 +267,8 @@ impl Track {
             instrumental: None,
             instrument: None,
             rocoflex: None,
+            alternate_track_source: None,
+            lyric_source: None,
         }
     }
     pub fn references(&self) -> impl Iterator<Item = &GroupRef> {
