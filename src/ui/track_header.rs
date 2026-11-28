@@ -1,5 +1,6 @@
 mod source;
 mod menu;
+mod knob;
 pub use menu::show as context_menu;
 
 use super::{icons::Icon, theme::*};
@@ -81,8 +82,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             .get(field)
             .and_then(serde_json::Value::as_f64)
             .unwrap_or(reset);
-        let (value, response) = knob(ui, (track.id, field), center, old, min, max, reset);
-        let response = response.on_hover_text(format!("{label}  {old:.2}"));
+        let (value, response) = knob::show(ui, (track.id, field), center, old, min, max, reset, label);
         if response.drag_started() || response.double_clicked() {
             app.editor.begin(crate::i18n::t("调整混音"));
         }
@@ -162,42 +162,4 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             app.editor.finish();
         }
     }
-}
-fn knob(
-    ui: &mut Ui,
-    id: (u64, &str),
-    center: Pos2,
-    value: f64,
-    min: f64,
-    max: f64,
-    reset: f64,
-) -> (f64, Response) {
-    let rect = Rect::from_center_size(center, vec2(21.0, 25.0));
-    let response = ui.interact(rect, Id::new(id), Sense::click_and_drag());
-    ui.painter().circle_filled(
-        center,
-        9.5,
-        if response.hovered() {
-            BUTTON_HOVER
-        } else {
-            Color32::from_rgb(77, 75, 81)
-        },
-    );
-    let normalized = if value <= reset {
-        ((value - reset) / (reset - min).max(1e-6)) * 0.5 + 0.5
-    } else {
-        ((value - reset) / (max - reset).max(1e-6)) * 0.5 + 0.5
-    };
-    let angle = (-225.0 + normalized as f32 * 270.0).to_radians();
-    let end = center + vec2(angle.cos(), angle.sin()) * 8.0;
-    ui.painter()
-        .line_segment([center, end], Stroke::new(1.0, MUTED));
-    let next = if response.double_clicked() {
-        reset
-    } else if response.dragged() {
-        (value - response.drag_delta().y as f64 * (max - min) / 160.0).clamp(min, max)
-    } else {
-        value
-    };
-    (next, response)
 }
