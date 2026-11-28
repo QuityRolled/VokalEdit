@@ -547,6 +547,7 @@ impl eframe::App for App {
         ui::phonemes::end_frame(self,&ctx);
         ui::panels::end_performance_frame(self, &ctx);
         ui::rocoflex::show(self, &ctx);
+        self.synthesis.sync_mixer(&self.editor.project);
         if !self.editor.is_editing() {
             self.synthesis
                 .sync_project(&self.editor.project, self.editor.revision);

@@ -1,5 +1,6 @@
 pub(super) mod live;
 mod recordings;
+mod preview;
 pub(super) use live::LiveMixer;
 pub(super) use recordings::{RecordingMix, recordings};
 

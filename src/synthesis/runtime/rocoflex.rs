@@ -427,8 +427,8 @@ impl Runtime {
             mixer::morph_layer(id, gains, Arc::clone(&part.audio)))).collect()
     }
 
-    pub(super) fn morph_playback(&self) -> Vec<MorphLayer> {
-        self.morph_groups().map(|(_, _, entry)| entry.layer.clone()).collect()
+    pub(super) fn morph_playback(&self) -> Vec<(u64, MorphLayer)> {
+        self.morph_groups().map(|(id, _, entry)| (id, entry.layer.clone())).collect()
     }
 }
 

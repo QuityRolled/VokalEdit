@@ -16,20 +16,21 @@ use std::{
 };
 
 struct Owner {
+    track_id: u64,
     coverage: Range<usize>,
-    controls: Controls,
     ready: ReadySpans,
     completed: Option<Arc<RenderedAudio>>,
 }
 
 pub(crate) struct LiveMixer {
-    source: Option<Arc<LiveAudio>>,
+    sources: Option<BTreeMap<u64, Arc<LiveAudio>>>,
     owners: BTreeMap<OwnerId, Owner>,
 }
 
 impl LiveMixer {
     pub(crate) fn new(plan: &RenderPlan, solo_tracks: &BTreeSet<u64>) -> Result<Self, String> {
         let mut owners = BTreeMap::new();
+        let mut track_gains = BTreeMap::new();
         let mut total_frames = 0;
         for (id, request) in &plan.requests {
             let coverage = request.coverage;
@@ -63,22 +64,35 @@ impl LiveMixer {
             owners.insert(
                 *id,
                 Owner {
+                    track_id: output.track_id,
                     coverage,
-                    controls,
                     ready: ReadySpans::default(),
                     completed: None,
                 },
             );
+            let (left, right) = controls.gains(crate::synthesis::audio::ChannelLayout::Mono);
+            track_gains.insert(output.track_id, [left as f32, right as f32]);
         }
-        let source = (total_frames > 0).then(|| Arc::new(LiveAudio::new(total_frames)));
-        let mixer = Self { source, owners };
+        // Keep tracks separate even when they use the same bank. Faders are
+        // applied by the audio callback, rather than baked into these blocks.
+        let sources = (total_frames > 0).then(|| {
+            track_gains
+                .into_iter()
+                .map(|(track_id, gains)| {
+                    let source = Arc::new(LiveAudio::new(total_frames));
+                    source.output_gains.set(gains);
+                    (track_id, source)
+                })
+                .collect()
+        });
+        let mixer = Self { sources, owners };
 
         mixer.publish_blocks(0..total_frames)?;
         Ok(mixer)
     }
 
-    pub(crate) fn source(&self) -> Option<Arc<LiveAudio>> {
-        self.source.clone()
+    pub(crate) fn sources(&self) -> Option<BTreeMap<u64, Arc<LiveAudio>>> {
+        self.sources.clone()
     }
 
     pub(crate) fn publish_for(
@@ -116,7 +130,11 @@ impl LiveMixer {
         let Some(owner) = self.owners.get_mut(&id) else {
             return Ok(());
         };
-        if owner.completed.as_ref().is_some_and(|previous| Arc::ptr_eq(previous, &audio)) {
+        if owner
+            .completed
+            .as_ref()
+            .is_some_and(|previous| Arc::ptr_eq(previous, &audio))
+        {
             return Ok(());
         }
         let range = owner.coverage.clone();
@@ -179,44 +197,49 @@ impl LiveMixer {
     }
 
     fn publish_blocks(&self, dirty: Range<usize>) -> Result<(), String> {
-        let Some(source) = &self.source else {
+        let Some(sources) = &self.sources else {
             return Ok(());
         };
         if dirty.is_empty() {
             return Ok(());
         }
-        let end = dirty.end.min(source.total_frames());
-        for index in dirty.start / LIVE_BLOCK_FRAMES..end.div_ceil(LIVE_BLOCK_FRAMES) {
-            let start = index * LIVE_BLOCK_FRAMES;
-            let frames = source.block_frames(index).ok_or("混音块超出项目范围")?;
-            let range = start..start + frames;
-            let relevant = self
-                .owners
-                .values()
-                .filter(|owner| !intersection(&owner.coverage, &range).is_empty())
-                .collect::<Vec<_>>();
-            if relevant.iter().any(|owner| {
-                owner
-                    .ready
-                    .first_missing(intersection(&owner.coverage, &range))
-                    .is_some()
-            }) {
-                continue;
+        for (&track_id, source) in sources {
+            let end = dirty.end.min(source.total_frames());
+            for index in dirty.start / LIVE_BLOCK_FRAMES..end.div_ceil(LIVE_BLOCK_FRAMES) {
+                let start = index * LIVE_BLOCK_FRAMES;
+                let frames = source.block_frames(index).ok_or("混音块超出项目范围")?;
+                let range = start..start + frames;
+                let relevant = self
+                    .owners
+                    .values()
+                    .filter(|owner| {
+                        owner.track_id == track_id
+                            && !intersection(&owner.coverage, &range).is_empty()
+                    })
+                    .collect::<Vec<_>>();
+                if relevant.iter().any(|owner| {
+                    owner
+                        .ready
+                        .first_missing(intersection(&owner.coverage, &range))
+                        .is_some()
+                }) {
+                    continue;
+                }
+                if relevant
+                    .iter()
+                    .all(|owner| !owner.ready.has_audio(range.clone()))
+                {
+                    source.silence(index).map_err(|error| error.to_string())?;
+                    continue;
+                }
+                let mut samples = vec![0.0; frames * LIVE_CHANNELS];
+                for owner in relevant {
+                    owner.ready.mix_into(&range, &mut samples);
+                }
+                source
+                    .publish(index, samples.into())
+                    .map_err(|error| error.to_string())?;
             }
-            if relevant
-                .iter()
-                .all(|owner| !owner.ready.has_audio(range.clone()))
-            {
-                source.silence(index).map_err(|error| error.to_string())?;
-                continue;
-            }
-            let mut samples = vec![0.0; frames * LIVE_CHANNELS];
-            for owner in relevant {
-                owner.ready.mix_into(&range, &owner.controls, &mut samples);
-            }
-            source
-                .publish(index, samples.into())
-                .map_err(|error| error.to_string())?;
         }
         Ok(())
     }

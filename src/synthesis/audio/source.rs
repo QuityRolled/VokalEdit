@@ -1,5 +1,5 @@
-use super::{LiveAudio, RenderedAudio, metronome::Metronome};
-use std::{ops::Range, sync::{Arc, RwLock}};
+use super::{LiveAudio, RenderedAudio, TrackGains, metronome::Metronome};
+use std::{collections::BTreeMap, ops::Range, sync::{Arc, RwLock}};
 
 #[derive(Clone)]
 pub struct AudioLayer {
@@ -17,7 +17,7 @@ impl AudioLayer {
         (i128::from(self.start_frame) + self.frames as i128).clamp(0, usize::MAX as i128) as usize
     }
 
-    pub(crate) fn sample(&self, position: f64) -> [f32; 2] {
+    pub(crate) fn sample_with_gains(&self, position: f64, gains: [f32; 2]) -> [f32; 2] {
         if position < self.start_frame as f64 || position >= self.end_frame() as f64 {
             return [0.0; 2];
         }
@@ -30,7 +30,7 @@ impl AudioLayer {
             let channel = c.min(channels - 1);
             let first = self.audio.samples()[a * channels + channel];
             let last = self.audio.samples()[b * channels + channel];
-            (first + (last - first) * fraction) * self.gains[c]
+            (first + (last - first) * fraction) * gains[c]
         })
     }
 }
@@ -38,6 +38,7 @@ impl AudioLayer {
 #[derive(Clone, Default)]
 pub(crate) struct MorphLayer {
     data: Arc<RwLock<MorphAudio>>,
+    live_gains: Option<Arc<TrackGains>>,
 }
 
 #[derive(Default)]
@@ -47,6 +48,11 @@ struct MorphAudio {
 }
 
 impl MorphLayer {
+    pub(crate) fn with_live_gains(mut self, gains: Option<Arc<TrackGains>>) -> Self {
+        self.live_gains = gains;
+        self
+    }
+
     pub(crate) fn reset(&self, pending: Range<usize>) {
         if let Ok(mut data) = self.data.write() {
             data.parts.clear();
@@ -79,6 +85,9 @@ impl MorphLayer {
         if data.pending.contains(&(frame as usize)) { return None; }
         let index = data.parts.partition_point(|part| part.end_frame() as i64 <= frame);
         let Some(part) = data.parts.get(index).filter(|part| part.start_frame <= frame) else { return Some([0.0; 2]); };
+        // Processed vocals retain the voice track's equal-power pan law even
+        // when an effect produces stereo PCM.
+        let gains = self.live_gains.as_ref().map_or(part.gains, |gains| gains.get(super::ChannelLayout::Mono));
         let fraction = position.fract() as f32;
         if fraction > 0.0 && frame + 1 == part.end_frame() as i64 {
             if data.pending.contains(&((frame + 1) as usize)) { return None; }
@@ -87,11 +96,11 @@ impl MorphLayer {
                 return Some(std::array::from_fn(|c|{
                     let a=part.audio.samples()[(part.source_start+part.frames-1)*channels+c.min(channels-1)];
                     let b=next.audio.samples()[next.source_start*next_channels+c.min(next_channels-1)];
-                    (a+(b-a)*fraction)*part.gains[c]
+                    (a+(b-a)*fraction)*gains[c]
                 }));
             }
         }
-        Some(part.sample(position))
+        Some(part.sample_with_gains(position, gains))
     }
 }
 
@@ -99,6 +108,7 @@ pub struct PlaybackSource {
     pub(crate) metronome: Option<Arc<Metronome>>,
     pub(crate) vocals: Vec<Arc<LiveAudio>>,
     pub(crate) layers: Vec<AudioLayer>,
+    pub(crate) layer_gains: Vec<Option<Arc<TrackGains>>>,
     pub(crate) morphs: Vec<MorphLayer>,
     pub(crate) pending: Vec<Range<usize>>,
     total_frames: usize,
@@ -117,6 +127,7 @@ impl PlaybackSource {
         Self {
             metronome: None,
             vocals,
+            layer_gains: vec![None; layers.len()],
             layers,
             morphs: Vec::new(),
             pending,
@@ -126,6 +137,11 @@ impl PlaybackSource {
 
     pub fn total_frames(&self) -> usize {
         self.total_frames
+    }
+
+    pub(crate) fn with_track_gains(mut self, gains: &BTreeMap<u64, Arc<TrackGains>>) -> Self {
+        self.layer_gains = self.layers.iter().map(|layer| gains.get(&layer.track_id).cloned()).collect();
+        self
     }
 
     pub(crate) fn with_morphs(mut self, morphs: Vec<MorphLayer>) -> Self {

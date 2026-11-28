@@ -1,4 +1,4 @@
-use super::{Controls, LIVE_CHANNELS, LIVE_SAMPLE_RATE, RenderedAudio, intersection};
+use super::{LIVE_CHANNELS, LIVE_SAMPLE_RATE, RenderedAudio, intersection};
 use std::{collections::BTreeMap, ops::Range, sync::Arc};
 
 #[derive(Clone)]
@@ -131,7 +131,7 @@ impl ReadySpans {
             .any(|(_, span)| span.audio.is_some())
     }
 
-    pub(super) fn mix_into(&self, range: &Range<usize>, controls: &Controls, output: &mut [f32]) {
+    pub(super) fn mix_into(&self, range: &Range<usize>, output: &mut [f32]) {
         for (start, span) in self.intersecting(range.clone()) {
             let Some(audio) = &span.audio else {
                 continue;
@@ -141,7 +141,6 @@ impl ReadySpans {
             let output_start = overlap.start - range.start;
             let frames = overlap.end - overlap.start;
             let channels = audio.layout().channels();
-            let (left, right) = controls.gains(audio.layout());
             let input =
                 &audio.samples()[source_start * channels..(source_start + frames) * channels];
             let destination =
@@ -150,8 +149,8 @@ impl ReadySpans {
                 .chunks_exact(channels)
                 .zip(destination.as_chunks_mut::<2>().0)
             {
-                output[0] = (f64::from(output[0]) + f64::from(input[0]) * left) as f32;
-                output[1] = (f64::from(output[1]) + f64::from(input[channels - 1]) * right) as f32;
+                output[0] += input[0];
+                output[1] += input[channels - 1];
             }
         }
     }

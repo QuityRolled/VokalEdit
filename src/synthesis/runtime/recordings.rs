@@ -62,13 +62,17 @@ impl Runtime {
             let source = PlaybackSource::new(
                 self.voices
                     .values()
-                    .filter_map(|v| v.live.clone())
+                    .filter_map(|voice| voice.live.as_ref())
+                    .flat_map(|sources| sources.values().cloned())
                     .collect(),
                 self.recordings.layers.clone(),
                 pending,
                 end.max(self.metronome.end_frames),
             )
-            .with_morphs(self.morph_playback().into_iter().chain(self.effects.playback()).collect())
+            .with_track_gains(&self.track_gains)
+            .with_morphs(self.morph_playback().into_iter().chain(self.effects.playback())
+                .map(|(track_id, layer)| layer.with_live_gains(self.track_gains.get(&track_id).cloned()))
+                .collect())
             .with_metronome(Arc::clone(&self.metronome.track));
             self.playback
                 .load_source(Arc::new(source), self.desired_seconds, self.desired_playing);

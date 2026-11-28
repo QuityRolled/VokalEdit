@@ -79,11 +79,13 @@ impl<'a> MixSampler<'a> {
         let mut output = [0.0; 2];
         for vocals in &mut self.vocals {
             let sample = vocals.sample(position)?;
-            output[0] += sample[0];
-            output[1] += sample[1];
+            let gains = vocals.source.output_gains.get();
+            output[0] += sample[0] * gains[0];
+            output[1] += sample[1] * gains[1];
         }
-        for layer in &self.source.layers {
-            let sample = layer.sample(position);
+        for (layer, gains) in self.source.layers.iter().zip(&self.source.layer_gains) {
+            let gains = gains.as_ref().map_or(layer.gains, |gains| gains.get(layer.audio.layout()));
+            let sample = layer.sample_with_gains(position, gains);
             output[0] += sample[0];
             output[1] += sample[1];
         }

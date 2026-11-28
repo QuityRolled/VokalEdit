@@ -5,6 +5,7 @@ pub mod metronome;
 mod piano;
 mod playback;
 mod source;
+mod mixing;
 mod wav;
 
 pub use live::LiveAudio;
@@ -14,6 +15,7 @@ pub(crate) use playback::LoopControl;
 pub use playback::{OutputFormat, PlaybackControl, Player};
 pub use source::{AudioLayer, PlaybackSource};
 pub(crate) use source::MorphLayer;
+pub(crate) use mixing::{OutputGains, TrackGains};
 pub use wav::{WaveFormat, save_wav, save_wav_as};
 
 use std::{fmt, sync::Arc};

@@ -61,6 +61,7 @@ pub struct Runtime {
     pending_voices: BTreeSet<OwnerId>,
     project_error: Option<String>,
     recordings: mixer::RecordingMix,
+    track_gains: BTreeMap<u64, std::sync::Arc<super::audio::TrackGains>>,
     last_audio_generation: u64,
     metronome: metronome::MetronomeState,
     playback: playback::Playback,
@@ -105,6 +106,7 @@ impl Runtime {
             pending_voices: BTreeSet::new(),
             project_error: None,
             recordings: mixer::RecordingMix::default(),
+            track_gains: BTreeMap::new(),
             last_audio_generation: 0,
             metronome: metronome::MetronomeState::default(),
             playback: playback::Playback::new(repaint.clone()),
@@ -190,6 +192,7 @@ impl Runtime {
         self.clear_voices();
         self.instrumentals = super::instrumental::AudioLibrary::default();
         self.recordings = mixer::RecordingMix::default();
+        self.track_gains.clear();
         self.recording_error = None;
         self.planner.reset();
         self.routes.clear();

@@ -66,7 +66,7 @@ pub(super) enum Event {
     },
     Source {
         revision: u64,
-        source: Option<Arc<LiveAudio>>,
+        source: Option<BTreeMap<u64, Arc<LiveAudio>>>,
     },
     Publication {
         revision: u64,

@@ -69,7 +69,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
             }
             let _ = events.send(Event::Source {
                 revision: self.revision,
-                source: self.live.as_ref().and_then(LiveMixer::source),
+                source: self.live.as_ref().and_then(LiveMixer::sources),
             });
 
             for (&owner, session) in &self.sessions {

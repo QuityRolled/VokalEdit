@@ -18,6 +18,7 @@ pub(crate) enum LiveBlock {
 pub struct LiveAudio {
     total_frames: usize,
     blocks: Vec<RwLock<LiveBlock>>,
+    pub(crate) output_gains: super::OutputGains,
 }
 
 impl LiveAudio {
@@ -25,6 +26,7 @@ impl LiveAudio {
         let count = total_frames.div_ceil(LIVE_BLOCK_FRAMES);
         Self {
             total_frames,
+            output_gains: super::OutputGains::new([1.0; 2]),
             blocks: (0..count)
                 .map(|_| RwLock::new(LiveBlock::Pending))
                 .collect(),

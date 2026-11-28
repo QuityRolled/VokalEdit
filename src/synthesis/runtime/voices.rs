@@ -6,7 +6,7 @@ use crate::synthesis::{
     settings::VoiceSelection,
 };
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{Arc, mpsc::TryRecvError},
     time::{Duration, Instant},
 };
@@ -37,7 +37,7 @@ pub(super) struct VoiceSlot {
     pub waiting: bool,
     pub stats: CacheStats,
     pub failures: Vec<(crate::synthesis::plan::OwnerId, String)>,
-    pub live: Option<Arc<LiveAudio>>,
+    pub live: Option<BTreeMap<u64, Arc<LiveAudio>>>,
     pub audio: Option<Arc<RenderedAudio>>,
     pub owners: Vec<PublishedOwner>,
 }
@@ -189,7 +189,9 @@ impl Runtime {
             }
             worker::Event::Source { revision, source } if revision == v.revision => {
                 let unchanged = match (&v.live, &source) {
-                    (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                    (Some(a), Some(b)) => a.len() == b.len() && a.iter().all(|(id, source)| {
+                        b.get(id).is_some_and(|other| Arc::ptr_eq(source, other))
+                    }),
                     (None, None) => true,
                     _ => false,
                 };
