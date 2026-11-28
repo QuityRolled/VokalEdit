@@ -6,6 +6,21 @@ pub fn show(app: &mut App, ui: &mut Ui, track: &Track) {
         app.editor.select_track_header(track.id, false, false);
     }
     app.editor.track_focus = true;
+    if !track.is_instrumental() {
+        let label = if track.is_instrument() {
+            "Switch to Voice Track"
+        } else {
+            "Switch to Instrument Track"
+        };
+        if ui.button(crate::i18n::t(label)).clicked() {
+            app.commit_lyric();
+            if let Err(error) = app.editor.switch_track_type(track.id) {
+                app.error = Some(error);
+            }
+            ui.close();
+        }
+        ui.separator();
+    }
     for (label, unlinked) in [("Duplicate Track", false), ("Duplicate Track (Unlinked)", true)] {
         if ui.button(crate::i18n::t(label)).clicked() {
             app.commit_lyric();

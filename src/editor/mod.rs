@@ -3,6 +3,7 @@ mod commands;
 mod dictionary;
 mod groups;
 mod tracks;
+mod track_type;
 pub mod note_movement;
 mod history;
 mod instrumental;

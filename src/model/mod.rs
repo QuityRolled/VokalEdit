@@ -10,6 +10,7 @@ mod project;
 mod retakes;
 mod time;
 mod track_color;
+mod track_type;
 mod vocal_modes;
 
 pub use automation::*;
