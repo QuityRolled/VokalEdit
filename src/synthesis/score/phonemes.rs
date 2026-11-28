@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
-use crate::synthesis::{plan::{OwnerInput,GlobalBlick},stages::duration::DurationResult,voice::{Result,VoiceError}};
-use super::{PreparedPhrase,PhoneSource,FRAME_SECONDS};
+use crate::synthesis::{plan::{OwnerInput,GlobalBlick},voice::{Result,VoiceError}};
+use super::{PreparedPhrase,PhoneSource};
 mod strength;
+mod timing;
 pub use strength::{StrengthEnvelope,activity};
+pub use timing::apply;
 
 #[derive(Clone,Copy,Debug,Default)]
 pub struct PhoneControl {
@@ -33,29 +35,9 @@ pub(super) fn from_owner(input:&OwnerInput)->Result<BTreeMap<PhoneSource,PhoneCo
                 position:read("position")?.map(|v|v.clamp(0.0,1.0)),
                 activity:read("activity")?.map(|v|v.clamp(0.0,1.0)),
 
-                strength:read("strength")?.or_else(||(!object.contains_key("strength")).then_some(1.0))
-                    .map(|v|v.clamp(-1.0,1.0)),
+                strength:read("strength")?.map(|v|v.clamp(-1.0,1.0)),
             });
         }
     }
     Ok(result)
-}
-
-pub fn apply(phrase:&PreparedPhrase,duration:&mut DurationResult)->Result<()> {
-    duration.natural_frames=duration.durations.iter().map(|phone|phone.frames).collect();
-    if phrase.phoneme_controls.is_empty(){return Ok(());}
-    let sources:Vec<_>=duration.durations.iter().map(|p|phrase.phone_sources[p.record_index][p.phone_index]).collect();
-    let mut natural=phrase.start_seconds;let mut previous=0_usize;
-    for index in 0..duration.durations.len() {
-        natural+=duration.durations[index].duration_seconds;
-        let specified=sources.get(index+1).copied().flatten().and_then(|s|phrase.phoneme_controls.get(&s)).and_then(|c|c.onset_seconds);
-        let boundary=(specified.unwrap_or(natural)-phrase.start_seconds)/FRAME_SECONDS;
-        if !boundary.is_finite() || boundary>f64::from(i32::MAX){return Err(VoiceError::new("Phoneme boundary exceeds model clock"));}
-        let rounded=(boundary+f64::from_bits(0x3fdf_ffff_ffff_ffff).copysign(boundary)).trunc().max(0.0) as usize;
-        let end=rounded.max(if index==0{0}else{previous+1});
-        duration.durations[index].frames=end-previous;
-        duration.durations[index].duration_seconds=(end-previous) as f64*FRAME_SECONDS;
-        previous=end;
-    }
-    Ok(())
 }
