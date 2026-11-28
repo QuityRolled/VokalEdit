@@ -115,6 +115,10 @@ pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Ca
                     .collect::<Vec<_>>();
                 models.sort();
                 for path in models {
+                    if matches!(crate::synthesis::dnni_kind::read(&path),
+                        Ok(crate::synthesis::dnni_kind::DnniKind::Voice)) {
+                        continue;
+                    }
                     if cancel.load(Ordering::Relaxed) {
                         return fail("Instrument scan cancelled");
                     }

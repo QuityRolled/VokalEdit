@@ -106,7 +106,7 @@ impl VoiceCatalog {
                 .and_then(|name| uuid::Uuid::parse_str(name).ok())
         {
             let metadata = MetadataIndex::load(parent.parent().unwrap_or(parent));
-            catalog.entries.push(dnni::revision(root.to_owned(), id, version, &metadata));
+            catalog.entries.extend(dnni::revision(root.to_owned(), id, version, &metadata));
             return Ok(catalog);
         }
         if let Some(id)=root.file_name().and_then(|n|n.to_str()).and_then(|n|uuid::Uuid::parse_str(n).ok()) {

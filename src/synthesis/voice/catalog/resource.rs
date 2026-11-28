@@ -85,6 +85,10 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
     let mut icon = None;
     let mut portrait = None;
     for path in files {
+        if matches!(crate::synthesis::dnni_kind::read(&path),
+            Ok(crate::synthesis::dnni_kind::DnniKind::Instrument)) {
+            continue;
+        }
         let metadata = read_metadata(&path, context, &mut models)?;
         if metadata.icon.is_some() {icon=metadata.icon;}
         if metadata.portrait.is_some() {portrait=metadata.portrait;}

@@ -34,7 +34,7 @@ pub(super) fn scan(
         else {
             continue;
         };
-        catalog.entries.push(self::revision(
+        catalog.entries.extend(self::revision(
             revision.path(),
             database_id,
             version,
@@ -49,7 +49,10 @@ pub(super) fn revision(
     database_id: uuid::Uuid,
     version: VoiceRevision,
     metadata: &MetadataIndex,
-) -> VoiceCatalogEntry {
+) -> Option<VoiceCatalogEntry> {
+    if crate::synthesis::dnni_kind::instrument_directory(&directory) {
+        return None;
+    }
     let mut entry = VoiceCatalogEntry {
         configuration: None,
         database_id: database_id.to_string(),
@@ -112,5 +115,5 @@ pub(super) fn revision(
             entry.availability = VoiceAvailability::Unsupported(error.to_string());
         }
     }
-    entry
+    Some(entry)
 }

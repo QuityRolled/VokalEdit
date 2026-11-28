@@ -1,4 +1,5 @@
 pub mod audio;
+pub(crate) mod dnni_kind;
 pub mod engine;
 pub mod effects;
 pub mod experiments;
