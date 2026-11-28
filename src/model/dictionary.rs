@@ -9,6 +9,8 @@ pub struct PronunciationDictionary {
     pub entries: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub xsampa_entries: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub legacy_entries: BTreeSet<String>,
 }
 
 pub fn dictionary_name<'a>(track: &'a Track, reference: &'a GroupRef) -> &'a str {

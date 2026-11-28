@@ -24,6 +24,11 @@ pub struct Note {
     pub extra: Extra,
 }
 impl Note {
+    pub fn has_legacy_phonemes(&self) -> bool {
+        !self.phonemes.is_empty() && self.extra.get("rynthvLegacyPhonemes")
+            .and_then(Value::as_str) == Some(self.phonemes.as_str())
+    }
+
     pub fn new(onset: i64, duration: i64, pitch: i32) -> Self {
         Self {
             id: new_id(),

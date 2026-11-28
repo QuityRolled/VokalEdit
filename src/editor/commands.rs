@@ -101,8 +101,12 @@ impl Editor {
     pub fn set_phonemes(&mut self, id: EntityId, phonemes: String) {
         self.begin("编辑音素");
         if let Some(note)=self.group_mut().and_then(|g|g.notes.iter_mut().find(|n|n.id==id)) {
-            if note.phonemes!=phonemes {
+            if note.phonemes!=phonemes || note.has_legacy_phonemes() {
+                if note.has_legacy_phonemes() {
+                    note.attributes.insert("phoneset".into(), "system".into());
+                }
                 note.phonemes=phonemes;
+                note.extra.remove("rynthvLegacyPhonemes");
                 note.attributes.remove("phonemes");
             }
         }

@@ -46,6 +46,7 @@ impl Editor {
                 language,
                 entries: BTreeMap::new(),
                 xsampa_entries: Default::default(),
+                legacy_entries: Default::default(),
             },
         );
         self.assign_dictionary(name);
@@ -96,10 +97,12 @@ impl Editor {
             .get_mut(name)
             .expect("checked dictionary");
         if let Some(phones) = phones {
+            dictionary.legacy_entries.remove(word);
             dictionary.entries.insert(word.into(), phones);
             if xsampa {dictionary.xsampa_entries.insert(word.into());}
             else {dictionary.xsampa_entries.remove(word);}
         } else {
+            dictionary.legacy_entries.remove(word);
             dictionary.entries.remove(word);
             dictionary.xsampa_entries.remove(word);
         }

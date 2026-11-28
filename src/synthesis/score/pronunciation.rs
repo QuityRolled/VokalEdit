@@ -65,8 +65,33 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
     input: &crate::synthesis::plan::OwnerInput, frontend: &LyricFrontend,
     tree: &PreparedTree, family: crate::synthesis::voice::VoiceFamily)
     -> Result<Vec<ResolvedNote>> {
-    if frontend.incremental {incremental::resolve(notes,inherited,input,frontend,tree,family)}
-    else {resolve_uncached(notes,inherited,input,frontend,tree,family)}
+    let mut migrated_input = std::borrow::Cow::Borrowed(input);
+    if frontend.supports_xsampa() && input.voice.dictionary.as_ref().is_some_and(|dictionary| !dictionary.legacy_entries.is_empty()) {
+        let updated = migrated_input.to_mut();
+        let dictionary = updated.voice.dictionary.as_mut().expect("legacy dictionary exists");
+        for word in &dictionary.legacy_entries {
+            if let Some(phones) = dictionary.entries.get_mut(word) {
+                *phones = frontend.upgrade_legacy_phonemes(dictionary.language, phones)?;
+                dictionary.xsampa_entries.remove(word);
+            }
+        }
+        dictionary.legacy_entries.clear();
+    }
+    let input = migrated_input.as_ref();
+    let mut normalized = notes.iter().map(|note| (*note).clone()).collect::<Vec<_>>();
+    for note in &mut normalized {
+        if !note.phonemes.is_empty() && note.extensions.get("rynthvLegacyPhonemes")
+            .and_then(serde_json::Value::as_str) == Some(note.phonemes.as_str())
+            && frontend.supports_xsampa()
+        {
+            let language = frontend.note_language(note, inherited)?;
+            note.phonemes = frontend.upgrade_legacy_phonemes(language, &note.phonemes)?;
+            note.attributes.insert("phoneset".into(), "system".into());
+        }
+    }
+    let notes = normalized.iter().collect::<Vec<_>>();
+    if frontend.incremental {incremental::resolve(&notes,inherited,input,frontend,tree,family)}
+    else {resolve_uncached(&notes,inherited,input,frontend,tree,family)}
 }
 
 fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
@@ -129,6 +154,27 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
                 let mut words:Vec<_>=indexes.iter().map(|&i|output[i].syllables.clone()).collect();
                 frontend.link_european_words(language,&lyrics,&mut words)?;
                 for (index,syllables) in indexes.into_iter().zip(words) {output[index].syllables=syllables;}
+            }
+        }
+        if language == Language::Korean {
+            let eligible = |index: usize| notes[index].phonemes.trim().is_empty()
+                && dictionary_entry(notes[index], language, dictionary).is_none()
+                && LyricFrontend::contextual_korean(&notes[index].lyrics);
+            let mut first = start;
+            while first < end {
+                if !eligible(first) { first += 1; continue }
+                let mut stop = first + 1;
+                while stop < end && eligible(stop) { stop += 1; }
+                let lyrics = notes[first..stop].iter().map(|note| note.lyrics.as_str()).collect::<Vec<_>>();
+                match frontend.korean_group(&lyrics) {
+                    Ok(words) => for (index, syllables) in (first..stop).zip(words) {
+                        output[index] = ResolvedNote::new(language, Ok(syllables));
+                    },
+                    Err(error) => for index in first..stop {
+                        output[index] = ResolvedNote::new(language, Err(error.clone()));
+                    },
+                }
+                first = stop;
             }
         }
         start = end;

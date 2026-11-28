@@ -2,24 +2,69 @@ use super::Editor;
 use crate::model::Language;
 
 impl Editor {
-    pub fn set_note_phoneme_alphabet(&mut self, xsampa: bool,
-        catalog: &crate::model::PhonemeCatalog, inherited: Language) -> Result<(), String> {
+    pub fn set_note_phoneme_alphabet(
+        &mut self,
+        xsampa: bool,
+        catalog: &crate::model::PhonemeCatalog,
+        inherited: Language,
+    ) -> Result<(), String> {
         // Validate every conversion before creating the undo transaction.
-        let replacements = self.notes().iter().filter(|note|self.selected.contains(&note.id))
+        let replacements = self
+            .notes()
+            .iter()
+            .filter(|note| self.selected.contains(&note.id))
             .map(|note| {
-                let language=note.attributes.get("languageOverride").and_then(serde_json::Value::as_str)
-                    .filter(|value|!value.is_empty()).map_or(Ok(inherited), |value|
-                        Language::parse(value).ok_or_else(||format!("不支持语言：{value}")))?;
-                let old=note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa");
-                let text=if old==xsampa || note.phonemes.trim().is_empty() {note.phonemes.clone()}
-                    else {catalog.convert(language,&note.phonemes,xsampa)?};
-                Ok((note.id,text))
-            }).collect::<Result<Vec<_>,String>>()?;
+                let language = note
+                    .attributes
+                    .get("languageOverride")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .map_or(Ok(inherited), |value| {
+                        Language::parse(value).ok_or_else(|| format!("不支持语言：{value}"))
+                    })?;
+                let legacy = note.has_legacy_phonemes();
+                let original = if legacy {
+                    let converter = crate::synthesis::phone_conversion::PhoneConversion::discover(
+                        std::path::Path::new(""),
+                        None,
+                    )
+                    .map_err(|error| error.to_string())?;
+                    let tokens = note
+                        .phonemes
+                        .split_whitespace()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>();
+                    converter
+                        .direction(0, language.id(), &tokens)
+                        .map_err(|error| error.to_string())?
+                        .join(" ")
+                } else {
+                    note.phonemes.clone()
+                };
+                let old = !legacy
+                    && note
+                        .attributes
+                        .get("phoneset")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("xsampa");
+                let text = if old == xsampa || original.trim().is_empty() {
+                    original
+                } else {
+                    catalog.convert(language, &original, xsampa)?
+                };
+                Ok((note.id, text))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
         self.edit_selected_notes("切换音素符号", |note| {
-            if let Some((_,text))=replacements.iter().find(|(id,_)|*id==note.id) {
+            if let Some((_, text)) = replacements.iter().find(|(id, _)| *id == note.id) {
                 note.phonemes.clone_from(text);
-                if xsampa {note.attributes.insert("phoneset".into(),"xsampa".into());} else {note.attributes.remove("phoneset");}
-                note.attributes.remove("phonemes");
+                note.extra.remove("rynthvLegacyPhonemes");
+                if xsampa {
+                    note.attributes.insert("phoneset".into(), "xsampa".into());
+                } else {
+                    note.attributes.remove("phoneset");
+                }
+                // Alphabet changes keep phoneme ownership, timing and strength.
             }
         });
         Ok(())
@@ -29,8 +74,14 @@ impl Editor {
         self.begin("编辑音素");
         if let Some(group) = self.project.group_mut(group_id) {
             for note in &mut group.notes {
-                if notes.contains(&note.id) && note.phonemes != value {
+                if notes.contains(&note.id)
+                    && (note.phonemes != value || note.has_legacy_phonemes())
+                {
+                    if note.has_legacy_phonemes() {
+                        note.attributes.insert("phoneset".into(), "system".into());
+                    }
                     note.phonemes.clone_from(&value);
+                    note.extra.remove("rynthvLegacyPhonemes");
                     note.attributes.remove("phonemes");
                 }
             }

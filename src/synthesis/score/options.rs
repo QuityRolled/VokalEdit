@@ -129,6 +129,7 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
         let supported = match key.as_str() {
             "accent" => matches!(value.as_str(), Some("" | "1" | "2" | "3" | "4" | "5")),
             "rynthvBlendWeights" => value.is_object(),
+            "rynthvLegacyPhonemes" => value.is_string(),
             "detune" => value.as_f64().is_some_and(f64::is_finite),
 
             "instantMode" => value.is_boolean(),

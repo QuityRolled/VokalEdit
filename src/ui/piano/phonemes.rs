@@ -25,8 +25,11 @@ fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
     let text=phones.into_values().collect::<Vec<_>>().join(" ");
     (text,error)
 }
-pub(super) fn text(app:&App,reference:&GroupRef,note:&Note)->String {
-    if !note.phonemes.is_empty() {return note.phonemes.clone();}
+pub(super) fn text(app:&App,ctx:&Context,reference:&GroupRef,note:&Note)->String {
+    if !note.phonemes.is_empty() {
+        return crate::ui::phoneme_candidates::manual_text(app, ctx, note)
+            .unwrap_or_else(|_| note.phonemes.clone());
+    }
     readback(app,reference,note).0
 }
 pub(super) fn error(app:&App,reference:&GroupRef,note:&Note)->Option<String> {
@@ -58,7 +61,9 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
             let Some(label)=label_rect(app,canvas,&group.reference,note) else {continue;};
             let (computed,error)=readback(app,&group.reference,note);
             let error=issues.get(&note.id).cloned().or(error);
-            let value=if error.is_some() {"!"} else if !note.phonemes.is_empty() {note.phonemes.as_str()}else{&computed};
+            let manual = if note.phonemes.is_empty() { String::new() }
+                else { crate::ui::phoneme_candidates::manual_text(app, ui.ctx(), note).unwrap_or_else(|_| note.phonemes.clone()) };
+            let value=if error.is_some() {"!"} else if !note.phonemes.is_empty() {manual.as_str()}else{&computed};
             painter.with_clip_rect(label).text(label.left_center()+vec2(4.0,0.0),Align2::LEFT_CENTER,
                 value,FontId::proportional(12.0),if error.is_some(){Color32::LIGHT_RED}else{TEXT});
             if let Some(error)=error {

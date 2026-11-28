@@ -5,14 +5,15 @@ pub(super) fn matches(note:&Note,source:&NoteInput)->bool {
     note.id==source.id && note.onset==source.onset.0 && note.duration==source.duration
         && note.lyrics==source.lyrics && note.phonemes==source.phonemes
         && note.attributes.get("languageOverride")==source.attributes.get("languageOverride")
+        && note.extra.get("rynthvLegacyPhonemes")==source.extensions.get("rynthvLegacyPhonemes")
 }
 
 fn alphabet(lyrics:&str,phonemes:&str,attributes:&crate::model::Extra,
-    dictionary:Option<&PronunciationDictionary>,language:Option<Language>)->bool {
+    dictionary:Option<&PronunciationDictionary>,language:Option<Language>, legacy:bool)->bool {
     let note=attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa");
-    if !phonemes.trim().is_empty(){return note;}
+    if !phonemes.trim().is_empty(){return !legacy && note;}
     dictionary.filter(|d|Some(d.language)==language && d.entries.contains_key(lyrics.trim()))
-        .map_or(note,|d|d.xsampa_entries.contains(lyrics.trim()))
+        .map_or(note,|d|!d.legacy_entries.contains(lyrics.trim()) && d.xsampa_entries.contains(lyrics.trim()))
 }
 
 pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
@@ -23,8 +24,9 @@ pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
         .is_some_and(|family|family.is_standard()) {return Ok(token.to_owned());}
     let language=super::phoneme_candidates::language(app,note);
     let dictionary=app.editor.project.dictionary_for(app.editor.current_track(),reference);
-    let xsampa=alphabet(&note.lyrics,&note.phonemes,&note.attributes,dictionary,language);
-    let previous=alphabet(&source.lyrics,&source.phonemes,&source.attributes,source_dictionary,language);
+    let xsampa=alphabet(&note.lyrics,&note.phonemes,&note.attributes,dictionary,language,note.has_legacy_phonemes());
+    let previous_legacy = source.extensions.get("rynthvLegacyPhonemes").and_then(serde_json::Value::as_str)==Some(source.phonemes.as_str());
+    let previous=alphabet(&source.lyrics,&source.phonemes,&source.attributes,source_dictionary,language,previous_legacy);
     if previous==xsampa {return Ok(token.to_owned());}
     let language=language.ok_or_else(||"未设置音素语言".to_owned())?;
     let (path,format)=super::phoneme_candidates::resources(app)?;

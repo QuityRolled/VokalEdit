@@ -199,7 +199,7 @@ fn interaction(
     {
         app.commit_lyric();
         if !app.editor.current_track().is_instrument() && let Some((reference,note))=super::phonemes::hit(app,groups,canvas,p) {
-            let text=super::phonemes::text(app,&reference,&note);
+            let text=super::phonemes::text(app,ui.ctx(),&reference,&note);
             app.editor.select_reference(app.editor.track,reference.id);
             app.editor.selected=BTreeSet::from([note.id]);
             app.lyric=Some(super::LyricEdit {id:note.id,original:text.clone(),text,focus:true,phonemes:true});

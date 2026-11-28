@@ -2,6 +2,7 @@ use crate::model::*;
 use std::{collections::HashSet, fs, io::Write, path::Path};
 
 mod identity;
+mod phoneme_migration;
 mod audio;
 mod instrument;
 mod tunelab;
@@ -83,6 +84,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Pr
             return Err(crate::lformat!("支持的 SVP 版本为 113 至 {}；文件版本为 {}。", SVP_VERSION, project.version));
         }
         ProjectFormat::Svp => {
+            if project.version < 203 { phoneme_migration::mark(&mut project); }
             for track in &mut project.tracks { track.rocoflex = None; }
         }
         ProjectFormat::Rvp|ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
@@ -119,6 +121,7 @@ pub fn save(path: &Path, project: &Project) -> Result<(), String> {
         }.into());
     }
     let mut ordered = project.clone();
+    if format == ProjectFormat::Svp { phoneme_migration::for_export(&mut ordered)?; }
     let base = std::path::absolute(path).map_err(|e| e.to_string())?;
     for track in &mut ordered.tracks {
         if let Some(clip) = track.instrumental.as_mut().and_then(|t| t.clip.as_mut())
@@ -180,7 +183,7 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
         return bad("至少需要一条音轨");
     }
     for (name, dictionary) in &p.dictionaries {
-        if dictionary.xsampa_entries.iter().any(|word|!dictionary.entries.contains_key(word)) {
+        if dictionary.xsampa_entries.iter().chain(&dictionary.legacy_entries).any(|word|!dictionary.entries.contains_key(word)) {
             return bad("发音词典的字词或音素无效");
         }
         if name.trim().is_empty() || name != name.trim() {

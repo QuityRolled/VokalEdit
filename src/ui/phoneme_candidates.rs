@@ -1,6 +1,8 @@
 use crate::{app::App, model::{Language, Note, PhonemeCatalog, database_language}};
 use eframe::egui::{self, *};
 use std::sync::Arc;
+mod support;
+pub(super) use support::{spell_check, validate_text, manual_text, dictionary_text};
 
 pub(super) fn standard_voice(app:&App)->bool {
     app.voice_selection().and_then(|key|app.synthesis.library.entry(&key))
@@ -74,16 +76,10 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     if query.is_empty() { return result; }
     let symbol = |entry: &crate::model::PhonemeEntry| if xsampa {entry.xsampa.clone()} else {entry.symbol.clone()};
     let inventory=if xsampa {catalog.unified()} else {catalog.for_language(language).collect()};
-    let voice=app.voice_inventory().and_then(|inventory|inventory.prepare().ok());
-    let tree=voice.as_ref().and_then(|voice|voice.model("duration").ok());
-    let local=!catalog.uses_system_symbols();
+    let Ok(support) = support::Support::for_app(app, ui.ctx()) else { return result };
     let mut seen=std::collections::HashSet::new();
-    let converting = app.voice_selection().and_then(|key| app.synthesis.library.entry(&key))
-        .is_some_and(|entry| entry.family.is_some_and(|family| app.synthesis.library.settings.converts_phones(family, entry.revision)));
     let mut entries: Vec<_> = inventory.into_iter().filter(|entry|seen.insert(symbol(entry)))
-        .filter(|entry|converting || tree.is_none_or(|tree|if local {
-            tree.native_phone_token(language.id(),&entry.symbol).is_ok()
-        }else{tree.model_phone_token(language.id(),&entry.symbol,&entry.xsampa).is_ok()}))
+        .filter(|entry|support.validate(language, &symbol(entry), xsampa).is_ok())
         .filter(|entry| {
         let value = symbol(entry);
         value.contains(&query) || near(&value, &query)

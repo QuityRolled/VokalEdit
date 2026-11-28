@@ -37,7 +37,11 @@ pub(super) fn lyric(app: &mut App, ui: &mut Ui, rect: Rect, reference: &GroupRef
             .margin(vec2(4.0, 1.0))
             .vertical_align(Align::Center).desired_width(r.width()).show(&mut edit_ui);
     let language=super::super::phoneme_candidates::language(app,note);
-    let xsampa=note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa");
+    let xsampa=!note.has_legacy_phonemes()
+        && note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa");
+    if edit.phonemes {
+        super::super::phoneme_candidates::spell_check(app, ui, &output, &edit.text, language, xsampa);
+    }
     let candidates=if edit.phonemes {super::super::phoneme_candidates::show(app,ui,&output,&mut edit.text,language,xsampa)} else {Default::default()};
     let response=(*output.response).clone();
     if edit.focus {
@@ -83,7 +87,7 @@ pub(super) fn lyric(app: &mut App, ui: &mut Ui, rect: Rect, reference: &GroupRef
                 })
                 .and_then(|i| notes.get(i))
             {
-                let text=if edit.phonemes {super::phonemes::text(app,reference,next)}else{next.lyrics.clone()};
+                let text=if edit.phonemes {super::phonemes::text(app,ui.ctx(),reference,next)}else{next.lyrics.clone()};
                 app.lyric = Some(LyricEdit {
                     id: next.id,
                     original:text.clone(),

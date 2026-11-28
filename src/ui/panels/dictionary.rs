@@ -133,16 +133,21 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             ui.weak(crate::i18n::t("字词"));
             field(ui, &mut state.word);
             ui.weak(crate::i18n::t("音素"));
-            field(ui, &mut state.phones);
+            let output = TextEdit::singleline(&mut state.phones)
+                .id(ui.id().with("dictionary-phonemes"))
+                .desired_width(ui.available_width()).show(ui);
+            let language = dictionary.as_ref().map(|dictionary| dictionary.language);
+            crate::ui::phoneme_candidates::spell_check(app, ui, &output, &state.phones, language, state.xsampa);
+            crate::ui::phoneme_candidates::show(app, ui, &output, &mut state.phones, language, state.xsampa);
             let enabled=crate::ui::phoneme_candidates::xsampa_enabled(app);
             let mut xsampa=enabled && state.xsampa;
             if ui.add_enabled(enabled,Checkbox::new(&mut xsampa,crate::i18n::t("Use X-SAMPA phonemes"))).changed()
                 && let Some(dict)=dictionary.as_ref()
                 && let Ok(catalog)=crate::ui::phoneme_candidates::catalog(app,ui.ctx()) {
-                state.xsampa=xsampa;
-                state.phones=state.phones.split_whitespace().map(|token|
-                    catalog.convert(dict.language,token,state.xsampa).unwrap_or_else(|_|token.to_owned()))
-                    .collect::<Vec<_>>().join(" ");
+                match catalog.convert(dict.language, &state.phones, xsampa) {
+                    Ok(phones) => { state.phones = phones; state.xsampa = xsampa; state.error = None; }
+                    Err(error) => state.error = Some(error),
+                }
             }
             pair(ui, |ui, width| {
                 if ui
@@ -153,10 +158,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                     .clicked()
                 {
                     app.commit_lyric();
-                    state.error = app
-                        .editor
-                        .set_dictionary_entry(&name, &state.word, Some(&state.phones),state.xsampa)
-                        .err();
+                    state.error = language.ok_or_else(|| "未设置音素语言".to_owned())
+                        .and_then(|language| crate::ui::phoneme_candidates::validate_text(
+                            app, ui.ctx(), language, &state.phones, state.xsampa))
+                        .and_then(|()| app.editor.set_dictionary_entry(
+                            &name, &state.word, Some(&state.phones), state.xsampa)).err();
                 }
                 let exists = dictionary
                     .as_ref()
@@ -212,13 +218,15 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                                         .clicked()
                                     {
                                         state.word.clone_from(word);
-                                        state.phones.clone_from(phones);
-                                        state.xsampa=dictionary.xsampa_entries.contains(word);
+                                        state.phones = crate::ui::phoneme_candidates::dictionary_text(app, ui.ctx(), dictionary, word)
+                                            .unwrap_or_else(|_| phones.clone());
+                                        state.xsampa=!dictionary.legacy_entries.contains(word) && dictionary.xsampa_entries.contains(word);
                                     }
                                     if ui.add_sized(vec2(phone_width,26.0),Label::new(phones).sense(Sense::click())).clicked() {
                                         state.word.clone_from(word);
-                                        state.phones.clone_from(phones);
-                                        state.xsampa=dictionary.xsampa_entries.contains(word);
+                                        state.phones = crate::ui::phoneme_candidates::dictionary_text(app, ui.ctx(), dictionary, word)
+                                            .unwrap_or_else(|_| phones.clone());
+                                        state.xsampa=!dictionary.legacy_entries.contains(word) && dictionary.xsampa_entries.contains(word);
                                     }
                                     ui.weak(if dictionary.xsampa_entries.contains(word){"X-SAMPA"}else{""});
                                 });

@@ -9,8 +9,12 @@ pub(super) fn units(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Language
     tree:&PreparedTree,input:&OwnerInput,european:bool)->Result<Vec<Range<usize>>> {
     let mut units:Vec<Range<usize>>=Vec::new();
     for index in 0..notes.len() {
+        let korean = |at: usize| languages[at] == Language::Korean
+            && joined[at].phonemes.trim().is_empty()
+            && dictionary_entry(&joined[at], Language::Korean, input.voice.dictionary.as_ref()).is_none()
+            && LyricFrontend::contextual_korean(&joined[at].lyrics);
         if index>0 && linked(notes[index-1],notes[index],languages[index-1],languages[index])
-            && special::marker(&joined[index].lyrics).is_some() {
+            && (special::marker(&joined[index].lyrics).is_some() || korean(index - 1) && korean(index)) {
             units.last_mut().unwrap().end=index+1;
         } else {units.push(index..index+1)}
     }
@@ -31,6 +35,7 @@ pub(super) fn units(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Language
     }
     Ok(units)
 }
+
 
 fn tail_boundary(note:&NoteInput,language:Language,frontend:&LyricFrontend,tree:&PreparedTree,input:&OwnerInput,european:bool)->Result<bool> {
     if note.lyrics.trim().starts_with(['\'','’']) && special::spelling(&note.lyrics).is_empty() {return Ok(false)}
