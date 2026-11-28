@@ -26,6 +26,7 @@ pub(super) fn show(ctx: &Context, selection: &mut Option<OverlapHandling>) -> Op
                 OverlapHandling::Manual,
                 "I will process it manually.",
             );
+            ui.small("Automatic cleanup preserves grace notes and separates remaining chords into tracks.");
             ui.horizontal(|ui| {
                 if ui.button("Cancel").clicked() {
                     answer = Some(false);

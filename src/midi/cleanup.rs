@@ -1,5 +1,6 @@
 use super::MidiNote;
-use crate::model::QUARTER;
+use crate::model::{QUARTER, TimeAxis};
+mod onsets;
 
 // Instrument X's import cleanup uses 88,200,000 blicks: one eighth of a beat.
 pub const SHORT_SILENCE: i64 = QUARTER / 8;
@@ -23,17 +24,20 @@ pub fn needs_cleanup(notes: &[MidiNote]) -> bool {
     short_silences > notes.len() / 10
 }
 
-pub fn automatic(notes: &mut [MidiNote]) {
-    notes.sort_by_key(|note| (note.onset, note.pitch));
-    for index in 0..notes.len().saturating_sub(1) {
-        let next_start = notes[index + 1].onset;
-        let note = &mut notes[index];
-        let Some(end) = note.onset.checked_add(note.duration) else {
-            continue;
+pub fn automatic(notes: &mut [MidiNote], time: &TimeAxis) {
+    onsets::prepare(notes, time);
+    let mut begin = 0;
+    while begin < notes.len() {
+        let start = notes[begin].onset;
+        let end = begin + notes[begin..].partition_point(|note| note.onset == start);
+        let Some(next_start) = notes.get(end).map(|note| note.onset) else {
+            break;
         };
-        // Leave simultaneous chord notes intact. Splitting voices is a separate operation.
-        if next_start > note.onset && next_start - end <= SHORT_SILENCE {
-            note.duration = next_start - note.onset;
+        for note in &mut notes[begin..end] {
+            if next_start - note.onset.saturating_add(note.duration) <= SHORT_SILENCE {
+                note.duration = next_start - start;
+            }
         }
+        begin = end;
     }
 }

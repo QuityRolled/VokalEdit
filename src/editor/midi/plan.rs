@@ -71,9 +71,9 @@ impl ImportPlan {
                 validate(note)?;
             }
             if handling == OverlapHandling::Automatic {
-                crate::midi::cleanup::automatic(&mut notes);
+                crate::midi::cleanup::automatic(&mut notes, &project.time);
             }
-            let lanes = if handling == OverlapHandling::SplitVoices {
+            let lanes = if handling != OverlapHandling::Manual {
                 partition(&notes, remaining)?
             } else {
                 notes.sort_by_key(|note| (note.onset, note.pitch));

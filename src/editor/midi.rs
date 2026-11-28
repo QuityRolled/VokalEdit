@@ -39,6 +39,7 @@ impl Editor {
     ) -> Result<(Self, ImportSummary), String> {
         let mut blank = Project::default();
         blank.tracks.clear();
+        blank.time = midi.time.clone();
         let plan = ImportPlan::prepare(midi, selected, kinds, handling, &blank)?;
         let mut editor = Self::new(Project::default());
         editor.begin("导入 MIDI");
