@@ -111,7 +111,7 @@ fn body(app: &mut App, ui: &mut Ui, state: &mut State) {
     let query = state.query.trim().to_lowercase();
     let mut banks: BTreeMap<String, Entry> = BTreeMap::new();
     for e in &app.synthesis.instruments.catalog.entries {
-        if state.available_only && e.auxiliary.is_none() {
+        if state.available_only && !app.synthesis.library.settings.instruments.can_render(e) {
             continue;
         }
         if !query.is_empty()
@@ -124,7 +124,7 @@ fn body(app: &mut App, ui: &mut Ui, state: &mut State) {
             (
                 state.versions.get(&e.selection.database_id) == Some(&e.selection.revision),
                 super::current(app).is_some_and(|c| c.selection == e.selection),
-                e.auxiliary.is_some(),
+                app.synthesis.library.settings.instruments.can_render(e),
                 e.selection.revision,
             )
         };

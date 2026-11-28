@@ -112,7 +112,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 TEXT,
             );
             let current = super::current(app).is_some_and(|e| e.selection == entry.selection);
-            let available = entry.auxiliary.is_some();
+            let available = app.synthesis.library.settings.instruments.can_render(entry);
             let label = crate::i18n::t(if !available {
                 "加载失败"
             } else if current {

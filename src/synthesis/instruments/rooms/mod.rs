@@ -41,7 +41,10 @@ impl Pack {
         if length > 32 * 1024 * 1024 { return Err("Instrument room pack exceeds limit".into()); }
         let bytes: Arc<[u8]> = std::fs::read(path).map_err(|e| e.to_string())?.into();
         let mut r = Reader { bytes: &bytes, at: 0 };
-        if r.u32()? != 3 { return Err("Unsupported instrument room pack version".into()); }
+        let version = r.u32()?;
+        if !matches!(version, 2 | 3) {
+            return Err(format!("Unsupported instrument room pack version: {version}"));
+        }
         let count = r.count(16)?;
         let mut rooms = Vec::with_capacity(count);
         let mut names = BTreeSet::new();
@@ -75,7 +78,7 @@ impl Pack {
                     let end = offset.checked_add(length).filter(|e| *e <= bytes.len())
                         .ok_or("Room response outside resource")?;
                     let measured = channels == 4 && rate == 48_000 && samples <= rate && length > 0 && rice <= 31;
-                    let modeled = channels == 0 && samples == 0 && rate == 0 && rice == 0 && offset == 0 && length == 0;
+                    let modeled = version == 3 && channels == 0 && samples == 0 && rate == 0 && rice == 0 && offset == 0 && length == 0;
                     if !measured && !modeled { return Err("Invalid room response dimensions".into()); }
                     if length > 0 { first_data = first_data.min(offset); }
                     responses.push(Response {position, channels, samples, rate, scale, rice, extent: offset..end});
@@ -84,8 +87,8 @@ impl Pack {
             }
             rooms.push(Room {name, size, origin, microphones});
         }
-        let count = r.count(16)?;
         let mut programs = BTreeMap::new();
+        let count = if version == 3 { r.count(16)? } else { 0 };
         for _ in 0..count {
             let name = r.text()?;
             let offset = usize::try_from(r.u64()?).map_err(|_| "Room program offset overflow")?;

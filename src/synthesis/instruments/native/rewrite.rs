@@ -41,6 +41,13 @@ fn name(id:u32)->Result<&'static str> {
     })
 }
 
+pub(super) fn supported_articulations(main: &Archive) -> Result<std::collections::HashSet<String>> {
+    let (root, _) = metadata::description(main)?;
+    Ok(catalogue(&root)?.into_iter()
+        .filter_map(|(_, id, _)| name(id).ok().map(str::to_owned))
+        .collect())
+}
+
 pub(super) fn articulate(main:&Archive,aux:&Arc<Archive>,notes:&mut [Note],records:&[Record],
     embedded:&Tensor,selected:&[bool],cancel:Arc<AtomicBool>)->Result<()> {
     let seeds=score::record_seeds(notes,records,0);
@@ -66,6 +73,25 @@ pub fn predict(settings:&InstrumentSettings,entry:&Entry,mut notes:Vec<Note>,
     selected:&[bool],articulation:bool,dynamics:bool,cancel:Arc<AtomicBool>)->Result<Vec<Prediction>> {
     if selected.len()!=notes.len()||!selected.iter().any(|v|*v)||!(articulation||dynamics){return Err("No instrument notes selected for rewrite".into());}
     let records=score::records(&notes)?;
+    if settings.local_performance {
+        let main = Archive::open(&entry.main, settings.accept_any_v4_signature)?;
+        let explicit_vibrato = super::protocol::Protocol::from_main(&main)?.explicit_vibrato();
+        for (index, note) in notes.iter_mut().enumerate() {
+            note.automatic_articulations = articulation && selected[index];
+            note.automatic_dynamics = dynamics && selected[index];
+        }
+        let timing = super::local_performance::prepare(
+            &main, &mut notes, &records, explicit_vibrato, &cancel,
+        )?;
+        return Ok(records.iter().enumerate().filter_map(|(row, record)| {
+            let index = record.note.filter(|index| selected[*index])?;
+            Some(Prediction {
+                index,
+                articulations: articulation.then(|| notes[index].articulations.clone()),
+                dynamic: dynamics.then(|| timing.get(row * timing.shape[2])),
+            })
+        }).collect());
+    }
     let aux=auxiliary::open(entry, settings.accept_any_v4_signature)?;
     let embedded=auxiliary::embedding(settings,entry,&aux,&notes,&records,cancel.clone())?;
     if articulation {

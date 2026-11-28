@@ -6,9 +6,18 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
         instruments,
     };
     let mut args = args.peekable();
-    let accept_any_v4_signature = args.next_if(|arg| arg == "--accept-any-v4-signature").is_some();
+    let mut settings = instruments::InstrumentSettings::default();
+    loop {
+        if args.next_if(|arg| arg == "--accept-any-v4-signature").is_some() {
+            settings.accept_any_v4_signature = true;
+        } else if args.next_if(|arg| arg == "--local-performance").is_some() {
+            settings.local_performance = true;
+        } else {
+            break;
+        }
+    }
     let root = args.next().map(PathBuf::from).ok_or("Expected an instrument discovery directory")?;
-    let catalog = instruments::scan_directory(root, accept_any_v4_signature)?;
+    let catalog = instruments::scan_directory(root, settings.accept_any_v4_signature)?;
     let Some(id) = args.next() else {
         println!("{}",serde_json::to_string(&catalog).map_err(|e| e.to_string())?);
         return Ok(());
@@ -32,7 +41,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     ).ok_or_else(||format!("Instrument not discovered: {:?}",catalog.warnings))?;
     let notes = serde_json::from_slice(&std::fs::read(score).map_err(|e|e.to_string())?)
         .map_err(|e|e.to_string())?;
-    let audio = instruments::preview(entry,notes,accept_any_v4_signature)?;
+    let audio = instruments::preview(entry,notes,&settings)?;
     if audio.is_empty() || audio.iter().any(|v|!v.is_finite()) {
         return Err("No finite PCM was emitted".into());
     }
@@ -53,7 +62,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
 fn main()->ExitCode {
     let mut args=std::env::args_os().skip(1);
     let Some(root)=args.next().map(PathBuf::from) else {
-        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] ROOT [DATABASE_ID REVISION NOTES [--wav PATH]]");return ExitCode::FAILURE;
+        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] [--local-performance] ROOT [DATABASE_ID REVISION NOTES [--wav PATH]]");return ExitCode::FAILURE;
     };
     if root.as_os_str()=="--instruments" {
         return match instruments(args) {

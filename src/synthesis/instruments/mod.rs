@@ -31,9 +31,8 @@ pub fn scan_directory(root: PathBuf, accept_any_v4_signature: bool) -> Result<Ca
 }
 
 pub fn preview(
-    entry: &Entry, mut notes: Vec<serde_json::Value>, accept_any_v4_signature: bool,
+    entry: &Entry, mut notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
 ) -> Result<Vec<f32>,String> {
-    let settings = InstrumentSettings {accept_any_v4_signature,..Default::default()};
     let cancel: std::sync::Arc<std::sync::atomic::AtomicBool> = std::sync::Arc::default();
     let onsets:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|n.get("start").and_then(serde_json::Value::as_i64)).collect();
     let ends:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|
@@ -45,10 +44,14 @@ pub fn preview(
         object.insert("linked_before".into(),serde_json::Value::Bool(start.is_some_and(|s|ends.contains(&s))));
         object.insert("linked_after".into(),serde_json::Value::Bool(end.is_some_and(|e|onsets.contains(&e))));
     }
-    let mut source = native::prepare(&settings,entry,notes,0,1,cancel.clone(),None)?;
+    let mut source = native::prepare(settings,entry,notes,0,1,cancel.clone(),None)?;
     let microphones = microphones::Configuration::read(None,&entry.microphones,entry.room.as_deref())?
         .mix(&entry.microphones);
-    let mut microphones = native::Microphones::from_path(&entry.main,&microphones,accept_any_v4_signature)?;
+    let room_pack = settings.room_pack();
+    let mut microphones = native::room_stream::RoomStream::new(
+        &entry.main, &microphones, entry.room.as_deref().unwrap_or(""),
+        room_pack.as_deref(), settings.accept_any_v4_signature, &[1],
+    )?;
     let gain = 10f32.powf(0.45000001788139343);
     let model_gain=performance::model_gain(entry.gain_db);
     let mut pcm = Vec::new();
@@ -61,11 +64,12 @@ pub fn preview(
             let mixed:Vec<[f32;4]> = block.chunks_exact(8).map(|v| std::array::from_fn(
                 |c|((v[c]*gain)*model_gain)+((v[4+c]*gain)*model_gain)
             )).collect();
-            microphones.feed_mixed(&mixed,false,&cancel,&mut publish)
+            let frames = mixed.len();
+            microphones.feed(&[mixed],frames,false,&cancel,&mut publish)
         })?;
         if complete {break;}
     }
-    microphones.feed_mixed(&[],true,&cancel,&mut publish)?;
+    microphones.feed(&[Vec::new()],0,true,&cancel,&mut publish)?;
     Ok(pcm)
 }
 

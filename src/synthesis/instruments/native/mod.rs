@@ -3,6 +3,8 @@ mod archive_cache;
 mod catalog;
 mod archive_file;
 mod auxiliary;
+mod local_performance;
+mod performance;
 pub(super) mod rewrite;
 mod attention;
 mod stable;

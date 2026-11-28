@@ -212,7 +212,7 @@ pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Ca
     out.unavailable.retain(|failure| {
         !out.entries
             .iter()
-            .any(|entry| entry.selection == failure.selection && entry.auxiliary.is_some())
+            .any(|entry| entry.selection == failure.selection && settings.can_render(entry))
     });
     use_latest_artwork(&mut out);
     out.entries.sort_by(|a, b| {

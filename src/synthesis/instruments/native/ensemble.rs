@@ -51,7 +51,11 @@ pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::V
     let notes=notes.into_iter().map(serde_json::from_value)
         .collect::<std::result::Result<Vec<Note>,_>>().map_err(|e|format!("Instrument score: {e}"))?;
     let main = super::archive::Archive::open(&entry.main, settings.accept_any_v4_signature)?;
-    let auxiliary = super::auxiliary::open(entry, settings.accept_any_v4_signature)?;
+    let auxiliary = if settings.local_performance {
+        None
+    } else {
+        Some(super::auxiliary::open(entry, settings.accept_any_v4_signature)?)
+    };
     let wave_archive = match waveform {
         Some(path) => super::open_waveform(path, settings.accept_any_v4_signature)?,
         None => main.clone(),
@@ -73,7 +77,7 @@ pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::V
             }
         }
         let stream=render::prepare_member(settings,entry,input,
-            ambient.wrapping_add((member as u32).wrapping_mul(3)),players,cancel.clone(),&main,&auxiliary,wave_archive.clone())?;
+            ambient.wrapping_add((member as u32).wrapping_mul(3)),players,cancel.clone(),&main,auxiliary.as_ref(),wave_archive.clone())?;
         if member==0 {controls=stream.controls.clone();}
         if member_pitch.first().is_some_and(|p:&Vec<f32>|p.len()!=stream.pitch.len()) {
             return Err("Instrument member frame clocks disagree".into());

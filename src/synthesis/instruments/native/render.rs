@@ -39,7 +39,7 @@ pub(super) fn prepare_member(
     players: usize,
     cancel: Arc<AtomicBool>,
     main: &Arc<Archive>,
-    aux: &Arc<Archive>,
+    aux: Option<&Arc<Archive>>,
     wave_archive: Arc<Archive>,
 ) -> Result<WaveStream> {
     let protocol = super::protocol::Protocol::from_main(main)?;
@@ -54,23 +54,8 @@ pub(super) fn prepare_member(
             .run(inputs, bound)
             .map_err(|e| format!("Instrument stage {i}: {e}"))
     };
-    let embedded=super::auxiliary::embedding(settings,entry,aux,&notes,&recs,cancel.clone())?;
-    let automatic:Vec<_>=notes.iter().map(|n|n.automatic_articulations).collect();
-    if automatic.iter().any(|v|*v) {
-        super::rewrite::articulate(main,aux,&mut notes,&recs,&embedded,&automatic,cancel.clone())?;
-    }
-    let timing_input=super::auxiliary::timing_input(&notes,&recs,&embedded)?;
-    let mut timing = take(
-        stage(
-            1,
-            aux,
-            vec![
-                (800, timing_input),
-                (810, score::timing_seeds(&notes, &recs, protocol.explicit_vibrato())),
-            ],
-            &[],
-        )?,
-        820,
+    let mut timing = super::performance::prepare(
+        settings, entry, main, aux, &mut notes, &recs, protocol.explicit_vibrato(), cancel.clone(),
     )?;
     let timing_width = if protocol.explicit_vibrato() { 5 } else { 2 };
     if timing.shape!=[1,recs.len(),timing_width]{return fail("Instrument timing output shape");}
@@ -82,6 +67,7 @@ pub(super) fn prepare_member(
         if let Some(index)=record.note && notes[index].automatic_dynamics {
             let value=timing.get(row*timing_width);
             if !value.is_finite() || !(0.0..=1.0).contains(&value) {return fail("Invalid instrument dynamics prediction");}
+            notes[index].dynamic=value;
             effective_controls[index].dynamic=value;
         }
     }

@@ -224,11 +224,12 @@ impl Instruments {
             || settings.accept_any_v4_signature != self.settings.accept_any_v4_signature;
         let waveform = settings.waveform_override_enabled != self.settings.waveform_override_enabled
             || settings.waveform_override != self.settings.waveform_override;
+        let performance = settings.local_performance != self.settings.local_performance;
         if settings != self.settings {
             self.settings = settings;
             if scan {
                 self.rescan(ctx);
-            } else if waveform {
+            } else if waveform || performance {
                 self.reset();
             }
         }
@@ -437,7 +438,7 @@ impl Instruments {
                     continue;
                 }
                 retain.insert(id);
-                if entry.auxiliary.is_none(){
+                if !self.settings.can_render(&entry){
                     self.outputs.remove(&id);self.pending.remove(&id);self.requests.remove(&id);
                     let error = self.load_error(selected).unwrap_or_else(||
                         "Instrument auxiliary model is not installed in the selected version directory".into());
@@ -460,6 +461,7 @@ impl Instruments {
                     &waveform,
                     zero_gru_weights,
                     self.settings.trill_vibrato,
+                    self.settings.local_performance,
                     entry
                         .auxiliary
                         .as_ref()

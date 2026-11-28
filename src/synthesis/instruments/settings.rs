@@ -7,6 +7,7 @@ use std::path::PathBuf;
 pub struct InstrumentSettings {
     pub sources: Vec<PathBuf>,
     pub accept_any_v4_signature: bool,
+    pub local_performance: bool,
     pub key_override_enabled: bool,
     pub key_override_value: u64,
     pub overrides: Vec<InstrumentKeyOverride>,
@@ -29,6 +30,9 @@ pub struct InstrumentKeyOverride {
     pub value: u64,
 }
 impl InstrumentSettings {
+    pub fn can_render(&self, entry: &super::Entry) -> bool {
+        self.local_performance || entry.auxiliary.is_some()
+    }
     pub fn room_pack(&self) -> Option<PathBuf> {
         self.room_pack.clone().or_else(super::rooms::installed_path)
     }

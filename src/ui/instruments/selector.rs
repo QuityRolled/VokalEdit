@@ -110,7 +110,7 @@ fn pick(
         let rank = |e: &crate::synthesis::instruments::Entry| {
             (
                 selected == Some(&e.selection),
-                !require_auxiliary || e.auxiliary.is_some(),
+                !require_auxiliary || app.synthesis.library.settings.instruments.can_render(e),
                 e.selection.revision,
             )
         };
@@ -191,7 +191,7 @@ fn pick(
                     {
                         continue;
                     }
-                    let available = !require_auxiliary || entry.auxiliary.is_some();
+                    let available = !require_auxiliary || app.synthesis.library.settings.instruments.can_render(entry);
                     let (response, art, content) = crate::ui::resource_picker::card(
                         ui,
                         selected == Some(&entry.selection),

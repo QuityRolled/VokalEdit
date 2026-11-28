@@ -11,6 +11,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     app.synthesis.instruments.ensure_scan(ui.ctx());
     let mut settings = app.synthesis.library.settings.instruments.clone();
     let before = settings.clone();
+    ui.checkbox(&mut settings.local_performance, "Offline performance (experimental)");
+    if settings.local_performance {
+        ui.weak("Generates performance locally for any music. Automatic phrasing differs from Instrument X.");
+    }
+    ui.separator();
     ui.label(RichText::new(crate::i18n::t("Instrument Resources")).strong());
     let mut remove = None;
     for (i, path) in settings.roots().iter().enumerate() {
@@ -104,6 +109,10 @@ fn key(
 }
 pub(super) fn version(app: &mut App, ui: &mut Ui, entry: &crate::synthesis::instruments::Entry) {
     let mut settings: InstrumentSettings = app.synthesis.library.settings.instruments.clone();
+    if settings.local_performance {
+        ui.weak("Using the local performance controller.");
+        return;
+    }
     let index = settings
         .overrides
         .iter()

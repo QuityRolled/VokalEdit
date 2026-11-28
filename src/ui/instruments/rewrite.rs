@@ -6,13 +6,15 @@ pub struct Job {
     track:u64,reference:u64,revision:u64,selection:InstrumentSelection,identity:String,key:u64,
     zero_gru_weights: bool,
     accept_any_v4_signature: bool,
+    local_performance: bool,
     rx:Receiver<Result<Vec<Edit>,String>>,cancel:Arc<AtomicBool>,
 }
 impl Drop for Job {fn drop(&mut self){self.cancel.store(true,Ordering::Release);}}
 
 pub fn enabled(app:&App)->bool {
     app.instrument_rewrite.is_none()&&!app.editor.is_editing()&&!app.editor.selected.is_empty()
-        &&app.editor.active_ref().is_some()&&super::current(app).is_some_and(|e|e.auxiliary.is_some())
+        &&app.editor.active_ref().is_some()&&super::current(app).is_some_and(|entry|
+            app.synthesis.library.settings.instruments.can_render(entry))
 }
 pub fn start(app:&mut App,ctx:&Context,kind:Kind) {
     if !enabled(app){return;}
@@ -27,7 +29,8 @@ pub fn start(app:&mut App,ctx:&Context,kind:Kind) {
     let (tx,rx)=mpsc::channel();let cancel=Arc::new(AtomicBool::new(false));let stop=cancel.clone();
     app.instrument_rewrite=Some(Job {track:app.editor.track,reference:reference.id,revision:app.editor.revision,
         key:settings.key(&entry.selection),selection:entry.selection,identity:entry.identity,zero_gru_weights,
-        accept_any_v4_signature:settings.accept_any_v4_signature,rx,cancel});
+        accept_any_v4_signature:settings.accept_any_v4_signature,
+        local_performance:settings.local_performance,rx,cancel});
     let ctx=ctx.clone();
     std::thread::spawn(move || {
         let result=crate::synthesis::execution::scope_gru_weights(zero_gru_weights, || rewrite::execute(&settings,request,stop));
@@ -40,6 +43,7 @@ pub fn poll(app:&mut App,ctx:&Context) {
     if app.editor.track!=job.track||app.editor.reference!=Some(job.reference)||app.editor.revision!=job.revision
         ||app.synthesis.library.settings.instruments.key(&job.selection)!=job.key
         ||app.synthesis.library.settings.instruments.accept_any_v4_signature!=job.accept_any_v4_signature
+        ||app.synthesis.library.settings.instruments.local_performance!=job.local_performance
         ||app.synthesis.library.settings.experiments.zero_gru_weights!=job.zero_gru_weights
         ||!super::current(app).is_some_and(|e|e.selection==job.selection&&e.identity==job.identity) {
         app.instrument_rewrite=None;return;
