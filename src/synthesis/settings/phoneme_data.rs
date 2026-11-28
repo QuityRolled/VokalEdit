@@ -72,11 +72,20 @@ impl SynthesisSettings {
     }
     pub fn phone_conversion_for(&self,family:VoiceFamily,revision:VoiceRevision)->Result<Option<&Path>,String> {
         if !self.converts_phones(family,revision) {return Ok(None)}
-        self.phone_conversion.as_deref().filter(|path|path.is_file()).map(Some)
-            .ok_or_else(||crate::i18n::t("PHONE_CONVERSION_REQUIRED").into())
+        match self.phone_conversion.as_deref() {
+            Some(path) if path.is_file() => Ok(Some(path)),
+            Some(_) => Err(crate::i18n::t("PHONE_CONVERSION_REQUIRED").into()),
+            None => Ok(None), // The frontend discovers user-installed conversion data.
+        }
     }
     pub fn phoneme_version(&self,entry:&VoiceCatalogEntry)->Option<PhonemeVersion> {
         let version=PhonemeVersion::entry(entry)?;
+        if entry.family == Some(VoiceFamily::Sv2)
+            && matches!(version, PhonemeVersion::R3Ai2Earlier | PhonemeVersion::R3Ai2Beta2041 | PhonemeVersion::R3Ai2)
+            && self.phoneme_data.r3_ai_2.as_ref().is_some_and(|path| path.join("phoneme-table.tsv").is_file())
+        {
+            return Some(PhonemeVersion::R3Ai2);
+        }
         if self.experiments.active(self.experiments.phone_conversion)
             && matches!(version,PhonemeVersion::R3Ai|PhonemeVersion::R3Ai2Earlier|PhonemeVersion::R3Ai2
                 |PhonemeVersion::R3Ai2Beta2041|PhonemeVersion::R3Ai2Beta2051|PhonemeVersion::R3Ai2Beta2052) {

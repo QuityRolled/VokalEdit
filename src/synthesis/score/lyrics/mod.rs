@@ -7,6 +7,7 @@ mod spanish;
 mod alphabet;
 mod cache;
 mod conversion;
+mod validation;
 pub(super) mod european;
 
 use crate::{
@@ -47,6 +48,17 @@ enum Lexicon {
 }
 
 impl LyricFrontend {
+    pub(in crate::synthesis::score) fn contextual_korean(text: &str) -> bool {
+        korean::Korean::contextual_word(text)
+    }
+
+    pub(in crate::synthesis::score) fn korean_group(&self, lyrics: &[&str]) -> Result<Vec<Vec<Vec<String>>>> {
+        let Lexicon::Korean(frontend) = self.dictionary(Language::Korean)? else {
+            return Err(VoiceError::new("Korean pronunciation frontend is unavailable"));
+        };
+        frontend.resolve_group(lyrics)
+    }
+
     /// Fresh full-context frontend for offline comparisons; never a saved setting.
     pub fn without_incremental_cache(&self)->Result<Self> {
         let format=if self.local_alphabet {crate::model::PhonemeFormat::Original} else {crate::model::PhonemeFormat::System};
@@ -62,18 +74,32 @@ impl LyricFrontend {
     pub(super) fn xsampa(&self, requested:bool)->bool {requested && self.supports_xsampa()}
 
     pub fn for_voice(directory:impl AsRef<Path>,config:&crate::synthesis::voice::VoiceConfiguration)->Result<Self> {
-        let version=crate::synthesis::settings::PhonemeVersion::configuration(config,false).map_err(VoiceError::new)?;
-        Self::with_format(directory,&config.default_language,&config.supported_languages,version.format())
+        Self::for_voice_with_conversion(directory, config, None)
     }
     pub fn for_voice_with_conversion(directory:impl AsRef<Path>,config:&crate::synthesis::voice::VoiceConfiguration,programme:Option<&Path>)->Result<Self> {
-        let Some(path)=programme else {return Self::for_voice(directory,config)};
-        Self::with_phone_conversion(directory,&config.default_language,&config.supported_languages,path)
+        let directory = directory.as_ref();
+        let version = crate::synthesis::settings::PhonemeVersion::configuration(config,false)
+            .map_err(VoiceError::new)?;
+        let legacy = matches!(version, crate::synthesis::settings::PhonemeVersion::R3Ai2Earlier
+            | crate::synthesis::settings::PhonemeVersion::R3Ai2Beta2041
+            | crate::synthesis::settings::PhonemeVersion::R3Ai);
+        if programme.is_some() || legacy && directory.join("phoneme-table.tsv").is_file() {
+            let conversion = crate::synthesis::phone_conversion::PhoneConversion::discover(directory, programme)?;
+            let mut frontend = Self::with_format(directory, &config.default_language,
+                &config.supported_languages, crate::model::PhonemeFormat::System)?;
+            frontend.conversion = Some(conversion);
+            return Ok(frontend);
+        }
+        Self::with_format(directory, &config.default_language, &config.supported_languages, version.format())
     }
     pub fn with_phone_conversion(directory:impl AsRef<Path>,default_language:&str,supported:&[String],path:&Path)->Result<Self> {
-        let conversion=crate::synthesis::phone_conversion::PhoneConversion::load(path)?;
+        let conversion=crate::synthesis::phone_conversion::PhoneConversion::discover(directory.as_ref(), Some(path))?;
+        Self::with_conversion(directory, default_language, supported, conversion)
+    }
+    pub fn with_conversion(directory:impl AsRef<Path>, default_language:&str, supported:&[String],
+        conversion:std::sync::Arc<crate::synthesis::phone_conversion::PhoneConversion>)->Result<Self> {
         let mut frontend=Self::with_format(directory,default_language,supported,crate::model::PhonemeFormat::System)?;
-        frontend.conversion=Some(std::sync::Arc::new(conversion));
-        frontend.incremental=false;
+        frontend.conversion=Some(conversion);
         Ok(frontend)
     }
     pub(super) fn default_language(&self) -> Language {

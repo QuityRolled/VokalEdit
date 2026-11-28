@@ -14,9 +14,10 @@ pub(super) fn materialize(
                 && frontend.unmapped_phone_class(language, &token)?.is_some();
             changed |= missing;
             let display=if missing {token.clone()}else{frontend.display_token(language,&token,xsampa,tree)?};
-            let seed=if xsampa && !matches!(display.as_str(),"sil"|"cl"|"vf"|"br") {
-                format!("xsampa:{display}")
-            }else{display.clone()};
+            // Noise identity follows pronunciation, not the selected UI alphabet.
+            let seed = if missing { token.clone() }
+                else if let Some(symbol) = token.strip_prefix("xsampa:") { format!("xsampa:{symbol}") }
+                else { frontend.display_token(language, &token, false, tree)? };
             let global=token.strip_prefix("xsampa:");
             let stored=global.unwrap_or(&token);
             phones.push(ScorePhone {

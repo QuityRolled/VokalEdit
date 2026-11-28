@@ -117,13 +117,19 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
                 source.voice.database_id.starts_with("flat:"),source.voice.revision)
                 .ok_or_else(||VoiceError::new(crate::i18n::t("PHONEME_DATA_REQUIRED")))?;
             let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
-            let conversion=settings.phone_conversion_for(target_voice.family,source.voice.revision).map_err(VoiceError::new)?;
-            let frontend=if let Some(programme)=conversion {
-                LyricFrontend::with_phone_conversion(settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R3Ai2).map_err(VoiceError::new)?,
-                    &source.default_language,&source.supported_languages,programme)?
+            let conversion = settings.phone_conversion_for(target_voice.family, source.voice.revision)
+                .map_err(VoiceError::new)?;
+            let directory_version = if target_voice.family == VoiceFamily::Sv2
+                && (version.format() == crate::model::PhonemeFormat::Original || version == crate::synthesis::settings::PhonemeVersion::R3Ai2)
+                && settings.phoneme_data.get(crate::synthesis::settings::PhonemeVersion::R3Ai2).is_some()
+            { crate::synthesis::settings::PhonemeVersion::R3Ai2 } else { version };
+            let directory = settings.require_phoneme_directory(directory_version).map_err(VoiceError::new)?;
+            let frontend = if conversion.is_some() || directory_version == crate::synthesis::settings::PhonemeVersion::R3Ai2
+                && version.format() == crate::model::PhonemeFormat::Original {
+                let converter = crate::synthesis::phone_conversion::PhoneConversion::discover(directory, conversion)?;
+                LyricFrontend::with_conversion(directory, &source.default_language, &source.supported_languages, converter)?
             } else {
-                LyricFrontend::with_format(settings.require_phoneme_directory(version).map_err(VoiceError::new)?,
-                    &source.default_language,&source.supported_languages,version.format())?
+                LyricFrontend::with_format(directory, &source.default_language, &source.supported_languages, version.format())?
             };
             let mut target_phrase=crate::synthesis::score::prepare_owner(&other,&frontend,target_voice.model("duration")?,target_voice.family)?;
             if target.inherit_modes {target_phrase.vocal_modes=phrase.vocal_modes.clone();}

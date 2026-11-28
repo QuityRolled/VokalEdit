@@ -1,5 +1,6 @@
 mod parse;
 mod rewrite;
+mod discovery;
 
 use std::{collections::HashMap, path::Path};
 use crate::synthesis::voice::{Result, VoiceError};
