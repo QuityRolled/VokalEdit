@@ -1,21 +1,31 @@
 use crate::{
     app::{App, MidiImportMode, MidiImportPhase},
-    midi::MidiTrack,
+    midi::{MidiTrack, MidiTrackKind},
     ui::theme::*,
 };
 use eframe::egui::*;
+mod cleanup;
 
 pub fn show(app: &mut App, ctx: &Context) {
-    if app.midi_import.as_ref().is_some_and(|import| import.mode == MidiImportMode::NewProject) {
-        return;
-    }
     let Some(mut import) = app.midi_import.take() else {
         return;
     };
+    if import.cleanup_prompt {
+        match cleanup::show(ctx, &mut import.overlap_handling) {
+            Some(true) => finish_import(app, import),
+            Some(false) => {
+                import.cleanup_prompt = false;
+                import.overlap_handling = None;
+                app.midi_import = Some(import);
+            }
+            None => app.midi_import = Some(import),
+        }
+        return;
+    }
     let mut cancel = false;
     let mut submit = false;
     let mut can_import = false;
-    let width = (ctx.content_rect().width() - 96.0).clamp(250.0, 470.0);
+    let width = (ctx.content_rect().width() - 96.0).clamp(250.0, 560.0);
     let height = (ctx.content_rect().height() - 420.0).clamp(60.0, 280.0);
     let modal = Modal::new(Id::new("midi-import"))
         .frame(
@@ -55,7 +65,16 @@ pub fn show(app: &mut App, ctx: &Context) {
                 MidiImportPhase::Failed(error) => {
                     ui.label(RichText::new(crate::i18n::message(error)).color(Color32::from_rgb(232, 147, 127)));
                 }
-                MidiImportPhase::Ready { file, selected } => {
+                MidiImportPhase::Ready { file, selected, kinds } => {
+                    ui.horizontal(|ui| {
+                        ui.label("Import all as:");
+                        if ui.small_button("Instrument tracks").clicked() {
+                            kinds.fill(MidiTrackKind::Instrument);
+                        }
+                        if ui.small_button("Voice tracks").clicked() {
+                            kinds.fill(MidiTrackKind::Voice);
+                        }
+                    });
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(crate::i18n::t("要导入的音轨")).color(MUTED));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -76,16 +95,26 @@ pub fn show(app: &mut App, ctx: &Context) {
                         .max_height(height)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            for (track, selected) in file.tracks.iter().zip(selected.iter_mut()) {
-                                if ui
-                                    .add_enabled(
-                                        !track.notes.is_empty(),
-                                        Checkbox::new(selected, track_label(track)),
-                                    )
-                                    .changed()
-                                {
-                                    import.validation_error = None;
-                                }
+                            for (index, ((track, selected), kind)) in file
+                                .tracks.iter().zip(selected.iter_mut()).zip(kinds.iter_mut()).enumerate()
+                            {
+                                ui.horizontal(|ui| {
+                                    ComboBox::from_id_salt(("midi-track-kind", index))
+                                        .width(112.)
+                                        .selected_text(match kind {
+                                            MidiTrackKind::Voice => "Voice track",
+                                            MidiTrackKind::Instrument => "Instrument track",
+                                        })
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(kind, MidiTrackKind::Instrument, "Instrument track");
+                                            ui.selectable_value(kind, MidiTrackKind::Voice, "Voice track");
+                                        });
+                                    if ui.add_enabled(
+                                        !track.notes.is_empty(), Checkbox::new(selected, track_label(track)),
+                                    ).changed() {
+                                        import.validation_error = None;
+                                    }
+                                });
                             }
                         });
                     can_import = file
@@ -101,11 +130,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         .size(11.0)
                         .color(MUTED),
                     );
-                    ui.label(
-                        RichText::new(crate::i18n::t("重叠音符会拆分为独立声部。"))
-                            .size(11.0)
-                            .color(MUTED),
-                    );
+                    ui.checkbox(&mut import.split_voices, "Split Voices into Tracks")
+                        .on_hover_text("Keep every note and distribute overlapping notes across separate monophonic tracks.");
                     if !file.warnings.is_empty() {
                         CollapsingHeader::new(crate::lformat!("导入提示（{}）", file.warnings.len())).show(
                             ui,
@@ -146,14 +172,34 @@ pub fn show(app: &mut App, ctx: &Context) {
         submit |= can_import && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
     }
     if cancel {
+        app.status.clear();
         return;
     }
     if submit && can_import {
-        if let Err(error) = app.apply_midi_import(&import) {
-            import.validation_error = Some(error);
+        let needs_cleanup = !import.split_voices
+            && match &import.phase {
+                MidiImportPhase::Ready { file, selected, .. } => {
+                    file.tracks.iter().zip(selected).any(|(track, selected)| {
+                        *selected && crate::midi::cleanup::needs_cleanup(&track.notes)
+                    })
+                }
+                _ => false,
+            };
+        if needs_cleanup {
+            import.cleanup_prompt = true;
             app.midi_import = Some(import);
+        } else {
+            finish_import(app, import);
         }
     } else {
+        app.midi_import = Some(import);
+    }
+}
+
+fn finish_import(app: &mut App, mut import: crate::app::MidiImport) {
+    if let Err(error) = app.apply_midi_import(&import) {
+        import.cleanup_prompt = false;
+        import.validation_error = Some(error);
         app.midi_import = Some(import);
     }
 }

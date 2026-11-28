@@ -2,14 +2,13 @@ mod plan;
 
 use super::Editor;
 use crate::{
-    midi::MidiFile,
+    midi::{MidiFile, MidiTrackKind, OverlapHandling},
     model::{Group, GroupRef, Project, Track},
 };
 use plan::ImportPlan;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ImportSummary {
-
     pub tracks: usize,
     pub notes: usize,
 
@@ -17,13 +16,14 @@ pub struct ImportSummary {
 }
 
 impl Editor {
-
     pub fn import_midi_tracks(
         &mut self,
         midi: &MidiFile,
         selected: &[usize],
+        kinds: &[MidiTrackKind],
+        handling: OverlapHandling,
     ) -> Result<ImportSummary, String> {
-        let plan = ImportPlan::prepare(midi, selected, &self.project)?;
+        let plan = ImportPlan::prepare(midi, selected, kinds, handling, &self.project)?;
         self.finish();
         self.begin("导入 MIDI 音轨");
         let summary = self.append_midi(plan);
@@ -31,10 +31,15 @@ impl Editor {
         Ok(summary)
     }
 
-    pub fn from_midi(midi: &MidiFile, selected: &[usize]) -> Result<(Self, ImportSummary), String> {
+    pub fn from_midi(
+        midi: &MidiFile,
+        selected: &[usize],
+        kinds: &[MidiTrackKind],
+        handling: OverlapHandling,
+    ) -> Result<(Self, ImportSummary), String> {
         let mut blank = Project::default();
         blank.tracks.clear();
-        let plan = ImportPlan::prepare(midi, selected, &blank)?;
+        let plan = ImportPlan::prepare(midi, selected, kinds, handling, &blank)?;
         let mut editor = Self::new(Project::default());
         editor.begin("导入 MIDI");
         editor.project.tracks.clear();
@@ -50,8 +55,18 @@ impl Editor {
             let mut track = Track::new(self.project.tracks.len());
             track.name = lane.name;
             track.disp_color = self.project.next_track_color();
+            if lane.kind == MidiTrackKind::Instrument {
+                track.instrument = Some(Default::default());
+            }
             let mut group = Group::new(&track.name);
             group.notes = lane.notes;
+            if lane.kind == MidiTrackKind::Instrument {
+                for note in &mut group.notes {
+                    note.lyrics.clear();
+                    note.attributes
+                        .insert("articulationsFixed".into(), false.into());
+                }
+            }
             let mut reference = GroupRef::new(&group, lane.end);
             reference.blick_absolute_begin = lane.start;
             reference.blick_offset = lane.start;

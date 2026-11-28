@@ -393,6 +393,10 @@ impl Instruments {
                 let Some(group) = project.group(&reference.group_id) else {
                     continue;
                 };
+                let note_issues = crate::synthesis::plan::note_issues::timeline(
+                    group.notes.iter().map(|note|
+                        (note.id, note.onset, note.duration, note.pitch, note.muted())),
+                );
                 let (transpose,players)=match super::performance::transpose(reference).and_then(|t|super::players(reference).map(|n|(t,n))) {
                     Ok(value)=>value,
                     Err(error)=>{
@@ -402,9 +406,10 @@ impl Instruments {
                         self.errors.insert(id,error);continue;
                     }
                 };
-                let onsets:std::collections::BTreeSet<_>=group.notes.iter().filter(|n|!n.muted()).map(|n|n.onset).collect();
-                let ends:std::collections::BTreeSet<_>=group.notes.iter().filter(|n|!n.muted()).map(|n|n.onset+n.duration).collect();
-                let mut notes:Vec<_>=group.notes.iter().filter(|n|!n.muted()).filter_map(|n|{
+                let playable = |note: &&crate::model::Note| !note.muted() && !note_issues.contains_key(&note.id);
+                let onsets:std::collections::BTreeSet<_>=group.notes.iter().filter(playable).map(|n|n.onset).collect();
+                let ends:std::collections::BTreeSet<_>=group.notes.iter().filter(playable).map(|n|n.onset+n.duration).collect();
+                let mut notes:Vec<_>=group.notes.iter().filter(playable).filter_map(|n|{
                     let onset=n.onset+reference.blick_offset;let end=onset+n.duration;
                     if end<=reference.blick_absolute_begin||onset>=reference.visible_end(){return None}
                     let start=(project.time.seconds_at(onset)*200.0).round() as i64;

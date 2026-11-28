@@ -1,5 +1,10 @@
 use super::App;
-use crate::{editor::Editor, midi::MidiFile, model::beats, ui};
+use crate::{
+    editor::Editor,
+    midi::{MidiFile, MidiTrackKind, OverlapHandling},
+    model::beats,
+    ui,
+};
 use eframe::egui::Context;
 use std::{
     path::PathBuf,
@@ -14,7 +19,11 @@ pub enum MidiImportMode {
 
 pub enum MidiImportPhase {
     Loading(Receiver<Result<MidiFile, String>>),
-    Ready { file: MidiFile, selected: Vec<bool> },
+    Ready {
+        file: MidiFile,
+        selected: Vec<bool>,
+        kinds: Vec<MidiTrackKind>,
+    },
     Failed(String),
 }
 
@@ -23,6 +32,10 @@ pub struct MidiImport {
     pub mode: MidiImportMode,
     pub phase: MidiImportPhase,
     pub validation_error: Option<String>,
+    pub cleanup_prompt: bool,
+    pub overlap_handling: Option<OverlapHandling>,
+    pub split_voices: bool,
+    default_kind: MidiTrackKind,
     revision: u64,
 }
 
@@ -34,7 +47,10 @@ impl App {
         self.editor.finish();
         let Some(path) = rfd::FileDialog::new()
             .set_title(crate::i18n::t("导入工程"))
-            .add_filter(crate::i18n::t("歌声工程"), rynthv::project_import::EXTENSIONS)
+            .add_filter(
+                crate::i18n::t("歌声工程"),
+                rynthv::project_import::EXTENSIONS,
+            )
             .pick_file()
         else {
             return;
@@ -42,12 +58,19 @@ impl App {
         self.import_project_path(path, mode, ctx);
     }
 
-    pub(super) fn import_project_path(&mut self, path: PathBuf, mode: MidiImportMode, ctx: &Context) {
+    pub(super) fn import_project_path(
+        &mut self,
+        path: PathBuf,
+        mode: MidiImportMode,
+        ctx: &Context,
+    ) {
         if mode == MidiImportMode::NewProject {
             self.open_path(path);
             return;
         }
-        if crate::storage::ProjectFormat::from_path(&path) == Some(crate::storage::ProjectFormat::Rvp) {
+        if crate::storage::ProjectFormat::from_path(&path)
+            == Some(crate::storage::ProjectFormat::Rvp)
+        {
             self.request_file(super::FileAction::OpenPath(path), ctx);
             return;
         }
@@ -80,7 +103,9 @@ impl App {
                 self.error = Some(crate::lformat!("无法启动 MIDI 读取线程：{error}"));
                 return;
             }
-            Err(error) => MidiImportPhase::Failed(crate::lformat!("无法启动 MIDI 读取线程：{error}")),
+            Err(error) => {
+                MidiImportPhase::Failed(crate::lformat!("无法启动 MIDI 读取线程：{error}"))
+            }
         };
         if mode == MidiImportMode::NewProject {
             self.status = crate::i18n::t("正在导入工程…").into();
@@ -90,6 +115,14 @@ impl App {
             mode,
             phase,
             validation_error: None,
+            cleanup_prompt: false,
+            overlap_handling: None,
+            split_voices: false,
+            default_kind: if self.editor.current_track().is_instrument() {
+                MidiTrackKind::Instrument
+            } else {
+                MidiTrackKind::Voice
+            },
             revision: self.editor.revision,
         });
     }
@@ -104,7 +137,9 @@ impl App {
         let result = match receiver.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(crate::i18n::t("MIDI 读取线程意外停止。").into()),
+            Err(TryRecvError::Disconnected) => {
+                Err(crate::i18n::t("MIDI 读取线程意外停止。").into())
+            }
         };
         import.phase = match result {
             Ok(file) => {
@@ -113,28 +148,36 @@ impl App {
                     .iter()
                     .map(|track| !track.notes.is_empty())
                     .collect();
-                MidiImportPhase::Ready { file, selected }
+                let kinds = vec![import.default_kind; file.tracks.len()];
+                MidiImportPhase::Ready {
+                    file,
+                    selected,
+                    kinds,
+                }
             }
             Err(error) => MidiImportPhase::Failed(error),
         };
-        if import.mode == MidiImportMode::NewProject {
-            let import = self.midi_import.take().unwrap();
-            if self.editor.revision != import.revision {
-                self.status.clear();
-                self.error = Some(crate::i18n::t("导入期间当前工程已更改，已保留当前工程。请保存后重新打开要导入的文件。").into());
-            } else if let Err(error) = match &import.phase {
-                MidiImportPhase::Failed(error) => Err(error.clone()),
-                _ => self.apply_midi_import(&import),
-            } {
-                self.status.clear();
-                self.error = Some(error);
-            }
-        }
     }
 
     pub fn apply_midi_import(&mut self, import: &MidiImport) -> Result<(), String> {
-        let MidiImportPhase::Ready { file, selected } = &import.phase else {
+        let MidiImportPhase::Ready {
+            file,
+            selected,
+            kinds,
+        } = &import.phase
+        else {
             return Err(crate::i18n::t("MIDI 尚未读取完成。").into());
+        };
+        if import.mode == MidiImportMode::NewProject && self.editor.revision != import.revision {
+            return Err(crate::i18n::t(
+                "导入期间当前工程已更改，已保留当前工程。请保存后重新打开要导入的文件。",
+            )
+            .into());
+        }
+        let handling = if import.split_voices {
+            OverlapHandling::SplitVoices
+        } else {
+            import.overlap_handling.unwrap_or(OverlapHandling::Manual)
         };
         let indices: Vec<_> = selected
             .iter()
@@ -147,7 +190,7 @@ impl App {
             MidiImportMode::NewProject => {
                 self.scripts.stop();
 
-                let (editor, summary) = Editor::from_midi(file, &indices)?;
+                let (editor, summary) = Editor::from_midi(file, &indices, kinds, handling)?;
                 self.synthesis.reset_project();
                 self.rocoflex.clear();
                 self.editor = editor;
@@ -165,7 +208,9 @@ impl App {
                 self.fill_lyrics = None;
                 summary
             }
-            MidiImportMode::Tracks => self.editor.import_midi_tracks(file, &indices)?,
+            MidiImportMode::Tracks => self
+                .editor
+                .import_midi_tracks(file, &indices, kinds, handling)?,
         };
         self.piano_collapsed = false;
         self.view.arrangement_collapsed = false;
@@ -181,11 +226,14 @@ impl App {
         }
         self.status = crate::lformat!(
             "已导入 {} 个音符到 {} 条音轨",
-            summary.notes, summary.tracks
+            summary.notes,
+            summary.tracks
         );
         if summary.split_tracks > 0 {
-            self.status
-                .push_str(&crate::lformat!(" · 重叠音符拆出 {} 条声部", summary.split_tracks));
+            self.status.push_str(&crate::lformat!(
+                " · 重叠音符拆出 {} 条声部",
+                summary.split_tracks
+            ));
         }
         Ok(())
     }

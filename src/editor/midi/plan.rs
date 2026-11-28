@@ -1,6 +1,6 @@
 use super::ImportSummary;
 use crate::{
-    midi::{MidiFile, MidiNote},
+    midi::{MidiFile, MidiNote, MidiTrackKind, OverlapHandling},
     model::{Note, Project},
 };
 use std::collections::BTreeSet;
@@ -15,6 +15,7 @@ pub(super) struct ImportPlan {
 }
 
 pub(super) struct Lane {
+    pub kind: MidiTrackKind,
     pub name: String,
     pub start: i64,
     pub end: i64,
@@ -29,9 +30,18 @@ struct PlannedLane<'a> {
 }
 
 impl ImportPlan {
-    pub fn prepare(midi: &MidiFile, selected: &[usize], project: &Project) -> Result<Self, String> {
+    pub fn prepare(
+        midi: &MidiFile,
+        selected: &[usize],
+        kinds: &[MidiTrackKind],
+        handling: OverlapHandling,
+        project: &Project,
+    ) -> Result<Self, String> {
         if selected.is_empty() {
             return Err("请选择至少一条包含音符的 MIDI 音轨".into());
+        }
+        if kinds.len() != midi.tracks.len() {
+            return Err("MIDI track types do not match the imported tracks".into());
         }
         let budget = MAX_TOTAL_TRACKS
             .checked_sub(project.tracks.len())
@@ -51,7 +61,33 @@ impl ImportPlan {
             if track.notes.is_empty() {
                 continue;
             }
-            let lanes = partition(&track.notes, budget - planned.len())?;
+            let kind = kinds[index];
+            let remaining = budget - planned.len();
+            if remaining == 0 {
+                return Err(TRACK_LIMIT_ERROR.into());
+            }
+            let mut notes = track.notes.clone();
+            for note in &notes {
+                validate(note)?;
+            }
+            if handling == OverlapHandling::Automatic {
+                crate::midi::cleanup::automatic(&mut notes);
+            }
+            let lanes = if handling == OverlapHandling::SplitVoices {
+                partition(&notes, remaining)?
+            } else {
+                notes.sort_by_key(|note| (note.onset, note.pitch));
+                vec![PlannedLane {
+                    name: String::new(),
+                    start: notes[0].onset,
+                    end: notes
+                        .iter()
+                        .map(|note| note.onset + note.duration)
+                        .max()
+                        .unwrap(),
+                    notes: notes.iter().collect(),
+                }]
+            };
             summary.notes += track.notes.len();
             summary.split_tracks += lanes.len() - 1;
             let polyphonic = lanes.len() > 1;
@@ -67,7 +103,7 @@ impl ImportPlan {
                     name.clone()
                 };
                 lane.name = unique_name(name, &mut names);
-                planned.push(lane);
+                planned.push(lane.materialize(kind));
             }
         }
         if planned.is_empty() {
@@ -76,10 +112,17 @@ impl ImportPlan {
         summary.tracks = planned.len();
 
         Ok(Self {
-            lanes: planned.into_iter().map(PlannedLane::materialize).collect(),
+            lanes: planned,
             summary,
         })
     }
+}
+
+fn validate(note: &MidiNote) -> Result<i64, String> {
+    note.onset
+        .checked_add(note.duration)
+        .filter(|_| note.onset >= 0 && note.duration > 0 && (0..=127).contains(&note.pitch))
+        .ok_or_else(|| "MIDI 音符的时间或音高超出支持范围".into())
 }
 
 fn partition(notes: &[MidiNote], budget: usize) -> Result<Vec<PlannedLane<'_>>, String> {
@@ -92,11 +135,7 @@ fn partition(notes: &[MidiNote], budget: usize) -> Result<Vec<PlannedLane<'_>>, 
     let mut available = BTreeSet::new();
     let mut lanes = Vec::<PlannedLane<'_>>::new();
     for note in ordered {
-        let end = note
-            .onset
-            .checked_add(note.duration)
-            .filter(|_| note.onset >= 0 && note.duration > 0 && (0..=127).contains(&note.pitch))
-            .ok_or("MIDI 音符的时间或音高超出支持范围")?;
+        let end = validate(note)?;
         while active.first().is_some_and(|(end, _)| *end <= note.onset) {
             let (_, index) = active.pop_first().unwrap();
             available.insert(index);
@@ -124,7 +163,7 @@ fn partition(notes: &[MidiNote], budget: usize) -> Result<Vec<PlannedLane<'_>>, 
 }
 
 impl PlannedLane<'_> {
-    fn materialize(self) -> Lane {
+    fn materialize(self, kind: MidiTrackKind) -> Lane {
         let notes = self
             .notes
             .into_iter()
@@ -139,6 +178,7 @@ impl PlannedLane<'_> {
             })
             .collect();
         Lane {
+            kind,
             name: self.name,
             start: self.start,
             end: self.end,

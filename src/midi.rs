@@ -1,6 +1,7 @@
 mod instruments;
 mod time;
 mod track;
+pub mod cleanup;
 
 use crate::model::TimeAxis;
 use midly::{Format, Timing};
@@ -12,6 +13,19 @@ const MAX_ENTRIES: usize = 4096;
 const MAX_EVENTS: usize = 2_000_000;
 const MAX_NOTES: usize = 200_000;
 const MAX_TEXT: usize = 4096;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MidiTrackKind {
+    Voice,
+    Instrument,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlapHandling {
+    Manual,
+    Automatic,
+    SplitVoices,
+}
 
 #[derive(Clone, Debug)]
 pub struct MidiFile {
