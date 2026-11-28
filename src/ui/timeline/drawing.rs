@@ -53,9 +53,32 @@ pub fn draw_ruler(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f
             Stroke::new(1.0, BEAT_LINE),
         );
     }
-    for (beat, index, _, _) in time.bars(visible_end(rect, view) + 1.0) {
+    let bars = time.bars(visible_end(rect, view) + 1.0);
+    let last_number = bars.last().map_or(1, |(_, index, _, _)| index + 1);
+    let label_width = painter
+        .layout_no_wrap(last_number.to_string(), FontId::proportional(12.0), TEXT)
+        .size()
+        .x;
+    let minimum_bar_width = bars
+        .iter()
+        .filter(|(beat, _, numerator, denominator)| {
+            *beat + f64::from(*numerator) * 4.0 / f64::from(*denominator) >= view.start
+        })
+        .map(|(_, _, numerator, denominator)| {
+            *numerator as f32 * 4.0 / *denominator as f32 * view.beat_width
+        })
+        .reduce(f32::min)
+        .unwrap_or(view.beat_width * 4.0);
+    let mut label_stride = 1_i32;
+    while minimum_bar_width * (label_stride as f32) < label_width + 8.0 {
+        label_stride *= 2;
+    }
+    for (beat, index, _, _) in bars {
         let x = x_at(rect, view, beat);
         painter.vline(x, baseline - 32.0..=baseline, Stroke::new(1.0, BAR_LINE));
+        if index % label_stride != 0 {
+            continue;
+        }
         let text =
             painter.layout_no_wrap((index + 1).to_string(), FontId::proportional(12.0), TEXT);
         let pos = pos2(x + 7.0, baseline - 25.0 - text.size().y / 2.0);
