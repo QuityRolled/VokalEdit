@@ -180,22 +180,34 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ARRANGEMENT_GRID,
     );
     if app.show_time_tracks {
+        let time_rect = Rect::from_min_size(body.min, vec2(body.width(), time_height)).intersect(body);
+        let pointer = ui.input(|i| i.pointer.hover_pos());
         for (index, text) in [crate::i18n::t("拍号"), crate::i18n::t("曲速")].into_iter().enumerate() {
             let y = header.bottom() + index as f32 * 28.0;
+            let row_band = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 28.0));
+            let row_hovered = pointer.is_some_and(|p| row_band.contains(p))
+                && !app.view_pan.is_active()
+                && app.group_gesture.is_none();
+            let fill = if row_hovered {
+                Color32::from_rgb(56, 54, 58)
+            } else {
+                PANEL
+            };
             ui.painter().rect_filled(
                 Rect::from_min_size(pos2(rect.left(), y), vec2(gutter, 28.0)),
                 0,
-                PANEL,
+                fill,
             );
-            label(ui, pos2(rect.left() + 14.0, y + 14.0), text, MUTED);
+            label(
+                ui,
+                pos2(rect.left() + 14.0, y + 14.0),
+                text,
+                if row_hovered { TEXT } else { MUTED },
+            );
             ui.painter()
                 .hline(rect.x_range(), y + 28.0, Stroke::new(1.0, EDGE));
         }
-        super::time_tracks::show(
-            app,
-            ui,
-            Rect::from_min_size(body.min, vec2(body.width(), time_height)).intersect(body),
-        );
+        super::time_tracks::show(app, ui, time_rect);
     }
     let tracks_rect = Rect::from_min_max(
         pos2(rect.left(), header.bottom() + time_height),

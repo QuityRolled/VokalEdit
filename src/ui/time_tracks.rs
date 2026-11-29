@@ -19,9 +19,21 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
         if !row.is_positive() {
             continue;
         }
-        let response = ui.interact(row, Id::new(("time-track", row_index)), Sense::click());
+        let response = ui
+            .interact(row, Id::new(("time-track", row_index)), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
         let painter = ui.painter().with_clip_rect(row);
         let time = &app.editor.project.time;
+        let pointer = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|pos| row.contains(*pos));
+        let hover = response
+            .hover_pos()
+            .or_else(|| ui.rect_contains_pointer(row).then_some(pointer).flatten())
+            .filter(|_| !app.view_pan.is_active() && app.group_gesture.is_none());
+        if hover.is_some() {
+            painter.rect_filled(row, 0, ROW_HOVER);
+        }
         let mut markers = Vec::new();
         if row_index == 0 {
             for meter in &time.meter {
@@ -35,6 +47,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
                     pos2(x + 5.0, rect.top() + ROW_HEIGHT / 2.0),
                     &format!("{}/{}", meter.numerator, meter.denominator),
                     true,
+                    hover,
                 ) {
                     markers.push((hit, Target::Meter(meter.index)));
                 }
@@ -47,10 +60,16 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
                     pos2(x + 5.0, rect.top() + ROW_HEIGHT * 1.5),
                     &format!("{:.2}", tempo.bpm),
                     false,
+                    hover,
                 ) {
                     markers.push((hit, Target::Tempo(tempo.position)));
                 }
             }
+        }
+        if let Some(pointer) = hover
+            && !markers.iter().any(|(hit, _)| hit.contains(pointer))
+        {
+            ghost(app, &painter, rect, row_index, pointer);
         }
         if response.clicked()
             && !app.view_pan.is_active()
@@ -73,7 +92,9 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
             time_edit::open(app, target);
         }
         for (hit, target) in markers {
-            let response = ui.interact(hit, Id::new(("time-event", target)), Sense::click());
+            let response = ui
+                .interact(hit, Id::new(("time-event", target)), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
             if response.clicked() && !app.view_pan.is_active() {
                 time_edit::open(app, target);
             }
@@ -82,14 +103,12 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
-fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool) -> Option<Rect> {
-    let text = painter.layout_no_wrap(text.into(), FontId::proportional(12.0), TEXT);
-    let rect = Rect::from_min_size(pos - vec2(5.0, 9.0), vec2(text.size().x + 9.0, 19.0));
-    let bounds = Rect::from_min_max(rect.min, rect.max + vec2(if flag { 7.0 } else { 0.0 }, 0.0));
-    let hit = bounds.intersect(painter.clip_rect());
-    if !hit.is_positive() {
-        return None;
-    }
+const ROW_HOVER: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
+const GHOST_FILL: Color32 = Color32::from_rgba_premultiplied(33, 33, 34, 127);
+const BADGE_HOVER_FILL: Color32 = Color32::from_rgba_premultiplied(54, 54, 55, 205);
+const GHOST_STROKE: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
+
+fn paint_badge(painter: &Painter, rect: Rect, flag: bool, fill: Color32, stroke: Stroke) {
     if flag {
         painter.add(Shape::convex_polygon(
             vec![
@@ -99,12 +118,56 @@ fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool) -> Option<Rect> 
                 rect.right_bottom(),
                 rect.left_bottom(),
             ],
-            BUTTON,
-            Stroke::NONE,
+            fill,
+            stroke,
         ));
     } else {
-        painter.rect_filled(rect, 1, BUTTON);
+        painter.rect(rect, 2, fill, stroke, StrokeKind::Inside);
     }
+}
+
+/// Preview of the event a click would create (or open) at the hovered position.
+fn ghost(app: &App, painter: &Painter, rect: Rect, row_index: usize, pointer: Pos2) {
+    let time = &app.editor.project.time;
+    let beat = beat_at(rect, &app.view.arrangement, pointer.x).max(0.0);
+    let (position, text, flag) = if row_index == 0 {
+        let (bar, start) = time.bar_at(ticks(beat));
+        let meter = time.meter_at(bar);
+        (start, format!("{}/{}", meter.numerator, meter.denominator), true)
+    } else {
+        let position = snap_arrangement_position(&app.view.arrangement, time, beat);
+        (position, format!("{:.2}", time.bpm_at(position)), false)
+    };
+    let x = x_at(rect, &app.view.arrangement, beats(position));
+    let center = rect.top() + ROW_HEIGHT * (row_index as f32 + 0.5);
+    painter.vline(
+        x,
+        Rangef::new(center - ROW_HEIGHT / 2.0, center + ROW_HEIGHT / 2.0),
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 80)),
+    );
+    let text_color = TEXT.gamma_multiply(0.85);
+    let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), text_color);
+    let body = Rect::from_min_size(pos2(x, center - 9.0), vec2(galley.size().x + 9.0, 19.0));
+    paint_badge(painter, body, flag, GHOST_FILL, Stroke::new(1.0, GHOST_STROKE));
+    painter.galley(pos2(x + 5.0, center - galley.size().y / 2.0), galley, text_color);
+}
+
+fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool, hover: Option<Pos2>) -> Option<Rect> {
+    let text = painter.layout_no_wrap(text.into(), FontId::proportional(12.0), TEXT);
+    let rect = Rect::from_min_size(pos - vec2(5.0, 9.0), vec2(text.size().x + 9.0, 19.0));
+    let bounds = Rect::from_min_max(rect.min, rect.max + vec2(if flag { 7.0 } else { 0.0 }, 0.0));
+    let hit = bounds.intersect(painter.clip_rect());
+    if !hit.is_positive() {
+        return None;
+    }
+    let hovered = hover.is_some_and(|p| hit.contains(p));
+    let fill = if hovered { BADGE_HOVER_FILL } else { BUTTON };
+    let stroke = if hovered {
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 72))
+    } else {
+        Stroke::NONE
+    };
+    paint_badge(painter, rect, flag, fill, stroke);
     painter.galley(pos2(pos.x, pos.y - text.size().y / 2.0), text, TEXT);
     Some(hit)
 }
