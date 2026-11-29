@@ -2,6 +2,7 @@ use super::LyricFrontend;
 mod relaxed;
 mod hyphens;
 mod incremental;
+mod codas;
 pub(super) use incremental::Cache;
 pub(super) mod special;
 use crate::{

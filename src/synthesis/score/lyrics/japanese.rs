@@ -2,10 +2,13 @@ use super::dictionary::{PhoneTable, Phones, WordReadings, read, unknown};
 use crate::synthesis::voice::{Result, VoiceError};
 use std::{collections::HashMap, path::Path};
 
+mod syllables;
+
 pub(super) struct Japanese {
     phones: PhoneTable,
     kana: HashMap<char, String>,
     words: WordReadings,
+    codas: HashMap<String, String>,
 }
 
 impl Japanese {
@@ -30,10 +33,20 @@ impl Japanese {
             }
         }
         let words = WordReadings::load(&directory.join("edict.txt"))?;
+        let codas = catalog
+            .for_language(crate::model::Language::Japanese)
+            .filter(|entry| entry.category == "coda")
+            .filter_map(|entry| {
+                entry.symbol.strip_prefix('-').map(|nucleus| {
+                    (nucleus.to_owned(), entry.symbol.clone())
+                })
+            })
+            .collect();
         Ok(Self {
             phones,
             kana,
             words,
+            codas,
         })
     }
 
@@ -43,18 +56,20 @@ impl Japanese {
             .split(|ch: char| ch.is_whitespace() || ch == '\'' || ch == '’')
             .filter(|s| !s.is_empty())
         {
+            let mut syllables = Vec::new();
             if token.is_ascii() {
-                result.extend(self.phones.segment(&token.to_lowercase())?);
+                syllables.extend(self.phones.segment(&token.to_lowercase())?);
             } else if token
                 .chars()
                 .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
             {
-                result.extend(self.resolve_kana(token)?);
+                syllables.extend(self.resolve_kana(token)?);
             } else {
                 for reading in self.words.resolve(token)? {
-                    result.extend(self.resolve_kana(&reading)?);
+                    syllables.extend(self.resolve_kana(&reading)?);
                 }
             }
+            result.extend(syllables::attach_codas(syllables, &self.codas));
         }
         if result.is_empty() {
             return Err(unknown(lyrics));

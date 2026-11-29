@@ -87,6 +87,9 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                 while end < rows.len() && adjacent(notes, rows, end-1, end)
                     && marker(&notes[end].lyrics).is_some() { end+=1; }
                 let pluses = (index+1..end).filter(|&i| marker(&notes[i].lyrics)==Some(Marker::Syllable)).count();
+                if pluses > 0 {
+                    super::codas::allocate_tail(&mut rows[index].syllables, pluses);
+                }
                 if pluses > 0 && rows[index].syllables.len()>1 {
                     let remaining = rows[index].syllables.split_off(1);
                     pending.extend(remaining.into_iter().map(|syllable|(syllable,rows[index].dictionary_alphabet)));
