@@ -31,13 +31,27 @@ impl PitchTrack {
             .iter()
             .map(frame_count)
             .collect::<Result<Vec<_>>>()?;
-        Self::from_phrase_with_frames(phrase, prediction, &frames)
+        Self::from_phrase_with_context(
+            phrase,
+            prediction,
+            &frames,
+            crate::synthesis::stages::f0::postprocess::NOTE_CONTEXT_FRAMES,
+        )
     }
 
     pub(crate) fn from_phrase_with_frames(
         phrase: &PreparedPhrase,
         prediction: PitchResult,
         frames: &[usize],
+    ) -> Result<Self> {
+        Self::from_phrase_with_context(phrase, prediction, frames, 0)
+    }
+
+    fn from_phrase_with_context(
+        phrase: &PreparedPhrase,
+        prediction: PitchResult,
+        frames: &[usize],
+        context_frames: usize,
     ) -> Result<Self> {
         if frames.len() != phrase.notes.len() {
             return Err(VoiceError::new(
@@ -53,7 +67,7 @@ impl PitchTrack {
                 "Rendered pitch has invalid values or timing",
             ));
         }
-        let mut segments: Vec<Range<usize>> = Vec::new();
+        let mut display_weights = vec![0.0_f32; prediction.pitch.len()];
         let mut rap_controls = Vec::new();
         let mut cursor = 0_usize;
         for (index, (note, &count)) in phrase.notes.iter().zip(frames).enumerate() {
@@ -75,12 +89,17 @@ impl PitchTrack {
                 || (!note.phones.is_empty()
                     && note.phones.iter().all(|phone| matches!(phone.as_str(), "sil" | "pau" | "br")));
             if !silent && cursor < end {
-                if let Some(previous) = segments.last_mut()
-                    && previous.end == cursor
-                {
-                    previous.end = end;
-                } else {
-                    segments.push(cursor..end);
+                let begin = cursor.saturating_sub(context_frames);
+                let stop = end.saturating_add(context_frames).min(prediction.pitch.len());
+                for (frame, weight) in display_weights.iter_mut().enumerate().take(stop).skip(begin) {
+                    let distance = if frame < cursor {
+                        cursor - frame
+                    } else {
+                        frame.saturating_sub(end)
+                    };
+                    // SV2's computed-pitch view uses exponential note-context
+                    // weights and publishes only frames with total weight >= .01.
+                    *weight += (-0.5 * distance as f32).exp();
                 }
             }
             cursor = end;
@@ -89,6 +108,19 @@ impl PitchTrack {
             return Err(VoiceError::new(
                 "Rendered pitch does not cover the prepared note timeline",
             ));
+        }
+        let mut segments: Vec<Range<usize>> = Vec::new();
+        for (frame, weight) in display_weights.into_iter().enumerate() {
+            if weight < 0.01 {
+                continue;
+            }
+            if let Some(previous) = segments.last_mut()
+                && previous.end == frame
+            {
+                previous.end += 1;
+            } else {
+                segments.push(frame..frame + 1);
+            }
         }
         Ok(Self {
             start_seconds: phrase.start_seconds,
