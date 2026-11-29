@@ -8,6 +8,7 @@ pub(super) struct ContextNotes {
     pub start_seconds: f64,
     pub notes: Vec<ScoreNote>,
     pub has_alignment_prefix: bool,
+    pub f0_short_rests: Vec<super::legato::FoldedRest>,
 }
 
 pub(super) fn padded(score: &ExplicitScore, family: VoiceFamily, default_language: &str) -> Result<ContextNotes> {
@@ -18,6 +19,7 @@ pub(super) fn padded(score: &ExplicitScore, family: VoiceFamily, default_languag
             let mut context = padded_sv2(score);
 
             if family == VoiceFamily::Sv2 {
+                context.f0_short_rests = super::legato::fold_short_rests(&mut context.notes)?;
                 let trailing = context.notes.len().checked_sub(1);
                 let leading_count = 1 + usize::from(context.has_alignment_prefix);
                 for (index, note) in context.notes.iter_mut().enumerate() {
@@ -37,6 +39,7 @@ fn padded_sv1(score: &ExplicitScore) -> ContextNotes {
             start_seconds: score.start_seconds,
             notes: Vec::new(),
             has_alignment_prefix: false,
+            f0_short_rests: Vec::new(),
         };
     };
     let last = score.notes.last().expect("nonempty score");
@@ -53,6 +56,7 @@ fn padded_sv1(score: &ExplicitScore) -> ContextNotes {
             / f64::from(SAMPLE_RATE),
         notes,
         has_alignment_prefix: false,
+        f0_short_rests: Vec::new(),
     }
 }
 
@@ -62,6 +66,7 @@ fn padded_sv2(score: &ExplicitScore) -> ContextNotes {
             start_seconds: score.start_seconds,
             notes: Vec::new(),
             has_alignment_prefix: false,
+            f0_short_rests: Vec::new(),
         };
     };
     let last = score.notes.last().expect("nonempty score");
@@ -83,6 +88,7 @@ fn padded_sv2(score: &ExplicitScore) -> ContextNotes {
         start_seconds: aligned,
         notes,
         has_alignment_prefix: false,
+        f0_short_rests: Vec::new(),
     }
 }
 

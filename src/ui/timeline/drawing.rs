@@ -1,4 +1,4 @@
-use super::{Viewport, grid_step, x_at};
+use super::{Viewport, x_at};
 use crate::{
     model::{TimeAxis, beats},
     ui::theme::{EDGE, TEXT},
@@ -14,7 +14,10 @@ fn visible_end(rect: Rect, view: &Viewport) -> f64 {
 }
 
 fn visible_steps(rect: Rect, view: &Viewport, step: f64) -> impl Iterator<Item = f64> {
-    let step = grid_step(view, step);
+    let mut step = step;
+    while step * f64::from(view.beat_width) < 12.0 {
+        step *= 2.0;
+    }
     let start = (view.start / step).floor() as i64;
     let count = ((visible_end(rect, view) - view.start) / step).ceil() as i64 + 2;
     (start..start + count).map(move |i| i as f64 * step)
@@ -22,23 +25,25 @@ fn visible_steps(rect: Rect, view: &Viewport, step: f64) -> impl Iterator<Item =
 
 pub fn grid(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f64) {
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    for beat in visible_steps(rect, view, step) {
-        let whole = (beat - beat.round()).abs() < 1e-5;
-        painter.vline(
-            x_at(rect, view, beat),
-            rect.y_range(),
-            Stroke::new(
-                if whole { 1.0 } else { 0.75 },
-                if whole { BEAT_LINE } else { SUBDIVISION_LINE },
-            ),
-        );
+    if view.beat_width >= 12.0 {
+        for beat in visible_steps(rect, view, step) {
+            let whole = (beat - beat.round()).abs() < 1e-5;
+            painter.vline(
+                x_at(rect, view, beat),
+                rect.y_range(),
+                Stroke::new(
+                    if whole { 1.0 } else { 0.75 },
+                    if whole { BEAT_LINE } else { SUBDIVISION_LINE },
+                ),
+            );
+        }
     }
-    for (beat, _, _, _) in time.bars(visible_end(rect, view) + 1.0) {
-        painter.vline(
-            x_at(rect, view, beat),
-            rect.y_range(),
-            Stroke::new(1.0, BAR_LINE),
-        );
+    let bars = time.bars(visible_end(rect, view) + 1.0);
+    let stride = bar_stride(&bars, view, 12.0);
+    for (beat, index, _, _) in bars {
+        if index % stride == 0 {
+            painter.vline(x_at(rect, view, beat), rect.y_range(), Stroke::new(1.0, BAR_LINE));
+        }
     }
 }
 
@@ -46,21 +51,43 @@ pub fn draw_ruler(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
 
     let baseline = rect.bottom();
-    for beat in visible_steps(rect, view, step) {
-        painter.vline(
-            x_at(rect, view, beat),
-            baseline - 16.0..=baseline,
-            Stroke::new(1.0, BEAT_LINE),
-        );
+    if view.beat_width >= 12.0 {
+        for beat in visible_steps(rect, view, step) {
+            painter.vline(
+                x_at(rect, view, beat),
+                baseline - 16.0..=baseline,
+                Stroke::new(1.0, BEAT_LINE),
+            );
+        }
     }
     let bars = time.bars(visible_end(rect, view) + 1.0);
     let last_number = bars.last().map_or(1, |(_, index, _, _)| index + 1);
     let label_width = painter
         .layout_no_wrap(last_number.to_string(), FontId::proportional(12.0), TEXT)
-        .size()
-        .x;
-    let minimum_bar_width = bars
-        .iter()
+        .size().x;
+    let label_stride = bar_stride(&bars, view, label_width + 14.0);
+    let line_stride = bar_stride(&bars, view, 12.0);
+    for (beat, index, _, _) in bars {
+        let x = x_at(rect, view, beat);
+        if index % line_stride == 0 {
+            let top = if index % label_stride == 0 { rect.top() + 8.0 } else { baseline - 16.0 };
+            painter.vline(x, top..=baseline, Stroke::new(1.0, BAR_LINE));
+        }
+        if index % label_stride != 0 {
+            continue;
+        }
+        let text =
+            painter.layout_no_wrap((index + 1).to_string(), FontId::proportional(12.0), TEXT);
+        let pos = pos2(x + 7.0, rect.top() + 7.0);
+        if Rect::from_min_size(pos, text.size()).intersects(painter.clip_rect()) {
+            painter.galley(pos, text, TEXT);
+        }
+    }
+    painter.hline(rect.x_range(), baseline, Stroke::new(1.0, EDGE));
+}
+
+fn bar_stride(bars: &[(f64, i32, u32, u32)], view: &Viewport, minimum_spacing: f32) -> i32 {
+    let minimum_bar_width = bars.iter()
         .filter(|(beat, _, numerator, denominator)| {
             *beat + f64::from(*numerator) * 4.0 / f64::from(*denominator) >= view.start
         })
@@ -69,24 +96,11 @@ pub fn draw_ruler(ui: &Ui, rect: Rect, view: &Viewport, time: &TimeAxis, step: f
         })
         .reduce(f32::min)
         .unwrap_or(view.beat_width * 4.0);
-    let mut label_stride = 1_i32;
-    while minimum_bar_width * (label_stride as f32) < label_width + 8.0 {
-        label_stride *= 2;
+    let mut stride = 1_i32;
+    while minimum_bar_width * (stride as f32) < minimum_spacing {
+        stride *= 2;
     }
-    for (beat, index, _, _) in bars {
-        let x = x_at(rect, view, beat);
-        painter.vline(x, baseline - 32.0..=baseline, Stroke::new(1.0, BAR_LINE));
-        if index % label_stride != 0 {
-            continue;
-        }
-        let text =
-            painter.layout_no_wrap((index + 1).to_string(), FontId::proportional(12.0), TEXT);
-        let pos = pos2(x + 7.0, baseline - 25.0 - text.size().y / 2.0);
-        if Rect::from_min_size(pos, text.size()).intersects(painter.clip_rect()) {
-            painter.galley(pos, text, TEXT);
-        }
-    }
-    painter.hline(rect.x_range(), baseline, Stroke::new(1.0, EDGE));
+    stride
 }
 
 pub fn playhead_line(ui: &Ui, rect: Rect, view: &Viewport, position: i64) {

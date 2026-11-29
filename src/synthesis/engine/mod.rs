@@ -1,4 +1,5 @@
 mod acoustics;
+mod articulation;
 mod components;
 mod ensemble;
 mod ensemble_pitch;

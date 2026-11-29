@@ -97,7 +97,9 @@ pub(super) fn prepare_acoustics_with_host(
                 prepared_phrase.voice_parameters.consonant_duration)?;
         }
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
+        crate::synthesis::engine::articulation::restore(&mut prepared_phrase, &mut duration)?;
     }
+    let phrase = &prepared_phrase;
     if duration
         .prediction
         .phones
@@ -185,6 +187,7 @@ pub(super) fn prepare_acoustics_with_host(
         }
         VoiceFamily::Sv2 => {
             let stage = F0Stage::prepare(voice.model("f0")?, voice.speaker)?;
+            let pitch_seeds: Vec<_> = phrase.retake_seeds.iter().map(|seeds| seeds.map(|seeds| seeds.pitch)).collect();
             let features = stage.prepare_features(&phrase.notes, &phones)?;
             let controls = crate::synthesis::engine::pitch::sv2_controls(phrase)?;
             let expressiveness = crate::synthesis::engine::pitch::expressiveness(

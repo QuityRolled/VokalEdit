@@ -94,6 +94,7 @@ pub struct PreparedPhrase {
 
     pub records: Vec<DurationRecord>,
     pub notes: Vec<FrontendNote>,
+    pub(crate) f0_short_rests: Vec<super::legato::FoldedRest>,
 
     pub source_note_ids: Vec<Option<u64>>,
 
@@ -137,6 +138,7 @@ impl ExplicitScore {
             start_seconds,
             notes: source,
             has_alignment_prefix,
+            f0_short_rests,
         } = super::context::padded(self, family, default_language)?;
         let mut records = Vec::with_capacity(source.len());
         let mut notes = Vec::with_capacity(source.len());
@@ -271,6 +273,7 @@ impl ExplicitScore {
             performance_controls: None,
             records,
             notes,
+            f0_short_rests,
             source_note_ids: source.iter().map(|note| note.source_note_id).collect(),
             phone_sources,
             phoneme_controls:Default::default(),

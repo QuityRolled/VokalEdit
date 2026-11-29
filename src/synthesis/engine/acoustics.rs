@@ -1,5 +1,5 @@
 pub(super) mod conditioning;
-mod prepare;
+pub(super) mod prepare;
 
 pub use prepare::prepare_acoustics;
 

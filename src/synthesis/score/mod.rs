@@ -1,4 +1,5 @@
 mod context;
+pub(crate) mod legato;
 mod automation;
 mod lyrics;
 mod options;

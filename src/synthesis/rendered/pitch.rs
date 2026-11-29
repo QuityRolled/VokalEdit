@@ -71,8 +71,9 @@ impl PitchTrack {
                 }
             }
 
-            let silent = note.phones.len() == 1
-                && (note.kind == 1 || matches!(note.phones[0].as_str(), "sil" | "pau" | "br"));
+            let silent = note.kind == 1
+                || (!note.phones.is_empty()
+                    && note.phones.iter().all(|phone| matches!(phone.as_str(), "sil" | "pau" | "br")));
             if !silent && cursor < end {
                 if let Some(previous) = segments.last_mut()
                     && previous.end == cursor
