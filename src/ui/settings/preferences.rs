@@ -19,6 +19,7 @@ pub struct Preferences {
     pub looping: bool,
     pub follow_playhead: bool,
     pub sync_note_parameters: bool,
+    pub auto_detect_tempo: bool,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
     pub recent_projects: Vec<std::path::PathBuf>,
 }
@@ -40,6 +41,7 @@ impl Default for Preferences {
             looping: false,
             follow_playhead: true,
             sync_note_parameters: false,
+            auto_detect_tempo: false,
             rocoflex: Default::default(),
             recent_projects: Vec::new(),
         }

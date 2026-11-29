@@ -2,6 +2,7 @@ use super::App;
 use crate::model::{AudioClip, EntityId};
 use eframe::egui::Context;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
 pub(super) const EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "ogg", "aif", "aiff"];
 
@@ -15,6 +16,11 @@ pub struct AudioImport {
     pub track: EntityId,
     path: PathBuf,
     onset: f64,
+}
+
+pub struct TempoDetection {
+    track: EntityId,
+    rx: mpsc::Receiver<rynthv::audio_analysis::TempoAnalysis>,
 }
 
 impl App {
@@ -68,7 +74,7 @@ impl App {
         self.status = crate::i18n::t("正在导入伴奏…").into();
     }
 
-    pub(super) fn poll_audio_import(&mut self) {
+    pub(super) fn poll_audio_import(&mut self, ctx: &Context) {
         let Some(import) = &self.audio_import else {
             return;
         };
@@ -100,17 +106,349 @@ impl App {
         }
         let duration = asset.audio.duration_seconds();
         let import = self.audio_import.take().unwrap();
+        let track_id = import.track;
         self.editor.set_audio_clip(
-            import.track,
+            track_id,
             Some(AudioClip {
                 path: import.path,
                 onset_seconds: import.onset,
                 duration_seconds: duration,
                 trim_begin_seconds: None,
                 trim_end_seconds: None,
+                bpm: 0.0,
+                alternative_bpms: Vec::new(),
+                beat_locations: Vec::new(),
             }),
         );
         self.synthesis.instrumentals.finish_import();
         self.status = crate::i18n::t("伴奏已导入，可拖动片段调整位置").into();
+        if self.preferences.auto_detect_tempo {
+            self.detect_track_tempo(track_id, ctx);
+        }
     }
+
+    pub fn target_audio_track(&self) -> Option<EntityId> {
+        let current = self.editor.current_track();
+        if current.is_instrumental()
+            && current
+                .instrumental
+                .as_ref()
+                .and_then(|i| i.clip.as_ref())
+                .is_some()
+        {
+            return Some(current.id);
+        }
+        self.editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| {
+                t.is_instrumental()
+                    && t.instrumental
+                        .as_ref()
+                        .and_then(|i| i.clip.as_ref())
+                        .is_some()
+            })
+            .map(|t| t.id)
+    }
+
+    pub fn detect_track_tempo(&mut self, track_id: EntityId, ctx: &Context) {
+        let Some(clip) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .and_then(|t| t.instrumental.as_ref())
+            .and_then(|i| i.clip.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) else {
+            self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
+            self.status = crate::i18n::t("音频仍在加载中，请稍候重试").into();
+            return;
+        };
+        let audio = asset.audio.clone();
+        let onset = clip.onset_seconds;
+        let wake = ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let analysis = rynthv::audio_analysis::detect_tempo(&audio, onset);
+            let _ = tx.send(analysis);
+            wake.request_repaint();
+        });
+        self.tempo_detection = Some(TempoDetection {
+            track: track_id,
+            rx,
+        });
+        self.status = crate::i18n::t("正在检测曲速…").into();
+    }
+
+    pub fn poll_tempo_detection(&mut self) {
+        let Some(job) = &self.tempo_detection else {
+            return;
+        };
+        let Ok(analysis) = job.rx.try_recv() else {
+            return;
+        };
+        let track_id = job.track;
+        if self.editor.is_editing() {
+            return;
+        }
+        self.tempo_detection = None;
+        let Some(track) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == track_id)
+        else {
+            return;
+        };
+        if !track.is_instrumental() {
+            return;
+        }
+        self.editor.begin(crate::i18n::t("检测曲速"));
+        if let Some(clip) = self
+            .editor
+            .project
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == track_id)
+            .and_then(|t| t.instrumental.as_mut())
+            .and_then(|i| i.clip.as_mut())
+        {
+            clip.bpm = analysis.bpm;
+            clip.alternative_bpms = analysis.alternative_bpms;
+            clip.beat_locations = analysis.beat_locations;
+        }
+        self.editor.finish();
+        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已检测到曲速"), analysis.bpm);
+    }
+
+    pub fn select_detected_tempo(&mut self, track_id: EntityId, bpm_hint: f64) {
+        if self.editor.is_editing() {
+            return;
+        }
+        let Some(clip) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == track_id)
+            .and_then(|t| t.instrumental.as_ref())
+            .and_then(|i| i.clip.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let (refined_bpm, beat_locations) =
+            if let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) {
+                rynthv::audio_analysis::track_beats_for_bpm(
+                    &asset.audio,
+                    bpm_hint,
+                    clip.onset_seconds,
+                )
+            } else {
+                (bpm_hint, clip.beat_locations)
+            };
+        self.editor.begin(crate::i18n::t("选择曲速"));
+        if let Some(target_clip) = self
+            .editor
+            .project
+            .tracks
+            .iter_mut()
+            .find(|t| t.id == track_id)
+            .and_then(|t| t.instrumental.as_mut())
+            .and_then(|i| i.clip.as_mut())
+        {
+            target_clip.bpm = refined_bpm;
+            target_clip.beat_locations = beat_locations;
+        }
+        self.editor.finish();
+        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已选择曲速"), refined_bpm);
+    }
+
+    pub fn apply_tempo_to_project(&mut self, bpm: f64) {
+        match self.editor.set_tempo(0, bpm) {
+            Ok(()) => {
+                self.status = format!("{}: {:.2} BPM", crate::i18n::t("已应用到工程曲速"), bpm);
+            }
+            Err(error) => {
+                self.error = Some(error);
+            }
+        }
+    }
+
+    pub fn open_extract_notes(&mut self, track_id: EntityId, ctx: &Context) {
+        let Some(track) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == track_id)
+        else {
+            return;
+        };
+        let Some(_clip) = track.instrumental.as_ref().and_then(|i| i.clip.as_ref()) else {
+            return;
+        };
+        self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
+        self.extract_notes = Some(ExtractNotesState {
+            track_id,
+            track_name: track.name.clone(),
+            options: rynthv::audio_analysis::ExtractNotesOptions::default(),
+            phase: ExtractNotesPhase::Ready,
+            error: None,
+        });
+    }
+
+    pub fn begin_extract_notes(&mut self, ctx: &Context) {
+        let Some(mut state) = self.extract_notes.take() else {
+            return;
+        };
+        let Some(clip) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == state.track_id)
+            .and_then(|t| t.instrumental.as_ref())
+            .and_then(|i| i.clip.as_ref())
+            .cloned()
+        else {
+            return;
+        };
+        let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) else {
+            self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
+            state.error = Some("音频仍在加载中，请稍候重试".into());
+            self.extract_notes = Some(state);
+            return;
+        };
+        let mut audio = (*asset.audio).clone();
+        // Honor track clip timing so extracted notes align to project timeline
+        if let Ok(shifted) = crate::synthesis::audio::RenderedAudio::new(
+            audio.sample_rate(),
+            clip.onset_seconds,
+            audio.layout(),
+            audio.samples().to_vec(),
+        ) {
+            audio = shifted;
+        }
+        let options = state.options.clone();
+        let wake = ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let result = rynthv::audio_analysis::extract_notes_from_audio(&audio, &options);
+            let _ = tx.send(result);
+            wake.request_repaint();
+        });
+        state.error = None;
+        state.phase = ExtractNotesPhase::Running(rx);
+        self.extract_notes = Some(state);
+        self.status = crate::i18n::t("正在从音频提取音符…").into();
+    }
+
+    pub fn poll_extract_notes(&mut self) {
+        let Some(mut state) = self.extract_notes.take() else {
+            return;
+        };
+        let ExtractNotesPhase::Running(rx) = &state.phase else {
+            self.extract_notes = Some(state);
+            return;
+        };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => {
+                self.extract_notes = Some(state);
+                return;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                state.phase = ExtractNotesPhase::Ready;
+                state.error = Some("音符提取线程意外中止".into());
+                self.extract_notes = Some(state);
+                return;
+            }
+        };
+        match result {
+            Err(error) => {
+                state.phase = ExtractNotesPhase::Ready;
+                state.error = Some(error);
+                self.extract_notes = Some(state);
+            }
+            Ok(score) => {
+                if self.editor.is_editing() {
+                    self.extract_notes = Some(state);
+                    return;
+                }
+                let count = score.notes.len();
+                self.editor.begin(crate::i18n::t("从音频提取音符"));
+                let mut track = crate::model::Track::new(self.editor.project.tracks.len());
+                track.name = crate::i18n::t("从音频提取").into();
+                track.disp_color = self.editor.project.next_track_color();
+                if let Some(obj) = track.main_ref.database.as_object_mut() {
+                    let lang = score.detected_language.to_project_language();
+                    obj.insert("language".into(), serde_json::json!(lang.id()));
+                    obj.insert("phoneset".into(), serde_json::json!(lang.phone_set()));
+                }
+                for item in &score.notes {
+                    let onset_b = self
+                        .editor
+                        .project
+                        .time
+                        .position_at(item.onset_seconds)
+                        .max(0);
+                    let end_b = self
+                        .editor
+                        .project
+                        .time
+                        .position_at(item.onset_seconds + item.duration_seconds);
+                    let dur_b = (end_b - onset_b).max(crate::model::QUARTER / 16);
+                    let mut note = crate::model::Note::new(onset_b, dur_b, item.midi_pitch);
+                    if item.detune_cents != 0 {
+                        note.attributes
+                            .insert("detune".into(), serde_json::json!(item.detune_cents));
+                    }
+                    note.lyrics = item.lyric.clone();
+                    track.main_group.notes.push(note);
+                }
+                if !score.pitch_curve_cents.is_empty() {
+                    let auto = track
+                        .main_group
+                        .automation_mut(&crate::model::Parameter::Pitch);
+                    let mut last_b: Option<i64> = None;
+                    for &(sec, cents) in &score.pitch_curve_cents {
+                        let b = self.editor.project.time.position_at(sec).max(0);
+                        if last_b.is_none_or(|prev| b > prev) {
+                            auto.points.push((b, cents));
+                            last_b = Some(b);
+                        }
+                    }
+                }
+                self.editor.track = track.id;
+                self.editor.reference = None;
+                self.editor.selected.clear();
+                self.editor.selected_tracks = std::collections::BTreeSet::from([track.id]);
+                self.editor.track_anchor = track.id;
+                self.editor.project.tracks.push(track);
+                self.editor.finish();
+                self.status = crate::lformat!("已提取 {} 个音符", count);
+            }
+        }
+    }
+}
+
+pub struct ExtractNotesState {
+    pub track_id: EntityId,
+    pub track_name: String,
+    pub options: rynthv::audio_analysis::ExtractNotesOptions,
+    pub phase: ExtractNotesPhase,
+    pub error: Option<String>,
+}
+
+pub enum ExtractNotesPhase {
+    Ready,
+    Running(mpsc::Receiver<Result<rynthv::audio_analysis::ExtractedScore, String>>),
 }

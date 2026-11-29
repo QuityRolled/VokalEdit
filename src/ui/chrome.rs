@@ -173,8 +173,18 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
         ui.menu_button(crate::i18n::t("自动处理"), |ui| {
             item(ui, crate::i18n::t("装饰所选音符"), "", false);
             super::retakes::commands(app, ui);
-            item(ui, crate::i18n::t("从音频提取音符"), "", false);
-            item(ui, crate::i18n::t("检测曲速"), "", false);
+            let audio_track = app.target_audio_track();
+            let can_analyze = audio_track.is_some() && !app.editor.is_editing();
+            if item(ui, crate::i18n::t("从音频提取音符…"), "", can_analyze) {
+                if let Some(track_id) = audio_track {
+                    app.open_extract_notes(track_id, ui.ctx());
+                }
+            }
+            if item(ui, crate::i18n::t("检测曲速"), "", can_analyze) {
+                if let Some(track_id) = audio_track {
+                    app.detect_track_tempo(track_id, ui.ctx());
+                }
+            }
         });
         ui.menu_button(crate::i18n::t("项目"), |ui| {
             if item(ui, crate::i18n::t("添加歌声音轨…"), "", true) {

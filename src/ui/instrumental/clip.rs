@@ -164,5 +164,62 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
             app.editor.set_audio_clip(track.id, None);
             ui.close();
         }
+        ui.separator();
+        if ui
+            .add_enabled(
+                !app.editor.is_editing(),
+                Button::new(crate::i18n::t("从音频提取音符…")),
+            )
+            .clicked()
+        {
+            app.open_extract_notes(track.id, ui.ctx());
+            ui.close();
+        }
+        if ui
+            .add_enabled(
+                !app.editor.is_editing(),
+                Button::new(crate::i18n::t("检测曲速")),
+            )
+            .clicked()
+        {
+            app.detect_track_tempo(track.id, ui.ctx());
+            ui.close();
+        }
+        if !clip.alternative_bpms.is_empty() {
+            ui.separator();
+            ui.label(
+                eframe::egui::RichText::new(crate::i18n::t("检测到的曲速"))
+                    .small()
+                    .weak(),
+            );
+            for &alt_bpm in &clip.alternative_bpms {
+                let selected = clip.bpm > 0.0 && (alt_bpm - clip.bpm).abs() < 0.01;
+                if ui
+                    .add_enabled(
+                        !app.editor.is_editing(),
+                        eframe::egui::Button::selectable(selected, format!("{alt_bpm:.2} BPM")),
+                    )
+                    .clicked()
+                {
+                    app.select_detected_tempo(track.id, alt_bpm);
+                    ui.close();
+                }
+            }
+            if clip.bpm > 0.0
+                && ui
+                    .add_enabled(
+                        !app.editor.is_editing(),
+                        eframe::egui::Button::new(format!(
+                            "{} ({:.2} BPM)",
+                            crate::i18n::t("应用到工程曲速"),
+                            clip.bpm
+                        )),
+                    )
+                    .clicked()
+            {
+                app.apply_tempo_to_project(clip.bpm);
+                ui.close();
+            }
+        }
     });
 }

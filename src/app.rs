@@ -7,6 +7,7 @@ mod project_save;
 mod transport_preferences;
 mod voice;
 pub use midi::{MidiImport, MidiImportMode, MidiImportPhase};
+pub use instrumental::ExtractNotesPhase;
 
 fn blank_project(instrument: bool)->Project {
     let mut project=Project::default();
@@ -74,6 +75,8 @@ pub struct App {
     pub group_gesture: Option<ui::group_edit::GroupGesture>,
     pub audio_drag: Option<ui::instrumental::AudioDrag>,
     pub audio_import: Option<instrumental::AudioImport>,
+    pub tempo_detection: Option<instrumental::TempoDetection>,
+    pub extract_notes: Option<instrumental::ExtractNotesState>,
     pub midi_import: Option<MidiImport>,
     project_import: Option<project_import::Import>,
     dropped_project: Option<PathBuf>,
@@ -171,6 +174,8 @@ impl App {
             group_gesture: None,
             audio_drag: None,
             audio_import: None,
+            tempo_detection: None,
+            extract_notes: None,
             midi_import: None,
             project_import: None,
             dropped_project:None,
@@ -415,7 +420,9 @@ impl eframe::App for App {
         }
         ui::piano::begin_keyboard_frame(self, &ctx);
         self.synthesis.poll();
-        self.poll_audio_import();
+        self.poll_audio_import(&ctx);
+        self.poll_tempo_detection();
+        self.poll_extract_notes();
         self.poll_midi_import();
         self.poll_project_import(&ctx);
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().map(|f|f.path().to_path_buf()).collect::<Vec<_>>());
@@ -540,6 +547,7 @@ impl eframe::App for App {
             ui::scripts::dialog(self,&ctx);
             ui::time_edit::show(self, &ctx);
             ui::fill_lyrics::show(self, &ctx);
+            ui::extract_notes::show(self, &ctx);
             ui::midi_import::show(self, &ctx);
         }
         self.view_pan.end_frame(&ctx);

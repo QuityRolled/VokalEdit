@@ -14,6 +14,28 @@ pub(super) fn load(project: &mut Project) -> Result<(), String> {
         } else {
             let duration_seconds = audio.and_then(|a| a.get("duration"))
                 .and_then(Value::as_f64).ok_or("伴奏文件缺少有效时长")?;
+            let bpm = audio.and_then(|a| a.get("bpm"))
+                .and_then(Value::as_f64)
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(0.0);
+            let alternative_bpms = audio.and_then(|a| a.get("alternativeBPMs"))
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_f64)
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let beat_locations = audio.and_then(|a| a.get("beatLocations"))
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_f64)
+                        .filter(|v| v.is_finite())
+                        .collect()
+                })
+                .unwrap_or_default();
             Some(AudioClip {
                 path: PathBuf::from(filename),
                 onset_seconds: project.time.seconds_at(track.main_ref.blick_offset),
@@ -22,6 +44,9 @@ pub(super) fn load(project: &mut Project) -> Result<(), String> {
                     .then(||project.time.seconds_at(track.main_ref.blick_absolute_begin)),
                 trim_end_seconds: (track.main_ref.blick_absolute_end != -1)
                     .then(||project.time.seconds_at(track.main_ref.blick_absolute_end)),
+                bpm,
+                alternative_bpms,
+                beat_locations,
             })
         };
         track.instrumental = Some(InstrumentalTrack { clip });
@@ -53,9 +78,15 @@ pub(super) fn save(project: &mut Project) {
             } else { track.main_ref.blick_absolute_end=-1; }
             audio["filename"] = json!(clip.path);
             audio["duration"] = json!(clip.duration_seconds);
+            audio["bpm"] = json!(clip.bpm);
+            audio["alternativeBPMs"] = json!(clip.alternative_bpms);
+            audio["beatLocations"] = json!(clip.beat_locations);
         } else {
             audio["filename"] = json!("");
             audio["duration"] = json!(0.0);
+            audio["bpm"] = json!(0.0);
+            audio["alternativeBPMs"] = json!([]);
+            audio["beatLocations"] = json!([]);
         }
         track.main_ref.extra.insert("audio".into(), audio);
     }

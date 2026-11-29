@@ -18,6 +18,12 @@ pub struct AudioClip {
     pub trim_begin_seconds: Option<f64>,
     #[serde(default)]
     pub trim_end_seconds: Option<f64>,
+    #[serde(default)]
+    pub bpm: f64,
+    #[serde(default, rename = "alternativeBPMs")]
+    pub alternative_bpms: Vec<f64>,
+    #[serde(default)]
+    pub beat_locations: Vec<f64>,
 }
 
 impl AudioClip {

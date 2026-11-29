@@ -79,7 +79,7 @@ impl Imported {
             self.project.tracks.push(Track::new(self.project.tracks.len()));
             let track=self.project.tracks.last_mut().unwrap();
             track.name=file.track_name;
-            track.instrumental=Some(InstrumentalTrack{clip:Some(AudioClip{path,onset_seconds,duration_seconds:duration,trim_begin_seconds:None,trim_end_seconds:None})});
+            track.instrumental=Some(InstrumentalTrack{clip:Some(AudioClip{path,onset_seconds,duration_seconds:duration,trim_begin_seconds:None,trim_end_seconds:None,bpm:0.0,alternative_bpms:Vec::new(),beat_locations:Vec::new()})});
             track.mixer.insert("mute".into(),file.muted.into());
             if let Some(region)=file.region {track.extra.insert("vprSourceRegion".into(),region);}
         }

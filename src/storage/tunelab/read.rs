@@ -105,6 +105,9 @@ pub(super) fn project(source: Value) -> Result<Project> {
                     duration_seconds: (stop - source_start).max(1. / 48000.),
                     trim_begin_seconds: Some(p.time.seconds_at(anchor + start)),
                     trim_end_seconds: Some(stop),
+                    bpm: 0.0,
+                    alternative_bpms: Vec::new(),
+                    beat_locations: Vec::new(),
                 });
                 let t = &mut p.tracks[index];
                 t.instrumental = Some(InstrumentalTrack { clip });
