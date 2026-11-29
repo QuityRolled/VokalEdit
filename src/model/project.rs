@@ -24,6 +24,20 @@ pub struct Note {
     pub extra: Extra,
 }
 impl Note {
+    pub fn phoneme_edited(&self, index: usize) -> bool {
+        let Some(attributes) = self.attributes.get("phonemes")
+            .and_then(Value::as_array)
+            .and_then(|rows| rows.get(index))
+            .and_then(Value::as_object)
+        else {
+            return false;
+        };
+        ["leftOffset", "activity", "position"].iter()
+            .any(|key| attributes.get(*key).and_then(Value::as_f64).is_some())
+            || attributes.get("strength").and_then(Value::as_f64)
+                .is_some_and(|strength| strength != 0.0)
+    }
+
     pub fn has_legacy_phonemes(&self) -> bool {
         !self.phonemes.is_empty() && self.extra.get("rynthvLegacyPhonemes")
             .and_then(Value::as_str) == Some(self.phonemes.as_str())

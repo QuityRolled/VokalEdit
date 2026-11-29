@@ -105,7 +105,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         Align2::CENTER_CENTER,
                         &phone.token,
                         FontId::proportional(12.0),
-                        if active { TEXT } else { MUTED },
+                        if note.phoneme_edited(source.phone_index) { GREEN }
+                            else if active { TEXT } else { MUTED },
                     );
                 let cell = Cell {
                     phone,
