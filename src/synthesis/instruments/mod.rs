@@ -1,4 +1,5 @@
 mod backend;
+pub mod controller;
 mod native;
 mod runtime;
 mod mixing;

@@ -3,6 +3,7 @@ pub(crate) mod context;
 pub(crate) mod encoding;
 pub mod frontend;
 mod heads;
+pub(crate) mod provider;
 mod sampling;
 #[cfg(feature = "acoustic-diagnostic")]
 pub mod diagnostic;
@@ -11,7 +12,7 @@ use crate::synthesis::voice::{
     DURATION_ROOT_TYPE_ID, DurationConfiguration, PreparedModule, PreparedTree, Result, VoiceError,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub use frontend::{DurationNote, DurationRecord, ExplicitPhone, PhoneDuration, PhoneFeatures};
 
@@ -32,7 +33,7 @@ pub struct DurationStage<'a> {
     speaker: Option<usize>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct DurationPrediction {
     pub phones: Vec<PhoneFeatures>,
     pub scalars: Vec<f32>,
@@ -42,7 +43,7 @@ pub struct DurationPrediction {
     pub impulse_positions: Vec<f32>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct DurationResult {
     pub durations: Vec<PhoneDuration>,
 

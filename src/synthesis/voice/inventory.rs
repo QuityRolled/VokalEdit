@@ -1,6 +1,7 @@
 mod inspect;
 mod nofs;
 mod styles;
+mod shared_duration;
 
 use std::{
     collections::BTreeMap,
@@ -150,12 +151,14 @@ impl VoiceInventory {
                     .configuration
                     .as_ref()
                     .ok_or_else(|| VoiceError::new("Voice configuration is missing"))?;
-                Ok(Arc::new(PreparedVoice::new(
+                let mut voice = PreparedVoice::new(
                     files,
                     configuration.family,
                     configuration.f0_enhancement,
                     configuration.speakers.clone(),
-                ).with_vocoder_override(self.vocoder_override.clone())
+                );
+                shared_duration::attach(&mut voice)?;
+                Ok(Arc::new(voice.with_vocoder_override(self.vocoder_override.clone())
                 .with_acoustic_version(&configuration.version)
                 .with_vocal_modes(Some(configuration.vocal_mode_names().to_vec()))?))
             })

@@ -4,7 +4,6 @@ use crate::synthesis::{
     score::PreparedPhrase,
     stages::{
         compatible_duration::CompatibleDurationStage,
-        duration::DurationStage,
         f0::{F0Stage, PitchInputControls, TimedPhone},
         sv1_duration::Sv1DurationStage,
         timbre::TimbreNetwork,
@@ -83,19 +82,12 @@ pub(super) fn prepare_acoustics_with_host(
             models::required_identity(duration_identity)?,
         )?
         .predict_explicit(&phrase.records)?,
-        VoiceFamily::Sv2 => DurationStage::prepare(
-            voice.model("duration")?,
-            models::required_identity(duration_identity)?,
-            voice.speaker,
-        )?
-        .predict_explicit_seeded(&phrase.records, &duration_seeds)?,
+        VoiceFamily::Sv2 => voice.predict_sv2_duration(
+            phrase, &duration_seeds, duration_identity,
+            prepared_phrase.voice_parameters.consonant_duration,
+        )?,
     };
     if voice.family==VoiceFamily::Sv2 {
-        if prepared_phrase.voice_parameters.consonant_duration!=0.0 {
-            duration.durations=crate::synthesis::stages::duration::frontend::postprocess_controlled(
-                voice.model("duration")?,&prepared_phrase.records,&duration.prediction,
-                prepared_phrase.voice_parameters.consonant_duration)?;
-        }
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
         crate::synthesis::engine::articulation::restore(&mut prepared_phrase, &mut duration)?;
     }

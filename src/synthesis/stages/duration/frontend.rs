@@ -42,7 +42,7 @@ pub struct DurationRecord {
     pub pitch_offset: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PhoneFeatures {
     pub unified_phone_index: usize,
     pub language_index: usize,
@@ -54,7 +54,7 @@ pub struct PhoneFeatures {
     pub used_silence_fallback: bool,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PhoneDuration {
     pub record_index: usize,
     pub phone_index: usize,
@@ -65,7 +65,7 @@ pub struct PhoneDuration {
 }
 
 impl DurationRecord {
-    fn timing(&self) -> Result<(f64, f64)> {
+    pub(super) fn timing(&self) -> Result<(f64, f64)> {
         if self.note.sample_rate == 0
             || !self.note.hop_samples.is_finite()
             || self.note.hop_samples <= 0.0

@@ -3,7 +3,7 @@ use crate::synthesis::{
     engine::OwnerSynthesis,
     score::PreparedPhrase,
     stages::{
-        duration::{DurationResult, DurationStage},
+        duration::DurationResult,
         f0::TimedPhone,
     },
     voice::{PreparedVoice, Result, VoiceError},
@@ -27,13 +27,9 @@ pub(super) fn prepare(
         .iter()
         .map(|seeds| seeds.unwrap_or_default().duration)
         .collect();
-    let mut current = DurationStage::prepare(voice.model("duration")?, identity, voice.speaker)?
-        .predict_explicit_seeded(&phrase.records, &seeds)?;
-    if phrase.voice_parameters.consonant_duration!=0.0 {
-        current.durations=crate::synthesis::stages::duration::frontend::postprocess_controlled(
-            voice.model("duration")?,&phrase.records,&current.prediction,
-            phrase.voice_parameters.consonant_duration)?;
-    }
+    let mut current = voice.predict_sv2_duration(
+        phrase, &seeds, Some(identity), phrase.voice_parameters.consonant_duration,
+    )?;
     crate::synthesis::score::phonemes::apply(phrase,&mut current)?;
     let old = &base.duration;
     validate_arrays(&current)?;
@@ -47,6 +43,7 @@ pub(super) fn prepare(
         ));
     }
     let mut phone_rows = Vec::with_capacity(current.durations.len());
+    let context_sensitive_timing = voice.uses_independent_timing();
     for (index, now) in current.durations.iter_mut().enumerate() {
         let old_record = mapping
             .note_rows
@@ -61,6 +58,16 @@ pub(super) fn prepare(
             .filter(|&index| index < old_offsets[old_record + 1])
             .ok_or_else(|| VoiceError::new("Reused duration phone index is outside its record"))?;
         let previous = &old.durations[old_index];
+        // Context can change timing outside the directly edited note. Keep the
+        // fresh prediction there instead of restoring a stale cached attack.
+        if context_sensitive_timing && (
+            now.frames != previous.frames
+            || current.prediction.impulse_values[index] != old.prediction.impulse_values[old_index]
+            || current.prediction.impulse_positions[index] != old.prediction.impulse_positions[old_index]
+        ) {
+            phone_rows.push(None);
+            continue;
+        }
         let previous_phone = &base.prepared.phones[old_index];
         let explicit = &phrase.records[now.record_index].phones[now.phone_index];
         if previous.record_index != old_record

@@ -3,6 +3,7 @@ mod catalog;
 pub(crate) use catalog::metadata::MetadataIndex;
 mod config;
 mod duration_frontend;
+mod duration;
 pub(crate) mod embedded;
 mod family;
 mod format;

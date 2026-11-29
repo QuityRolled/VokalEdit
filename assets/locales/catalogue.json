@@ -1,5 +1,7 @@
 {
   "keys": {
+    "使用共享时长 DNNI": "Using shared duration DNNI",
+    "使用备用时长模型": "Using fallback duration model",
     " · 不可用": " · unavailable",
     " · 重叠音符拆出 {} 条声部": " · overlapping notes split into {} parts",
     "(default)": "(default)",

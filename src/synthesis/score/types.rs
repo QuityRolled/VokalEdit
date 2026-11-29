@@ -74,6 +74,7 @@ pub struct ExplicitScore {
 
 #[derive(Clone, Debug)]
 pub struct PreparedPhrase {
+    pub(crate) provider_source: Vec<ScoreNote>,
     pub experimental_dds_expression:bool,
     pub experimental_style_range: Option<(f32,f32)>,
 
@@ -107,7 +108,7 @@ pub struct PreparedPhrase {
     pub visible_end_seconds: Option<f64>,
 }
 
-#[derive(Clone,Copy,Debug,PartialEq,Eq,PartialOrd,Ord)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq,PartialOrd,Ord,Serialize,Deserialize)]
 pub struct PhoneSource {
     pub note_id:u64,
     pub phone_index:usize,
@@ -258,6 +259,7 @@ impl ExplicitScore {
         super::records::link_sustains(&mut records, &notes)?;
         super::records::redistribute_onsets(duration_tree, &mut records, &mut notes,&mut phone_sources, family)?;
         Ok(PreparedPhrase {
+            provider_source: source.clone(),
             experimental_dds_expression:false,
             experimental_style_range: None,
             unison_notes,

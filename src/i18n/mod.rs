@@ -4,8 +4,8 @@ use serde::{Deserialize,Serialize};
 
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]
 pub enum Language {
-    #[serde(rename="en-us")] English,
-    #[default] #[serde(rename="zh-cn")] SimplifiedChinese,
+    #[default] #[serde(rename="en-us")] English,
+    #[serde(rename="zh-cn")] SimplifiedChinese,
     #[serde(rename="zh-tw")] TraditionalChinese,
     #[serde(rename="ja-jp")] Japanese,
     #[serde(rename="ko-kr")] Korean,
@@ -28,7 +28,7 @@ impl Language {
 #[derive(Deserialize)]
 struct Catalogue {keys:BTreeMap<String,String>,locales:BTreeMap<String,BTreeMap<String,String>>}
 static CATALOGUE:OnceLock<Catalogue>=OnceLock::new();
-static LANGUAGE:AtomicUsize=AtomicUsize::new(1);
+static LANGUAGE:AtomicUsize=AtomicUsize::new(Language::English as usize);
 fn catalogue()->&'static Catalogue {CATALOGUE.get_or_init(||serde_json::from_str(include_str!("../../assets/locales/catalogue.json")).expect("validated embedded editor translations"))}
 pub fn set_language(value:Language) {LANGUAGE.store(value as usize,Ordering::Relaxed);}
 pub fn language()->Language {Language::ALL[LANGUAGE.load(Ordering::Relaxed)]}

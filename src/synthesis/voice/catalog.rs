@@ -22,12 +22,13 @@ pub use artwork::VoiceArtwork;
 pub enum VoiceAvailability {
 
     Loadable,
+    IndependentTiming,
     Unsupported(String),
 }
 
 impl VoiceAvailability {
     pub fn is_loadable(&self) -> bool {
-        matches!(self, Self::Loadable)
+        matches!(self, Self::Loadable | Self::IndependentTiming)
     }
 }
 

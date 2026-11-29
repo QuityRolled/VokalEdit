@@ -235,7 +235,7 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
         content.min + vec2(0.0, 23.0),
         Align2::LEFT_TOP,
         match &entry.availability {
-            VoiceAvailability::Loadable => source_hint(entry),
+            VoiceAvailability::Loadable | VoiceAvailability::IndependentTiming => source_hint(entry),
             VoiceAvailability::Unsupported(reason) => reason.clone(),
         },
         FontId::proportional(12.0),
@@ -265,7 +265,7 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
     response
         .on_hover_cursor(CursorIcon::Default)
         .on_hover_text(match &entry.availability {
-            VoiceAvailability::Loadable => crate::lformat!(
+            VoiceAvailability::Loadable | VoiceAvailability::IndependentTiming => crate::lformat!(
                 "{} · {} · 版本 {}\n{}",
                 entry.localized_display_name(),
                 family_name(entry),

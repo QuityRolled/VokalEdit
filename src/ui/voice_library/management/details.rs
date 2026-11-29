@@ -55,6 +55,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             ),
         );
     }
+    if matches!(entry.availability, VoiceAvailability::IndependentTiming)
+        && let Some(prepared) = app.synthesis.inventory(&selection)
+            .and_then(|inventory| inventory.preparation())
+    {
+        let status = if prepared.uses_independent_timing() {
+            "使用备用时长模型"
+        } else {
+            "使用共享时长 DNNI"
+        };
+        weak(ui, crate::i18n::t(status));
+    }
     if let VoiceAvailability::Unsupported(reason) = &entry.availability {
         super::super::error_label(ui, reason);
     }
@@ -64,7 +75,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
         feedback::status(app, ui, &selection);
     }
     feedback::diagnostics(app, ui, entry);
-    if entry
+    if !matches!(entry.availability, VoiceAvailability::IndependentTiming) && entry
         .family
         .is_some_and(|family| family.requires_identity())
     {

@@ -2,7 +2,7 @@ use super::super::{Entry, InstrumentSettings};
 use super::{
     Result,
     archive::Archive,
-    auxiliary, local_performance,
+    auxiliary, optional_performance,
     render::PROGRAMS,
     score::{self, Note, Record},
     tensor::Tensor,
@@ -20,7 +20,7 @@ pub(super) fn prepare(
     cancel: Arc<AtomicBool>,
 ) -> Result<Tensor> {
     if settings.local_performance {
-        return local_performance::prepare(main, notes, records, explicit_vibrato, &cancel);
+        return optional_performance::prepare(main, notes, records, explicit_vibrato, &cancel);
     }
 
     let auxiliary = auxiliary.ok_or("Instrument auxiliary model is not installed")?;

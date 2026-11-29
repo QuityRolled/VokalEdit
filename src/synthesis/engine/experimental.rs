@@ -131,7 +131,7 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
             } else {
                 LyricFrontend::with_format(directory, &source.default_language, &source.supported_languages, version.format())?
             };
-            let mut target_phrase=crate::synthesis::score::prepare_owner(&other,&frontend,target_voice.model("duration")?,target_voice.family)?;
+            let mut target_phrase=crate::synthesis::score::prepare_owner(&other,&frontend,target_voice.phoneme_model()?,target_voice.family)?;
             if target.inherit_modes {target_phrase.vocal_modes=phrase.vocal_modes.clone();}
             let rendered=super::synthesize(target_voice,identity,&target_phrase,&mut checkpoint)?;
             targets.push((*target,rendered));

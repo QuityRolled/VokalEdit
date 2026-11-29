@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 
 pub struct PreparedVoice {
-    files: Vec<PreparedFile>,
+    pub(super) files: Vec<PreparedFile>,
     vocoder_override: Option<Arc<super::vocoder_override::VocoderOverride>>,
     pub family: VoiceFamily,
     pub f0_enhancement: Option<f32>,
@@ -127,6 +127,9 @@ impl PreparedVoice {
         };
         if !self.speakers.is_empty() {
             for (role, slot) in [("duration", 1), ("f0", 2), ("timbre", 4), ("timbre", 5)] {
+                if role == "duration" && self.uses_independent_timing() {
+                    continue;
+                }
                 let tree = self.model(role)?;
                 let root = tree.node(tree.root_index())?;
                 let node = *root
@@ -145,11 +148,10 @@ impl PreparedVoice {
             }
             return Ok(());
         }
-        let duration = self.model("duration")?;
         match self.family {
             VoiceFamily::R1Std | VoiceFamily::R2Std => return Err(VoiceError::new("STD banks do not use neural stage preparation")),
             VoiceFamily::Sv1 => {
-                crate::synthesis::stages::sv1_duration::Sv1DurationStage::prepare(duration)?;
+                crate::synthesis::stages::sv1_duration::Sv1DurationStage::prepare(self.model("duration")?)?;
                 let enhancement = self.f0_enhancement.ok_or_else(|| {
                     VoiceError::new(
                         "SV1 voice is missing an F0 enhancement configuration",
@@ -160,19 +162,20 @@ impl PreparedVoice {
                     self.model("timbre")?, self.dds_half_precision_language)?;
             }
             VoiceFamily::Sv2Compatible => {
-                CompatibleDurationStage::validate(duration)?;
+                CompatibleDurationStage::validate(self.model("duration")?)?;
                 Sv1F0Stage::prepare(self.model("f0")?)?;
                 Sv1TimbreNetwork::prepare(self.model("timbre")?)?;
             }
             VoiceFamily::Sv2 => {
-                let root = duration.node(duration.root_index())?;
-                if root.type_id != super::DURATION_ROOT_TYPE_ID || root.children.len() != 14 {
-                    return Err(VoiceError::new("Unsupported duration stage structure"));
+                if !self.uses_independent_timing() {
+                    let duration = self.model("duration")?;
+                    let root = duration.node(duration.root_index())?;
+                    if root.type_id != super::DURATION_ROOT_TYPE_ID || root.children.len() != 14 {
+                        return Err(VoiceError::new("Unsupported duration stage structure"));
+                    }
+                    super::DurationConfiguration::parse(&duration.resource_bytes(duration.root_index())?)?;
+                    crate::synthesis::stages::duration::conditioning(duration, root.children[1], self.speaker)?;
                 }
-                super::DurationConfiguration::parse(
-                    &duration.resource_bytes(duration.root_index())?,
-                )?;
-                crate::synthesis::stages::duration::conditioning(duration, root.children[1], self.speaker)?;
                 F0Stage::prepare(self.model("f0")?, self.speaker)?;
                 TimbreNetwork::prepare(self.model("timbre")?, self.speaker, self.retained_acoustic_noise_only)?;
             }

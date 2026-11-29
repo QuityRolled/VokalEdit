@@ -7,6 +7,18 @@ MEMORY.md
 /.claude/
 /tools/
 
+__pycache__/
+*.pyc
+*.dnni
+*.nofs
+*.rvwg
+*.npz
+*.npy
+*.safetensors
+
 /dev/
 
 /AGENTS.md
+*.wasm
+*.dll
+*.exe

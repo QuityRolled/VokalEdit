@@ -11,7 +11,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     app.synthesis.instruments.ensure_scan(ui.ctx());
     let mut settings = app.synthesis.library.settings.instruments.clone();
     let before = settings.clone();
-    ui.checkbox(&mut settings.local_performance, "Offline performance (experimental)");
+    let controller_installed = crate::synthesis::instruments::controller::installed();
+    ui.add_enabled_ui(controller_installed || settings.local_performance, |ui| {
+        ui.checkbox(&mut settings.local_performance, "Offline performance (experimental)");
+    });
+    if !controller_installed {
+        ui.weak("Optional instrument performance controller is not installed.");
+    }
     if settings.local_performance {
         ui.weak("Generates performance locally for any music. Automatic phrasing differs from Instrument X.");
     }

@@ -85,6 +85,12 @@ pub(super) fn revision(
             if configuration.version != version.to_string() {
                 entry.availability =
                     VoiceAvailability::Unsupported("声库配置版本与目录版本不一致".to_owned());
+            } else if missing == ["时长"] {
+                entry.availability = if configuration.model_version == 2 {
+                    VoiceAvailability::IndependentTiming
+                } else {
+                    VoiceAvailability::Loadable
+                };
             } else if !missing.is_empty() {
                 entry.availability = VoiceAvailability::Unsupported(format!(
                     "缺少本地{}模型，当前安装内容无法在本机合成",

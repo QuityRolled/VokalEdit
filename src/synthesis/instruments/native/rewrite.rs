@@ -80,7 +80,7 @@ pub fn predict(settings:&InstrumentSettings,entry:&Entry,mut notes:Vec<Note>,
             note.automatic_articulations = articulation && selected[index];
             note.automatic_dynamics = dynamics && selected[index];
         }
-        let timing = super::local_performance::prepare(
+        let timing = super::optional_performance::prepare(
             &main, &mut notes, &records, explicit_vibrato, &cancel,
         )?;
         return Ok(records.iter().enumerate().filter_map(|(row, record)| {

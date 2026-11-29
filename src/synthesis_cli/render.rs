@@ -38,7 +38,7 @@ fn run_with_settings(
             .map_err(|error| format!("Invalid explicit score: {error}"))?;
     let phrase = score
         .prepare(
-            voice.model("duration").map_err(|error| error.to_string())?,
+            voice.phoneme_model().map_err(|error| error.to_string())?,
             voice.family,
             &inventory.configuration.as_ref().ok_or("Voice metadata is unavailable")?.default_language,
         )
@@ -48,7 +48,10 @@ fn run_with_settings(
         .as_ref()
         .ok_or("Voice metadata is unavailable")?;
     let mut identity_source = "not required";
-    let identity = if voice.family.requires_identity() {
+    let identity = if voice.uses_independent_timing() {
+        identity_source = "optional duration provider";
+        None
+    } else if voice.family.requires_identity() {
         let selection = VoiceSelection { database_id: inventory.database_id.clone(), revision: config.version.parse()? };
         let per_version = settings.voice_duration_key_override(&selection).filter(|entry| entry.enabled);
 
