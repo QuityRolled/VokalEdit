@@ -49,7 +49,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if let Some(reference) = app.editor.active_ref()
             && let Some(group) = app.editor.project.group(&reference.group_id)
         {
-            ui.label(RichText::new(&group.name).color(crate::ui::theme::accent(ui)));
+            let name = app.editor.current_track().group_display_name(group);
+            ui.label(RichText::new(name).color(crate::ui::theme::accent(ui)));
         }
     });
     super::section(ui, crate::i18n::t("Ensemble"), |ui| {

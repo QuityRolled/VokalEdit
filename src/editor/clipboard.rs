@@ -1,5 +1,5 @@
 mod capture;
-mod curves;
+pub(super) mod curves;
 mod groups;
 mod plan;
 mod regions;

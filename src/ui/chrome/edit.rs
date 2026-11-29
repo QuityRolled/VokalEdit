@@ -72,7 +72,7 @@ pub(super) fn clear(app: &mut App) {
     }
 }
 
-pub(super) fn delete(app: &mut App) {
+pub(crate) fn delete(app: &mut App) {
     if app.editor.track_focus {app.editor.delete_tracks();return;}
     if app.editor.group_focus{app.editor.delete_clipboard_groups();return;}
     if !app.editor.group_focus && phonemes::phoneme_active(app) {
@@ -84,6 +84,56 @@ pub(super) fn delete(app: &mut App) {
         piano::anchor_delete(app);
     } else {
         app.editor.delete_selected();
+    }
+}
+
+fn focused_group_targets(app: &App) -> Vec<crate::model::EntityId> {
+    if !app.editor.selected_groups.is_empty() {
+        app.editor.selected_groups.iter().map(|(_, id)| *id).collect()
+    } else {
+        app.editor.reference.into_iter().collect()
+    }
+}
+
+pub(super) fn can_toggle_mute(app: &App) -> bool {
+    if app.editor.group_focus {
+        return !focused_group_targets(app).is_empty();
+    }
+    app.piano_tool != piano::Tool::PitchAnchor
+        && !lanes::parameter_active(app)
+        && !phonemes::phoneme_active(app)
+        && !app.editor.selected.is_empty()
+}
+
+pub(super) fn toggle_mute(app: &mut App) {
+    if app.editor.group_focus {
+        let targets = focused_group_targets(app);
+        if !targets.is_empty() {
+            app.commit_lyric();
+            app.editor.toggle_group_mute(&targets);
+        }
+        return;
+    }
+    if can_toggle_mute(app) {
+        app.editor.mute_selected();
+    }
+}
+
+pub(super) fn can_unlink_groups(app: &App) -> bool {
+    let targets = focused_group_targets(app);
+    targets
+        .into_iter()
+        .any(|id| app.editor.is_ordinary_group(id) && app.editor.is_group_linked(id))
+}
+
+pub(super) fn unlink_groups(app: &mut App) {
+    let targets = focused_group_targets(app);
+    if targets
+        .iter()
+        .any(|id| app.editor.is_ordinary_group(*id) && app.editor.is_group_linked(*id))
+    {
+        app.commit_lyric();
+        app.editor.unlink_groups(&targets);
     }
 }
 
@@ -133,10 +183,22 @@ pub(crate) fn paste(app: &mut App, ctx: &Context) {
 }
 
 fn copy_notes(app: &mut App, ctx: &Context) -> bool {
+    if app.editor.group_focus {
+        let target = app
+            .editor
+            .active_ref()
+            .map(|r| r.id)
+            .or_else(|| app.editor.selected_groups.iter().next().map(|(_, id)| *id));
+        if let Some(id) = target
+            && let Some(preset) = app.editor.copy_voice_preset(id)
+        {
+            app.copied_voice_preset = Some(preset);
+        }
+    }
     match app.editor.copy(app.preferences.sync_note_parameters) {
         Ok(Some(text)) => {
             ctx.copy_text(text);
-            app.status = crate::i18n::t("已复制音符").into();
+            app.status = crate::i18n::t(if app.editor.group_focus { "复制" } else { "已复制音符" }).into();
             true
         }
         Ok(None) => false,

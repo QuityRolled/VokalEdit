@@ -149,14 +149,29 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     } else {
         colors.note
     };
+    let fill = if reference.mute {
+        fill.lerp_to_gamma(CANVAS, 0.65)
+    } else {
+        fill
+    };
+    let note_stroke = if reference.mute {
+        colors.highlight.lerp_to_gamma(CANVAS, 0.65)
+    } else {
+        colors.highlight
+    };
+    let title_color = if reference.mute {
+        TEXT.gamma_multiply(0.55)
+    } else {
+        Color32::WHITE
+    };
     painter.rect_filled(region, 3, fill);
     let content = painter.with_clip_rect(clip);
     content.text(
         pos2(region.left() + 6.0, region.top() + 5.0),
         Align2::LEFT_TOP,
-        &group.name,
+        track.group_display_name(group),
         FontId::proportional(11.0),
-        Color32::WHITE,
+        title_color,
     );
     for note in &group.notes {
         if let Some((start, end)) = reference.note_range(note) {
@@ -167,7 +182,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
                     pos2(x_at(body, &app.view.arrangement, beats(start)), y),
                     pos2(x_at(body, &app.view.arrangement, beats(end)), y),
                 ],
-                Stroke::new(1.5, colors.highlight),
+                Stroke::new(1.5, note_stroke),
             );
         }
     }
@@ -189,6 +204,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
         },
     );
     if missing {response.clone().on_hover_text(crate::i18n::t("未安装"));}
+    let split_context_id = Id::new(("group-split-position", reference.id));
     if response.clicked() || response.secondary_clicked() {
         app.commit_lyric();
         let multiple=response.clicked() && ui.input(|i|i.modifiers.command);
@@ -196,6 +212,17 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             app.editor.group_focus=true;
         }else{
             app.editor.select_group_clipboard(track.id,reference.id,multiple);
+        }
+        if response.secondary_clicked()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let beat = beat_at(body, &app.view.arrangement, pointer.x);
+            let split_at = if !ui.input(|i| i.modifiers.alt) {
+                ticks(app.view.snap_beat(beat))
+            } else {
+                ticks(beat)
+            };
+            ui.ctx().data_mut(|d| d.insert_temp(split_context_id, split_at));
         }
     }
     let kind_at = |p: Pos2| {
@@ -229,5 +256,6 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             true,
         );
     }
-    response.context_menu(|ui| group_edit::context_menu(app, ui, reference));
+    let split_at = ui.ctx().data(|d| d.get_temp::<i64>(split_context_id));
+    response.context_menu(|ui| group_edit::context_menu(app, ui, track.id, reference, split_at));
 }

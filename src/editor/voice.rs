@@ -62,29 +62,7 @@ impl Editor {
             .find(|t| t.id == self.track)
             .expect("selected track exists");
         for reference in std::iter::once(&mut track.main_ref).chain(&mut track.groups) {
-            let database = reference
-                .database
-                .as_object_mut()
-                .expect("validated database");
-            database.remove("id");
-            let (name, version, backend) = match singer {
-                Some((id, name, version, family)) => {
-                    database.insert("id".into(), id.into());
-                    (name, version.to_string(), match family {
-                        VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible => "SVR3",
-                        VoiceFamily::Sv1 | VoiceFamily::R1Std | VoiceFamily::R2Std => "",
-                    })
-                }
-                None => ("", "-2".to_owned(), ""),
-            };
-            database.insert("name".into(), name.into());
-            database.insert("version".into(), version.into());
-
-            for key in ["language", "phoneset"] {
-                database.insert(key.into(), "".into());
-            }
-
-            database.insert("backendType".into(), backend.into());
+            write_singer(&mut reference.database, singer);
         }
         self.finish();
         Ok(())
@@ -138,4 +116,32 @@ fn pronunciation_label(key: &str) -> Result<&'static str,String> {
         "europeanPronunciation" => Ok("切换欧式发音"),
         _ => Err("未知歌声发音设置".into()),
     }
+}
+
+/// Writes a singer selection into a reference's `database` object; `None` clears it.
+pub(super) fn write_singer(
+    database: &mut serde_json::Value,
+    singer: Option<(&str, &str, VoiceRevision, VoiceFamily)>,
+) {
+    if !database.is_object() {
+        *database = serde_json::json!({});
+    }
+    let database = database.as_object_mut().expect("database object");
+    database.remove("id");
+    let (name, version, backend) = match singer {
+        Some((id, name, version, family)) => {
+            database.insert("id".into(), id.into());
+            (name, version.to_string(), match family {
+                VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible => "SVR3",
+                VoiceFamily::Sv1 | VoiceFamily::R1Std | VoiceFamily::R2Std => "",
+            })
+        }
+        None => ("", "-2".to_owned(), ""),
+    };
+    database.insert("name".into(), name.into());
+    database.insert("version".into(), version.into());
+    for key in ["language", "phoneset"] {
+        database.insert(key.into(), "".into());
+    }
+    database.insert("backendType".into(), backend.into());
 }

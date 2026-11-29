@@ -185,7 +185,7 @@ pub(super) fn category_of(entry:&VoiceCatalogEntry)->u8 {
     family_filter::category_of(entry)
 }
 
-fn representative_entries<'a>(catalog: Option<&'a VoiceCatalog>, selected: Option<&VoiceSelection>,
+pub(crate) fn representative_entries<'a>(catalog: Option<&'a VoiceCatalog>, selected: Option<&VoiceSelection>,
     loadable_only: bool) -> Vec<&'a VoiceCatalogEntry>
 {
     let mut banks: BTreeMap<&str, &VoiceCatalogEntry> = BTreeMap::new();

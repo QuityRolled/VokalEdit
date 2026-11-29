@@ -265,6 +265,14 @@ pub struct Track {
     pub extra: Extra,
 }
 impl Track {
+    pub fn group_display_name<'a>(&'a self, group: &'a Group) -> std::borrow::Cow<'a, str> {
+        if group.uuid == self.main_group.uuid && group.name == "main" {
+            format!("{} 1", self.name).into()
+        } else {
+            group.name.as_str().into()
+        }
+    }
+
     pub fn new(index: usize) -> Self {
         let main_group = Group::new("main");
         Self {

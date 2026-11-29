@@ -71,9 +71,9 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                 .width(ui.available_width()).selected_text(label)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui| {
                     ui.set_min_width(ui.available_width().max(180.0));
-                    for (id,label) in [(0,crate::i18n::t("重置")),(1,crate::i18n::t("保存")),(2,crate::i18n::t("保存为新的预设"))] {
+                    for (id,label) in [(0,crate::i18n::t("重置")),(5,crate::i18n::t("复制歌声预设")),(1,crate::i18n::t("保存")),(2,crate::i18n::t("保存为新的预设"))] {
                         if ui.add_enabled(!app.editor.is_editing(),Button::new(label).frame(false).min_size(vec2(ui.available_width(),28.0))).clicked(){action=Some((id,selected.to_owned()));ui.close();}
-                        if id==0 {ui.separator();}
+                        if id==5 {ui.separator();}
                     }
                     ui.separator();
                     let default_label=format!("{}{}",crate::i18n::t("默认"),if selected.is_empty()&&modified{"*"}else{""});
@@ -93,6 +93,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         });
         match action {
             Some((0,_))=>{app.commit_lyric();app.editor.apply_voice_preset(reference,&names,&program,"")?;},
+            Some((5,_))=>{app.copied_voice_preset = app.editor.copy_voice_preset(reference);},
             Some((1,label))=>save(app,&mut state,&bank,&revision,reference,&label,&names)?,
             Some((2,label))=>state.naming=Some(Naming {bank,revision,reference,name:label,focus:true}),
             Some((3,label))=>{

@@ -168,11 +168,10 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             .editor
             .project
             .group(&g.reference.group_id)
-            .map(|g| g.name.as_str())
-            .unwrap_or("");
-        let name = if name == "main" { crate::i18n::t("主音符组") } else { name };
+            .map(|group| app.editor.current_track().group_display_name(group))
+            .unwrap_or_default();
         let ink = foreground(color);
-        let text = painter.layout_no_wrap(name.into(), FontId::proportional(12.0), ink);
+        let text = painter.layout_no_wrap(name.into_owned(), FontId::proportional(12.0), ink);
         if let Some(tag) = label_rect(r, canvas, text.size().x + 12.0) {
             painter.rect_filled(
                 tag,
@@ -217,7 +216,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                     false,
                 );
             }
-            response.context_menu(|ui| group_edit::context_menu(app, ui, &g.reference));
+            response.context_menu(|ui| group_edit::context_menu(app, ui, track, &g.reference, None));
         }
         if !drawing_pitch && g.reference.blick_absolute_end >= 0 {
             for (side, x, kind) in [

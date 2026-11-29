@@ -9,7 +9,7 @@ mod unison;
 mod tuning;
 mod paths;
 mod duration_key;
-mod selector;
+pub(crate) mod selector;
 pub(crate) use selector::{donor_picker, vocoder_picker};
 mod family_filter;
 mod vocal_modes;

@@ -6,7 +6,7 @@ use crate::{
 };
 use eframe::egui::*;
 
-fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bool {
+pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bool {
     let response = ui.add_enabled(
         enabled,
         Button::new(text)
@@ -154,8 +154,9 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if !app.editor.current_track().is_instrument() && item(ui, crate::i18n::t("填入歌词…"), "Ctrl+L", selected) {
                 super::fill_lyrics::open(app);
             }
-            if item(ui, crate::i18n::t("静音音符"), "Ctrl+M", selected) {
-                app.editor.mute_selected();
+            let mute_label = if app.editor.group_focus { "Mute Group" } else { "静音音符" };
+            if item(ui, crate::i18n::t(mute_label), "Ctrl+M", edit::can_toggle_mute(app)) {
+                edit::toggle_mute(app);
             }
             ui.separator();
             if item(ui, crate::i18n::t("升高八度"), "Ctrl+↑", edit::can_transpose(app)) {
@@ -165,7 +166,9 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 edit::transpose(app, false);
             }
             item(ui, crate::i18n::t("智能量化"), "", false);
-            item(ui, crate::i18n::t("解除组链接"), "", false);
+            if item(ui, crate::i18n::t("解除组链接"), "", edit::can_unlink_groups(app)) {
+                edit::unlink_groups(app);
+            }
         });
         ui.menu_button(crate::i18n::t("自动处理"), |ui| {
             item(ui, crate::i18n::t("装饰所选音符"), "", false);
@@ -306,9 +309,13 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
         super::fill_lyrics::open(app);
         return;
     }
-    if !super::lanes::parameter_active(app) && !super::phonemes::phoneme_active(app)
-        && app.piano_tool != super::piano::Tool::PitchAnchor && command(Key::M, ctrl) {
-        app.editor.mute_selected();
+    if (app.editor.group_focus
+        || (!super::lanes::parameter_active(app)
+            && !super::phonemes::phoneme_active(app)
+            && app.piano_tool != super::piano::Tool::PitchAnchor))
+        && command(Key::M, ctrl)
+    {
+        edit::toggle_mute(app);
     }
     if command(Key::B, ctrl) {
         app.view.toggle(Column::Note);

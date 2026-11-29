@@ -67,24 +67,143 @@ pub fn finish(app: &mut App) {
     app.editor.finish();
     app.group_gesture = None;
 }
-pub fn context_menu(app: &mut App, ui: &mut Ui, reference: &GroupRef) {
-    if ui.button(crate::i18n::t("重命名音符组…")).clicked() {
-        if let Some(group) = app.editor.project.group(&reference.group_id) {
-            app.rename = Some(super::rename::Rename::group(reference.id, &group.name));
-        }
-        ui.close();
-    }
-    let ordinary = app
-        .editor
-        .current_track()
-        .groups
+pub fn context_menu(
+    app: &mut App,
+    ui: &mut Ui,
+    track_id: EntityId,
+    reference: &GroupRef,
+    split_at: Option<i64>,
+) {
+    let menu_item = super::chrome::item;
+    let targets = app.editor.group_targets(track_id, reference.id);
+    let ordinary = targets.iter().all(|id| app.editor.is_ordinary_group(*id));
+    let can_split =
+        targets.len() == 1 && split_at.is_some_and(|at| app.editor.can_split_group(reference.id, at));
+    let can_merge = app.editor.can_merge_groups();
+    let can_unlink = targets
         .iter()
-        .any(|r| r.id == reference.id);
-    if ui
-        .add_enabled(ordinary, Button::new(crate::i18n::t("删除音符组")))
-        .clicked()
+        .any(|id| app.editor.is_ordinary_group(*id) && app.editor.is_group_linked(*id));
+    let all_muted = app.editor.groups_muted(&targets);
+
+    if menu_item(ui, crate::i18n::t("Split Group"), "", can_split)
+        && let Some(at) = split_at
     {
-        app.editor.delete_group(reference.id);
-        ui.close();
+        app.commit_lyric();
+        app.editor.split_group(reference.id, at);
+    }
+    if menu_item(ui, crate::i18n::t("Merge Groups"), "", can_merge) {
+        app.commit_lyric();
+        app.editor.merge_selected_groups();
+    }
+    if menu_item(ui, crate::i18n::t("解除组链接"), "", can_unlink) {
+        app.commit_lyric();
+        app.editor.unlink_groups(&targets);
+    }
+    let mute_label = if all_muted { "Unmute Group" } else { "Mute Group" };
+    if menu_item(ui, crate::i18n::t(mute_label), "Ctrl+M", !targets.is_empty()) {
+        app.commit_lyric();
+        app.editor.toggle_group_mute(&targets);
+    }
+
+    ui.separator();
+    let ctx = ui.ctx().clone();
+    if menu_item(ui, crate::i18n::t("复制"), "Ctrl+C", !targets.is_empty()) {
+        app.editor.group_focus = true;
+        super::chrome::edit::copy(app, &ctx);
+    }
+    if menu_item(ui, crate::i18n::t("剪切"), "Ctrl+X", ordinary) {
+        app.editor.group_focus = true;
+        super::chrome::edit::cut(app, &ctx);
+    }
+    if menu_item(ui, crate::i18n::t("删除所选内容"), "Delete", ordinary) {
+        app.editor.group_focus = true;
+        super::chrome::edit::delete(app);
+    }
+
+    ui.separator();
+    let can_paste_preset = app.copied_voice_preset.is_some() && !targets.is_empty();
+    if menu_item(ui, crate::i18n::t("Paste Voice Preset"), "", can_paste_preset)
+        && let Some(preset) = app.copied_voice_preset.clone()
+    {
+        app.commit_lyric();
+        app.editor.paste_voice_preset(&targets, &preset);
+    }
+
+    ui.menu_button(crate::i18n::t("设置歌声"), |ui| {
+        let inherits_all = targets.iter().all(|id| {
+            app.editor.reference_by_id(*id).is_some_and(|(_, r)| {
+                r.database.as_object().is_none_or(serde_json::Map::is_empty)
+            })
+        });
+        let inherit_label = if inherits_all {
+            format!("✓ {}", crate::i18n::t("（继承音轨默认值）"))
+        } else {
+            crate::i18n::t("（继承音轨默认值）").to_owned()
+        };
+        if ui.button(inherit_label).clicked() {
+            app.commit_lyric();
+            app.editor.set_group_voice(&targets, None);
+            ui.close();
+        }
+        ui.separator();
+        let entries: Vec<_> = {
+            let catalog = app.synthesis.library.catalog();
+            super::voice_library::selector::representative_entries(catalog, None, true)
+                .into_iter()
+                .filter_map(|entry| {
+                    let family = entry.family?;
+                    Some((
+                        entry.database_id.clone(),
+                        entry.display_name.clone(),
+                        entry.localized_display_name().to_owned(),
+                        entry.revision,
+                        family,
+                    ))
+                })
+                .collect()
+        };
+        if app.synthesis.library.is_scanning() && entries.is_empty() {
+            ui.add_enabled(false, Button::new(crate::i18n::t("正在加载歌声…")));
+        } else if entries.is_empty() {
+            ui.add_enabled(false, Button::new(crate::i18n::t("未找到可用歌声")));
+        } else {
+            let active_id = (!inherits_all && targets.len() == 1)
+                .then(|| {
+                    app.editor.reference_by_id(reference.id).and_then(|(_, r)| {
+                        r.database
+                            .get("databaseId")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_owned)
+                    })
+                })
+                .flatten();
+            for (database_id, display_name, localized_name, revision, family) in entries {
+                let is_selected = active_id.as_deref() == Some(database_id.as_str());
+                let text = if is_selected {
+                    format!("✓ {localized_name}")
+                } else {
+                    localized_name
+                };
+                if ui.button(text).clicked() {
+                    app.commit_lyric();
+                    app.editor.set_group_voice(
+                        &targets,
+                        Some((&database_id, &display_name, revision, family)),
+                    );
+                    ui.close();
+                }
+            }
+        }
+    });
+
+    ui.separator();
+    if menu_item(ui, crate::i18n::t("重命名音符组…"), "", targets.len() == 1) {
+        if let Some(group) = app.editor.project.group(&reference.group_id) {
+            let name = app.editor.project.tracks.iter()
+                .find(|track| track.id == track_id)
+                .map(|track| track.group_display_name(group))
+                .unwrap_or_else(|| group.name.as_str().into());
+            app.rename = Some(super::rename::Rename::group(reference.id, &name));
+        }
     }
 }
