@@ -174,6 +174,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 app.editor.transport.stop();
             }
             ui.checkbox(&mut app.editor.transport.looping, crate::i18n::t("循环播放"));
+            ui.checkbox(
+                &mut app.preferences.follow_playhead,
+                crate::i18n::t("Follow Playhead"),
+            );
             if item(ui, crate::i18n::t("跳到开头"), "", true) {
                 app.editor.transport.position = 0;
             }

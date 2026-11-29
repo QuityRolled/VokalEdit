@@ -138,6 +138,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &mut app.view.arrangement,
         app.editor.transport.position,
         app.editor.transport.playing
+            && app.preferences.follow_playhead
             && app.gesture.is_none()
             && app.group_gesture.is_none()
             && app.audio_drag.is_none()

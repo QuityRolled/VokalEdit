@@ -17,6 +17,7 @@ pub struct Preferences {
     pub metronome: bool,
     pub return_on_pause: bool,
     pub looping: bool,
+    pub follow_playhead: bool,
     pub sync_note_parameters: bool,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
 }
@@ -36,6 +37,7 @@ impl Default for Preferences {
             metronome: false,
             return_on_pause: true,
             looping: false,
+            follow_playhead: true,
             sync_note_parameters: false,
             rocoflex: Default::default(),
         }
