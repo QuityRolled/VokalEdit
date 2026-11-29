@@ -31,7 +31,8 @@ pub(super) fn run(
     model: Option<&[u8]>,
 ) -> Result<Vec<u8>, String> {
     let mut store = Store::new(engine, ());
-    let linker = Linker::<()>::new(engine);
+    let mut linker = Linker::<()>::new(engine);
+    super::host_math::install(&mut linker)?;
     let instance = linker
         .instantiate_and_start(&mut store, module)
         .map_err(|error| error.to_string())?;

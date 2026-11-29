@@ -1,3 +1,4 @@
+mod host_math;
 mod invocation;
 
 use std::{
@@ -41,8 +42,15 @@ pub(crate) fn evaluate(path: &Path, input: &[u8]) -> Result<Vec<u8>, String> {
                 Arc::new(Module::new(engine, &bytes[..]).map_err(|error| {
                     format!("Invalid optional module {}: {error}", path.display())
                 })?);
-            if module.imports().next().is_some() {
-                return Err("Optional modules must use the standalone version 1 interface".into());
+            if let Some(import) = module
+                .imports()
+                .find(|import| !host_math::supports(import.module(), import.name()))
+            {
+                return Err(format!(
+                    "Unsupported optional module import: {}.{}",
+                    import.module(),
+                    import.name()
+                ));
             }
             cache.insert(
                 path.to_owned(),
