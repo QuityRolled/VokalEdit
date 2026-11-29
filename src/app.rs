@@ -216,6 +216,7 @@ impl App {
                 self.restore_transport_choices();
                 self.synthesis.reset_project();
                 self.rocoflex.clear();
+                self.preferences.remember_project(&path);
                 self.path = Some(path);
                 self.gesture = None;
                 self.piano_anchor = ui::piano::AnchorSelection::default();

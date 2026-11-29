@@ -66,6 +66,7 @@ impl App {
                 self.editor=Editor::new(converted.project);
                 self.restore_transport_choices();
                 if path.is_none(){self.editor.mark_imported();}
+                self.preferences.remember_project(&import.source);
                 self.path=path.or_else(|| Some(import.source.clone()));
                 self.gesture=None;self.group_gesture=None;self.audio_drag=None;self.audio_import=None;
                 self.piano_anchor=ui::piano::AnchorSelection::default();

@@ -34,6 +34,31 @@ pub(crate) fn shortcut_text(shortcut: &str) -> String {
     }
 }
 
+fn recent_menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
+    let enabled = !app.preferences.recent_projects.is_empty();
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.menu_button(crate::i18n::t("Open Recent"), |ui| {
+            for path in app.preferences.recent_projects.clone() {
+                let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+                let exists = path.exists();
+                let response = ui
+                    .add_enabled(exists, Button::new(name).min_size(vec2(220.0, 22.0)))
+                    .on_hover_text(path.display().to_string())
+                    .on_disabled_hover_text(crate::lformat!("文件不存在：{}", path.display()));
+                if response.clicked() {
+                    ui.close();
+                    app.request_file(FileAction::OpenPath(path), ctx);
+                }
+            }
+            ui.separator();
+            if ui.button(crate::i18n::t("Clear Recent Projects")).clicked() {
+                app.preferences.recent_projects.clear();
+                ui.close();
+            }
+        });
+    });
+}
+
 pub fn menus(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     MenuBar::new().ui(ui, |ui| {
@@ -46,6 +71,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("打开…"), "Ctrl+O", true) {
                 app.request_file(FileAction::Open, &ctx);
             }
+            recent_menu(app, ui, &ctx);
             ui.separator();
             if item(ui, crate::i18n::t("保存"), "Ctrl+S", true) {
                 app.save_project(false);

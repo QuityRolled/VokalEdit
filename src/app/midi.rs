@@ -195,6 +195,7 @@ impl App {
                 self.rocoflex.clear();
                 self.editor = editor;
                 self.restore_transport_choices();
+                self.preferences.remember_project(&import.path);
                 self.path = Some(import.path.clone());
                 self.audio_import = None;
                 self.gesture = None;

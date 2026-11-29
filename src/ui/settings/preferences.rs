@@ -20,6 +20,7 @@ pub struct Preferences {
     pub follow_playhead: bool,
     pub sync_note_parameters: bool,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
+    pub recent_projects: Vec<std::path::PathBuf>,
 }
 
 impl Default for Preferences {
@@ -40,11 +41,21 @@ impl Default for Preferences {
             follow_playhead: true,
             sync_note_parameters: false,
             rocoflex: Default::default(),
+            recent_projects: Vec::new(),
         }
     }
 }
 
+pub const RECENT_LIMIT: usize = 20;
+
 impl Preferences {
+    /// Moves `path` to the front of the recent project list, dropping duplicates.
+    pub fn remember_project(&mut self, path: &Path) {
+        let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        self.recent_projects.retain(|p| p != &path);
+        self.recent_projects.insert(0, path);
+        self.recent_projects.truncate(RECENT_LIMIT);
+    }
     pub fn load(path: &Path) -> Result<Self, String> {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
