@@ -14,6 +14,13 @@ pub fn symbol(token: &str) -> Option<&str> {
     spelling(token).map(|(symbol, _)| symbol)
 }
 
+/// Spelling supplied to the model after resource-alphabet conversion.
+pub fn model_symbol(token: &str) -> Option<&str> {
+    spelling(token).map(|(symbol, native)| {
+        if is_converted(token) { native } else { symbol }
+    })
+}
+
 pub fn token(symbol: &str, xsampa: &str) -> String {
     format!("{PREFIX}{}:{symbol}{xsampa}", symbol.len())
 }

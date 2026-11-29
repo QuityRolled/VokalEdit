@@ -48,7 +48,7 @@ impl F0Stage<'_> {
         let phone_features=self.features.prepare_phones(phones)?;
         let mut phone_to_note = Vec::with_capacity(phones.len());
         let mut phone_frames = Vec::with_capacity(phones.len());
-        let tokens = phone_features.noise_tokens(phones)?;
+        let tokens = phone_features.pitch_noise_tokens(phones)?;
         let mut vowel_mask = Vec::with_capacity(frames);
         let mut last_note = 0;
         let mut per_note_frames = vec![0_usize; notes.len()];

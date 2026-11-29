@@ -23,6 +23,19 @@ pub struct FeaturePhones {
 }
 
 impl FeaturePhones {
+    pub fn pitch_noise_tokens(&self, phones: &[TimedPhone]) -> Result<Vec<String>> {
+        if self.language_ids.len() != phones.len() {
+            return Err(VoiceError::new("F0 phone identities differ from the timeline"));
+        }
+        // Pitch hashes model spellings even when its embeddings use numeric
+        // IDs. Converted banks must hash the converted alphabet, not UI labels.
+        Ok(phones.iter().map(|phone| {
+            crate::synthesis::voice::model_phone_symbol(&phone.token)
+                .unwrap_or(&phone.token)
+                .to_owned()
+        }).collect())
+    }
+
     pub fn noise_tokens(&self,phones:&[TimedPhone])->Result<Vec<String>> {
         match &self.values {
             // Use model phone IDs for categorical noise seeds.
