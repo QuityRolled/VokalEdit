@@ -25,12 +25,12 @@ impl Support {
         let inventory = app.voice_inventory().ok_or("未加载歌声")?;
         let configuration = inventory.configuration.as_ref().ok_or("未加载歌声")?;
         let (directory, format) = super::resources(app)?;
-        let stamp = crate::model::PhonemeCatalog::source_stamp(directory, format)?;
+        let stamp = crate::model::PhonemeCatalog::source_stamp(&directory, format)?;
         let conversion = app.synthesis.library.settings.converter_for(entry)?;
         let id = Id::new((
             "phoneme-support",
             &inventory.source_identity,
-            directory,
+            &directory,
             stamp,
             conversion,
         ));
@@ -41,7 +41,7 @@ impl Support {
             let voice = inventory.prepare().map_err(|error| error.to_string())?;
             voice.phoneme_model().map_err(|error| error.to_string())?;
             let frontend =
-                LyricFrontend::for_voice_with_conversion(directory, configuration, conversion)
+                LyricFrontend::for_voice_with_conversion(&directory, configuration, conversion)
                     .map_err(|error| error.to_string())?;
             Ok(Self {
                 frontend: Arc::new(frontend),

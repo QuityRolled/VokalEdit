@@ -80,8 +80,8 @@ impl StdVoice {
         };
         let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
         match &mut resources {
-            StdResources::R1{language_directory,..}=>*language_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R1Std).map_err(VoiceError::new)?.to_owned(),
-            StdResources::R2{classifier_directory,..}=>*classifier_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R2Std).map_err(VoiceError::new)?.to_owned(),
+            StdResources::R1{language_directory,..}=>*language_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R1Std).map_err(VoiceError::new)?,
+            StdResources::R2{classifier_directory,..}=>*classifier_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R2Std).map_err(VoiceError::new)?,
         }
         let family=resources.family();
         Ok(Self {profile:path,database_id:format!("{}-std:{}",profile.generation,profile.id),

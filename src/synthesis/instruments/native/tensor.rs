@@ -51,7 +51,17 @@ impl Tensor {
     }
     pub fn dense(&self) -> Vec<f32> {
         if self.contiguous {return self.data[self.offset as usize..self.offset as usize+self.len()].to_vec();}
-        (0..self.len()).map(|i| self.get(i)).collect()
+        let mut out = Vec::with_capacity(self.len());
+        walk(&self.shape, [&self.strides], [self.offset], |[i]| out.push(self.data[i]));
+        out
+    }
+    /// Storage strides of this tensor broadcast to `shape`: zero along broadcast or missing
+    /// leading axes, matching [`Self::broadcast`].
+    fn broadcast_strides(&self, shape: &[usize]) -> Vec<isize> {
+        let off = shape.len() - self.shape.len();
+        (0..shape.len())
+            .map(|i| if i < off || self.shape[i - off] == 1 { 0 } else { self.strides[i - off] })
+            .collect()
     }
     pub fn real_slice(&self) -> std::borrow::Cow<'_, [f32]> {
         if self.contiguous {
@@ -65,7 +75,9 @@ impl Tensor {
             if self.contiguous {
                 std::borrow::Cow::Borrowed(&data[self.offset as usize..self.offset as usize+self.len()])
             } else {
-                std::borrow::Cow::Owned((0..self.len()).map(|i|data[self.index(i)]).collect())
+                let mut out = Vec::with_capacity(self.len());
+                walk(&self.shape, [&self.strides], [self.offset], |[i]| out.push(data[i]));
+                std::borrow::Cow::Owned(out)
             }
         })
     }
@@ -73,7 +85,13 @@ impl Tensor {
         if self.contiguous {
             let range=self.offset as usize..self.offset as usize+self.len();
             self.data[range.clone()].iter().all(|v|v.is_finite())&&self.imag.as_ref().is_none_or(|im|im[range].iter().all(|v|v.is_finite()))
-        } else {(0..self.len()).all(|i|{let(r,j)=self.complex_at(i);r.is_finite()&&j.is_finite()})}
+        } else {
+            let mut finite = true;
+            walk(&self.shape, [&self.strides], [self.offset], |[i]| {
+                finite &= self.data[i].is_finite() && self.imag.as_ref().is_none_or(|im| im[i].is_finite());
+            });
+            finite
+        }
     }
     pub fn complex_at(&self, flat: usize) -> (f32, f32) {
         let i = self.index(flat);
@@ -108,7 +126,7 @@ impl Tensor {
     pub fn map(&self, f: impl Fn(f32) -> f32) -> Self {
         Self::new(
             self.shape.clone(),
-            (0..self.len()).map(|i| f(self.get(i))).collect(),
+            self.real_slice().iter().map(|v| f(*v)).collect(),
         )
     }
     pub fn coords(shape: &[usize], mut i: usize) -> Vec<usize> {
@@ -144,25 +162,33 @@ impl Tensor {
     }
     pub fn complex_binary(a: &Self, b: &Self, op: u16) -> Result<Self> {
         let shape = Self::broadcast_shape(&[a, b])?;
-        let mut re = Vec::new();
-        let mut im = Vec::new();
-        for i in 0..shape.iter().product() {
-            let c = Self::coords(&shape, i);
-            let (ar, ai) = a.broadcast_complex(&c);
-            let (br, bi) = b.broadcast_complex(&c);
-            let (r, j) = match op {
-                0x300 => (ar + br, ai + bi),
-                0x301 => (ar - br, ai - bi),
-                0x302 => (ar * br - ai * bi, ar * bi + ai * br),
-                0x303 => {
-                    let d = br * br + bi * bi;
-                    ((ar * br + ai * bi) / d, (ai * br - ar * bi) / d)
-                }
-                _ => return fail("Unsupported complex instrument operation"),
-            };
-            re.push(r);
-            im.push(j);
+        let len: usize = shape.iter().product();
+        if len > 0 && !(0x300..=0x303).contains(&op) {
+            return fail("Unsupported complex instrument operation");
         }
+        let mut re = Vec::with_capacity(len);
+        let mut im = Vec::with_capacity(len);
+        let (a_imag, b_imag) = (a.imag.as_deref(), b.imag.as_deref());
+        walk(
+            &shape,
+            [&a.broadcast_strides(&shape), &b.broadcast_strides(&shape)],
+            [a.offset, b.offset],
+            |[i, j]| {
+                let (ar, ai) = (a.data[i], a_imag.map_or(0., |v| v[i]));
+                let (br, bi) = (b.data[j], b_imag.map_or(0., |v| v[j]));
+                let (r, j) = match op {
+                    0x300 => (ar + br, ai + bi),
+                    0x301 => (ar - br, ai - bi),
+                    0x302 => (ar * br - ai * bi, ar * bi + ai * br),
+                    _ => {
+                        let d = br * br + bi * bi;
+                        ((ar * br + ai * bi) / d, (ai * br - ar * bi) / d)
+                    }
+                };
+                re.push(r);
+                im.push(j);
+            },
+        );
         let mut out = Self::new(shape, re);
         out.imag = Some(Arc::new(im));
         Ok(out)
@@ -184,15 +210,19 @@ impl Tensor {
     }
     pub fn binary(a: &Self, b: &Self, f: impl Fn(f32, f32) -> f32) -> Result<Self> {
         let shape = Self::broadcast_shape(&[a, b])?;
-        if a.shape==b.shape {return Ok(Self::new(shape,(0..a.len()).map(|i|f(a.get(i),b.get(i))).collect()));}
+        if a.shape==b.shape {
+            let (x, y) = (a.real_slice(), b.real_slice());
+            return Ok(Self::new(shape, x.iter().zip(y.iter()).map(|(x, y)| f(*x, *y)).collect()));
+        }
         if a.len()==1&&shape==b.shape {let s=a.get(0);return Ok(b.map(|v|f(s,v)));}
         if b.len()==1&&shape==a.shape {let s=b.get(0);return Ok(a.map(|v|f(v,s)));}
-        let data = (0..shape.iter().product())
-            .map(|i| {
-                let c = Self::coords(&shape, i);
-                f(a.broadcast(&c), b.broadcast(&c))
-            })
-            .collect();
+        let mut data = Vec::with_capacity(shape.iter().product());
+        walk(
+            &shape,
+            [&a.broadcast_strides(&shape), &b.broadcast_strides(&shape)],
+            [a.offset, b.offset],
+            |[i, j]| data.push(f(a.data[i], b.data[j])),
+        );
         Ok(Self::new(shape, data))
     }
     pub fn concat(xs: &[&Self], axis: usize) -> Result<Self> {
@@ -221,21 +251,72 @@ impl Tensor {
             for row in 0..rows {for x in xs {let width=x.shape[axis];let at=x.offset as usize+row*width;data.extend_from_slice(&x.data[at..at+width]);}}
             return Ok(Self::new(shape,data));
         }
-        let data = (0..shape.iter().product())
-            .map(|i| {
-                let mut c = Self::coords(&shape, i);
-                let mut p = c[axis];
-                for x in xs {
-                    if p < x.shape[axis] {
-                        c[axis] = p;
-                        return x.broadcast(&c);
-                    }
-                    p -= x.shape[axis];
-                }
-                unreachable!()
-            })
-            .collect();
+        // Each input fills its own band along `axis` of the row-major output.
+        let mut out_strides = vec![1isize; rank];
+        for i in (0..rank.saturating_sub(1)).rev() {
+            out_strides[i] = out_strides[i + 1] * shape[i + 1] as isize;
+        }
+        let mut data = vec![0.; shape.iter().product()];
+        let mut start = 0;
+        for x in xs {
+            let mut band = shape.clone();
+            band[axis] = x.shape[axis];
+            walk(
+                &band,
+                [&x.broadcast_strides(&band), &out_strides],
+                [x.offset, start as isize * out_strides[axis]],
+                |[i, o]| data[o] = x.data[i],
+            );
+            start += x.shape[axis];
+        }
         Ok(Self::new(shape, data))
+    }
+}
+
+/// Row-major walk over `shape` for `N` strided operands, calling `visit` with each operand's
+/// storage index. Equivalent to per-element coordinate arithmetic without allocating.
+pub(super) fn walk<const N: usize>(
+    shape: &[usize],
+    strides: [&[isize]; N],
+    bases: [isize; N],
+    mut visit: impl FnMut([usize; N]),
+) {
+    if shape.contains(&0) {
+        return;
+    }
+    let Some(last) = shape.len().checked_sub(1) else {
+        visit(bases.map(|b| b as usize));
+        return;
+    };
+    let step: [isize; N] = std::array::from_fn(|k| strides[k][last]);
+    let mut counter = vec![0usize; last];
+    let mut row = bases;
+    loop {
+        let mut at = row;
+        for _ in 0..shape[last] {
+            visit(at.map(|i| i as usize));
+            for k in 0..N {
+                at[k] += step[k];
+            }
+        }
+        let mut axis = last;
+        loop {
+            if axis == 0 {
+                return;
+            }
+            axis -= 1;
+            counter[axis] += 1;
+            for k in 0..N {
+                row[k] += strides[k][axis];
+            }
+            if counter[axis] < shape[axis] {
+                break;
+            }
+            for k in 0..N {
+                row[k] -= strides[k][axis] * shape[axis] as isize;
+            }
+            counter[axis] = 0;
+        }
     }
 }
 pub fn affine(

@@ -94,24 +94,18 @@ pub fn execute(n: &Node, a: &[Tensor]) -> Result<Tensor> {
         0x406 => x.map(f32::sin),
         0x407 => x.map(f32::cos),
         0x409 => x.map(f32::floor),
-        0x500 => binary(|_, _| 0.).and_then(|mut out| {
-            let data = (0..out.len())
-                .map(|i| {
-                    let c = Tensor::coords(&out.shape, i);
-                    let v = x.broadcast(&c);
-                    let b = a[1].broadcast(&c);
-                    if v < b {
-                        n.f(0)
-                    } else if v == b {
-                        n.f(1)
-                    } else {
-                        n.f(2)
-                    }
-                })
-                .collect();
-            out.data = std::sync::Arc::new(data);
-            Ok(out)
-        })?,
+        0x500 => {
+            let (less, equal, greater) = (n.f(0), n.f(1), n.f(2));
+            Tensor::binary(x, &a[1], |v, b| {
+                if v < b {
+                    less
+                } else if v == b {
+                    equal
+                } else {
+                    greater
+                }
+            })?
+        }
         0x501 => binary(f32::min)?,
         0x502 => binary(f32::max)?,
         0x503 => Tensor::binary(&Tensor::binary(x, &a[1], f32::max)?, &a[2], f32::min)?,
@@ -126,17 +120,15 @@ pub fn execute(n: &Node, a: &[Tensor]) -> Result<Tensor> {
             let mut shape = x.shape.clone();
             let count = shape[axis];
             shape[axis] = 1;
-            let data = (0..shape.iter().product())
-                .map(|i| {
-                    let mut c = Tensor::coords(&shape, i);
-                    let mut sum = 0.;
-                    for j in 0..count {
-                        c[axis] = j;
-                        sum += x.data[x.at(&c)];
-                    }
-                    sum / count as f32
-                })
-                .collect();
+            let step = x.strides[axis];
+            let mut data = Vec::with_capacity(shape.iter().product());
+            super::tensor::walk(&shape, [&x.strides], [x.offset], |[base]| {
+                let mut sum = 0.;
+                for j in 0..count {
+                    sum += x.data[(base as isize + j as isize * step) as usize];
+                }
+                data.push(sum / count as f32);
+            });
             Tensor::new(shape, data)
         }
         0x900 => fourier::rfft(x, n.p(0) != 0)?,

@@ -40,6 +40,16 @@ pub(crate) fn root_type(bytes: &[u8]) -> Result<[u8; 16]> {
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Record>> {
+    parse_with(bytes, false)
+}
+
+/// Parses an embedded DNNI tree, accepting cleanly framed trailing records left
+/// when an external bank tool shrinks a model tree in place.
+pub(crate) fn parse_flat(bytes: &[u8]) -> Result<Vec<Record>> {
+    parse_with(bytes, true)
+}
+
+fn parse_with(bytes: &[u8], allow_trailing_records: bool) -> Result<Vec<Record>> {
     if u32_at(bytes, 0)? != 0x7fca00ff {
         return Err(VoiceError::new("Embedded DNNI signature is invalid"));
     }
@@ -50,12 +60,25 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Record>> {
         )));
     }
     let mut offset = 8;
-    let mut frames = vec![open(bytes, &mut offset, version)?];
+    let records = consume_tree(bytes, &mut offset, version)?;
+    while offset < bytes.len() && allow_trailing_records {
+        consume_tree(bytes, &mut offset, version)?;
+    }
+    if offset != bytes.len() {
+        return Err(VoiceError::new(
+            "Embedded DNNI tree does not exactly consume its resource",
+        ));
+    }
+    Ok(records)
+}
+
+fn consume_tree(bytes: &[u8], offset: &mut usize, version: u32) -> Result<Vec<Record>> {
+    let mut frames = vec![open(bytes, offset, version)?];
     let mut records = Vec::new();
     while let Some(frame) = frames.last_mut() {
         if frame.remaining != 0 {
             frame.remaining -= 1;
-            frames.push(open(bytes, &mut offset, version)?);
+            frames.push(open(bytes, offset, version)?);
             continue;
         }
         let index = records.len();
@@ -64,11 +87,6 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Record>> {
         if let Some(parent) = frames.last_mut() {
             parent.record.children.push(index);
         }
-    }
-    if offset != bytes.len() {
-        return Err(VoiceError::new(
-            "Embedded DNNI tree does not exactly consume its resource",
-        ));
     }
     Ok(records)
 }
@@ -109,4 +127,36 @@ fn open(bytes: &[u8], offset: &mut usize, version: u32) -> Result<Frame> {
         },
         remaining: children,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode_v1_leaf(tag: &[u8; 8], payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&0x7fca40ffu32.to_le_bytes());
+        out.extend_from_slice(tag);
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    #[test]
+    fn parse_flat_accepts_framed_trailing_records_while_strict_parse_rejects() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0x7fca00ffu32.to_le_bytes());
+        bytes.extend_from_slice(&1u32.to_le_bytes());
+        bytes.extend_from_slice(&encode_v1_leaf(b"prim1\0\0\0", &[1, 2, 3, 4]));
+        bytes.extend_from_slice(&encode_v1_leaf(b"prim1\0\0\0", &[5, 6, 7, 8]));
+
+        assert!(parse(&bytes).is_err());
+        let records = parse_flat(&bytes).unwrap();
+        assert_eq!(records.len(), 1);
+        assert_eq!(&records[0].bytes[16..], &[1, 2, 3, 4]);
+
+        bytes.extend_from_slice(&[0xff, 0x00]);
+        assert!(parse_flat(&bytes).is_err());
+    }
 }

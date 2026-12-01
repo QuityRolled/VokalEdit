@@ -167,7 +167,7 @@ impl Dictionary {
         if let Ok(settings) = crate::synthesis::settings::SynthesisSettings::load()
             && let Some(dir) = settings
                 .phoneme_data
-                .get(crate::synthesis::settings::PhonemeVersion::R3Ai2)
+                .resolve(crate::synthesis::settings::PhonemeVersion::R3Ai2)
         {
             let shared = dir.join("english-jsm.data");
             if shared.is_file() {

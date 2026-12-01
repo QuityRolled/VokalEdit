@@ -107,7 +107,7 @@ impl Runtime {
                     .ok_or(crate::i18n::t("PHONEME_DATA_REQUIRED"))?;
                 worker::Worker::spawn(
                     entry.directory.clone(),
-                    dictionaries.to_owned(),
+                    dictionaries,
                     self.library.settings.converter_for(entry)?.map(ToOwned::to_owned),
                     self.library.settings.duration_key_override_for(&key),
                     self.library.settings.experiments.r2_vocoder,

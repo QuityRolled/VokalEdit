@@ -31,8 +31,11 @@ fn editor_font() -> Option<PathBuf> {
     let mut paths = Vec::new();
     if let Ok(settings) = crate::synthesis::settings::SynthesisSettings::load() {
         for version in crate::synthesis::settings::PhonemeVersion::ALL {
-            if let Some(root)=settings.phoneme_data.get(version).and_then(std::path::Path::parent) {
-                paths.push(root.join("fonts/NotoSansCJKjp-Regular.otf"));
+            if let Some(dir) = settings.phoneme_data.get(version) {
+                paths.push(dir.join("fonts/NotoSansCJKjp-Regular.otf"));
+                if let Some(root) = dir.parent() {
+                    paths.push(root.join("fonts/NotoSansCJKjp-Regular.otf"));
+                }
             }
         }
     }

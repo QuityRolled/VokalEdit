@@ -5,7 +5,8 @@ use std::{collections::BTreeMap,sync::Arc};
 pub(super) fn prepare(profile:&Profile)->Result<PreparedVoice> {
     let mut files=Vec::new();
     let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
-    let dictionaries=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R2AiFlat).map_err(VoiceError::new)?;
+    let dictionaries=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R2AiFlat).ok();
+    let voice_dir=profile.path.parent();
     for (role,expected) in [("duration",types::DURATION_TYPE_ID),("f0",types::F0_WRAPPER_TYPE_ID),("timbre",types::TIMBRE_TYPE_ID),("vocoder",types::VOCODER_TYPE_ID)] {
         let path=profile.model(role)?;
         let bytes=super::read(&path,128*1024*1024)?;
@@ -14,8 +15,8 @@ pub(super) fn prepare(profile:&Profile)->Result<PreparedVoice> {
             super::crypto::decode(&bytes[8..24],&bytes[24..])?
         }else{bytes};
         if embedded::root_type(&bytes)?!=expected {return Err(VoiceError::new(format!("Flat {role} model has a different architecture")));}
-        let mut records=embedded::parse(&bytes)?;
-        if role!="vocoder" {phone_tables(&mut records,Some(dictionaries))?;}
+        let mut records=embedded::parse_flat(&bytes)?;
+        if role!="vocoder" {phone_tables(&mut records,voice_dir,dictionaries.as_deref())?;}
         let root=records.len()-1;
         match role {
             "duration"=>if let Some(text)=field(profile,"duration_style","timing") {
@@ -72,7 +73,7 @@ fn styles(profile:&Profile,records:&mut Vec<Record>,root:usize)->Result<()> {
         if extra.len()!=4 {return Err(VoiceError::new("Invalid Flat style coefficient"));}coefficients.extend_from_slice(&extra);
     }
     if !seen.contains("(base)") {return Err(VoiceError::new("Flat profile has no base speaker vector"));}
-    let default=default.or_else(||(styles.len()==1).then(||vec![0;template.len()-20])).ok_or_else(||VoiceError::new("Flat profile has no default style"))?;
+    let default=default.unwrap_or_else(||vec![0;template.len()-20]);
     let mut children=Vec::new();
     for data in std::iter::once(&default).chain(rows.iter()) {
         children.push(records.len());records.push(Record{bytes:vector(&template,data)?,children:Vec::new()});
@@ -84,7 +85,7 @@ fn styles(profile:&Profile,records:&mut Vec<Record>,root:usize)->Result<()> {
     records[extras].bytes=vector(&records[extras].bytes,&coefficients)?;
     Ok(())
 }
-fn phone_tables(records:&mut [Record],directory:Option<&std::path::Path>)->Result<()> {
+fn phone_tables(records:&mut [Record],voice_dir:Option<&std::path::Path>,directory:Option<&std::path::Path>)->Result<()> {
     for record in records {
         if record.bytes.get(..16)!=Some(super::super::PHONE_SET_TYPE_ID.as_slice()) {continue;}
         if super::super::PhoneSet::parse(&record.bytes).is_ok() {continue;}
@@ -93,8 +94,13 @@ fn phone_tables(records:&mut [Record],directory:Option<&std::path::Path>)->Resul
         let length=u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
         let token=std::str::from_utf8(bytes.get(4..4+length).ok_or_else(||VoiceError::new("Flat phone table reference is truncated"))?).map_err(|e|VoiceError::new(e.to_string()))?;
         if !token.ends_with("phones") || !token.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_') {return Err(VoiceError::new("Invalid Flat phone table name"));}
-        let directory=directory.ok_or_else(||VoiceError::new("Set the clf-data directory to load shared Flat models"))?;
-        let mut data=record.bytes[..16].to_vec();data.extend(super::read(&directory.join(format!("{token}.data")),4*1024*1024)?);
+        let file_name=format!("{token}.data");
+        let bundled=voice_dir.map(|dir|dir.join("phonesets").join(&file_name)).filter(|p|p.is_file());
+        let resolved=match bundled {
+            Some(path)=>path,
+            None=>directory.ok_or_else(||VoiceError::new("Set the clf-data directory to load shared Flat models"))?.join(&file_name),
+        };
+        let mut data=record.bytes[..16].to_vec();data.extend(super::read(&resolved,4*1024*1024)?);
         let classes=["vowel","diphthong","coda","stop","affricate","aspirate","fricative","nasal","liquid","semivowel","silence","breath","trill"];
         data.extend_from_slice(&(classes.len() as u32).to_le_bytes());for name in classes {string(&mut data,name);}
         super::super::PhoneSet::parse(&data)?;record.bytes=data;
@@ -110,4 +116,40 @@ fn order(records:&[Record],root:usize)->Result<Vec<Record>> {
         let target=out.len();out.push(Record{bytes:record.bytes.clone(),children});state.insert(index,Some(target));Ok(target)
     }
     let mut out=Vec::new();visit(root,records,&mut BTreeMap::new(),&mut out)?;Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    #[test]
+    fn flat_styles_without_default_entry_still_build_default_row() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("rynthv-flat-styles-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("info.nofs");
+        let zero_vec = "00".repeat(8);
+        let style_json = format!(
+            r#"{{"name":"Test","version":"200","language":"japanese","styles":[{{"name":"(base)","data":"{zero_vec}"}},{{"name":"Clean","data":"{zero_vec}"}}]}}"#
+        );
+        fs::write(&manifest, style_json).unwrap();
+        let profile = Profile::open(&manifest).unwrap();
+
+        let tensor_header = vec![0u8; 20];
+        let mut records = vec![
+            Record { bytes: vec![0u8; 16], children: vec![] },          // 0 dummy
+            Record { bytes: vec![0u8; 28], children: vec![] },          // 1 bank
+            Record { bytes: tensor_header.clone(), children: vec![0] }, // 2 network
+            Record { bytes: vec![0u8; 28], children: vec![] },          // 3 neutral (8-byte float payload -> 28 total)
+            Record { bytes: vec![0u8; 16], children: vec![3] },         // 4 list
+            Record { bytes: tensor_header.clone(), children: vec![] },  // 5 extras
+            Record { bytes: vec![0u8; 20], children: vec![4, 5] },      // 6 book
+            Record { bytes: vec![0u8; 16], children: vec![2, 6] },      // 7 root
+        ];
+        records[2].children = vec![0, 1];
+        styles(&profile, &mut records, 7).unwrap();
+        assert_eq!(records[4].children.len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

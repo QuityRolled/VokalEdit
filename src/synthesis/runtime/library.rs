@@ -4,7 +4,7 @@ use crate::synthesis::{
     voice::{VoiceAvailability, VoiceCatalog, VoiceCatalogEntry},
 };
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::mpsc::{self, Receiver, TryRecvError},
     thread,
 };
@@ -258,7 +258,7 @@ impl Runtime {
         }
     }
 
-    pub fn dictionaries_for(&self,voice:&VoiceSelection) -> Option<&Path> {
+    pub fn dictionaries_for(&self,voice:&VoiceSelection) -> Option<PathBuf> {
         self.library.entry(voice).and_then(|entry|self.library.settings.phoneme_directory(entry))
     }
     pub fn set_audio_converter(&mut self, path: Option<PathBuf>) {

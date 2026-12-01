@@ -30,5 +30,5 @@ pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
     if previous==xsampa {return Ok(token.to_owned());}
     let language=language.ok_or_else(||"未设置音素语言".to_owned())?;
     let (path,format)=super::phoneme_candidates::resources(app)?;
-    crate::model::PhonemeCatalog::cached(path,format)?.convert(language,token,xsampa)
+    crate::model::PhonemeCatalog::cached(&path,format)?.convert(language,token,xsampa)
 }

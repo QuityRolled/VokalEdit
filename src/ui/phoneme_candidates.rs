@@ -11,11 +11,11 @@ pub(super) fn standard_voice(app:&App)->bool {
 
 pub(super) fn xsampa_enabled(app:&App)->bool {
     if standard_voice(app) {return false}
-    resources(app).ok().and_then(|(path,format)|PhonemeCatalog::cached(path,format).ok())
+    resources(app).ok().and_then(|(path,format)|PhonemeCatalog::cached(&path,format).ok())
         .is_some_and(|catalog|catalog.uses_system_symbols())
 }
 
-pub(super) fn resources(app:&App)->Result<(&std::path::Path,crate::model::PhonemeFormat),String> {
+pub(super) fn resources(app:&App)->Result<(std::path::PathBuf,crate::model::PhonemeFormat),String> {
     let voice=app.voice_selection().ok_or(crate::i18n::t("PHONEME_DATA_REQUIRED"))?;
     let entry=app.synthesis.library.entry(&voice).ok_or("未加载歌声")?;
     let version=app.synthesis.library.settings.phoneme_version(entry).ok_or("未加载歌声")?;
@@ -25,12 +25,12 @@ pub(super) fn resources(app:&App)->Result<(&std::path::Path,crate::model::Phonem
 
 pub(super) fn catalog(app: &App, ctx: &Context) -> Result<Arc<PhonemeCatalog>, String> {
     let (path,format)=resources(app)?;
-    let stamp = PhonemeCatalog::source_stamp(path,format)?;
+    let stamp = PhonemeCatalog::source_stamp(&path,format)?;
     let inventory=app.voice_inventory().ok_or("未加载歌声")?;
-    let id = Id::new(("phoneme-table", path, format, stamp, &inventory.source_identity));
+    let id = Id::new(("phoneme-table", path.clone(), format, stamp, &inventory.source_identity));
     ctx.data_mut(|data| {
         if let Some(value) = data.get_temp::<Result<Arc<PhonemeCatalog>, String>>(id) { return value; }
-        let value = PhonemeCatalog::cached(path,format);
+        let value = PhonemeCatalog::cached(&path,format);
         data.insert_temp(id, value.clone());
         value
     })

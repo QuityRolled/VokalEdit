@@ -55,6 +55,14 @@ impl PhonemeData {
         PhonemeVersion::R3Ai2=>&self.r3_ai_2,
         PhonemeVersion::R3Ai2Beta2041=>&self.r3_ai_2_204b1,PhonemeVersion::R3Ai2Beta2051=>&self.r3_ai_2_205b1,
         PhonemeVersion::R3Ai2Beta2052=>&self.r3_ai_2_205b2}.as_deref().filter(|p|!p.as_os_str().is_empty())}
+
+    /// Resolves the configured folder for `version`, stepping into `clf-data` or `clf-data2`
+    /// when the user selected the parent application directory.
+    pub fn resolve(&self, version: PhonemeVersion) -> Option<PathBuf> {
+        let configured = self.get(version)?;
+        Some(resolve_phoneme_directory(version, configured))
+    }
+
     pub fn set(&mut self,version:PhonemeVersion,path:Option<PathBuf>) {let field=match version {
         PhonemeVersion::R1Std=>&mut self.r1_std,PhonemeVersion::R2Std=>&mut self.r2_std,
         PhonemeVersion::R2Ai=>&mut self.r2_ai,PhonemeVersion::R2AiFlat=>&mut self.r2_ai_flat,
@@ -62,6 +70,63 @@ impl PhonemeData {
         PhonemeVersion::R3Ai2=>&mut self.r3_ai_2,
         PhonemeVersion::R3Ai2Beta2041=>&mut self.r3_ai_2_204b1,PhonemeVersion::R3Ai2Beta2051=>&mut self.r3_ai_2_205b1,
         PhonemeVersion::R3Ai2Beta2052=>&mut self.r3_ai_2_205b2};*field=path;}
+}
+
+fn prefers_v2_data(version: PhonemeVersion) -> bool {
+    matches!(
+        version,
+        PhonemeVersion::R3Ai2 | PhonemeVersion::R3Ai2Beta2051 | PhonemeVersion::R3Ai2Beta2052
+    )
+}
+
+fn has_phoneme_files(version: PhonemeVersion, directory: &Path) -> bool {
+    if !directory.is_dir() {
+        return false;
+    }
+    if prefers_v2_data(version) {
+        return directory.join("phoneme-table.tsv").is_file();
+    }
+    if version == PhonemeVersion::R2AiFlat {
+        return [
+            "japanese-romaji-phones.data",
+            "english-arpabet-phones.data",
+            "japanese-romaji-phones.txt",
+            "phoneme-table.tsv",
+        ]
+        .iter()
+        .any(|name| directory.join(name).is_file());
+    }
+    if version == PhonemeVersion::R1Std {
+        return ["japanese-romaji.txt", "japanese-romaji-phones.txt"]
+            .iter()
+            .any(|name| directory.join(name).is_file());
+    }
+    [
+        "japanese-romaji-phones.txt",
+        "english-arpabet-phones.txt",
+        "mandarin-xsampa-phones.txt",
+        "phoneme-table.tsv",
+    ]
+    .iter()
+    .any(|name| directory.join(name).is_file())
+}
+
+fn resolve_phoneme_directory(version: PhonemeVersion, configured: &Path) -> PathBuf {
+    if has_phoneme_files(version, configured) {
+        return configured.to_path_buf();
+    }
+    let subdirs = if prefers_v2_data(version) {
+        ["clf-data2", "clf-data"]
+    } else {
+        ["clf-data", "clf-data2"]
+    };
+    for sub in subdirs {
+        let candidate = configured.join(sub);
+        if has_phoneme_files(version, &candidate) {
+            return candidate;
+        }
+    }
+    configured.to_path_buf()
 }
 impl SynthesisSettings {
     pub fn converts_phones(&self,family:VoiceFamily,revision:VoiceRevision)->bool {
@@ -85,7 +150,7 @@ impl SynthesisSettings {
         let version=PhonemeVersion::entry(entry)?;
         if entry.family == Some(VoiceFamily::Sv2)
             && matches!(version, PhonemeVersion::R3Ai2Earlier | PhonemeVersion::R3Ai2Beta2041 | PhonemeVersion::R3Ai2)
-            && self.phoneme_data.r3_ai_2.as_ref().is_some_and(|path| path.join("phoneme-table.tsv").is_file())
+            && self.phoneme_data.resolve(PhonemeVersion::R3Ai2).is_some_and(|path| path.join("phoneme-table.tsv").is_file())
         {
             return Some(PhonemeVersion::R3Ai2);
         }
@@ -95,10 +160,39 @@ impl SynthesisSettings {
             Some(PhonemeVersion::R3Ai2)
         } else {Some(version)}
     }
-    pub fn phoneme_directory(&self,entry:&VoiceCatalogEntry)->Option<&Path> {
-        self.phoneme_data.get(self.phoneme_version(entry)?)
+    pub fn phoneme_directory(&self,entry:&VoiceCatalogEntry)->Option<PathBuf> {
+        self.phoneme_data.resolve(self.phoneme_version(entry)?)
     }
-    pub fn require_phoneme_directory(&self,version:PhonemeVersion)->Result<&Path,String> {
-        self.phoneme_data.get(version).filter(|p|p.is_dir()).ok_or_else(||format!("{}: {}",version.label(),crate::i18n::t("PHONEME_DATA_REQUIRED")))
+    pub fn require_phoneme_directory(&self,version:PhonemeVersion)->Result<PathBuf,String> {
+        self.phoneme_data.resolve(version).filter(|p|p.is_dir()).ok_or_else(||format!("{}: {}",version.label(),crate::i18n::t("PHONEME_DATA_REQUIRED")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn resolve_steps_into_clf_data_when_pointed_at_install_root() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("rynthv-phoneme-resolve-{unique}"));
+        let clf = root.join("clf-data");
+        let clf2 = root.join("clf-data2");
+        fs::create_dir_all(&clf).unwrap();
+        fs::create_dir_all(&clf2).unwrap();
+        fs::write(clf.join("japanese-romaji-phones.data"), b"data").unwrap();
+        fs::write(clf2.join("phoneme-table.tsv"), b"Language\tPhoneme (System)\n").unwrap();
+
+        let data = PhonemeData {
+            r2_ai_flat: Some(root.clone()),
+            r3_ai_2: Some(root.clone()),
+            ..Default::default()
+        };
+        assert_eq!(data.resolve(PhonemeVersion::R2AiFlat).as_deref(), Some(clf.as_path()));
+        assert_eq!(data.resolve(PhonemeVersion::R3Ai2).as_deref(), Some(clf2.as_path()));
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
