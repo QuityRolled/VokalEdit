@@ -11,6 +11,7 @@ pub struct RetakeSelection {
     pub active_take_id: Option<u32>,
     pub takes: Vec<RetakeChoice>,
     pub can_prune: bool,
+    pub can_prune_liked: bool,
     pub previous_take_id: Option<u32>,
     pub next_take_id: Option<u32>,
 }
@@ -72,6 +73,11 @@ impl RetakeSelection {
                 set.takes
                     .iter()
                     .any(|take| take.id != 0 && take.id != set.active_take_id)
+            }),
+            can_prune_liked: sets.iter().any(|set| {
+                set.takes
+                    .iter()
+                    .any(|take| take.id != 0 && take.id != set.active_take_id && !take.liked)
             }),
             previous_take_id,
             next_take_id,
@@ -163,6 +169,13 @@ impl Editor {
         })
     }
 
+    pub fn prune_liked_retakes(&mut self) -> Result<usize, String> {
+        self.edit_retakes("Crop to Active/Liked Takes", |set| {
+            set.retain_active_or_liked();
+            Ok(())
+        })
+    }
+
     pub fn prune_note_retakes(
         &mut self,
         group_id: &str,
@@ -171,6 +184,18 @@ impl Editor {
         let sets = self.note_take_set(group_id, note_id)?;
         self.edit_take_sets("裁剪保留使用采样", sets, |set| {
             set.retain_current();
+            Ok(())
+        })
+    }
+
+    pub fn prune_note_liked_retakes(
+        &mut self,
+        group_id: &str,
+        note_id: EntityId,
+    ) -> Result<usize, String> {
+        let sets = self.note_take_set(group_id, note_id)?;
+        self.edit_take_sets("Crop to Active/Liked Takes", sets, |set| {
+            set.retain_active_or_liked();
             Ok(())
         })
     }
@@ -264,5 +289,48 @@ impl Editor {
         }
         self.finish();
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::editor::Editor;
+    use crate::model::{Note, Project, QUARTER, RetakeComponent, TakeSet};
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn step_retake_and_prune_liked_behave_cleanly() {
+        let mut project = Project::default();
+        let n1 = Note::new(0, QUARTER, 60);
+        let id = n1.id;
+        project.tracks[0].main_group.notes = vec![n1];
+
+        let mut editor = Editor::new(project);
+        editor.selected = BTreeSet::from([id]);
+        assert_eq!(editor.create_retake(RetakeComponent::All).unwrap(), 1);
+        assert_eq!(editor.create_retake(RetakeComponent::All).unwrap(), 1);
+
+        let sel = editor.retake_selection().unwrap().unwrap();
+        assert_eq!(sel.active_take_id, Some(2));
+        assert_eq!(sel.adjacent_id(-1), Some(1));
+        assert_eq!(sel.adjacent_id(1), None);
+
+        assert_eq!(editor.step_retake(-1).unwrap(), 1);
+        assert_eq!(editor.retake_selection().unwrap().unwrap().active_take_id, Some(1));
+        assert_eq!(editor.step_retake(1).unwrap(), 1);
+        assert_eq!(editor.retake_selection().unwrap().unwrap().active_take_id, Some(2));
+
+        // Mark take 0 as liked, keep active take 2, prune unliked take 1.
+        let mut set = TakeSet::from_extra(&editor.notes()[0].extra).unwrap();
+        set.takes[0].liked = true;
+        editor.project.tracks[0].main_group.notes[0]
+            .extra
+            .insert("takes".into(), set.to_value());
+        assert!(editor.retake_selection().unwrap().unwrap().can_prune_liked);
+
+        assert_eq!(editor.prune_liked_retakes().unwrap(), 1);
+        let pruned = TakeSet::from_extra(&editor.notes()[0].extra).unwrap();
+        let remaining: Vec<u32> = pruned.takes.iter().map(|t| t.id).collect();
+        assert_eq!(remaining, vec![0, 2]);
     }
 }

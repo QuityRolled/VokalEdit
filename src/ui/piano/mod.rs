@@ -21,8 +21,9 @@ pub use pitch_anchor::{
     AnchorSelection, anchor_delete, anchor_keyboard, anchor_select_all, end_anchor_frame,
 };
 pub use pitch_anchor::{
-    anchor_clear, anchor_copy, anchor_cut, anchor_has_selection,
-    anchor_paste_text, anchor_shift_octave,
+    anchor_clear, anchor_copy, anchor_create_points, anchor_cut, anchor_has_selection,
+    anchor_paste_text, anchor_snap_to_grid, anchor_transpose,
+    sample_pitch_deviation_segments,
 };
 pub use pitch_edit::end_pitch_frame;
 use std::collections::BTreeSet;

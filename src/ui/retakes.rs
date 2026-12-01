@@ -111,15 +111,31 @@ fn create_at(app: &mut App, component: RetakeComponent, target: Target<'_>) {
     report(app, result);
 }
 
-pub fn prune(app: &mut App) {
-    prune_at(app, Target::Selection);
+pub fn step(app: &mut App, direction: i32) {
+    app.commit_lyric();
+    let result = app.editor.step_retake(direction);
+    report(app, result);
 }
 
-fn prune_at(app: &mut App, target: Target<'_>) {
+pub fn prune(app: &mut App) {
+    prune_at(app, Target::Selection, false);
+}
+
+pub fn prune_liked(app: &mut App) {
+    prune_at(app, Target::Selection, true);
+}
+
+fn prune_at(app: &mut App, target: Target<'_>, keep_liked: bool) {
     app.commit_lyric();
-    let result = match target {
-        Target::Selection => app.editor.prune_retakes(),
-        Target::Note { reference, id } => app.editor.prune_note_retakes(&reference.group_id, id),
+    let result = match (target, keep_liked) {
+        (Target::Selection, false) => app.editor.prune_retakes(),
+        (Target::Selection, true) => app.editor.prune_liked_retakes(),
+        (Target::Note { reference, id }, false) => {
+            app.editor.prune_note_retakes(&reference.group_id, id)
+        }
+        (Target::Note { reference, id }, true) => {
+            app.editor.prune_note_liked_retakes(&reference.group_id, id)
+        }
     };
     report(app, result);
 }
@@ -148,7 +164,7 @@ pub fn commands(app: &mut App, ui: &mut Ui) {
     let reason = unavailable(app, RetakeComponent::All);
     let response = ui.add_enabled(
         reason.is_none(),
-        Button::new(crate::i18n::t("重录新的采样")).shortcut_text("Alt+T"),
+        Button::new(crate::i18n::t("重录新的采样")).shortcut_text(crate::ui::chrome::shortcut_text("Alt+T")),
     );
     if response.clicked() {
         create(app, RetakeComponent::All);
@@ -156,20 +172,51 @@ pub fn commands(app: &mut App, ui: &mut Ui) {
     } else if let Some(reason) = reason {
         response.on_disabled_hover_text(crate::i18n::message(&reason));
     }
-    let can_prune = app
-        .editor
-        .retake_selection()
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.can_prune);
+    let selection = app.editor.retake_selection().ok().flatten();
+    let can_next = selection
+        .as_ref()
+        .is_some_and(|s| s.adjacent_id(1).is_some());
+    if ui
+        .add_enabled(can_next, Button::new(crate::i18n::t("Select the Next Take")))
+        .clicked()
+    {
+        step(app, 1);
+        ui.close();
+    }
+    let can_prev = selection
+        .as_ref()
+        .is_some_and(|s| s.adjacent_id(-1).is_some());
+    if ui
+        .add_enabled(
+            can_prev,
+            Button::new(crate::i18n::t("Select the Previous Take")),
+        )
+        .clicked()
+    {
+        step(app, -1);
+        ui.close();
+    }
+    let can_prune = selection.as_ref().is_some_and(|s| s.can_prune);
     if ui
         .add_enabled(
             can_prune,
-            Button::new(crate::i18n::t("裁剪保留使用采样")).shortcut_text("Shift+Alt+T"),
+            Button::new(crate::i18n::t("Crop to Active Takes"))
+                .shortcut_text(crate::ui::chrome::shortcut_text("Shift+Alt+T")),
         )
         .clicked()
     {
         prune(app);
+        ui.close();
+    }
+    let can_prune_liked = selection.as_ref().is_some_and(|s| s.can_prune_liked);
+    if ui
+        .add_enabled(
+            can_prune_liked,
+            Button::new(crate::i18n::t("Crop to Active/Liked Takes")),
+        )
+        .clicked()
+    {
+        prune_liked(app);
         ui.close();
     }
 }
@@ -192,11 +239,22 @@ pub fn choices_at(app: &mut App, ui: &mut Ui, selection: &RetakeSelection, targe
     if ui
         .add_enabled(
             selection.can_prune,
-            Button::new(crate::i18n::t("裁剪保留使用采样")).shortcut_text("Shift+Alt+T"),
+            Button::new(crate::i18n::t("Crop to Active Takes"))
+                .shortcut_text(crate::ui::chrome::shortcut_text("Shift+Alt+T")),
         )
         .clicked()
     {
-        prune_at(app, target);
+        prune_at(app, target, false);
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            selection.can_prune_liked,
+            Button::new(crate::i18n::t("Crop to Active/Liked Takes")),
+        )
+        .clicked()
+    {
+        prune_at(app, target, true);
         ui.close();
     }
     ui.separator();

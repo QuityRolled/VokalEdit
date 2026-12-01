@@ -20,6 +20,11 @@ pub struct Preferences {
     pub follow_playhead: bool,
     pub sync_note_parameters: bool,
     pub auto_detect_tempo: bool,
+    pub ornament_attack_tendency: f32,
+    pub ornament_release_tendency: f32,
+    pub smart_quantization_simplicity: f32,
+    pub short_silence_threshold_index: usize,
+    pub trace_pitch_sensitivity: f32,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
     pub recent_projects: Vec<std::path::PathBuf>,
 }
@@ -42,6 +47,11 @@ impl Default for Preferences {
             follow_playhead: true,
             sync_note_parameters: false,
             auto_detect_tempo: false,
+            ornament_attack_tendency: 80.0,
+            ornament_release_tendency: 80.0,
+            smart_quantization_simplicity: 0.0,
+            short_silence_threshold_index: crate::editor::DEFAULT_SILENCE_THRESHOLD_INDEX,
+            trace_pitch_sensitivity: 0.5,
             rocoflex: Default::default(),
             recent_projects: Vec::new(),
         }

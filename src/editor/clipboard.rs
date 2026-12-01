@@ -2,7 +2,7 @@ mod capture;
 pub(super) mod curves;
 mod groups;
 mod plan;
-mod regions;
+pub(in crate::editor) mod regions;
 
 use super::Editor;
 use crate::model::*;

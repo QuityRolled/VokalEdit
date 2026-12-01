@@ -41,6 +41,7 @@ fn blocked(app: &App, ctx: &Context) -> bool {
         || app.rename.is_some()
         || app.time_edit.is_some()
         || app.fill_lyrics.is_some()
+        || app.modify_dialog.is_some()
         || app.midi_import.is_some()
         || app.synthesis.context_import.dialog.is_some()
         || Popup::is_any_open(ctx)

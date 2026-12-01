@@ -114,7 +114,7 @@ impl PreparedTree {
         )
     }
 
-    pub(crate) fn prepare_embedded(bytes: &[u8]) -> Result<Self> {
+    pub fn prepare_embedded(bytes: &[u8]) -> Result<Self> {
         Self::prepare_embedded_execution(bytes,false)
     }
 

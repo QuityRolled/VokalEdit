@@ -85,6 +85,7 @@ pub struct App {
     pub bpm_edit: Option<ui::tempo_input::BpmEdit>,
     pub lyric: Option<ui::piano::LyricEdit>,
     pub fill_lyrics: Option<ui::fill_lyrics::FillLyrics>,
+    pub modify_dialog: Option<ui::modify_dialogs::ModifyDialog>,
     pub pending: Option<FileAction>,
     pub allow_close: bool,
     pub status: String,
@@ -184,6 +185,7 @@ impl App {
             bpm_edit: None,
             lyric: None,
             fill_lyrics: None,
+            modify_dialog: None,
             pending: None,
             allow_close: false,
             status: String::new(),
@@ -238,6 +240,7 @@ impl App {
                 self.bpm_edit = None;
                 self.lyric = None;
                 self.fill_lyrics = None;
+                self.modify_dialog = None;
                 let reference = self.editor.active_ref();
                 let first = reference.and_then(|r| {
                     self.editor.notes().iter().find_map(|n| {
@@ -264,6 +267,7 @@ impl App {
         self.time_edit = None;
         self.commit_lyric();
         self.fill_lyrics = None;
+        self.modify_dialog = None;
         self.editor.finish();
         if self.editor.dirty() {
             self.pending = Some(action);
@@ -289,6 +293,7 @@ impl App {
         self.time_edit = None;
         self.lyric = None;
         self.fill_lyrics = None;
+        self.modify_dialog = None;
         self.bpm_edit = None;
         match action {
             FileAction::New => {
@@ -471,6 +476,7 @@ impl eframe::App for App {
             && self.time_edit.is_none()
             && self.bpm_edit.is_none()
             && self.fill_lyrics.is_none()
+            && self.modify_dialog.is_none()
             && !self.preset_library.is_naming()
             && !self.control_presets.is_naming()
             && !self.scripts.has_dialog()
@@ -547,6 +553,7 @@ impl eframe::App for App {
             ui::scripts::dialog(self,&ctx);
             ui::time_edit::show(self, &ctx);
             ui::fill_lyrics::show(self, &ctx);
+            ui::modify_dialogs::show(self, &ctx);
             ui::extract_notes::show(self, &ctx);
             ui::midi_import::show(self, &ctx);
         }

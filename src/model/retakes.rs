@@ -152,6 +152,11 @@ impl TakeSet {
         self.takes
             .retain(|take| take.id == 0 || take.id == self.active_take_id);
     }
+
+    pub fn retain_active_or_liked(&mut self) {
+        self.takes
+            .retain(|take| take.id == 0 || take.id == self.active_take_id || take.liked);
+    }
 }
 
 fn fresh_seed(previous: u32) -> u32 {

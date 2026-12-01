@@ -21,6 +21,7 @@ pub(super) fn blocked(app: &App) -> bool {
         || app.time_edit.is_some()
         || app.bpm_edit.is_some()
         || app.fill_lyrics.is_some()
+        || app.modify_dialog.is_some()
         || app.midi_import.is_some()
         || app.synthesis.context_import.dialog.is_some()
         || app.view_pan.is_active()

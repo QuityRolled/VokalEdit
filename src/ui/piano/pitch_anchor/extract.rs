@@ -88,6 +88,112 @@ pub(super) fn extract(
     result
 }
 
+/// Samples rendered pitch deviation in cents (`(rendered_midi - note_base_midi) * 100.0`)
+/// over each selected note in the active group for `Trace Pitch into Control Points`.
+pub fn sample_pitch_deviation_segments(
+    app: &App,
+    reference: &GroupRef,
+) -> Vec<Vec<(i64, f64)>> {
+    let Some(group) = app.editor.project.group(&reference.group_id) else {
+        return Vec::new();
+    };
+    if app.editor.active_ref() != Some(reference) || app.editor.selected.is_empty() {
+        return Vec::new();
+    }
+    let owner = OwnerId::new(reference.id);
+    let mut selected_notes: Vec<_> = group
+        .notes
+        .iter()
+        .filter(|n| !n.muted() && app.editor.selected.contains(&n.id) && reference.note_range(n).is_some())
+        .collect();
+    selected_notes.sort_by_key(|n| (n.onset, n.id));
+    if selected_notes.is_empty() {
+        return Vec::new();
+    }
+
+    let pieces: Vec<_> = app
+        .synthesis
+        .visuals(owner)
+        .flat_map(|v| v.pieces())
+        .filter(|piece| {
+            app.synthesis.planner.plan().requests.iter().any(|(id, request)| {
+                id.0 == owner.0
+                    && *piece.snapshot.input == *request.input
+                    && request.input.matches_project(
+                        &app.editor.project,
+                        app.editor.current_track(),
+                        reference,
+                        group,
+                    )
+            })
+        })
+        .collect();
+    if pieces.is_empty() {
+        return Vec::new();
+    }
+
+    let mut segments = Vec::new();
+    for note in selected_notes {
+        let local_start = note.onset;
+        let local_end = note.onset.saturating_add(note.duration);
+        let global_start = reference.blick_offset.saturating_add(local_start);
+        let global_end = reference.blick_offset.saturating_add(local_end);
+        let detune = note.extra.get("detune").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let base_midi = f64::from(note.pitch + reference.pitch_offset) + detune / 100.0;
+        let mut pts = Vec::new();
+
+        for piece in &pieces {
+            let interval = (
+                global_start.max(piece.range.start),
+                global_end.min(piece.range.end),
+            );
+            if interval.0 >= interval.1 {
+                continue;
+            }
+            let input = &piece.snapshot.input;
+            let track = &piece.snapshot.data.pitch;
+            if !track.start_seconds.is_finite()
+                || !track.frame_seconds.is_finite()
+                || track.frame_seconds <= 0.0
+            {
+                continue;
+            }
+            let frame_at = |position| {
+                ((input.tempo.seconds_at(GlobalBlick(position)) - track.start_seconds)
+                    / track.frame_seconds)
+                    .ceil()
+                    .max(0.0) as usize
+            };
+            let from = frame_at(interval.0).saturating_sub(1);
+            let to = frame_at(interval.1).saturating_add(1).min(track.values.len());
+            for segment in &track.segments {
+                for index in from.max(segment.start)..to.min(segment.end) {
+                    let seconds = track.start_seconds + index as f64 * track.frame_seconds;
+                    let position = input.tempo.position_at(seconds).0;
+                    if position < interval.0 || position > interval.1 {
+                        continue;
+                    }
+                    let midi = f64::from(track.values[index]);
+                    if !midi.is_finite() {
+                        continue;
+                    }
+                    let Some(local_time) = position.checked_sub(reference.blick_offset) else {
+                        continue;
+                    };
+                    if pts.last().is_some_and(|&(t, _)| t >= local_time) {
+                        continue;
+                    }
+                    pts.push((local_time, (midi - base_midi) * 100.0));
+                }
+            }
+        }
+        if pts.len() >= 2 {
+            segments.push(pts);
+        }
+    }
+    segments
+}
+
 fn exclusion(control: &PitchControl) -> Option<Bounds> {
     let (time, pitch) = match control {
         PitchControl::Point(point) if point.valid() => {

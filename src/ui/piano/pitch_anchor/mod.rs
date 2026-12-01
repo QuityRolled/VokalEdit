@@ -6,8 +6,12 @@ mod gesture;
 mod interaction;
 mod transform;
 
-pub use commands::{anchor_copy, anchor_cut, anchor_duplicate, anchor_paste_text, anchor_shift_octave};
+pub use commands::{
+    anchor_copy, anchor_create_points, anchor_cut, anchor_duplicate, anchor_paste_text,
+    anchor_shift_octave, anchor_snap_to_grid, anchor_transpose,
+};
 pub(super) use draw::draw;
+pub use extract::sample_pitch_deviation_segments;
 pub use gesture::AnchorGesture;
 pub(super) use interaction::interaction;
 
@@ -122,6 +126,7 @@ fn blocked(app: &App, ctx: &Context) -> bool {
         || app.rename.is_some()
         || app.time_edit.is_some()
         || app.fill_lyrics.is_some()
+        || app.modify_dialog.is_some()
         || app.midi_import.is_some()
         || app.synthesis.context_import.dialog.is_some()
         || Popup::is_any_open(ctx)
@@ -206,6 +211,12 @@ pub fn anchor_keyboard(app: &mut App, ctx: &Context) -> bool {
     for (key, up) in [(Key::ArrowUp, true), (Key::ArrowDown, false)] {
         if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, key)) {
             anchor_shift_octave(app, up);
+            return true;
+        }
+        if !app.piano_anchor.ids.is_empty()
+            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, key))
+        {
+            anchor_transpose(app, if up { 1.0 } else { -1.0 });
             return true;
         }
     }

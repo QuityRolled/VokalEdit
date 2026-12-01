@@ -95,6 +95,40 @@ fn focused_group_targets(app: &App) -> Vec<crate::model::EntityId> {
     }
 }
 
+pub(super) fn notes_selected(app: &App) -> bool {
+    !app.editor.track_focus
+        && !app.editor.group_focus
+        && !anchors(app)
+        && !lanes::parameter_active(app)
+        && !phonemes::phoneme_active(app)
+        && !app.editor.selected.is_empty()
+}
+
+pub(super) fn vocal_notes_selected(app: &App) -> bool {
+    !app.editor.current_track().is_instrument() && notes_selected(app)
+}
+
+pub(super) fn mute_label(app: &App) -> &'static str {
+    if app.editor.group_focus {
+        if app.editor.groups_muted(&focused_group_targets(app)) {
+            "Unmute Group"
+        } else {
+            "Mute Group"
+        }
+    } else if !app.editor.selected.is_empty()
+        && app
+            .editor
+            .notes()
+            .iter()
+            .filter(|n| app.editor.selected.contains(&n.id))
+            .all(|n| n.muted())
+    {
+        "Unmute Selection"
+    } else {
+        "静音音符"
+    }
+}
+
 pub(super) fn can_toggle_mute(app: &App) -> bool {
     if app.editor.group_focus {
         return !focused_group_targets(app).is_empty();
@@ -274,17 +308,54 @@ fn report_paste(app: &mut App, result: Result<usize, String>) {
 }
 
 pub(super) fn transpose(app: &mut App, up: bool) {
-    if app.editor.track_focus{return;}
-    if lanes::parameter_active(app) || phonemes::phoneme_active(app) {
+    transpose_semitones(app, if up { 12 } else { -12 });
+}
+
+pub(super) fn transpose_semitones(app: &mut App, semitones: i32) {
+    if semitones == 0 || !can_transpose(app) {
         return;
     }
     if anchors(app) {
-        piano::anchor_shift_octave(app, up);
+        piano::anchor_transpose(app, f64::from(semitones));
     } else {
-        app.editor.transpose(if up { 12 } else { -12 });
+        app.editor.transpose(semitones);
     }
 }
 
 pub(super) fn can_transpose(app: &App) -> bool {
-    !app.editor.track_focus && !lanes::parameter_active(app) && !phonemes::phoneme_active(app) && selected(app)
+    !app.editor.track_focus
+        && !app.editor.group_focus
+        && !lanes::parameter_active(app)
+        && !phonemes::phoneme_active(app)
+        && selected(app)
+}
+
+pub(super) fn can_snap_to_grid(app: &App) -> bool {
+    !app.editor.track_focus
+        && !app.editor.group_focus
+        && !lanes::parameter_active(app)
+        && !phonemes::phoneme_active(app)
+        && ((anchors(app) && piano::anchor_has_selection(app)) || !app.editor.selected.is_empty())
+}
+
+pub(super) fn snap_to_grid(app: &mut App) {
+    if !can_snap_to_grid(app) {
+        return;
+    }
+    let grid = crate::editor::grid_step_blicks(app.view.step());
+    if anchors(app) {
+        piano::anchor_snap_to_grid(app, grid);
+    } else {
+        app.commit_lyric();
+        app.editor
+            .snap_notes_to_grid(grid, app.preferences.sync_note_parameters);
+    }
+}
+
+pub(super) fn create_anchor_points(app: &mut App) {
+    app.commit_lyric();
+    match piano::anchor_create_points(app) {
+        Ok(count) => app.status = crate::lformat!("Created {} anchor points", count),
+        Err(reason) => app.status = reason.into(),
+    }
 }

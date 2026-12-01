@@ -356,6 +356,41 @@ fn insert(app: &mut App, source: Vec<(i64, f64)>, at: i64, label: &str) {
     }
 }
 
+pub fn can_simplify(app: &App) -> bool {
+    if app.editor.is_editing() || app.gesture.is_some() || app.editor.current_track().is_instrumental()
+    {
+        return false;
+    }
+    if parameter_active(app) && capability_allowed(app) {
+        let target = &app.parameter_lane.owner.as_ref().unwrap().target;
+        return app
+            .editor
+            .automation(target)
+            .is_some_and(|curve| curve.points.len() >= 3);
+    }
+    !app.editor.selected.is_empty()
+}
+
+pub fn simplify_selected(app: &mut App) {
+    if !can_simplify(app) {
+        return;
+    }
+    app.commit_lyric();
+    let count = if parameter_active(app) && capability_allowed(app) {
+        let target = app.parameter_lane.owner.as_ref().unwrap().target.clone();
+        let points = selected(app);
+        let range = if points.len() >= 2 {
+            Some((points.first().unwrap().0, points.last().unwrap().0))
+        } else {
+            None
+        };
+        app.editor.simplify_parameters(Some(&target), range)
+    } else {
+        app.editor.simplify_parameters(None, None)
+    };
+    app.status = crate::lformat!("已简化 {count} 个参数控制点");
+}
+
 fn replace(app: &mut App, points: Vec<(i64, f64)>, label: &str) -> bool {
     if !parameter_active(app) || !capability_allowed(app) {return false;}
     let target = app.parameter_lane.owner.as_ref().unwrap().target.clone();

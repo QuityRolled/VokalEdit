@@ -71,7 +71,7 @@ impl App {
                 self.gesture=None;self.group_gesture=None;self.audio_drag=None;self.audio_import=None;
                 self.piano_anchor=ui::piano::AnchorSelection::default();
                 self.view_pan=ui::view_pan::ViewPan::default();
-                self.rename=None;self.time_edit=None;self.bpm_edit=None;self.lyric=None;self.fill_lyrics=None;
+                self.rename=None;self.time_edit=None;self.bpm_edit=None;self.lyric=None;self.fill_lyrics=None;self.modify_dialog=None;
             }
             MidiImportMode::Tracks=>self.editor.import_project_tracks(converted.project),
         }

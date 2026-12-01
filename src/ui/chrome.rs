@@ -20,6 +20,15 @@ pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bo
         false
     }
 }
+
+fn section_header(ui: &mut Ui, title: &str) {
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(crate::i18n::t(title))
+            .size(11.0)
+            .color(super::theme::MUTED),
+    );
+}
 /// Menu labels name the platform's primary modifier. Shortcuts are registered
 /// with [`Modifiers::COMMAND`], which egui maps to ⌘ on macOS and Ctrl elsewhere,
 /// so the hint text has to follow the same mapping.
@@ -148,31 +157,98 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.menu_button(crate::i18n::t("修改"), |ui| {
-            let selected = app.piano_tool != super::piano::Tool::PitchAnchor
-                && !super::lanes::parameter_active(app) && !super::phonemes::phoneme_active(app)
-                && !app.editor.selected.is_empty();
-            if !app.editor.current_track().is_instrument() && item(ui, crate::i18n::t("填入歌词…"), "Ctrl+L", selected) {
+            let notes = edit::notes_selected(app);
+            let vocal = edit::vocal_notes_selected(app);
+            section_header(ui, "Notes");
+            if item(ui, crate::i18n::t("填入歌词…"), "Ctrl+L", vocal) {
                 super::fill_lyrics::open(app);
             }
-            let mute_label = if app.editor.group_focus { "Mute Group" } else { "静音音符" };
-            if item(ui, crate::i18n::t(mute_label), "Ctrl+M", edit::can_toggle_mute(app)) {
-                edit::toggle_mute(app);
+            if item(ui, crate::i18n::t("Shift Lyrics to the Right"), "Ctrl+Shift+→", vocal) {
+                app.commit_lyric();
+                app.editor.shift_lyrics(1);
+            }
+            if item(ui, crate::i18n::t("Shift Lyrics to the Left"), "Ctrl+Shift+←", vocal) {
+                app.commit_lyric();
+                app.editor.shift_lyrics(-1);
             }
             ui.separator();
-            if item(ui, crate::i18n::t("升高八度"), "Ctrl+↑", edit::can_transpose(app)) {
+            if item(ui, crate::i18n::t("Reset Phonemes"), "", vocal) {
+                app.commit_lyric();
+                app.editor.reset_phonemes();
+            }
+            if item(ui, crate::i18n::t("Reset Pitch"), "", vocal) {
+                app.commit_lyric();
+                app.editor.reset_pitch();
+            }
+            if item(ui, crate::i18n::t("Reset Timing and Phonemes"), "", vocal) {
+                app.commit_lyric();
+                app.editor.reset_timing_and_phonemes();
+            }
+            if item(ui, crate::i18n::t(edit::mute_label(app)), "Ctrl+M", edit::can_toggle_mute(app)) {
+                edit::toggle_mute(app);
+            }
+            if item(ui, crate::i18n::t("Reset Detuned Notes"), "", notes) {
+                app.commit_lyric();
+                app.editor.reset_detuned_notes();
+            }
+            ui.separator();
+            section_header(ui, "Parameters");
+            if item(ui, crate::i18n::t("Simplify Parameters"), "Alt+S", super::lanes::can_simplify(app)) {
+                super::lanes::simplify_selected(app);
+            }
+            if item(ui, crate::i18n::t("Create Anchor Points"), "Alt+A", vocal) {
+                edit::create_anchor_points(app);
+            }
+            if item(ui, crate::i18n::t("Trace Pitch into Control Points"), "", vocal) {
+                super::modify_dialogs::open_trace_pitch(app);
+            }
+            ui.separator();
+            section_header(ui, "Score Making");
+            if item(ui, crate::i18n::t("Snap to Grid"), "Ctrl+G", edit::can_snap_to_grid(app)) {
+                edit::snap_to_grid(app);
+            }
+            if item(ui, crate::i18n::t("Smart Quantization..."), "", notes) {
+                super::modify_dialogs::open_smart_quantize(app);
+            }
+            if item(ui, crate::i18n::t("Remove Short Silences..."), "", notes) {
+                super::modify_dialogs::open_remove_silences(app);
+            }
+            ui.separator();
+            let can_transpose = edit::can_transpose(app);
+            if item(ui, crate::i18n::t("Transpose..."), "Ctrl+T", can_transpose) {
+                super::modify_dialogs::open_transpose(app);
+            }
+            if item(ui, crate::i18n::t("Shift Up by one semitone"), "↑", can_transpose) {
+                edit::transpose_semitones(app, 1);
+            }
+            if item(ui, crate::i18n::t("Shift Down by one semitone"), "↓", can_transpose) {
+                edit::transpose_semitones(app, -1);
+            }
+            if item(ui, crate::i18n::t("升高八度"), "Ctrl+↑", can_transpose) {
                 edit::transpose(app, true);
             }
-            if item(ui, crate::i18n::t("降低八度"), "Ctrl+↓", edit::can_transpose(app)) {
+            if item(ui, crate::i18n::t("降低八度"), "Ctrl+↓", can_transpose) {
                 edit::transpose(app, false);
             }
-            item(ui, crate::i18n::t("智能量化"), "", false);
+            ui.separator();
+            if item(ui, crate::i18n::t("Merge Groups"), "", app.editor.can_merge_groups()) {
+                app.commit_lyric();
+                app.editor.merge_selected_groups();
+            }
             if item(ui, crate::i18n::t("解除组链接"), "", edit::can_unlink_groups(app)) {
                 edit::unlink_groups(app);
             }
         });
         ui.menu_button(crate::i18n::t("自动处理"), |ui| {
-            item(ui, crate::i18n::t("装饰所选音符"), "", false);
+            section_header(ui, "Melody");
+            if item(ui, crate::i18n::t("Ornament Selected Notes..."), "", edit::vocal_notes_selected(app)) {
+                super::modify_dialogs::open_ornament(app);
+            }
+            ui.separator();
+            section_header(ui, "AI Retakes");
             super::retakes::commands(app, ui);
+            ui.separator();
+            section_header(ui, "Audio Analysis");
             let audio_track = app.target_audio_track();
             let can_analyze = audio_track.is_some() && !app.editor.is_editing();
             if item(ui, crate::i18n::t("从音频提取音符…"), "", can_analyze) {
@@ -212,7 +288,12 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("停止"), "Ctrl+Space", true) {
                 app.editor.transport.stop();
             }
-            ui.checkbox(&mut app.editor.transport.looping, crate::i18n::t("循环播放"));
+            if ui
+                .checkbox(&mut app.editor.transport.looping, crate::i18n::t("循环播放"))
+                .changed()
+            {
+                app.preferences.looping = app.editor.transport.looping;
+            }
             ui.checkbox(
                 &mut app.preferences.follow_playhead,
                 crate::i18n::t("Follow Playhead"),
@@ -330,6 +411,29 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     if command(Key::B, ctrl) {
         app.view.toggle(Column::Note);
     }
+    if edit::vocal_notes_selected(app) {
+        if command(Key::ArrowRight, shift) {
+            app.commit_lyric();
+            app.editor.shift_lyrics(1);
+        }
+        if command(Key::ArrowLeft, shift) {
+            app.commit_lyric();
+            app.editor.shift_lyrics(-1);
+        }
+        if command(Key::A, Modifiers::ALT) {
+            edit::create_anchor_points(app);
+        }
+    }
+    if super::lanes::can_simplify(app) && command(Key::S, Modifiers::ALT) {
+        super::lanes::simplify_selected(app);
+    }
+    if edit::can_snap_to_grid(app) && command(Key::G, ctrl) {
+        edit::snap_to_grid(app);
+    }
+    if edit::can_transpose(app) && command(Key::T, ctrl) {
+        super::modify_dialogs::open_transpose(app);
+        return;
+    }
     if command(Key::ArrowUp, ctrl) {
         edit::transpose(app,true);
     }
@@ -364,6 +468,13 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
         app.status.clear();
     }
     if super::lanes::parameter_keyboard(app,ctx) {return;}
+    if edit::notes_selected(app) {
+        for (key, delta) in [(Key::ArrowUp, 1), (Key::ArrowDown, -1)] {
+            if command(key, Modifiers::NONE) {
+                edit::transpose_semitones(app, delta);
+            }
+        }
+    }
     for (key, direction) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
         if command(key, Modifiers::NONE) {
             app.editor.transport.position =

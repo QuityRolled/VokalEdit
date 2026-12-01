@@ -207,6 +207,7 @@ impl App {
                 self.time_edit = None;
                 self.bpm_edit = None;
                 self.fill_lyrics = None;
+                self.modify_dialog = None;
                 summary
             }
             MidiImportMode::Tracks => self

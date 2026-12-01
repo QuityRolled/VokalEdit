@@ -102,7 +102,11 @@ pub fn anchor_duplicate(app: &mut App) {
 }
 
 pub fn anchor_shift_octave(app: &mut App, up: bool) {
-    if !ready(app) {
+    anchor_transpose(app, if up { 12.0 } else { -12.0 });
+}
+
+pub fn anchor_transpose(app: &mut App, semitones: f64) {
+    if !ready(app) || semitones == 0.0 || !semitones.is_finite() {
         return;
     }
     let transient: BTreeSet<_> = app
@@ -130,22 +134,126 @@ pub fn anchor_shift_octave(app: &mut App, up: bool) {
         reference,
         Transform::Move {
             time: 0,
-            pitch: if up { 12.0 } else { -12.0 },
+            pitch: semitones,
         },
     );
     if controls == original {
         return;
     }
-    app.editor.begin(if up {
+    let label = if (semitones - 12.0).abs() < 1e-6 {
         crate::i18n::t("音高控制点升八度")
-    } else {
+    } else if (semitones + 12.0).abs() < 1e-6 {
         crate::i18n::t("音高控制点降八度")
-    });
+    } else {
+        crate::i18n::t("Transpose")
+    };
+    app.editor.begin(label);
     app.editor.group_mut().unwrap().pitch_controls = controls;
     app.editor.finish();
     app.piano_anchor
         .candidates
         .retain(|point| !app.piano_anchor.ids.contains(&point.id));
+}
+
+pub fn anchor_create_points(app: &mut App) -> Result<usize, &'static str> {
+    if app.editor.current_track().is_instrument() {
+        return Err(crate::i18n::t("伴奏轨没有歌声参数"));
+    }
+    if !super::can_add_points(app) {
+        return Err(crate::i18n::t("请先为当前音轨选择歌声"));
+    }
+    let Some(reference) = app.editor.active_ref().cloned() else {
+        return Err(crate::i18n::t("请先选择音符组"));
+    };
+    let selected_notes: Vec<_> = app
+        .editor
+        .notes()
+        .iter()
+        .filter(|n| app.editor.selected.contains(&n.id) && reference.note_range(n).is_some())
+        .collect();
+    if selected_notes.is_empty() {
+        return Err(crate::i18n::t("在钢琴卷帘中选择音符"));
+    }
+    let start = selected_notes.iter().map(|n| n.onset).min().unwrap();
+    let end = selected_notes
+        .iter()
+        .map(|n| n.onset.saturating_add(n.duration))
+        .max()
+        .unwrap();
+    let points = super::extract::extract(app, &reference, (start, end), (-128.0, 256.0));
+    if points.is_empty() {
+        return Err(crate::i18n::t("当前所选音符尚无已渲染的音高曲线"));
+    }
+    let ids = app.editor.create_anchor_points(points);
+    let count = ids.len();
+    if count > 0 {
+        app.piano_tool = super::Tool::PitchAnchor;
+        app.show_pitch = true;
+        app.piano_anchor.candidates.clear();
+        app.piano_anchor.ids = ids.into_iter().collect();
+    }
+    Ok(count)
+}
+
+pub fn anchor_snap_to_grid(app: &mut App, grid: i64) -> usize {
+    if !ready(app) || grid <= 0 {
+        return 0;
+    }
+    let Some(reference) = app.editor.active_ref().cloned() else {
+        return 0;
+    };
+    let begin = reference
+        .blick_absolute_begin
+        .saturating_sub(reference.blick_offset);
+    let end = reference
+        .visible_end()
+        .saturating_sub(reference.blick_offset);
+    let mut controls = super::controls(app);
+    let mut changed = 0;
+    for control in &mut controls {
+        let Some(cid) = id(control) else {
+            continue;
+        };
+        if !app.piano_anchor.ids.contains(cid) {
+            continue;
+        }
+        match control {
+            PitchControl::Point(point) => {
+                let global = reference.blick_offset + point.pos;
+                let snapped_local = (((global + grid / 2) / grid) * grid - reference.blick_offset)
+                    .clamp(begin, end);
+                if snapped_local != point.pos {
+                    point.pos = snapped_local;
+                    changed += 1;
+                }
+            }
+            PitchControl::Curve(curve) => {
+                if let Some((c_left, c_right)) = curve.range() {
+                    let span = c_right - c_left;
+                    let global = reference.blick_offset + curve.pos;
+                    let snapped_local = (((global + grid / 2) / grid) * grid - reference.blick_offset)
+                        .clamp(begin, end.saturating_sub(span).max(begin));
+                    if snapped_local != curve.pos {
+                        curve.pos = snapped_local;
+                        changed += 1;
+                    }
+                }
+            }
+            PitchControl::Unsupported(_) => {}
+        }
+    }
+    if changed == 0 {
+        return 0;
+    }
+    app.editor.begin(crate::i18n::t("Snap to Grid"));
+    if let Some(group) = app.editor.group_mut() {
+        group.pitch_controls = controls;
+    }
+    app.editor.finish();
+    app.piano_anchor
+        .candidates
+        .retain(|point| !app.piano_anchor.ids.contains(&point.id));
+    changed
 }
 
 fn insert(
