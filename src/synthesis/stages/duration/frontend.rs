@@ -5,6 +5,9 @@ use crate::synthesis::{
     voice::{PreparedTree, Result, VoiceError},
 };
 
+/// Note durations enter the model as ln(seconds + 0.01).
+const LOG_DURATION_OFFSET: f64 = 0.01;
+
 const FRONTEND_TYPE: [u8; 16] = [
     0x94, 0xe2, 0xba, 0x14, 0x8e, 0xe1, 0xf6, 0x8d, 0x07, 0x43, 0x4d, 0xcb, 0xf5, 0xa4, 0x04, 0xab,
 ];
@@ -81,13 +84,9 @@ impl DurationRecord {
             return Err(VoiceError::new("Invalid duration frontend record timing"));
         }
         let step = self.note.hop_samples / f64::from(self.note.sample_rate);
-        let part = f64::from(self.part_index);
 
-        let start =
-            rounded_frames(self.note.duration_seconds * (part / f64::from(self.parts)) / step);
-        let end = rounded_frames(
-            self.note.duration_seconds * ((part + 1.0) / f64::from(self.parts)) / step,
-        );
+        let start = part_boundary(self.note.duration_seconds / step, self.part_index, self.parts);
+        let end = part_boundary(self.note.duration_seconds / step, self.part_index + 1, self.parts);
         let seconds = self
             .linked_durations_seconds
             .iter()
@@ -145,26 +144,31 @@ pub(crate) fn prepare_explicit_typed(
             "Duration frontend pitch bounds are not increasing",
         ));
     }
-    let mut output = Vec::new();
-    for (record_index, record) in records.iter().enumerate() {
+    let normalizer = tree.range_normalizer(node.children[2])?;
+    if normalizer.channels() != 1 {
+        return Err(VoiceError::new(
+            "Duration frontend normalizer must have one channel",
+        ));
+    }
+    let mut conditions = Vec::with_capacity(records.len());
+    for record in records {
         let (_, seconds) = record.timing()?;
-        if record.phones.is_empty() {
-            continue;
-        }
         let pitch =
             ((record.note.pitch + record.pitch_offset) - low as f32) / (high as f32 - low as f32);
         if !pitch.is_finite() {
             return Err(VoiceError::new("Non-finite duration frontend pitch"));
         }
-        let normalizer = tree.range_normalizer(node.children[2])?;
-        if normalizer.channels() != 1 {
-            return Err(VoiceError::new(
-                "Duration frontend normalizer must have one channel",
-            ));
-        }
         let duration = normalizer
-            .normalize_scalar(0, (seconds + 0.01).ln() as f32, true)
+            .normalize_scalar(0, (seconds + LOG_DURATION_OFFSET).ln() as f32, true)
             .map_err(|error| VoiceError::new(error.to_string()))?;
+        conditions.push((pitch, duration));
+    }
+    let mut output = Vec::new();
+    for (record_index, record) in records.iter().enumerate() {
+        if record.phones.is_empty() {
+            continue;
+        }
+        let (pitch, duration) = conditions[record_index];
         for (left_index, phone) in record.phones.iter().enumerate() {
             let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token,phone.xsampa)?;
             output.push(PhoneFeatures {
@@ -189,7 +193,7 @@ pub fn postprocess(
 ) -> Result<Vec<PhoneDuration>> {
 
     let allocation_scalar = sv2_allocation_scalars(raw_scalar);
-    postprocess_typed(tree, records, &allocation_scalar, FRONTEND_TYPE)
+    postprocess_biased(tree, records, &allocation_scalar, FRONTEND_TYPE, Some(OBSTRUENT_BIAS))
 }
 
 fn sv2_allocation_scalars(raw: &[f32]) -> Vec<f32> {
@@ -208,23 +212,43 @@ pub(crate) fn postprocess_typed(
     raw_scalar: &[f32],
     expected_type: [u8; 16],
 ) -> Result<Vec<PhoneDuration>> {
-    postprocess_biased(tree,records,raw_scalar,expected_type,None)
+    postprocess_biased(tree, records, raw_scalar, expected_type, None)
 }
 
 pub fn postprocess_controlled(
     tree:&PreparedTree,records:&[DurationRecord],prediction:&super::DurationPrediction,control:f32,
 )->Result<Vec<PhoneDuration>> {
-    if !control.is_finite() || prediction.impulse_values.len()!=prediction.scalars.len() {
+    if !control.is_finite() {
         return Err(VoiceError::new("Invalid consonant duration conditions"));
     }
-    let adjustment=(1.0+control.clamp(-0.9,0.9)).ln();
-    let biases:Vec<_>=prediction.impulse_values.iter().map(|&value|if value>0.0 {adjustment}else{0.0}).collect();
-    postprocess_biased(tree,records,&sv2_allocation_scalars(&prediction.scalars),FRONTEND_TYPE,Some(&biases))
+    // Apply the obstruent length-bias adjustment to obstruent logits.
+    let adjustment = (1.0 + control.clamp(-0.9, 0.9)).ln();
+    postprocess_biased(
+        tree,
+        records,
+        &sv2_allocation_scalars(&prediction.scalars),
+        FRONTEND_TYPE,
+        Some(OBSTRUENT_BIAS + adjustment),
+    )
+}
+
+/// Adds the default duration-logit bias (`ln(0.8)`) to obstruents
+/// (stop/affricate/fricative/aspirate) before the per-record softmax.
+const OBSTRUENT_BIAS: f32 = -0.223_143_55;
+
+fn obstruent(tree: &PreparedTree, phone: &ExplicitPhone) -> Result<bool> {
+    let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token, phone.xsampa)?;
+    Ok(phone.token != "sil"
+        && matches!(resolved.source_class, Some("stop" | "affricate" | "fricative" | "aspirate")))
 }
 
 fn postprocess_biased(
-    tree:&PreparedTree,records:&[DurationRecord],raw_scalar:&[f32],expected_type:[u8;16],biases:Option<&[f32]>,
-)->Result<Vec<PhoneDuration>> {
+    tree: &PreparedTree,
+    records: &[DurationRecord],
+    raw_scalar: &[f32],
+    expected_type: [u8; 16],
+    obstruent_bias: Option<f32>,
+) -> Result<Vec<PhoneDuration>> {
     let frontend = tree.node(frontend_node(tree, expected_type)?)?;
     if frontend.children.len() != 4 {
         return Err(VoiceError::new("Duration frontend requires four children"));
@@ -256,11 +280,15 @@ fn postprocess_biased(
             "Duration output normalization returned invalid scalars",
         ));
     }
-    if let Some(biases)=biases {
-        if biases.len()!=count || biases.iter().any(|v|!v.is_finite()) {
-            return Err(VoiceError::new("Duration allocation bias differs from phone records"));
+    if let Some(bias) = obstruent_bias {
+        if !bias.is_finite() {
+            return Err(VoiceError::new("Invalid obstruent duration bias"));
         }
-        for (value,bias) in transformed.iter_mut().zip(biases) {*value+=bias;}
+        for (value, phone) in transformed.iter_mut().zip(records.iter().flat_map(|r| &r.phones)) {
+            if obstruent(tree, phone)? {
+                *value += bias;
+            }
+        }
     }
     let mut output = Vec::with_capacity(count);
     let mut cursor = 0;
@@ -272,6 +300,7 @@ fn postprocess_biased(
             continue;
         }
         let total_frames = seconds / step;
+        // Per-record softmax over the (biased) duration logits.
         let mut weights = scalars.to_vec();
         softmax::execute(&mut weights).map_err(|error| VoiceError::new(error.to_string()))?;
         let mut accumulated = 0.0;
@@ -327,6 +356,18 @@ fn postprocess_biased(
 fn rounded_frames(value: f64) -> f64 {
 
     (value + f64::from_bits(0x3fdf_ffff_ffff_ffff).copysign(value)).trunc()
+}
+
+/// Frame position of an even-syllable boundary. Note edges keep the native
+/// whole-note rounding; internal boundaries round half up, so the first
+/// share takes the odd frame (433 -> 217/216, 67 -> 34/33).
+pub(crate) fn part_boundary(note_frames: f64, boundary: u32, parts: u32) -> f64 {
+    if boundary == 0 || boundary >= parts {
+        return rounded_frames(note_frames * f64::from(boundary) / f64::from(parts));
+    }
+    // Split the whole-frame note: 2.165 s / 5 ms is 432.99999..., not 433.
+    let total = rounded_frames(note_frames);
+    (total * f64::from(boundary) / f64::from(parts) + 0.5).floor()
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 use super::dictionary::{PhoneTable, Phones, WordReadings, read, unknown};
-use crate::synthesis::voice::{Result, VoiceError};
+use crate::synthesis::{japanese_kanji::KanjiJsm, voice::{Result, VoiceError}};
 use std::{collections::HashMap, path::Path};
 
 mod syllables;
@@ -8,6 +8,7 @@ pub(super) struct Japanese {
     phones: PhoneTable,
     kana: HashMap<char, String>,
     words: WordReadings,
+    kanji: Option<KanjiJsm>,
     codas: HashMap<String, String>,
 }
 
@@ -33,6 +34,12 @@ impl Japanese {
             }
         }
         let words = WordReadings::load(&directory.join("edict.txt"))?;
+        let jsm_path = directory.join("japanese-kanji-jsm.data");
+        let kanji = if jsm_path.is_file() {
+            Some(KanjiJsm::load(&jsm_path)?)
+        } else {
+            None
+        };
         let codas = catalog
             .for_language(crate::model::Language::Japanese)
             .filter(|entry| entry.category == "coda")
@@ -46,6 +53,7 @@ impl Japanese {
             phones,
             kana,
             words,
+            kanji,
             codas,
         })
     }
@@ -64,6 +72,14 @@ impl Japanese {
                 .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
             {
                 syllables.extend(self.resolve_kana(token)?);
+            } else if let Some(reading) = self.words.exact_first(token) {
+                for part in reading.split_whitespace() {
+                    syllables.extend(self.resolve_kana(part)?);
+                }
+            } else if let Some(kanji) = &self.kanji
+                && let Some(reading) = kanji.transliterate(token)
+            {
+                syllables.extend(self.resolve_kana(&reading)?);
             } else {
                 for reading in self.words.resolve(token)? {
                     syllables.extend(self.resolve_kana(&reading)?);
@@ -159,5 +175,118 @@ fn small_kana(ch: char) -> Option<&'static str> {
         'ぇ' | 'ェ' => Some("e"),
         'ぉ' | 'ォ' => Some("o"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::LyricFrontend;
+    use crate::model::Language;
+    use std::{fs, path::PathBuf};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "rynthv_jp_test_{}_{}",
+                name,
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_jsm(path: &std::path::Path) {
+        let mut buf = vec![0u8, 0u8];
+        buf.extend_from_slice(&1u32.to_le_bytes());
+        buf.extend_from_slice(&3u32.to_le_bytes());
+        let emissions = [
+            ("捨", &[("す", 0.5f32), ("す_て", 0.2)][..]),
+            ("て", &[("て", 0.9)][..]),
+        ];
+        let transitions = [
+            ("#", &[("捨,す", 0.8f32)][..]),
+            ("捨,す", &[("て,て", 0.9)][..]),
+            ("て,て", &[("#", 0.9)][..]),
+        ];
+        let n1: u32 = emissions.iter().map(|(_, v)| 1 + v.len() as u32).sum();
+        let n2: u32 = transitions.iter().map(|(_, v)| 1 + v.len() as u32).sum();
+        buf.extend_from_slice(&n1.to_le_bytes());
+        buf.extend_from_slice(&n2.to_le_bytes());
+        for &(key, vals) in emissions.iter().chain(transitions.iter()) {
+            buf.extend_from_slice(key.as_bytes());
+            buf.push(0);
+            buf.extend_from_slice(&(vals.len() as u16).to_le_bytes());
+            for &(target, prob) in vals {
+                buf.extend_from_slice(target.as_bytes());
+                buf.push(0);
+                buf.extend_from_slice(&prob.to_le_bytes());
+            }
+        }
+        fs::write(path, buf).unwrap();
+    }
+
+    #[test]
+    fn resolves_edict_first_and_jsm_kanji_fallback() {
+        let dir = TempDir::new("edict_jsm");
+        fs::write(
+            dir.0.join("japanese-romaji.txt"),
+            "a vowel\ni vowel\nu vowel\ne vowel\no vowel\nh aspirate\nn nasal\nm nasal\ns fricative\nt stop\nsil silence\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("japanese-romaji-dict.txt"),
+            "a a\ni i\nha h a\nna n a\nsu s u\nte t e\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("japanese-hira2romaji-dict.txt"),
+            "あ a\nい i\nは ha\nな na\nす su\nて te\n",
+        )
+        .unwrap();
+        fs::write(dir.0.join("japanese-kata2romaji-dict.txt"), "ア a\n").unwrap();
+        fs::write(dir.0.join("japanese-sute2romaji-dict.txt"), "ぁ a\n").unwrap();
+        fs::write(dir.0.join("edict.txt"), "花 [はな]\n愛 [あい]\n愛 [まな]\n").unwrap();
+        write_jsm(&dir.0.join("japanese-kanji-jsm.data"));
+
+        let frontend = LyricFrontend::new(&dir.0, "japanese", &["japanese".to_owned()]).unwrap();
+        assert_eq!(
+            frontend.resolve(Language::Japanese, "花", false).unwrap(),
+            vec![vec!["h", "a"], vec!["n", "a"]]
+        );
+        assert_eq!(
+            frontend.resolve(Language::Japanese, "愛", false).unwrap(),
+            vec![vec!["a"], vec!["i"]]
+        );
+        assert_eq!(
+            frontend.resolve(Language::Japanese, "捨て", false).unwrap(),
+            vec![vec!["s", "u"], vec!["t", "e"]]
+        );
+        assert!(frontend.resolve(Language::Japanese, "彁", false).is_err());
+    }
+
+    #[test]
+    fn optional_fixture_resolves_full_japanese_lyrics() {
+        let Some(dir) = std::env::var_os("RYNTHV_CLF_DATA2").map(PathBuf::from) else {
+            return;
+        };
+        if !dir.join("japanese-kanji-jsm.data").is_file() {
+            return;
+        }
+        let frontend = LyricFrontend::new(&dir, "japanese", &["japanese".to_owned()]).unwrap();
+        for lyric in ["恋をして", "捨てて", "未来", "紫陽花", "昨日", "今日", "愛", "花"] {
+            let resolved = frontend.resolve(Language::Japanese, lyric, false).unwrap();
+            assert!(!resolved.is_empty(), "{lyric}");
+        }
+        assert!(frontend.resolve(Language::Japanese, "彁", false).is_err());
     }
 }

@@ -1,4 +1,5 @@
 use super::{Result, ensure, StdError};
+use crate::synthesis::japanese_kanji::KanjiJsm;
 use std::{collections::{HashMap, HashSet}, path::Path};
 pub(super) struct Language {
     words: HashMap<String, Vec<usize>>,
@@ -6,6 +7,7 @@ pub(super) struct Language {
     kana: HashMap<char, String>,
     small: HashMap<char, String>,
     readings: HashMap<String, Vec<String>>,
+    kanji: Option<KanjiJsm>,
     prefixes: HashSet<String>,
     lengths: Vec<usize>,
 }
@@ -66,9 +68,15 @@ impl Language {
             prefixes.insert(format!("\u{30c3}{key}"));
         }
         ensure(prefixes.len() <= 262144, "R1 normalizer exceeds prefix capacity")?;
+        let jsm_path = dir.join("japanese-kanji-jsm.data");
+        let kanji = if jsm_path.is_file() {
+            Some(KanjiJsm::load(&jsm_path).map_err(|_| StdError::Invalid("Invalid R1 kanji JSM".into()))?)
+        } else {
+            None
+        };
         let mut lengths = prefixes.iter().map(String::len).collect::<Vec<_>>();
         lengths.sort_unstable_by(|a, b| b.cmp(a)); lengths.dedup();
-        Ok(Self {words, ascii_lengths, kana, small, readings, prefixes, lengths})
+        Ok(Self {words, ascii_lengths, kana, small, readings, kanji, prefixes, lengths})
     }
     pub fn resolve(&self, text: &str, phones: &HashMap<String, usize>, categories: &[(String, String)]) -> Result<Vec<Vec<usize>>> {
         ensure(!text.is_empty() && text.len() <= 4096, "R1 lyric exceeds capacity")?;
@@ -96,18 +104,37 @@ impl Language {
             if token.is_ascii() {
                 out.extend(self.ascii_syllables(token)?); continue;
             }
+            if let Some(entries) = self.readings.get(token)
+                && (entries.len() == 1 || self.kanji.is_some())
+            {
+                let reading = if entries[0].is_empty() { token } else { &entries[0] };
+                for mora in self.romanize(reading)? { out.push(self.lookup(&mora)?); }
+                continue;
+            }
+            let saved_len = out.len();
             let mut at = 0;
+            let mut prefix_ok = true;
             while at < token.len() {
                 let remainder = &token[at..];
-                let key = self.lengths.iter().find_map(|&length| remainder.get(..length)
-                    .filter(|key| self.prefixes.contains(*key))).ok_or_else(||
-                    StdError::Unsupported("R1 Japanese normalizer has no resolved prefix".into()))?;
+                let Some(key) = self.lengths.iter().find_map(|&length| remainder.get(..length)
+                    .filter(|key| self.prefixes.contains(*key))) else {
+                    prefix_ok = false;
+                    break;
+                };
                 let reading = if let Some(entries) = self.readings.get(key) {
-                    ensure(entries.len() == 1, "Ambiguous R1 EDICT word; supply kana or explicit phones")?;
+                    if entries.len() != 1 && self.kanji.is_none() {
+                        return Err(StdError::Unsupported("Ambiguous R1 EDICT word; supply kana or explicit phones".into()));
+                    }
                     if entries[0].is_empty() { key } else { &entries[0] }
                 } else { key };
                 for mora in self.romanize(reading)? { out.push(self.lookup(&mora)?); }
                 at += key.len();
+            }
+            if !prefix_ok {
+                out.truncate(saved_len);
+                let reading = self.kanji.as_ref().and_then(|model| model.transliterate(token))
+                    .ok_or_else(|| StdError::Unsupported("R1 Japanese normalizer has no resolved prefix".into()))?;
+                for mora in self.romanize(&reading)? { out.push(self.lookup(&mora)?); }
             }
         }
         ensure(!out.is_empty(), "R1 lyric produced no phones")?;

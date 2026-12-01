@@ -15,7 +15,7 @@ const COMB_FEEDBACK: f32 = 0.79;
 const DIFF_LEAKY: f32 = 0.99;
 const BEAT_REFINE_TOLERANCE: f64 = 0.01;
 
-/// Exact 28-tap ODF smoothing FIR extracted from SV2P (`TempoEst` / `0x7ff640d0fb00`).
+/// Symmetric 28-tap FIR filter weights for onset detection function smoothing.
 const ODF_SMOOTH_28: [f32; 28] = [
     0.0,
     0.00089543,
@@ -47,7 +47,7 @@ const ODF_SMOOTH_28: [f32; 28] = [
     0.00089543,
 ];
 
-/// 7-tap raised-cosine histogram smoother extracted from SV2P.
+/// 7-tap raised-cosine histogram smoother for tempo period estimation.
 const HIST_SMOOTH_7: [f32; 7] = [
     0.036611658,
     0.12500001,

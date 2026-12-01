@@ -42,11 +42,15 @@ pub fn prepare(
     }
 
     let base = base.and_then(|base|base.clip.state.as_deref().map(|state|(&base.input,state))).filter(|(_,state)| {
-        !experimental && phrase.f0_short_rests.is_empty() && voice.family == VoiceFamily::Sv2
+        !experimental
+            && phrase.f0_short_rests.is_empty()
+            && phrase.f0_post_rest_splits.is_empty()
+            && voice.family == VoiceFamily::Sv2
             && state.prepared.phrase.unison.count==1
             && matches!(
                 state.prepared.features,
-                PreparedModelFeatures::Sv2 { .. }
+                PreparedModelFeatures::Sv2 { ref pitch, .. }
+                    if pitch.encoding.note_count == state.prepared.phrase.notes.len()
             )
     });
     let edit = base

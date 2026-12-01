@@ -196,6 +196,7 @@ pub(super) fn prepare_acoustics_with_host(
                     pitch_seeds: Some(&pitch_seeds),
                     absolute_pitch: controls.as_deref(),
                     expressiveness: expressiveness.as_deref(),
+                    post_rest_splits: &phrase.f0_post_rest_splits,
                 },
                 None,
             )?;

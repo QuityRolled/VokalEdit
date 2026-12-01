@@ -121,7 +121,7 @@ struct RawSegment {
     midi_pitch: f64,
 }
 
-/// Runs SV2 `audio2score` transcription on `audio`, returning extracted notes, optional pitch curve,
+/// Runs `audio2score` transcription on `audio`, returning extracted notes, optional pitch curve,
 /// and detected singing language.
 pub fn extract_notes_from_audio(
     audio: &RenderedAudio,
@@ -144,7 +144,7 @@ pub fn extract_notes_from_audio(
         return Err("音频过短，无法提取音符".into());
     }
 
-    // SV2_9ba340: global full-audio peak normalization (0.1 / (peak + 0.005))
+    // Global full-audio peak normalization (0.1 / (peak + 0.005)).
     normalize_full_audio(&mut mono_48k);
 
     let total_5ms = mono_48k.len() / hop;
@@ -232,7 +232,7 @@ pub fn extract_notes_from_audio(
     }
 
     let phone_lists = if options.enable_lyrics {
-        // SV2_9b6510: collapse consecutive slurs onto parent note interval before phoneme decoding
+        // Collapse consecutive slurs onto parent note interval before phoneme decoding.
         let mut collapsed_intervals: Vec<(usize, usize, bool)> = Vec::new();
         let mut orig_indices: Vec<usize> = Vec::new();
         for (idx, seg) in segments.iter().enumerate() {
@@ -386,7 +386,7 @@ fn resample_to_8k_nuttall4(pcm_48k: &[f32]) -> Vec<f32> {
     out
 }
 
-/// Estimates 5ms F0 in MIDI and raw voiced flags using SV2 `8000 Hz` / `hop = 40` / `128`-bin pYIN
+/// Estimates 5ms F0 in MIDI and raw voiced flags using `8000 Hz` / `hop = 40` / `128`-bin pYIN
 /// (`40..1000 Hz`), followed by `< 10` frame island removal, `[60, 1000)` Hz clamping, and Hz gap-filling.
 fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>) {
     let pcm_8k = resample_to_8k_nuttall4(pcm_48k);
@@ -744,7 +744,7 @@ fn segment_notes(
     if n < 3 {
         return Vec::new();
     }
-    let r = 20usize; // SV2_9b45b0 default peak radius (`0x14` * 5ms = 100ms)
+    let r = 20usize; // Default local-maximum peak radius (20 * 5ms = 100ms).
     let mut peaks = Vec::new();
     for t in 1..(n - 1) {
         let v = onset[t];
@@ -1058,7 +1058,7 @@ fn find_next_voiced_segment(segments: &[RawSegment], start: usize) -> Option<usi
     None
 }
 
-/// Implements `SV2_9b8960` boundary consonant reassignment across rests and voiced notes:
+/// Boundary consonant reassignment across rests and voiced notes:
 /// moves rest-initial coda phones back to the preceding note, rest-trailing onset phones forward
 /// to the following note, and voiced-note trailing non-vowel consonants onto the following vowel-initial note.
 fn reassign_boundary_phonemes(
@@ -1308,7 +1308,7 @@ mod tests {
     }
 
     #[test]
-    fn verify_sv2_reference_wavs_and_dnni_frontend() {
+    fn verify_reference_wavs_and_dnni_frontend() {
         let model = Audio2ScoreModel::global().unwrap();
         assert_eq!(model.stft_fft_size, 1024);
         assert_eq!(model.stft_win_size, 1024);
@@ -1331,9 +1331,11 @@ mod tests {
             language: ExtractLanguage::Auto,
         };
 
-        if let Some(audio) = load_test_wav_mono(std::path::Path::new(
-            r"C:\Users\ThinkBook\Documents\Codex\2026-11-24\co\work\sv2-analysis\teto-lyrics-offline.wav",
-        )) {
+        let Some(fixture_root) = std::env::var_os("RYNTHV_AUDIO_EXTRACT_FIXTURES").map(std::path::PathBuf::from) else {
+            return;
+        };
+
+        if let Some(audio) = load_test_wav_mono(&fixture_root.join("teto-lyrics-offline.wav")) {
             let score = extract_notes_from_audio(&audio, &opts).unwrap();
             assert_eq!(score.detected_language, ExtractLanguage::Japanese);
             assert_eq!(score.notes.len(), 5);
@@ -1344,9 +1346,9 @@ mod tests {
             }
         }
 
-        if let Some(audio) = load_test_wav_mono(std::path::Path::new(
-            r"C:\Users\ThinkBook\Documents\Codex\2026-11-24\co\work\sv2-analysis\sao-controlled-verified-audio\sao-controlled-011-0.wav",
-        )) {
+        if let Some(audio) = load_test_wav_mono(
+            &fixture_root.join("sao-controlled-verified-audio").join("sao-controlled-011-0.wav"),
+        ) {
             let score = extract_notes_from_audio(&audio, &opts).unwrap();
             assert_eq!(score.detected_language, ExtractLanguage::Japanese);
             assert_eq!(score.notes.len(), 28);
@@ -1370,9 +1372,9 @@ mod tests {
             );
         }
 
-        if let Some(audio) = load_test_wav_mono(std::path::Path::new(
-            r"C:\Users\ThinkBook\Documents\Codex\2026-11-24\co\work\sv2-analysis\sao-controlled-verified-audio\sao-controlled-019-0.wav",
-        )) {
+        if let Some(audio) = load_test_wav_mono(
+            &fixture_root.join("sao-controlled-verified-audio").join("sao-controlled-019-0.wav"),
+        ) {
             let score = extract_notes_from_audio(&audio, &opts).unwrap();
             assert_eq!(score.detected_language, ExtractLanguage::Japanese);
             assert_eq!(score.notes.len(), 13);

@@ -29,16 +29,25 @@ pub(super) fn materialize(
                 onset_offset_seconds: None,
             });
         }
-        if !changed || !partition {
+        if !partition {
             output.push(phones);
             continue;
         }
 
+        // Divide a note evenly between its nuclei when evenSyllableDuration
+        // is on. Codas (-i, -u, -N) are nuclei too: "na-i" over 433 frames is
+        // allocated 217/216, not left to the duration model.
         let mut nuclei = Vec::new();
         for (i, phone) in phones.iter().enumerate() {
             let resolved = tree.resolve_phone_alphabet(language.id(), &phone.token,phone.xsampa)?;
-            if matches!(phone.token.as_str(), "sil" | "pau") || matches!(resolved.source_class,
-                Some("vowel" | "diphthong" | "silence" | "breath")) {
+            let silent = changed && (matches!(phone.token.as_str(), "sil" | "pau")
+                || matches!(resolved.source_class, Some("silence" | "breath")));
+            // Raw lexicon codas carry no class until phone conversion.
+            let coda = matches!(
+                crate::synthesis::voice::model_phone_symbol(&phone.token).unwrap_or(&phone.token),
+                "-i" | "-u" | "-N"
+            );
+            if silent || coda || matches!(resolved.source_class, Some("vowel" | "diphthong" | "coda")) {
                 nuclei.push(i);
             }
         }

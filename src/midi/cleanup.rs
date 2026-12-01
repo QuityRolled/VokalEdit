@@ -2,7 +2,7 @@ use super::MidiNote;
 use crate::model::{QUARTER, TimeAxis};
 mod onsets;
 
-// Instrument X's import cleanup uses 88,200,000 blicks: one eighth of a beat.
+// Default MIDI import cleanup threshold is 88,200,000 blicks (one eighth of a beat).
 pub const SHORT_SILENCE: i64 = QUARTER / 8;
 
 pub fn needs_cleanup(notes: &[MidiNote]) -> bool {

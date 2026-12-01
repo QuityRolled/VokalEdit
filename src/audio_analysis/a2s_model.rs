@@ -32,7 +32,7 @@ impl IntervalTrie {
         Ok(Self { data })
     }
 
-    /// Queries SV2 `audio2score-b.bin` interval sequence log-probability `(prob + 1e-10).ln()`.
+    /// Queries `audio2score-b.bin` interval sequence log-probability `(prob + 1e-10).ln()`.
     pub fn query_interval_log_prob(&self, keys: &[u8]) -> f64 {
         if keys.is_empty() {
             return 0.0;
@@ -77,7 +77,7 @@ impl IntervalTrie {
         }
     }
 
-    /// Parses `(num_children, node_count, extra_types, entries_start)` matching `SV2_9c8ba0`.
+    /// Parses `(num_children, node_count, extra_types, entries_start)` from a compact trie node header.
     fn parse_node(&self, off: usize) -> Option<(u8, u32, u8, usize)> {
         let cnt = *self.data.get(off)?;
         if cnt < 5 {
@@ -317,7 +317,7 @@ impl Audio2ScoreModel {
             .map_err(|e| format!("Mel 投影失败: {e}"))
     }
 
-    /// Returns periodic Hann window weights matching `SV2_56dd0` / `SV2_3fb87300`.
+    /// Returns periodic Hann window weights from the model asset or computed cosine formula.
     pub fn stft_window_weights(&self) -> Result<Vec<f32>, String> {
         let win_len = self.stft_win_size.max(1);
         let stft = self.tree.node(self.stft_node).map_err(voice_err)?;
@@ -415,7 +415,7 @@ impl Audio2ScoreModel {
         let gru2 = rt.execute(self.bigru_2, &h1, true).map_err(voice_err)?;
         let h2_proj = rt.execute(self.proj_2, &gru2, true).map_err(voice_err)?;
 
-        // SV2_4f03b0: upsample (h1_proj + h2_proj) back onto 5ms wn_out before running all 4 heads
+        // Upsample pooled BiGRU projections back onto the 5 ms WaveNet output sequence before the 4 heads.
         let mut hidden_vals = wn_out.values;
         for f in 0..frames_5ms {
             let b = (f / pool).min(pooled_frames - 1);
@@ -487,8 +487,7 @@ impl Audio2ScoreModel {
 
     /// Runs the autoregressive Phone GRU decoder (`[219]/[221]/[237]/[234]/[245]`) for
     /// segmented intervals `(start_10ms, end_10ms, is_voiced)`, returning native phone strings per note.
-    /// Runs beam search (`beam = 20`) over collapsed intervals (`(start_10ms, end_10ms, is_voiced)`),
-    /// matching `SV2_9b5a80` + `SV2_9b5530` + `SV2_9b5fd0`.
+    /// Runs beam search (`beam = 20`) over collapsed intervals `(start_10ms, end_10ms, is_voiced)`.
     pub fn decode_phonemes(
         &self,
         hidden_256: &[f32],

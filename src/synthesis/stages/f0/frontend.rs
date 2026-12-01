@@ -30,6 +30,12 @@ pub struct FrontendNote {
 
     pub flag: bool,
 
+    pub even_syllable_duration: bool,
+
+    /// Round internal even-syllable boundaries half up when enabled; other families
+    /// keep their original boundary rounding.
+    pub sv2_parts: bool,
+
     pub tag: Option<String>,
     pub parts: u32,
     pub part_index: u32,
@@ -103,8 +109,9 @@ impl NoteFrontend {
             if !pitch.is_finite() {
                 return Err(VoiceError::new("Note conditioning pitch is not finite"));
             }
-            row[0] = if note.phones.len() == 1
-                && (note.kind == 1 || matches!(note.phones[0].as_str(), "br" | "sil" | "pau"))
+            row[0] = if (note.phones.is_empty() && note.kind != 2)
+                || (note.phones.len() == 1
+                    && (note.kind == 1 || matches!(note.phones[0].as_str(), "br" | "sil" | "pau")))
             {
                 1.0
             } else {

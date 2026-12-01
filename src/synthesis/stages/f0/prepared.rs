@@ -56,11 +56,13 @@ impl F0Stage<'_> {
     ) -> Result<PreparedPitchFeatures> {
         #[cfg(feature = "synth-profile")]
         let _profile = crate::synthesis::profiling::span("f0.prepare_features");
+        let raw_phone_features = self.features.prepare_phones(phones)?;
+        let coda = super::partition::partition_coda(notes, phones, &raw_phone_features.split_nuclei)?;
         let shift = self
             .session
-            .transposition(notes.iter().map(|note| note.pitch + note.pitch_offset))?;
-        let transpose: Arc<[f32]> = vec![shift; notes.len()].into();
-        let input = self.prepare_input(notes, phones, &transpose)?;
+            .transposition(coda.notes.iter().map(|note| note.pitch + note.pitch_offset))?;
+        let transpose: Arc<[f32]> = vec![shift; coda.notes.len()].into();
+        let input = self.prepare_input(&coda.notes, &coda.phones, &transpose)?;
         let encoding = self.features.encode(&FeatureInputs {
             notes: &input.normalized_notes,
             style: Some(&input.fixed_style),

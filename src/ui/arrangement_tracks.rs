@@ -176,7 +176,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     for note in &group.notes {
         if let Some((start, end)) = reference.note_range(note) {
             let y = (body.top() + if missing {29.0}else{40.0} - (note.pitch + reference.pitch_offset - 60) as f32 * 0.6)
-                .clamp(body.top() + 22.0, body.bottom() - if missing {20.0}else{5.0});
+                .clamp(body.top() + 22.0, (body.bottom() - if missing {20.0}else{5.0}).max(body.top() + 22.0));
             content.line_segment(
                 [
                     pos2(x_at(body, &app.view.arrangement, beats(start)), y),

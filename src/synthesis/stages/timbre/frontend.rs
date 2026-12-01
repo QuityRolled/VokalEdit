@@ -140,6 +140,7 @@ impl<'tree> TimbreNetwork<'tree> {
                 notes: &input.normalized_notes,
                 style: style.as_deref(),
                 encoding: features,
+                encoding_note_durations: None,
                 note_durations: &note_durations,
                 note_positions: &positions,
                 phone_durations: &input.phone_durations,

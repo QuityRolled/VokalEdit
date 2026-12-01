@@ -113,6 +113,7 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
         }],
         kind: 1,
         flag: edge.flag,
+        even_syllable_duration: true,
         tag: None,
         parts: 1,
         part_index: 0,

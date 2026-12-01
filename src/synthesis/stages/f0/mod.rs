@@ -6,6 +6,7 @@ pub mod expression;
 pub mod features;
 pub mod frontend;
 mod input;
+mod partition;
 pub mod postprocess;
 mod prepared;
 pub mod sampler;
@@ -48,6 +49,7 @@ pub struct PitchRequest<'a> {
     pub absolute_controls: &'a [f32],
 
     pub expressiveness: &'a [f32],
+    pub post_rest_splits: &'a [crate::synthesis::score::F0PostRestSplit],
 }
 
 #[derive(Default)]
@@ -56,6 +58,7 @@ pub struct PitchInputControls<'a> {
     pub pitch_seeds: Option<&'a [Option<u32>]>,
     pub absolute_pitch: Option<&'a [f32]>,
     pub expressiveness: Option<&'a [f32]>,
+    pub post_rest_splits: &'a [crate::synthesis::score::F0PostRestSplit],
 }
 
 #[derive(Clone, Debug)]
@@ -171,6 +174,7 @@ impl<'a> F0Stage<'a> {
             pitch_seeds,
             absolute_pitch: absolute_controls,
             expressiveness,
+            post_rest_splits,
         } = controls;
         if pitch_seeds.is_some_and(|seeds| seeds.len() != notes.len()) {
             return Err(VoiceError::new(
@@ -236,6 +240,7 @@ impl<'a> F0Stage<'a> {
             modulation: &modulation,
             absolute_controls,
             expressiveness,
+            post_rest_splits,
         };
         match frame_range {
             Some(frames) => self.predict_prepared_frames(&request, prepared, frames),

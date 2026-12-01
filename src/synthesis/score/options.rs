@@ -56,6 +56,9 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
                     super::retakes::validate_instance(value)?;
                     true
                 }
+                // Legacy AI retakes: R3 voices ignore them (see validate_note).
+                "pitchTakes" | "timbreTakes"
+                    if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
                 "pitchTakes" | "timbreTakes" => super::retakes::neutral_legacy(value),
                 _ => false,
             };
@@ -117,6 +120,12 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
             "expValueX" | "expValueY" | "dF0VbrMod" | "rTone" | "rIntonation" => true,
             "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right" =>
                 value.as_f64().is_some_and(|v| (v as f32).is_finite()),
+            // Legacy note controls (manual vibrato, per-phoneme dur/strength/alt
+            // arrays). They stay in the project untouched; R3 voices ignore them,
+            // while legacy voices still use them.
+            "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "pF0Vbr" | "fF0Vbr"
+            | "dur" | "leftOffset" | "strength" | "alt"
+                if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
             "cTimeDispersion" | "cPhraseTailDispersion" | "cPitchDispersion" if family == VoiceFamily::Sv2 => true,
             "phonemes" if family==VoiceFamily::Sv2=>value.as_array().is_some_and(|rows|rows.iter().all(|r|r.as_object().is_some_and(|v|v.iter().all(|(k,v)|matches!(k.as_str(),"leftOffset"|"activity"|"position"|"strength") || (k=="alt" && v.as_i64()==Some(0)))))),
             _ => false,
@@ -134,6 +143,9 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
 
             "instantMode" => value.is_boolean(),
             "systemAttributes" => value.is_object(),
+            // Legacy AI retakes are ignored by R3 voices unless cleared during project conversion.
+            "pitchTakes" | "timbreTakes"
+                if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
             "pitchTakes" | "timbreTakes" => super::retakes::neutral_legacy(value),
             "takes" => {
                 super::retakes::validate(value, family)?;
@@ -225,7 +237,8 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
                 value.as_f64() == Some(0.0)
             }
             "vocalModeInherited" => value.is_boolean(),
-            "vocalModePreset" => value.as_str() == Some(""),
+            // UI preset label string (e.g. "Customized"); the weights live in vocalModeParams.
+            "vocalModePreset" => value.is_string(),
             "vocalModeParams" if matches!(family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {
                 let controls: crate::model::PublicModeMap = serde_json::from_value(value.clone())
                     .map_err(|error| VoiceError::new(format!("Invalid {scope} vocal modes: {error}")))?;

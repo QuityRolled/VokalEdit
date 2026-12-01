@@ -1,8 +1,8 @@
 use super::{Editor, note_movement::NoteMovement};
 use crate::model::{QUARTER, ticks};
 
-/// Standard SV2 short-silence threshold choices measured in beats:
-/// index 3 (`1/8 beat` = `88,200,000` blicks) matches SV2's default threshold.
+/// Default short-silence threshold choices measured in beats:
+/// index 3 (`1/8 beat` = `88,200,000` blicks) is the default cleanup threshold.
 pub const SHORT_SILENCE_THRESHOLDS: [(&str, i64); 7] = [
     ("1/1 beat", QUARTER),
     ("1/2 beat", QUARTER / 2),

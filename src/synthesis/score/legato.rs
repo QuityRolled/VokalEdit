@@ -1,4 +1,4 @@
-//! SV2 holds notes across rests shorter than 250 ms before phoneme allocation,
+//! Notes are held across rests shorter than 250 ms before phoneme allocation,
 //! while keeping rests longer than 100 ms visible to the pitch predictor.
 
 use std::ops::Range;
@@ -6,7 +6,6 @@ use std::ops::Range;
 use super::ScoreNote;
 use crate::synthesis::voice::{Result, VoiceError};
 
-const F0_SHORT_REST_MIN_SECONDS: f64 = 0.105;
 
 #[derive(Clone, Debug)]
 pub(crate) struct FoldedRest {
@@ -57,7 +56,7 @@ pub(super) fn fold_short_rests(notes: &mut Vec<ScoreNote>) -> Result<Vec<FoldedR
             note.duration_seconds += seconds;
         }
         notes.remove(index);
-        if seconds >= F0_SHORT_REST_MIN_SECONDS {
+        if seconds > 0.0 {
             folded_for_f0.push(FoldedRest {
                 note_range: start..index,
                 duration_seconds: seconds,

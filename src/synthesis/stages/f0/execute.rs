@@ -50,14 +50,32 @@ impl F0Stage<'_> {
         prepared
             .encoding
             .validate(config.note_channels, config.phone_channels)?;
-        if request.notes.len() != request.modulation.len()
-            || prepared.encoding.note_count != request.notes.len()
-            || prepared.encoding.phone_count != request.phones.len()
+        if request.notes.len() != request.modulation.len() {
+            return Err(VoiceError::new(
+                "F0 prepared feature rows differ from the request",
+            ));
+        }
+        let raw_phone_features = self.features.prepare_phones(request.phones)?;
+        let coda = super::partition::partition_coda(
+            request.notes,
+            request.phones,
+            &raw_phone_features.split_nuclei,
+        )?;
+        if prepared.encoding.note_count != coda.notes.len()
+            || prepared.encoding.phone_count != coda.phones.len()
         {
             return Err(VoiceError::new(
                 "F0 prepared feature rows differ from the request",
             ));
         }
+        let transpose_shift = prepared.transpose.first().copied().unwrap_or(0.0);
+        let conditioning = super::partition::partition_conditioning(
+            request.notes,
+            &coda,
+            request.post_rest_splits,
+            request.modulation,
+            transpose_shift,
+        )?;
         let PitchInput {
             notes,
             note_features,
@@ -67,7 +85,7 @@ impl F0Stage<'_> {
             tokens,
             vowel_mask,
             ..
-        } = self.prepare_input(request.notes, request.phones, &prepared.transpose)?;
+        } = self.prepare_input(&conditioning.notes, &coda.phones, &conditioning.transpose)?;
         let frames = note_features.frame_positions.len();
         let frame_range = frame_range.unwrap_or(0..frames);
         if frame_range.start > frame_range.end || frame_range.end > frames {
@@ -90,6 +108,7 @@ impl F0Stage<'_> {
                 },
             });
         }
+        let encoding_note_durations = as_u32(&coda.encoding_frames)?;
         let note_durations = as_u32(&note_features.frame_counts)?;
         let phone_durations = as_u32(&phone_frames)?;
         let positions = as_u32(&note_features.frame_positions)?;
@@ -98,6 +117,7 @@ impl F0Stage<'_> {
                 notes: &normalized_notes,
                 style: Some(&fixed_style),
                 encoding: &prepared.encoding,
+                encoding_note_durations: Some(&encoding_note_durations),
                 note_durations: &note_durations,
                 note_positions: &positions,
                 phone_durations: &phone_durations,
@@ -121,14 +141,14 @@ impl F0Stage<'_> {
                 .as_ref()
                 .ok_or_else(|| VoiceError::new("F0 feature network lacks its source head"))?
         };
-        let mut modulation = request.modulation.to_vec();
+        let mut modulation = conditioning.modulation;
         let mut syllables = Vec::with_capacity(notes.len());
         let mut cursor = 0;
         for (((note, modulation), &count), &transpose) in notes
             .iter()
             .zip(&mut modulation)
             .zip(&note_features.frame_counts)
-            .zip(prepared.transpose.iter())
+            .zip(conditioning.transpose.iter())
         {
             if modulation.frames != count {
                 return Err(VoiceError::new("F0 note/control frame count differs"));

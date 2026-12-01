@@ -50,18 +50,7 @@ impl F0Stage<'_> {
         let mut phone_frames = Vec::with_capacity(phones.len());
         let tokens = phone_features.pitch_noise_tokens(phones)?;
         let mut vowel_mask = Vec::with_capacity(frames);
-        let mut last_note = 0;
-        let mut per_note_frames = vec![0_usize; notes.len()];
         for (phone,&is_vowel) in phones.iter().zip(&phone_features.vowels) {
-            if phone.note_index >= notes.len() || phone.note_index < last_note {
-                return Err(VoiceError::new(
-                    "F0 phones are not ordered by their prepared note records",
-                ));
-            }
-            last_note = phone.note_index;
-            per_note_frames[phone.note_index] = per_note_frames[phone.note_index]
-                .checked_add(phone.frames)
-                .ok_or_else(|| VoiceError::new("F0 phone duration sum overflow"))?;
             vowel_mask.extend(std::iter::repeat_n(is_vowel, phone.frames));
             phone_to_note.push(phone.note_index);
             phone_frames.push(phone.frames);

@@ -10,7 +10,7 @@ pub fn horizontal(
 ) {
     let visible = rect.width() as f64 / view.beat_width as f64;
     let total = project_end.max(128.0).max(view.start + visible);
-    let width = (rect.width() * (visible / total) as f32).clamp(16.0, rect.width());
+    let width = handle_length(rect.width() * (visible / total) as f32, 16.0, rect.width());
     let span = (rect.width() - width).max(1.0);
     let max_start = (total - visible).max(0.0);
     let x = rect.left()
@@ -45,7 +45,7 @@ pub fn horizontal(
 
 pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
     let visible = rect.height() / row_height;
-    let height = (rect.height() * visible / 128.0).clamp(18.0, rect.height());
+    let height = handle_length(rect.height() * visible / 128.0, 18.0, rect.height());
     let span = (rect.height() - height).max(1.0);
     let y = rect.top() + (127.0 - *top_pitch) / 115.0 * span;
     let handle = Rect::from_min_size(pos2(rect.center().x - 1.5, y), vec2(3.0, height));
@@ -68,4 +68,11 @@ pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
     {
         *top_pitch = (127.0 - (p.y - rect.top() - height / 2.0) / span * 115.0).clamp(12.0, 127.0);
     }
+}
+
+/// Scrollbar handle length. `f32::clamp` panics when the bar is shorter than
+/// the minimum handle (piano roll dragged almost shut), so the minimum gives way.
+fn handle_length(length: f32, minimum: f32, available: f32) -> f32 {
+    let available = available.max(0.0);
+    length.clamp(minimum.min(available), available)
 }

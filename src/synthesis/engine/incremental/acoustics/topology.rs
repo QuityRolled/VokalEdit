@@ -95,6 +95,7 @@ fn same_note(now: &FrontendNote, old: &FrontendNote) -> bool {
         && now.frame_seconds == old.frame_seconds
         && now.kind == old.kind
         && now.flag == old.flag
+        && now.even_syllable_duration == old.even_syllable_duration
         && now.tag == old.tag
         && now.parts == old.parts
         && now.part_index == old.part_index

@@ -63,8 +63,17 @@ pub fn recompute(
     let started = Instant::now();
     let stage = F0Stage::prepare(voice.model("f0")?, voice.speaker)?;
     let fresh = stage.prepare_features(&phrase.notes, &phones)?;
-    let pitch_features =
-        fresh.reuse_rows_from(base_pitch_features, &mapping.note_rows, &phone_rows)?;
+    let pitch_features = if fresh.encoding.note_count == mapping.note_rows.len()
+        && mapping
+            .note_rows
+            .iter()
+            .flatten()
+            .all(|&index| index < base_pitch_features.encoding.note_count)
+    {
+        fresh.reuse_rows_from(base_pitch_features, &mapping.note_rows, &phone_rows)?
+    } else {
+        fresh
+    };
     let controls = crate::synthesis::engine::pitch::sv2_controls(phrase)?;
     let expressiveness = crate::synthesis::engine::pitch::expressiveness(
         phrase,
@@ -85,6 +94,7 @@ pub fn recompute(
             pitch_seeds: Some(&pitch_seeds),
             absolute_pitch: controls.as_deref(),
             expressiveness: expressiveness.as_deref(),
+            post_rest_splits: &phrase.f0_post_rest_splits,
         },
         Some(work_frames.clone()),
     )?;

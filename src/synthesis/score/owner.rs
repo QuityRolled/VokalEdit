@@ -211,6 +211,7 @@ impl ExplicitScore {
                     }],
                     kind: 1,
                     flag: family == VoiceFamily::Sv1,
+                    even_syllable_duration: true,
                     tag: None,
                     parts: 1,
                     part_index: 0,
@@ -245,6 +246,11 @@ impl ExplicitScore {
                             .get("evenSyllableDuration")
                             .and_then(serde_json::Value::as_bool)
                             .unwrap_or(true),
+                    even_syllable_duration: note
+                        .attributes
+                        .get("evenSyllableDuration")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(true),
                     tag: note
                         .extensions
                         .get("accent")

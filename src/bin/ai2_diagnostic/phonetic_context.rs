@@ -36,6 +36,8 @@ pub(super) fn run(
             frame_seconds: 0.005,
             kind: n.kind,
             flag: n.flag,
+            even_syllable_duration: true,
+            sv2_parts: true,
             tag: None,
             parts: 1,
             part_index: 0,

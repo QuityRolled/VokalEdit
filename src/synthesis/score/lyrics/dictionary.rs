@@ -257,6 +257,13 @@ impl WordReadings {
         Ok(result)
     }
 
+    pub(super) fn exact_first(&self, key: &str) -> Option<&str> {
+        self.entries
+            .get(key)
+            .and_then(|values| values.first())
+            .map(String::as_str)
+    }
+
     pub(super) fn resolve(&self, text: &str) -> Result<Vec<String>> {
         let mut rest = text;
         let mut result = Vec::new();

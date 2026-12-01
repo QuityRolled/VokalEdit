@@ -27,13 +27,17 @@ pub(crate) fn duration_seconds(note: &FrontendNote) -> Result<f64> {
     {
         return Err(VoiceError::new("Invalid note conditioning timing"));
     }
-    let parts = f64::from(note.parts);
-    let left = rounded_frames(
-        note.duration_seconds * (f64::from(note.part_index) / parts) / note.frame_seconds,
-    )?;
-    let right = rounded_frames(
-        note.duration_seconds * (f64::from(note.part_index + 1) / parts) / note.frame_seconds,
-    )?;
+    // Shares the duration stage's even-syllable boundaries so both clocks agree.
+    let note_frames = note.duration_seconds / note.frame_seconds;
+    let boundary = |index| {
+        rounded_frames(crate::synthesis::stages::duration::frontend::part_boundary(
+            note_frames,
+            index,
+            note.parts,
+        ))
+    };
+    let left = boundary(note.part_index)?;
+    let right = boundary(note.part_index + 1)?;
     let mut duration = (right - left) as f64 * note.frame_seconds;
     for &extra in &note.appended_durations {
         if !extra.is_finite() || extra < 0.0 {

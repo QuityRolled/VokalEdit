@@ -19,6 +19,7 @@ pub(super) enum PhoneValues {
 pub struct FeaturePhones {
     pub language_ids: Vec<usize>,
     pub vowels: Vec<bool>,
+    pub(crate) split_nuclei: Vec<bool>,
     pub(super) values: PhoneValues,
 }
 
@@ -52,12 +53,14 @@ impl FeatureNetwork<'_> {
     pub fn prepare_phones(&self, phones: &[TimedPhone]) -> Result<FeaturePhones> {
         let mut language_ids = Vec::with_capacity(phones.len());
         let mut vowels = Vec::with_capacity(phones.len());
+        let mut split_nuclei = Vec::with_capacity(phones.len());
         let values = match &self.phone_encoder {
             PhoneEncoder::Categorical(_) => {
                 let mut ids = Vec::with_capacity(phones.len());
                 for phone in phones {
                     let resolved = self.tree.resolve_phone_alphabet(&phone.language, &phone.token,phone.xsampa)?;
                     vowels.push(matches!(resolved.source_class,Some("vowel"|"diphthong")));
+                    split_nuclei.push(matches!(resolved.source_class,Some("vowel"|"diphthong"|"coda")));
                     ids.push(resolved.unified_phone_index);
                     language_ids.push(resolved.language_index);
                 }
@@ -78,7 +81,12 @@ impl FeatureNetwork<'_> {
                         })?;
                     let row = map.encode(language.id(), &phone.token)?;
 
-                    vowels.push(row[24] == 1.0 || row[25] == 1.0);
+                    let is_vowel = row[24] == 1.0 || row[25] == 1.0;
+                    vowels.push(is_vowel);
+                    let raw = crate::synthesis::voice::model_phone_symbol(&phone.token)
+                        .unwrap_or(&phone.token);
+                    let is_coda = matches!(raw, "-i" | "-u" | "-N" | "-ii" | "-uu" | "-NN");
+                    split_nuclei.push(is_vowel || is_coda);
                     values.extend(row);
                     language_ids.push(language_id);
                 }
@@ -88,6 +96,7 @@ impl FeatureNetwork<'_> {
         Ok(FeaturePhones {
             language_ids,
             vowels,
+            split_nuclei,
             values,
         })
     }

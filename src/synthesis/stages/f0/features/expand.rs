@@ -15,8 +15,8 @@ pub(super) struct ExpansionSpec {
 }
 
 pub struct ExpansionInput<'a> {
-
     pub first_primary: FeatureRows<'a>,
+    pub first_primary_durations: Option<&'a [u32]>,
 
     pub first_context: FeatureRows<'a>,
 
@@ -42,9 +42,14 @@ pub(super) fn expand(spec: ExpansionSpec, input: &ExpansionInput<'_>) -> Result<
     validate_rows(input.first_primary)?;
     validate_rows(input.first_context)?;
     validate_rows(input.second)?;
+    let first_primary_durations = input
+        .first_primary_durations
+        .unwrap_or(input.first_durations);
     if input.first_durations.len() != input.first_context.rows
+        || first_primary_durations.len() != input.first_primary.rows
         || input.second_durations.len() != input.second.rows
-        || input.first_primary.rows < input.first_context.rows
+        || (input.first_primary_durations.is_none()
+            && input.first_primary.rows < input.first_context.rows)
     {
         return Err(error("Feature rows do not match their duration sequence"));
     }
@@ -55,7 +60,10 @@ pub(super) fn expand(spec: ExpansionSpec, input: &ExpansionInput<'_>) -> Result<
         }
     }
     let frames = frame_count(input.second_durations)?;
-    if frame_count(input.first_durations)? != frames || input.first_positions.len() != frames {
+    if frame_count(input.first_durations)? != frames
+        || frame_count(first_primary_durations)? != frames
+        || input.first_positions.len() != frames
+    {
         return Err(error(
             "First-level and second-level expansions have different frame counts",
         ));
@@ -73,10 +81,18 @@ pub(super) fn expand(spec: ExpansionSpec, input: &ExpansionInput<'_>) -> Result<
     let mut second = zero_matrix(frames, second_width)?;
 
     let mut frame = 0;
+    for (unit, &duration) in first_primary_durations.iter().enumerate() {
+        for _ in 0..duration {
+            let output = &mut full[frame * full_width..(frame + 1) * full_width];
+            copy_features(output, 0, input.first_primary, unit);
+            frame += 1;
+        }
+    }
+    frame = 0;
     for (unit, &duration) in input.first_durations.iter().enumerate() {
         for _ in 0..duration {
             let output = &mut full[frame * full_width..(frame + 1) * full_width];
-            let mut column = copy_features(output, 0, input.first_primary, unit);
+            let mut column = input.first_primary.width;
             column = copy_features(output, column, input.first_context, unit);
             fill_position(
                 &mut output[column..column + spec.position_channels],

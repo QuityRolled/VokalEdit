@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 use super::{Error, Result};
+use crate::synthesis::japanese_kanji::KanjiJsm;
 use std::collections::HashMap;
 
 type Table = HashMap<String, Vec<String>>;
 pub(super) struct KnownWords {
     readings: Table,
+    kanji: Option<KanjiJsm>,
 }
 impl KnownWords {
     pub fn parse(text: &str) -> Result<Self> {
@@ -33,24 +35,34 @@ impl KnownWords {
         if readings.is_empty() {
             return Err(Error::Format("empty Japanese EDICT"));
         }
-        Ok(Self { readings })
+        Ok(Self {
+            readings,
+            kanji: None,
+        })
+    }
+
+    pub fn with_kanji(mut self, kanji: Option<KanjiJsm>) -> Self {
+        self.kanji = kanji;
+        self
     }
 
     pub fn resolve(&self, word: &str, kana: &Table, romaji: &Table, small: &Table) -> Result<Vec<Vec<String>>> {
+        let converted;
         let reading = if !word.is_empty() && word.chars().all(kana_scalar) {
             word
-        } else {
-            let entries = self.readings.get(word).ok_or_else(|| {
-                Error::Text(format!(
-                    "No pronunciation for: {word}"
-                ))
-            })?;
-            if entries.len() != 1 {
+        } else if let Some(entries) = self.readings.get(word) {
+            if entries.len() != 1 && self.kanji.is_none() {
                 return Err(Error::Text(format!(
                     "Ambiguous pronunciation: {word}"
                 )));
             }
             &entries[0]
+        } else if let Some(resolved) = self.kanji.as_ref().and_then(|model| model.transliterate(word))
+        {
+            converted = resolved;
+            &converted
+        } else {
+            return Err(Error::Text(format!("No pronunciation for: {word}")));
         };
         let mut syllables: Vec<String> = Vec::new();
         for glyph in reading.chars() {

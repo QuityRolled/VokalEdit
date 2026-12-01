@@ -20,7 +20,7 @@ pub use owner::prepare_owner;
 pub use performance::PreparedPerformanceControls;
 pub use pitch::PreparedPitchControls;
 pub use automation::PreparedAutomation;
-pub use types::{ExplicitScore, PreparedPhrase, ScoreNote, ScorePhone,PhoneSource};
+pub use types::{ExplicitScore, F0PostRestSplit, PreparedPhrase, ScoreNote, ScorePhone,PhoneSource};
 pub use voice_binding::validate_voice;
 
 pub const SAMPLE_RATE: u32 = 48_000;

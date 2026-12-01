@@ -102,7 +102,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         |value: f64| canvas.bottom() - ((value - min) / (max - min)) as f32 * canvas.height();
     let (low_label, high_label) = geometry::labels(app, &lane.foreground, min, max);
     for (value, text) in [(min, low_label), (max, high_label)] {
-        let y = y_for(value).clamp(canvas.top() + 10.0, canvas.bottom() - 10.0);
+        let y = y_for(value).clamp(canvas.top() + 10.0, (canvas.bottom() - 10.0).max(canvas.top() + 10.0));
         label(ui, pos2(rect.left() + 4.0, y), text, MUTED);
     }
     if lane.foreground != Parameter::Rap {ui.painter().hline(

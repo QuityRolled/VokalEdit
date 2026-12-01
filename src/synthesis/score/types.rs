@@ -45,6 +45,8 @@ pub struct ScoreNote {
     pub kind: u32,
     #[serde(default)]
     pub flag: bool,
+    #[serde(default = "enabled")]
+    pub even_syllable_duration: bool,
     #[serde(default)]
     pub tag: Option<String>,
     #[serde(default = "one")]
@@ -55,6 +57,10 @@ pub struct ScoreNote {
 
 fn one() -> u32 {
     1
+}
+
+fn enabled() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -70,6 +76,12 @@ pub struct ExplicitScore {
     pub visible_end_seconds: Option<f64>,
 
     pub notes: Vec<ScoreNote>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct F0PostRestSplit {
+    pub note_index: usize,
+    pub rest_prefix: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -96,6 +108,7 @@ pub struct PreparedPhrase {
     pub records: Vec<DurationRecord>,
     pub notes: Vec<FrontendNote>,
     pub(crate) f0_short_rests: Vec<super::legato::FoldedRest>,
+    pub(crate) f0_post_rest_splits: Vec<F0PostRestSplit>,
 
     pub source_note_ids: Vec<Option<u64>>,
 
@@ -194,6 +207,8 @@ impl ExplicitScore {
                 kind: note.kind,
                 flag: note.flag
                     || (family != VoiceFamily::Sv1 && note.performance.mode == NoteMode::Rap),
+                even_syllable_duration: note.even_syllable_duration,
+                sv2_parts: family == VoiceFamily::Sv2,
                 tag: note.tag.clone(),
                 parts: note.parts,
                 part_index: note.part_index,
@@ -276,6 +291,7 @@ impl ExplicitScore {
             records,
             notes,
             f0_short_rests,
+            f0_post_rest_splits: Vec::new(),
             source_note_ids: source.iter().map(|note| note.source_note_id).collect(),
             phone_sources,
             phoneme_controls:Default::default(),

@@ -1,241 +1,199 @@
-//! Restore physical articulation gaps after duration inference has used its legato context.
+//! Restore rests on the phoneme clock, including vowels spanning sustain notes.
+mod rests;
+
 use crate::synthesis::{
     score::{FRAME_SECONDS, PreparedPhrase},
-    stages::{
-        duration::{
-            DurationPrediction, DurationRecord, DurationResult, ExplicitPhone, PhoneDuration,
-        },
-        f0::frontend::{FrontendNote, frame_count},
-    },
+    stages::duration::{DurationPrediction, DurationResult, ExplicitPhone, PhoneDuration},
     voice::{Result, VoiceError},
 };
-
-struct Gap {
-    after_record: usize,
-    start: usize,
-    end: usize,
-    attack: usize,
-}
-
-struct Segment {
-    original: usize,
-    note: FrontendNote,
-    start: usize,
-    end: usize,
-    silence: bool,
-}
 
 pub(super) fn restore(phrase: &mut PreparedPhrase, duration: &mut DurationResult) -> Result<()> {
     if phrase.f0_short_rests.is_empty() {
         return Ok(());
     }
-    let mut ends = vec![0_usize];
-    for note in &phrase.notes {
-        ends.push(
-            ends.last()
-                .unwrap()
-                .checked_add(frame_count(note)?)
-                .ok_or_else(|| VoiceError::new("Articulation clock overflow"))?,
-        );
+    // Make room for a folded rest by proportionally shrinking every phone
+    // of the host record rather than cutting silence solely from the vowel.
+    let first = rests::locate(phrase, duration)?;
+    scale_hosts(duration, &first.intervals);
+    let windows = rests::locate(phrase, duration)?;
+    let old_records = phrase.records.clone();
+    let old_sources = phrase.phone_sources.clone();
+    let old_durations = std::mem::take(&mut duration.durations);
+    let old_prediction = std::mem::replace(
+        &mut duration.prediction,
+        DurationPrediction {
+            phones: Vec::new(),
+            scalars: Vec::new(),
+            impulse_values: Vec::new(),
+            impulse_positions: Vec::new(),
+        },
+    );
+    for record in &mut phrase.records {
+        record.phones.clear();
     }
-    let total = *ends.last().unwrap();
-    if duration.durations.iter().map(|d| d.frames).sum::<usize>() != total {
-        return Err(VoiceError::new("Articulation and phoneme clocks differ"));
+    for sources in &mut phrase.phone_sources {
+        sources.clear();
     }
-    let mut notes = phrase.notes.clone();
-    let mut gaps = Vec::new();
-    for rest in &phrase.f0_short_rests {
-        let end = ends[rest.note_range.end];
-        let before = end - ends[rest.note_range.start];
-        for note in &mut notes[rest.note_range.clone()] {
-            note.duration_seconds -= rest.duration_seconds;
-            if note.duration_seconds < 0.0 {
-                return Err(VoiceError::new("Articulation rest exceeds its note"));
-            }
-        }
-        let after = notes[rest.note_range.clone()]
-            .iter()
-            .try_fold(0_usize, |sum, note| {
-                Ok::<_, VoiceError>(sum + frame_count(note)?)
-            })?;
-        let start = end
-            - before
-                .checked_sub(after)
-                .ok_or_else(|| VoiceError::new("Articulation rest increased note duration"))?;
-        // Keep the next note's anticipatory consonant. Only its preceding vowel
-        // tail becomes silence; note ownership alone cannot identify this attack.
-        let next_source = phrase
-            .source_note_ids
-            .get(rest.note_range.end)
-            .copied()
-            .flatten();
-        let mut attack = end;
-        let mut cursor = 0;
-        for phone in &duration.durations {
-            let source = phrase.phone_sources[phone.record_index][phone.phone_index];
-            if next_source.is_some() && source.is_some_and(|s| Some(s.note_id) == next_source) {
-                attack = attack.min(cursor);
-            }
-            cursor += phone.frames;
-        }
-        gaps.push(Gap {
-            after_record: rest.note_range.end,
-            start,
-            end,
-            attack: attack.clamp(start, end),
-        });
-    }
-    let mut segments = Vec::new();
-    let mut cursor = 0;
-    for (index, note) in notes.into_iter().enumerate() {
-        let count = frame_count(&note)?;
-        segments.push(Segment {
-            original: index,
-            note: note.clone(),
-            start: cursor,
-            end: cursor + count,
-            silence: false,
-        });
-        cursor += count;
-        if let Some(gap) = gaps.iter().find(|gap| gap.after_record == index + 1) {
-            if cursor != gap.start {
-                return Err(VoiceError::new("Articulation rest start is inconsistent"));
-            }
-            let mut silence = note;
-            silence.duration_seconds = (gap.end - gap.start) as f64 * FRAME_SECONDS;
-            silence.parts = 1;
-            silence.part_index = 0;
-            silence.appended_durations.clear();
-            silence.kind = 1;
-            silence.flag = false;
-            silence.tag = None;
-            silence.performance = Default::default();
-            segments.push(Segment {
-                original: index,
-                note: silence,
-                start: gap.start,
-                end: gap.end,
-                silence: true,
-            });
-            cursor = gap.end;
-        }
-    }
-    if cursor != total {
-        return Err(VoiceError::new("Articulation changed the phrase length"));
-    }
-    let mut records: Vec<DurationRecord> = segments
-        .iter()
-        .map(|segment| {
-            let mut record = phrase.records[segment.original].clone();
-            record.phones.clear();
-            record.note.duration_seconds = (segment.end - segment.start) as f64 * FRAME_SECONDS;
-            record.parts = 1;
-            record.part_index = 0;
-            record.linked_durations_seconds.clear();
-            record
-        })
-        .collect();
-    let mut sources = vec![Vec::new(); segments.len()];
-    let mut prediction = DurationPrediction {
-        phones: Vec::new(),
-        scalars: Vec::new(),
-        impulse_values: Vec::new(),
-        impulse_positions: Vec::new(),
-    };
-    let mut durations: Vec<PhoneDuration> = Vec::new();
-    cursor = 0;
-    let mut segment_index = 0;
-    for (index, allocation) in duration.durations.iter().enumerate() {
+
+    let mut cursor = 0_usize;
+    let mut window_index = 0_usize;
+    let mut previous_silent = false;
+    for (index, allocation) in old_durations.iter().enumerate() {
         let end = cursor + allocation.frames;
-        let phone = &phrase.records[allocation.record_index].phones[allocation.phone_index];
-        let source = phrase.phone_sources[allocation.record_index][allocation.phone_index];
+        let original_phone = &old_records[allocation.record_index].phones[allocation.phone_index];
+        let original_source = old_sources[allocation.record_index][allocation.phone_index];
         let mut pending_zero = allocation.frames == 0;
         while cursor < end || pending_zero {
+            let zero_length = pending_zero;
             pending_zero = false;
-            while segment_index + 1 < segments.len() && cursor >= segments[segment_index].end {
-                segment_index += 1;
+            while window_index < windows.intervals.len()
+                && windows.intervals[window_index].end <= cursor
+            {
+                window_index += 1;
             }
-            let segment = &segments[segment_index];
-            let gap = gaps
-                .iter()
-                .find(|gap| cursor >= gap.start && cursor < gap.end);
-            let silent = gap.is_some_and(|gap| cursor < gap.attack);
-            let stop = gap
-                .filter(|gap| cursor < gap.attack)
-                .map_or(end, |gap| end.min(gap.attack))
-                .min(segment.end);
-            if stop < cursor || (stop == cursor && allocation.frames != 0) {
+            let window = windows.intervals.get(window_index);
+            let silent = !zero_length && window.is_some_and(|window| window.start <= cursor);
+            let stop = match window {
+                Some(window) if silent => end.min(window.end),
+                Some(window) if !zero_length => end.min(window.start),
+                _ => end,
+            };
+            if !zero_length && stop <= cursor {
                 return Err(VoiceError::new(
                     "Articulation contains an empty intersection",
                 ));
             }
             let frames = stop - cursor;
-            let record = &mut records[segment_index];
-            let phone_index = record.phones.len();
-            record.phones.push(if silent {
+            let record_index = allocation.record_index;
+            // A rest that swallows several phones of one record is one silence,
+            // not a run of fragments with their own phoneme rows.
+            if silent
+                && previous_silent
+                && duration
+                    .durations
+                    .last()
+                    .is_some_and(|last| last.record_index == record_index)
+            {
+                let last = duration.durations.last_mut().unwrap();
+                last.frames += frames;
+                last.duration_seconds = last.frames as f64 * FRAME_SECONDS;
+                duration.prediction.phones.last_mut().unwrap().duration = last.frames as f32;
+                cursor = stop;
+                continue;
+            }
+            previous_silent = silent;
+            let phone_index = phrase.records[record_index].phones.len();
+            phrase.records[record_index].phones.push(if silent {
                 ExplicitPhone {
                     xsampa: false,
-                    language: phone.language.clone(),
+                    language: original_phone.language.clone(),
                     token: "sil".into(),
                     onset_offset_seconds: None,
                 }
             } else {
-                phone.clone()
+                original_phone.clone()
             });
-            sources[segment_index].push(if silent { None } else { source });
-            durations.push(PhoneDuration {
-                record_index: segment_index,
+            phrase.phone_sources[record_index].push(if silent { None } else { original_source });
+            duration.durations.push(PhoneDuration {
+                record_index,
                 phone_index,
                 duration_seconds: frames as f64 * FRAME_SECONDS,
                 frames,
             });
-            let mut features = duration.prediction.phones[index].clone();
-            features.record_index = segment_index;
-            prediction.phones.push(features);
-            prediction.scalars.push(duration.prediction.scalars[index]);
-            prediction.impulse_values.push(if silent {
+            let mut features = old_prediction.phones[index].clone();
+            if silent {
+                features.duration = frames as f32;
+                features.used_silence_fallback = false;
+            }
+            duration.prediction.phones.push(features);
+            duration.prediction.scalars.push(if silent {
                 0.0
             } else {
-                duration.prediction.impulse_values[index]
+                old_prediction.scalars[index]
             });
-            prediction.impulse_positions.push(if silent {
+            duration.prediction.impulse_values.push(if silent {
+                0.0
+            } else {
+                old_prediction.impulse_values[index]
+            });
+            duration.prediction.impulse_positions.push(if silent {
                 0.5
             } else {
-                duration.prediction.impulse_positions[index]
+                old_prediction.impulse_positions[index]
             });
             cursor = stop;
         }
     }
-    let mut new_notes = Vec::new();
-    let mut note_ids = Vec::new();
-    let mut seeds = Vec::new();
-    for (segment, record) in segments.into_iter().zip(&records) {
-        let mut note = segment.note;
+    for (note, record) in phrase.notes.iter_mut().zip(&phrase.records) {
         note.phones = record
             .phones
             .iter()
             .map(|phone| phone.token.clone())
             .collect();
-        note_ids.push(if segment.silence {
-            None
-        } else {
-            phrase.source_note_ids[segment.original]
-        });
-        seeds.push(if segment.silence {
-            None
-        } else {
-            phrase.retake_seeds[segment.original]
-        });
-        new_notes.push(note);
     }
-    phrase.notes = new_notes;
-    phrase.records = records;
-    phrase.phone_sources = sources;
-    phrase.source_note_ids = note_ids;
-    phrase.retake_seeds = seeds;
+    if duration
+        .durations
+        .iter()
+        .map(|phone| phone.frames)
+        .sum::<usize>()
+        != cursor
+    {
+        return Err(VoiceError::new("Articulation changed the phrase length"));
+    }
+    phrase.f0_post_rest_splits = windows.post_rest_splits;
     phrase.f0_short_rests.clear();
-    duration.natural_frames = durations.iter().map(|phone| phone.frames).collect();
-    duration.durations = durations;
-    duration.prediction = prediction;
+    duration.natural_frames = duration
+        .durations
+        .iter()
+        .map(|phone| phone.frames)
+        .collect();
     Ok(())
+}
+
+/// Shrinks every phone of the record that hosts a folded rest so the record
+/// keeps room for the silence, then hands the rest's frames to the phone just
+/// before the next note's attack (where the carve turns them into `sil`).
+fn scale_hosts(duration: &mut DurationResult, windows: &[std::ops::Range<usize>]) {
+    for window in windows {
+        let rest = window.end - window.start;
+        let attack = window.end;
+        if rest == 0 || attack == 0 {
+            continue;
+        }
+        let mut starts = Vec::with_capacity(duration.durations.len());
+        let mut cursor = 0;
+        for phone in &duration.durations {
+            starts.push(cursor);
+            cursor += phone.frames;
+        }
+        let Some(covering) = (0..duration.durations.len())
+            .find(|&i| starts[i] <= attack - 1 && attack - 1 < starts[i] + duration.durations[i].frames)
+        else {
+            continue;
+        };
+        let host = duration.durations[covering].record_index;
+        let members: Vec<usize> = (0..duration.durations.len())
+            .filter(|&i| duration.durations[i].record_index == host)
+            .collect();
+        let total: usize = members.iter().map(|&i| duration.durations[i].frames).sum();
+        let Some(&last_before) = members.iter().rev().find(|&&i| starts[i] + duration.durations[i].frames <= attack) else {
+            continue;
+        };
+        if total <= rest {
+            continue;
+        }
+        let target = (total - rest) as f64;
+        let mut accumulated = 0.0;
+        let mut previous = 0usize;
+        for (k, &i) in members.iter().enumerate() {
+            accumulated += duration.durations[i].frames as f64 * target / total as f64;
+            let end = if k + 1 == members.len() { total - rest } else { accumulated.round() as usize };
+            duration.durations[i].frames = end - previous;
+            previous = end;
+        }
+        duration.durations[last_before].frames += rest;
+        for &i in &members {
+            duration.durations[i].duration_seconds = duration.durations[i].frames as f64 * FRAME_SECONDS;
+        }
+    }
 }

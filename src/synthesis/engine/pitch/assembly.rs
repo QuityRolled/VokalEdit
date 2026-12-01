@@ -48,7 +48,7 @@ fn assemble_rows(rows: &[(usize, f32, bool)], pitch: &[f32]) -> Result<Vec<f32>>
         let cursor = (seconds / crate::synthesis::score::FRAME_SECONDS) as usize;
         let next_seconds = seconds + count as f64 * crate::synthesis::score::FRAME_SECONDS;
         let body_end = (next_seconds / crate::synthesis::score::FRAME_SECONDS) as usize;
-        // SV2 gives records without a stored note curve zero weight. They
+        // Records without a stored note curve receive zero weight so they
         // must not pull a neighbouring release towards a fixed note pitch.
         if !present || count == 0 {
             curve_origin += count;

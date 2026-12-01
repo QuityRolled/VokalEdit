@@ -97,7 +97,7 @@ impl PitchTrack {
                     } else {
                         frame.saturating_sub(end)
                     };
-                    // SV2's computed-pitch view uses exponential note-context
+                    // Computed-pitch view uses exponential note-context
                     // weights and publishes only frames with total weight >= .01.
                     *weight += (-0.5 * distance as f32).exp();
                 }

@@ -1,6 +1,7 @@
 pub mod audio;
 pub(crate) mod dnni_kind;
 pub(crate) mod duration_models;
+pub(crate) mod japanese_kanji;
 pub(crate) mod optional_modules;
 pub mod engine;
 pub mod effects;

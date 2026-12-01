@@ -19,16 +19,25 @@ impl Phonetics {
             for (key, value) in table(&read(directory, "japanese-kata2romaji-dict.txt")?, false)? {
                 kana.entry(key).or_insert(value);
             }
+            let jsm_path = directory.join("japanese-kanji-jsm.data");
+            let kanji = if jsm_path.is_file() {
+                Some(
+                    crate::synthesis::japanese_kanji::KanjiJsm::load(&jsm_path)
+                        .map_err(|_| Error::Format("Japanese kanji JSM"))?,
+                )
+            } else {
+                None
+            };
             Ok(Self {
                 japanese,
                 direct,
                 kana,
                 small: table(&read(directory, "japanese-sute2romaji-dict.txt")?, false)?,
                 words: HashMap::new(),
-                known_japanese: Some(super::japanese_dictionary::KnownWords::parse(&read(
-                    directory,
-                    "edict.txt",
-                )?)?),
+                known_japanese: Some(
+                    super::japanese_dictionary::KnownWords::parse(&read(directory, "edict.txt")?)?
+                        .with_kanji(kanji),
+                ),
             })
         } else {
             Ok(Self {
