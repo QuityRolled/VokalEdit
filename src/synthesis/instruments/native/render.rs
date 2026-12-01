@@ -50,9 +50,11 @@ pub(super) fn prepare_member(
                  inputs: Vec<(u32, Tensor)>,
                  bound: &[u32]|
      -> Result<HashMap<u32, Tensor>> {
-        Program::new(a.clone(), id(PROGRAMS[i]), cancel.clone())?
+        let t=std::time::Instant::now();
+        let r=Program::new(a.clone(), id(PROGRAMS[i]), cancel.clone())?
             .run(inputs, bound)
-            .map_err(|e| format!("Instrument stage {i}: {e}"))
+            .map_err(|e| format!("Instrument stage {i}: {e}"));
+        super::program::probe_add(format!("STAGE {i}"),t.elapsed().as_secs_f64());r
     };
     let mut timing = super::performance::prepare(
         settings, entry, main, aux, &mut notes, &recs, protocol.explicit_vibrato(), cancel.clone(),

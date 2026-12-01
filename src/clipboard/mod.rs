@@ -30,6 +30,17 @@ pub fn can_paste() -> bool {
     }
 }
 
+pub fn can_paste_notes() -> bool {
+    #[cfg(windows)]
+    {
+        windows::summary().is_some_and(|s| s.notes > 0)
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
 pub fn can_paste_groups() -> bool {
     #[cfg(windows)]
     {

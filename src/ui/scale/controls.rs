@@ -56,7 +56,7 @@ fn controls(app: &mut App, ui: &mut Ui, vertical: bool) {
 
 fn tonic_selector(ui: &mut Ui, current: &Selection, width: f32) -> Option<Tonic> {
     let mut result = None;
-    ComboBox::from_id_salt("scale-tonic")
+    crate::ui::theme::dropdown("scale-tonic")
         .width(width)
         .selected_text(current.tonic_label.as_str())
         .show_ui(ui, |ui| {
@@ -74,7 +74,7 @@ fn tonic_selector(ui: &mut Ui, current: &Selection, width: f32) -> Option<Tonic>
 
 fn scale_selector(ui: &mut Ui, current: &Selection, width: f32) -> Option<Scale> {
     let mut result = None;
-    ComboBox::from_id_salt("scale-mode")
+    crate::ui::theme::dropdown("scale-mode")
         .width(width)
         .selected_text(current.scale_label.as_str())
         .show_ui(ui, |ui| {

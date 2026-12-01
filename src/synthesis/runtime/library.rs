@@ -26,8 +26,8 @@ struct LibraryScan {
 fn scan_roots(settings: &SynthesisSettings) -> LibraryScan {
     let mut catalog = VoiceCatalog::default();
     let mut errors = Vec::new();
-    for (label, root) in settings.database_roots() {
-        match VoiceCatalog::scan(root) {
+    for (label, root) in settings.scan_roots() {
+        match VoiceCatalog::scan(&root) {
             Ok(found) => {
                 catalog.entries.extend(found.entries);
                 catalog.warnings.extend(

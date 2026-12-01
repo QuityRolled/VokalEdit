@@ -182,11 +182,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     );
     if app.show_time_tracks {
         let time_rect = Rect::from_min_size(body.min, vec2(body.width(), time_height)).intersect(body);
-        let pointer = ui.input(|i| i.pointer.hover_pos());
         for (index, text) in [crate::i18n::t("拍号"), crate::i18n::t("曲速")].into_iter().enumerate() {
             let y = header.bottom() + index as f32 * 28.0;
             let row_band = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 28.0));
-            let row_hovered = pointer.is_some_and(|p| row_band.contains(p))
+            // Layer-aware, so a popup over the row (e.g. a dropdown option) does not highlight it.
+            let row_hovered = ui.rect_contains_pointer(row_band)
                 && !app.view_pan.is_active()
                 && app.group_gesture.is_none();
             let fill = if row_hovered {

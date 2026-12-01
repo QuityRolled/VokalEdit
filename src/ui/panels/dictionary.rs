@@ -62,7 +62,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
     padded(ui, |ui| {
         ui.weak(crate::i18n::t("当前词典"));
         let mut selected = original.clone();
-        ComboBox::from_id_salt("dictionary-select")
+        crate::ui::theme::dropdown("dictionary-select")
             .width(ui.available_width())
             .selected_text(if original.is_empty() {
                 crate::i18n::t("（继承音轨默认值）")

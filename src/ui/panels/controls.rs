@@ -58,7 +58,7 @@ pub(super) fn combo<T: PartialEq + Clone>(
         .iter()
         .find(|(v, _)| v == value)
         .map_or(crate::i18n::t("未支持的值"), |(_, label)| *label);
-    ComboBox::from_id_salt(id)
+    crate::ui::theme::dropdown(id)
         .width(ui.available_width())
         .selected_text(label)
         .show_ui(ui, |ui| {

@@ -216,6 +216,42 @@ pub(crate) fn paste(app: &mut App, ctx: &Context) {
     }
 }
 
+pub(crate) fn copy_note_menu(app: &mut App, ctx: &Context) {
+    app.commit_lyric();
+    app.editor.group_focus = false;
+    app.editor.track_focus = false;
+    copy_notes(app, ctx);
+}
+
+pub(crate) fn cut_note_menu(app: &mut App, ctx: &Context) {
+    app.commit_lyric();
+    app.editor.group_focus = false;
+    app.editor.track_focus = false;
+    if copy_notes(app, ctx) {
+        app.editor.delete_selected();
+    }
+}
+
+pub(crate) fn can_paste_note_menu(app: &App) -> bool {
+    rynthv::clipboard::can_paste_notes() && !app.editor.is_editing()
+}
+
+pub(crate) fn paste_note_menu(app: &mut App, ctx: &Context) {
+    app.commit_lyric();
+    app.editor.group_focus = false;
+    app.editor.track_focus = false;
+    if !can_paste_note_menu(app) {
+        return;
+    }
+    ctx.data_mut(|d| {
+        d.remove_temp::<(crate::model::EntityId, i64, bool)>(eframe::egui::Id::new(
+            "arrangement-clipboard-target",
+        ));
+        d.insert_temp(eframe::egui::Id::new("piano-note-clipboard-target"), true);
+    });
+    ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+}
+
 fn copy_notes(app: &mut App, ctx: &Context) -> bool {
     if app.editor.group_focus {
         let target = app
@@ -266,11 +302,20 @@ pub(super) fn clipboard_events(app: &mut App, ctx: &Context) -> bool {
             Event::Cut => cut(app, ctx),
             Event::Paste(text) => {
                 let target=ctx.data_mut(|d|d.remove_temp::<(crate::model::EntityId,i64,bool)>(eframe::egui::Id::new("arrangement-clipboard-target")));
+                let note_target = ctx
+                    .data_mut(|d| {
+                        d.remove_temp::<bool>(eframe::egui::Id::new("piano-note-clipboard-target"))
+                    })
+                    .unwrap_or(false);
                 if !text.starts_with("SVR2CLIP"){continue;}
                 if let Some((track,at,linked))=target {
                     let result=app.editor.paste_arrangement_text(&text,track,at,linked);report_paste(app,result);continue;
                 }
-                if !app.editor.group_focus && lanes::parameter_active(app) {
+                if note_target {
+                    let at = app.editor.transport.position;
+                    let result = app.paste_text(&text, at);
+                    report_paste(app, result);
+                } else if !app.editor.group_focus && lanes::parameter_active(app) {
                     lanes::parameter_paste_text(app, &text);
                 } else if anchors(app) && !app.editor.group_focus {
                     piano::anchor_paste_text(app,&text);

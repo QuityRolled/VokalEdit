@@ -72,6 +72,7 @@ pub fn dialog<T>(
                     ui.set_width(ui.available_width());
                     content(data, ui);
                 });
+            super::library_install::drop_overlay(ui, rect);
         });
     close || (modal.is_top_modal && !modal.any_popup_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)))
 }
@@ -199,7 +200,7 @@ pub fn toolbar_style(ui: &mut Ui) {
 pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
     let reverse=ui.layout().main_dir()==Direction::RightToLeft;
     if !reverse {ui.label(RichText::new(crate::i18n::t("排序方式")).color(MUTED));}
-    ComboBox::from_id_salt("resource-manager-sort")
+    crate::ui::theme::dropdown("resource-manager-sort")
         .width(90.)
         .selected_text(sort.label())
         .show_ui(ui, |ui| {

@@ -22,6 +22,7 @@ mod metadata;
 mod manifest;
 mod padding;
 mod program;
+pub(super) fn probe_report()->Vec<(String,u64,f64)>{std::mem::take(&mut *program::PROBE.lock().unwrap())}
 mod protocol;
 mod features;
 mod naturalness;

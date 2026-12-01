@@ -135,6 +135,31 @@ impl TakeSet {
         Ok(())
     }
 
+    /// Returns the adjacent take ID relative to the active take (`direction < 0` previous, `> 0` next).
+    pub fn adjacent_id(&self, direction: i32) -> Option<u32> {
+        let index = self
+            .takes
+            .iter()
+            .position(|take| take.id == self.active_take_id)?;
+        let target = if direction < 0 {
+            index.checked_sub(1)?
+        } else if direction > 0 {
+            index.checked_add(1)?
+        } else {
+            return Some(self.active_take_id);
+        };
+        self.takes.get(target).map(|take| take.id)
+    }
+
+    /// Sets the `liked` flag for take `id`.
+    pub fn set_liked(&mut self, id: u32, liked: bool) -> Result<(), String> {
+        let Some(take) = self.takes.iter_mut().find(|take| take.id == id) else {
+            return Err(format!("采样 {id} 不存在"));
+        };
+        take.liked = liked;
+        Ok(())
+    }
+
     pub fn append(&mut self, id: u32, component: RetakeComponent) -> Result<(), String> {
         if id > i32::MAX as u32 {
             return Err("重录采样编号已用尽".into());

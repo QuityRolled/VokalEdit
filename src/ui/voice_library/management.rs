@@ -55,6 +55,7 @@ fn show(app: &mut App, ctx: &Context, state: &mut State) {
         |(app, state), ui| {
             toolbar::show(app, ui, state);
             ui.add_space(28.0);
+            crate::ui::library_install::banner(app, ui);
             let entries = catalog::entries(app, state);
             if app.synthesis.library.is_scanning() {
                 ui.horizontal(|ui| {

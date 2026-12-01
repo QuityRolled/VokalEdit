@@ -1662,7 +1662,14 @@
     "1 track": "1 track",
     "{} tracks": "{} tracks",
     "Open As Is": "Open As Is",
-    "Replace and Open": "Replace and Open"
+    "Replace and Open": "Replace and Open",
+    "Unmute Note": "Unmute Note",
+    "No next take available": "No next take available",
+    "No previous take available": "No previous take available",
+    "No inactive retakes to crop": "No inactive retakes to crop",
+    "No inactive or unliked retakes to crop": "No inactive or unliked retakes to crop",
+    "Like Take": "Like Take",
+    "Unlike Take": "Unlike Take"
   },
   "locales": {
     "de-de": {
@@ -3223,7 +3230,14 @@
       "1 track": "1 Spur",
       "{} tracks": "{0} Spuren",
       "Open As Is": "Unverändert öffnen",
-      "Replace and Open": "Ersetzen und öffnen"
+      "Replace and Open": "Ersetzen und öffnen",
+      "Unmute Note": "Stummschaltung der Note aufheben",
+      "No next take available": "Keine nächste Aufnahme verfügbar",
+      "No previous take available": "Keine vorherige Aufnahme verfügbar",
+      "No inactive retakes to crop": "Keine inaktiven Aufnahmen zum Zuschneiden vorhanden",
+      "No inactive or unliked retakes to crop": "Keine inaktiven oder nicht gemochten Aufnahmen zum Zuschneiden vorhanden",
+      "Like Take": "Aufnahme mögen",
+      "Unlike Take": "Aufnahme nicht mehr mögen"
     },
     "es-la": {
       "DNNI v4 signatures": "Firmas DNNI v4",
@@ -4783,7 +4797,14 @@
       "1 track": "1 pista",
       "{} tracks": "{0} pistas",
       "Open As Is": "Abrir tal como está",
-      "Replace and Open": "Reemplazar y abrir"
+      "Replace and Open": "Reemplazar y abrir",
+      "Unmute Note": "Reactivar nota",
+      "No next take available": "No hay una toma siguiente disponible",
+      "No previous take available": "No hay una toma anterior disponible",
+      "No inactive retakes to crop": "No hay tomas inactivas para recortar",
+      "No inactive or unliked retakes to crop": "No hay tomas inactivas o no favoritas para recortar",
+      "Like Take": "Marcar toma como favorita",
+      "Unlike Take": "Quitar toma de favoritas"
     },
     "fr-fr": {
       "DNNI v4 signatures": "Signatures DNNI v4",
@@ -6343,7 +6364,14 @@
       "1 track": "1 piste",
       "{} tracks": "{0} pistes",
       "Open As Is": "Ouvrir tel quel",
-      "Replace and Open": "Remplacer et ouvrir"
+      "Replace and Open": "Remplacer et ouvrir",
+      "Unmute Note": "Réactiver la note",
+      "No next take available": "Aucune prise suivante disponible",
+      "No previous take available": "Aucune prise précédente disponible",
+      "No inactive retakes to crop": "Aucune prise inactive à rogner",
+      "No inactive or unliked retakes to crop": "Aucune prise inactive ou non aimée à rogner",
+      "Like Take": "Aimer la prise",
+      "Unlike Take": "Ne plus aimer la prise"
     },
     "ja-jp": {
       "DNNI v4 signatures": "DNNI v4 署名",
@@ -7925,7 +7953,14 @@
       "1 track": "1 トラック",
       "{} tracks": "{0} トラック",
       "Open As Is": "そのまま開く",
-      "Replace and Open": "置き換えて開く"
+      "Replace and Open": "置き換えて開く",
+      "Unmute Note": "ノートのミュートを解除",
+      "No next take available": "次のテイクがありません",
+      "No previous take available": "前のテイクがありません",
+      "No inactive retakes to crop": "削除できる非アクティブなテイクがありません",
+      "No inactive or unliked retakes to crop": "削除できる非アクティブ・お気に入り以外のテイクがありません",
+      "Like Take": "テイクをお気に入りに追加",
+      "Unlike Take": "テイクをお気に入りから削除"
     },
     "ko-kr": {
       "DNNI v4 signatures": "DNNI v4 서명",
@@ -9485,7 +9520,14 @@
       "1 track": "트랙 1개",
       "{} tracks": "트랙 {0}개",
       "Open As Is": "그대로 열기",
-      "Replace and Open": "대체 후 열기"
+      "Replace and Open": "대체 후 열기",
+      "Unmute Note": "음표 음소거 해제",
+      "No next take available": "다음 테이크가 없습니다",
+      "No previous take available": "이전 테이크가 없습니다",
+      "No inactive retakes to crop": "잘라낼 비활성 테이크가 없습니다",
+      "No inactive or unliked retakes to crop": "잘라낼 비활성/미선호 테이크가 없습니다",
+      "Like Take": "테이크 좋아요",
+      "Unlike Take": "테이크 좋아요 해제"
     },
     "pt-br": {
       "DNNI v4 signatures": "Assinaturas DNNI v4",
@@ -11045,7 +11087,14 @@
       "1 track": "1 faixa",
       "{} tracks": "{0} faixas",
       "Open As Is": "Abrir como está",
-      "Replace and Open": "Substituir e abrir"
+      "Replace and Open": "Substituir e abrir",
+      "Unmute Note": "Reativar nota",
+      "No next take available": "Nenhuma próxima tomada disponível",
+      "No previous take available": "Nenhuma tomada anterior disponível",
+      "No inactive retakes to crop": "Não há tomadas inativas para cortar",
+      "No inactive or unliked retakes to crop": "Não há tomadas inativas ou não curtidas para cortar",
+      "Like Take": "Curtir tomada",
+      "Unlike Take": "Descurtir tomada"
     },
     "ru-ru": {
       "DNNI v4 signatures": "Подписи DNNI v4",
@@ -12605,7 +12654,14 @@
       "1 track": "Треков: 1",
       "{} tracks": "Треков: {0}",
       "Open As Is": "Открыть как есть",
-      "Replace and Open": "Заменить и открыть"
+      "Replace and Open": "Заменить и открыть",
+      "Unmute Note": "Включить звук ноты",
+      "No next take available": "Нет следующего дубля",
+      "No previous take available": "Нет предыдущего дубля",
+      "No inactive retakes to crop": "Нет неактивных дублей для обрезки",
+      "No inactive or unliked retakes to crop": "Нет неактивных или неизбранных дублей для обрезки",
+      "Like Take": "Добавить дубль в избранное",
+      "Unlike Take": "Убрать дубль из избранного"
     },
     "vi-vn": {
       "DNNI v4 signatures": "Chữ ký DNNI v4",
@@ -14165,7 +14221,14 @@
       "1 track": "1 rãnh",
       "{} tracks": "{0} rãnh",
       "Open As Is": "Mở nguyên trạng",
-      "Replace and Open": "Thay thế và mở"
+      "Replace and Open": "Thay thế và mở",
+      "Unmute Note": "Bật tiếng nốt",
+      "No next take available": "Không có bản thu tiếp theo",
+      "No previous take available": "Không có bản thu trước đó",
+      "No inactive retakes to crop": "Không có bản thu không hoạt động nào để cắt",
+      "No inactive or unliked retakes to crop": "Không có bản thu không hoạt động hoặc chưa thích nào để cắt",
+      "Like Take": "Thích bản thu",
+      "Unlike Take": "Bỏ thích bản thu"
     },
     "zh-cn": {
       " · overlapping notes split into {} parts": " · 重叠音符拆出 {0} 条声部",
@@ -15747,7 +15810,14 @@
       "1 track": "1 条音轨",
       "{} tracks": "{0} 条音轨",
       "Open As Is": "直接打开",
-      "Replace and Open": "替换并打开"
+      "Replace and Open": "替换并打开",
+      "Unmute Note": "取消静音音符",
+      "No next take available": "没有下一个可用采样",
+      "No previous take available": "没有上一个可用采样",
+      "No inactive retakes to crop": "没有可裁剪的未使用采样",
+      "No inactive or unliked retakes to crop": "没有可裁剪的未使用或未收藏采样",
+      "Like Take": "收藏采样",
+      "Unlike Take": "取消收藏采样"
     },
     "zh-tw": {
       " · overlapping notes split into {} parts": " · 重疊音符拆出 {0} 條聲部",
@@ -17329,7 +17399,14 @@
       "1 track": "1 條音軌",
       "{} tracks": "{0} 條音軌",
       "Open As Is": "直接開啟",
-      "Replace and Open": "替換並開啟"
+      "Replace and Open": "替換並開啟",
+      "Unmute Note": "取消靜音音符",
+      "No next take available": "沒有下一個可用采樣",
+      "No previous take available": "沒有上一個可用采樣",
+      "No inactive retakes to crop": "沒有可裁剪的未使用采樣",
+      "No inactive or unliked retakes to crop": "沒有可裁剪的未使用或未收藏采樣",
+      "Like Take": "收藏采樣",
+      "Unlike Take": "取消收藏采樣"
     },
     "en-us": {
       " · overlapping notes split into {} parts": " · overlapping notes split into {0} parts",
@@ -18909,7 +18986,14 @@
       "1 track": "1 track",
       "{} tracks": "{0} tracks",
       "Open As Is": "Open As Is",
-      "Replace and Open": "Replace and Open"
+      "Replace and Open": "Replace and Open",
+      "Unmute Note": "Unmute Note",
+      "No next take available": "No next take available",
+      "No previous take available": "No previous take available",
+      "No inactive retakes to crop": "No inactive retakes to crop",
+      "No inactive or unliked retakes to crop": "No inactive or unliked retakes to crop",
+      "Like Take": "Like Take",
+      "Unlike Take": "Unlike Take"
     }
   }
 }

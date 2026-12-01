@@ -41,7 +41,7 @@ pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCata
         let mut header = super::child(ui, head, "voice-lab-draft-bar");
         header.horizontal_centered(|ui| {
             ui.label(RichText::new(t("VOICE_LAB_DRAFTS")).strong());
-            ComboBox::from_id_salt("active-draft").width(210.0)
+            crate::ui::theme::dropdown("active-draft").width(210.0)
                 .selected_text(draft_title(&state.drafts[state.selected], state.selected)).show_ui(ui, |ui| {
                 for (index, draft) in state.drafts.iter().enumerate() {
                     ui.selectable_value(&mut state.selected, index, draft_title(draft, index));
@@ -55,7 +55,7 @@ pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCata
                 let target = &mut state.drafts[state.selected].export_target;
                 ui.add_enabled(false, Button::new(t("VOICE_LAB_EXPORT")))
                     .on_disabled_hover_text(t("VOICE_LAB_EXPORT_UNAVAILABLE"));
-                ComboBox::from_id_salt("voice-export-format").width(100.0).selected_text(EXPORT_TARGETS[*target])
+                crate::ui::theme::dropdown("voice-export-format").width(100.0).selected_text(EXPORT_TARGETS[*target])
                     .show_ui(ui, |ui| for (index, title) in EXPORT_TARGETS.iter().enumerate() {
                         ui.selectable_value(target, index, *title);
                     });

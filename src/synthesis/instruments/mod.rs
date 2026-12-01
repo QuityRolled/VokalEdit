@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 pub use settings::*;
 use std::path::PathBuf;
 
+pub fn probe_report()->Vec<(String,u64,f64)>{native::probe_report()}
 pub fn validate_waveform(path: &std::path::Path, accept_any_v4_signature: bool) -> Result<(), String> {
     runtime::WaveFile::read(path.to_path_buf())?;
     native::open_waveform(path, accept_any_v4_signature).map(|_| ())

@@ -286,14 +286,18 @@ fn interaction(
             app.editor.selected.clear();
         }
     }
-    if response.secondary_clicked()
-        && let Some(p) = response.interact_pointer_pos()
-        && let Some((reference, note)) = scene::hit_note(app, groups, canvas, p)
-    {
+    if response.secondary_clicked() {
         app.commit_lyric();
-        app.editor.select_reference(app.editor.track, reference.id);
-        if !app.editor.selected.contains(&note.id) {
-            app.editor.selected = BTreeSet::from([note.id]);
+        app.editor.track_focus = false;
+        crate::ui::lanes::parameter_deactivate(app);
+        crate::ui::phonemes::phoneme_deactivate(app);
+        if let Some(p) = response.interact_pointer_pos()
+            && let Some((reference, note)) = scene::hit_note(app, groups, canvas, p)
+        {
+            app.editor.select_reference(app.editor.track, reference.id);
+            if !app.editor.selected.contains(&note.id) {
+                app.editor.selected = BTreeSet::from([note.id]);
+            }
         }
     }
     response.context_menu(|ui| {
@@ -305,7 +309,13 @@ fn interaction(
             crate::ui::fill_lyrics::open(app);
             ui.close();
         }
-        if ui.add_enabled(selected, Button::new(crate::i18n::t("静音音符"))).clicked() {
+        let mute_text = if app.editor.selected_notes_all_muted() {
+            crate::i18n::t("Unmute Note")
+        } else {
+            crate::i18n::t("静音音符")
+        };
+        if ui.add_enabled(selected, Button::new(mute_text)).clicked() {
+            app.commit_lyric();
             app.editor.mute_selected();
             ui.close();
         }
@@ -316,31 +326,32 @@ fn interaction(
             .add_enabled(selected, Button::new(crate::i18n::t("复制")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+C")))
             .clicked()
         {
-            crate::ui::chrome::edit::copy(app, ui.ctx());
+            crate::ui::chrome::edit::copy_note_menu(app, ui.ctx());
             ui.close();
         }
         if ui
             .add_enabled(selected, Button::new(crate::i18n::t("剪切")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+X")))
             .clicked()
         {
-            crate::ui::chrome::edit::cut(app, ui.ctx());
+            crate::ui::chrome::edit::cut_note_menu(app, ui.ctx());
             ui.close();
         }
         if ui
             .add_enabled(
-                crate::ui::chrome::edit::can_paste(app),
+                crate::ui::chrome::edit::can_paste_note_menu(app),
                 Button::new(crate::i18n::t("粘贴")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+V")),
             )
             .on_hover_text(crate::i18n::t("在播放游标处粘贴音符"))
             .clicked()
         {
-            crate::ui::chrome::edit::paste(app, ui.ctx());
+            crate::ui::chrome::edit::paste_note_menu(app, ui.ctx());
             ui.close();
         }
         if ui
             .add_enabled(selected, Button::new(crate::i18n::t("删除所选音符")))
             .clicked()
         {
+            app.commit_lyric();
             app.editor.delete_selected();
             ui.close();
         }

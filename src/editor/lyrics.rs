@@ -6,6 +6,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub struct LyricSelection {
     group: String,
     notes: Vec<EntityId>,
+    forward_notes: Vec<EntityId>,
 }
 
 impl LyricSelection {
@@ -17,15 +18,29 @@ impl LyricSelection {
 impl Editor {
     pub fn lyric_selection(&self) -> Option<(LyricSelection, String)> {
         let reference = self.active_ref()?;
-        let mut notes: Vec<_> = self
+        let mut group_notes: Vec<_> = self
             .notes()
             .iter()
-            .filter(|n| self.selected.contains(&n.id) && reference.note_range(n).is_some())
+            .filter(|n| reference.note_range(n).is_some())
+            .collect();
+        group_notes.sort_by_key(|n| (n.onset, n.id));
+        let notes: Vec<_> = group_notes
+            .iter()
+            .copied()
+            .filter(|n| self.selected.contains(&n.id))
             .collect();
         if notes.is_empty() {
             return None;
         }
-        notes.sort_by_key(|n| (n.onset, n.id));
+        let forward_notes = if notes.len() == 1 {
+            let start = group_notes
+                .iter()
+                .position(|n| n.id == notes[0].id)
+                .unwrap_or(0);
+            group_notes[start..].iter().map(|n| n.id).collect()
+        } else {
+            notes.iter().map(|n| n.id).collect()
+        };
         let text = notes
             .iter()
             .map(|n| n.lyrics.as_str())
@@ -35,6 +50,7 @@ impl Editor {
             LyricSelection {
                 group: reference.group_id.clone(),
                 notes: notes.iter().map(|n| n.id).collect(),
+                forward_notes,
             },
             text,
         ))
@@ -49,13 +65,19 @@ impl Editor {
         if words.is_empty() {
             return 0;
         }
-        let count = if repeat {
-            selection.len()
+        // When a single note is selected and multiple words are entered without Repeat,
+        // flow the extra words across following notes in the same group.
+        let target_notes = if selection.notes.len() == 1 && !repeat && words.len() > 1 {
+            &selection.forward_notes
         } else {
-            selection.len().min(words.len())
+            &selection.notes
         };
-        let lyrics: BTreeMap<_, _> = selection
-            .notes
+        let count = if repeat {
+            target_notes.len()
+        } else {
+            target_notes.len().min(words.len())
+        };
+        let lyrics: BTreeMap<_, _> = target_notes
             .iter()
             .take(count)
             .zip(words.iter().cycle())
@@ -122,4 +144,40 @@ pub fn split_lyrics(text: &str, by_character: bool) -> Vec<String> {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_lyrics;
+    use crate::editor::Editor;
+    use crate::model::{Note, Project, QUARTER};
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn fill_lyrics_single_selection_flows_forward_without_repeat() {
+        let mut project = Project::default();
+        let n1 = Note::new(0, QUARTER, 60);
+        let n2 = Note::new(QUARTER, QUARTER, 62);
+        let n3 = Note::new(QUARTER * 2, QUARTER, 64);
+        let id1 = n1.id;
+        let id2 = n2.id;
+        project.tracks[0].main_group.notes = vec![n1, n2, n3];
+
+        let mut editor = Editor::new(project);
+        editor.selected = BTreeSet::from([id1]);
+        let (sel, _) = editor.lyric_selection().unwrap();
+        let words = split_lyrics("hel lo world extra", false);
+        assert_eq!(editor.fill_lyrics(&sel, &words, false), 3);
+
+        let lyrics: Vec<&str> = editor.notes().iter().map(|n| n.lyrics.as_str()).collect();
+        assert_eq!(lyrics, vec!["hel", "lo", "world"]);
+
+        // Selecting multiple notes keeps fill_lyrics scoped to the selected notes only.
+        editor.selected = BTreeSet::from([id1, id2]);
+        let (multi_sel, _) = editor.lyric_selection().unwrap();
+        let multi_words = split_lyrics("a b c", false);
+        assert_eq!(editor.fill_lyrics(&multi_sel, &multi_words, false), 2);
+        let lyrics: Vec<&str> = editor.notes().iter().map(|n| n.lyrics.as_str()).collect();
+        assert_eq!(lyrics, vec!["a", "b", "world"]);
+    }
 }

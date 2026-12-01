@@ -45,7 +45,7 @@ fn contents(app: &mut App, ui: &mut Ui) {
         ui.add_space(7.0);
         ui.label(RichText::new(crate::i18n::t("网格")).color(MUTED));
         ui.add_space(8.0);
-        ComboBox::from_id_salt("grid")
+        crate::ui::theme::dropdown("grid")
             .width(96.0)
             .selected_text(crate::lformat!(
                 "{} 分{}",

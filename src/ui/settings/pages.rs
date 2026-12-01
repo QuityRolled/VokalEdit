@@ -4,7 +4,7 @@ use eframe::egui::*;
 
 pub(super) fn general(app: &mut App, ui: &mut Ui) {
     row(ui, crate::i18n::t("界面语言"), |ui| {
-        ComboBox::from_id_salt("interface-language").width(ui.available_width())
+        crate::ui::theme::dropdown("interface-language").width(ui.available_width())
             .selected_text(app.preferences.language.name()).show_ui(ui,|ui| {
                 for language in crate::i18n::Language::ALL {
                     if ui.selectable_value(&mut app.preferences.language,language,language.name()).changed() {
@@ -14,7 +14,7 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
             });
     });
     row(ui, crate::i18n::t("Default initial track"), |ui| {
-        ComboBox::from_id_salt("default-initial-track")
+        crate::ui::theme::dropdown("default-initial-track")
             .width(ui.available_width())
             .selected_text(crate::i18n::t(if app.preferences.default_instrument_track { "乐器音轨" } else { "歌声音轨" }))
             .show_ui(ui, |ui| {
@@ -112,7 +112,7 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     });
     toggle(ui, crate::i18n::t("音符对齐网格"), &mut app.view.snap);
     row(ui, crate::i18n::t("网格精度"), |ui| {
-        ComboBox::from_id_salt("settings-grid")
+        crate::ui::theme::dropdown("settings-grid")
             .width(ui.available_width())
             .selected_text(crate::lformat!("{} 分音符", app.view.grid))
             .show_ui(ui, |ui| {

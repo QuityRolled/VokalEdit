@@ -53,7 +53,7 @@ fn version(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.visuals_mut().widgets.inactive.bg_fill = BORDER;
         ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
-        ComboBox::from_id_salt("voice-revision")
+        crate::ui::theme::dropdown("voice-revision")
             .width(ui.available_width())
             .selected_text(label)
             .show_ui(ui, |ui| {

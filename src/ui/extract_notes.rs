@@ -75,7 +75,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     ui.horizontal(|ui| {
                         ui.label(crate::i18n::t("语言"));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ComboBox::from_id_salt("extract-notes-language")
+                            crate::ui::theme::dropdown("extract-notes-language")
                                 .width(150.0)
                                 .selected_text(crate::i18n::t(state.options.language.label()))
                                 .show_ui(ui, |ui| {

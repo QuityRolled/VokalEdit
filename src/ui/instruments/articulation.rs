@@ -73,7 +73,7 @@ fn interval(app: &mut App, ui: &mut Ui) {
     let mut major = chosen(app, "Trill Major");
     let initial = major;
     ui.add_enabled_ui(chosen(app,"Trill") && !app.editor.is_editing(), |ui| {
-        ComboBox::from_id_salt("instrument-trill-interval")
+        crate::ui::theme::dropdown("instrument-trill-interval")
             .width(72.0)
             .selected_text(super::native_label(if major {"Articulation_major"} else {"Articulation_minor"}))
             .show_ui(ui, |ui| {

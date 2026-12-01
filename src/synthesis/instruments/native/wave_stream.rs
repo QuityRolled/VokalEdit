@@ -47,7 +47,9 @@ impl WaveStream {
             (900, prefix(&self.input)?),
             (910, prefix(&self.seeds)?),
         ];
+        let t=std::time::Instant::now();
         let (out, safe) = program.run_stable(inputs)?;
+        super::program::probe_add(format!("WAVE run count={count}"),t.elapsed().as_secs_f64());
         program.release_inputs();
         let primary = out.get(&931).ok_or("Instrument primary source absent")?;
         let noise = out.get(&941).ok_or("Instrument noise source absent")?;

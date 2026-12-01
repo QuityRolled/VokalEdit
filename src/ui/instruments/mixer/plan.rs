@@ -25,7 +25,7 @@ pub(super) fn show(
         inactive.bg_fill = Color32::TRANSPARENT;
         inactive.weak_bg_fill = Color32::TRANSPARENT;
         inactive.bg_stroke = Stroke::NONE;
-        ComboBox::from_id_salt("instrument-room")
+        crate::ui::theme::dropdown("instrument-room")
             .width(160. * scale)
             .selected_text(super::super::native_label(&format!(
                 "Mic_{}",

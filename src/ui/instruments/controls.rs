@@ -7,7 +7,7 @@ pub(super) fn direction(app:&mut App,ui:&mut Ui) {
     let id=reference.id;
     let mut selected=reference.extra.get("voice").and_then(|v|v.get("performanceDirection")).and_then(serde_json::Value::as_str).unwrap_or("").to_owned();
     let before=selected.clone();
-    ComboBox::from_id_salt("instrument-direction").width(ui.available_width())
+    crate::ui::theme::dropdown("instrument-direction").width(ui.available_width())
         .selected_text(crate::i18n::t(ITEMS.iter().find(|v|v.0==selected).map_or(selected.as_str(),|v|v.1)))
         .show_ui(ui,|ui|{for (key,label) in ITEMS {ui.selectable_value(&mut selected,key.to_owned(),crate::i18n::t(label));}});
     if selected!=before && !app.editor.is_editing() {

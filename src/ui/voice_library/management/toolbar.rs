@@ -59,7 +59,7 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
                         .color(INK),
                 );
                 ui.weak(crate::i18n::t("声库语言"));
-                ComboBox::from_id_salt("manager-language-filter")
+                crate::ui::theme::dropdown("manager-language-filter")
                     .width(ui.available_width())
                     .selected_text(if state.language.is_empty() {
                         crate::i18n::t("全部语言")
@@ -78,7 +78,7 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
                         }
                     });
                 ui.weak(crate::i18n::t("厂商"));
-                ComboBox::from_id_salt("manager-vendor-filter")
+                crate::ui::theme::dropdown("manager-vendor-filter")
                     .width(ui.available_width())
                     .selected_text(if state.vendor.is_empty() {
                         crate::i18n::t("全部厂商")

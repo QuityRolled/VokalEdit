@@ -116,7 +116,7 @@ fn version(
     controls.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(10);
     controls.visuals_mut().widgets.inactive.bg_fill = BUTTON;
     controls.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON;
-    ComboBox::from_id_salt("version")
+    crate::ui::theme::dropdown("version")
         .width(64.0)
         .selected_text(format!("v{}", revision))
         .show_ui(&mut controls, |ui| {

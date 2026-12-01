@@ -98,6 +98,7 @@ fn actions(app: &mut App, ui: &mut Ui, state: &mut State) {
 fn body(app: &mut App, ui: &mut Ui, state: &mut State) {
     toolbar(app, ui, state);
     ui.add_space(28.);
+    crate::ui::library_install::banner(app, ui);
     if app.synthesis.instruments.is_scanning() {
         ui.horizontal(|ui| {
             ui.spinner();

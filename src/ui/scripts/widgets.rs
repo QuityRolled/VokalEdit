@@ -57,7 +57,7 @@ impl Widget{
                 if !self.label.is_empty(){ui.label(display_text(&self.label).as_ref());}
                 let mut index=value.as_i64().unwrap_or(0);
                 let selected=self.choices.get(usize::try_from(index).unwrap_or(usize::MAX)).map(String::as_str).unwrap_or("");
-                ComboBox::from_id_salt("choice").width(ui.available_width()).selected_text(selected).show_ui(ui,|ui|{
+                crate::ui::theme::dropdown("choice").width(ui.available_width()).selected_text(selected).show_ui(ui,|ui|{
                     for(i,label)in self.choices.iter().enumerate(){changed|=ui.selectable_value(&mut index,i as i64,label).changed();}
                 });if changed{*value=json!(index);}
             },

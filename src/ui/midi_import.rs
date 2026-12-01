@@ -99,7 +99,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                                 .tracks.iter().zip(selected.iter_mut()).zip(kinds.iter_mut()).enumerate()
                             {
                                 ui.horizontal(|ui| {
-                                    ComboBox::from_id_salt(("midi-track-kind", index))
+                                    crate::ui::theme::dropdown(("midi-track-kind", index))
                                         .width(112.)
                                         .selected_text(match kind {
                                             MidiTrackKind::Voice => "Voice track",

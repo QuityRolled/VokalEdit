@@ -89,7 +89,7 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
         Language::parse(&selected).map_or_else(|| selected.clone(), |lang| crate::i18n::t(lang.label()).into())
     };
     let mut clicked = false;
-    ComboBox::from_id_salt("note-language")
+    crate::ui::theme::dropdown("note-language")
         .width(ui.available_width())
         .selected_text(label)
         .show_ui(ui, |ui| {

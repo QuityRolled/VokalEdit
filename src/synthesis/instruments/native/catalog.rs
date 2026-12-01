@@ -36,7 +36,7 @@ fn identity(p: &Path) -> Result<String> {
 pub fn scan(settings: &InstrumentSettings, cancel: Arc<AtomicBool>) -> Result<Catalog> {
     let mut out = Catalog::default();
     let mut visited = HashSet::new();
-    for mut root in settings.roots() {
+    for mut root in settings.scan_roots() {
         if root.join("databases").is_dir() {
             root = root.join("databases");
         }

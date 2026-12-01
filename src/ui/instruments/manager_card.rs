@@ -56,7 +56,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
             meta.visuals_mut().widgets.inactive.bg_fill = BUTTON;
             meta.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON;
             let mut revision = entry.selection.revision;
-            ComboBox::from_id_salt("version")
+            crate::ui::theme::dropdown("version")
                 .width(90.)
                 .selected_text(format!("v{}", revision))
                 .show_ui(&mut meta, |ui| {

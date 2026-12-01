@@ -9,7 +9,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.synthesis.instruments.requested_selection(app.editor.current_track())
         });
         let mut selected = previous.clone();
-        ComboBox::from_id_salt("instrument-version")
+        crate::ui::theme::dropdown("instrument-version")
             .width(ui.available_width())
             .selected_text(
                 selected

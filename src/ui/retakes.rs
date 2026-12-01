@@ -152,6 +152,20 @@ fn select_at(app: &mut App, id: u32, target: Target<'_>) {
     report(app, result);
 }
 
+fn toggle_liked_at(app: &mut App, id: u32, target: Target<'_>) {
+    app.commit_lyric();
+    let result = match target {
+        Target::Selection => app.editor.toggle_take_liked(id),
+        Target::Note {
+            reference,
+            id: note,
+        } => app
+            .editor
+            .toggle_note_take_liked(&reference.group_id, note, id),
+    };
+    report(app, result);
+}
+
 fn report(app: &mut App, result: Result<usize, String>) {
     match result {
         Ok(count) if count > 0 => app.status.clear(),
@@ -173,51 +187,47 @@ pub fn commands(app: &mut App, ui: &mut Ui) {
         response.on_disabled_hover_text(crate::i18n::message(&reason));
     }
     let selection = app.editor.retake_selection().ok().flatten();
-    let can_next = selection
-        .as_ref()
-        .is_some_and(|s| s.adjacent_id(1).is_some());
-    if ui
-        .add_enabled(can_next, Button::new(crate::i18n::t("Select the Next Take")))
-        .clicked()
-    {
+    let can_next = selection.as_ref().is_some_and(|s| s.can_step(1));
+    let next_resp = ui.add_enabled(can_next, Button::new(crate::i18n::t("Select the Next Take")));
+    if next_resp.clicked() {
         step(app, 1);
         ui.close();
+    } else if !can_next {
+        next_resp.on_disabled_hover_text(crate::i18n::t("No next take available"));
     }
-    let can_prev = selection
-        .as_ref()
-        .is_some_and(|s| s.adjacent_id(-1).is_some());
-    if ui
-        .add_enabled(
-            can_prev,
-            Button::new(crate::i18n::t("Select the Previous Take")),
-        )
-        .clicked()
-    {
+    let can_prev = selection.as_ref().is_some_and(|s| s.can_step(-1));
+    let prev_resp = ui.add_enabled(
+        can_prev,
+        Button::new(crate::i18n::t("Select the Previous Take")),
+    );
+    if prev_resp.clicked() {
         step(app, -1);
         ui.close();
+    } else if !can_prev {
+        prev_resp.on_disabled_hover_text(crate::i18n::t("No previous take available"));
     }
     let can_prune = selection.as_ref().is_some_and(|s| s.can_prune);
-    if ui
-        .add_enabled(
-            can_prune,
-            Button::new(crate::i18n::t("Crop to Active Takes"))
-                .shortcut_text(crate::ui::chrome::shortcut_text("Shift+Alt+T")),
-        )
-        .clicked()
-    {
+    let prune_resp = ui.add_enabled(
+        can_prune,
+        Button::new(crate::i18n::t("Crop to Active Takes"))
+            .shortcut_text(crate::ui::chrome::shortcut_text("Shift+Alt+T")),
+    );
+    if prune_resp.clicked() {
         prune(app);
         ui.close();
+    } else if !can_prune {
+        prune_resp.on_disabled_hover_text(crate::i18n::t("No inactive retakes to crop"));
     }
     let can_prune_liked = selection.as_ref().is_some_and(|s| s.can_prune_liked);
-    if ui
-        .add_enabled(
-            can_prune_liked,
-            Button::new(crate::i18n::t("Crop to Active/Liked Takes")),
-        )
-        .clicked()
-    {
+    let prune_liked_resp = ui.add_enabled(
+        can_prune_liked,
+        Button::new(crate::i18n::t("Crop to Active/Liked Takes")),
+    );
+    if prune_liked_resp.clicked() {
         prune_liked(app);
         ui.close();
+    } else if !can_prune_liked {
+        prune_liked_resp.on_disabled_hover_text(crate::i18n::t("No inactive or unliked retakes to crop"));
     }
 }
 
@@ -259,21 +269,32 @@ pub fn choices_at(app: &mut App, ui: &mut Ui, selection: &RetakeSelection, targe
     }
     ui.separator();
     for take in &selection.takes {
-        if ui
-            .selectable_label(selection.active_take_id == Some(take.id), label(take.id))
-            .clicked()
-        {
-            select_at(app, take.id, target);
-            ui.close();
-        }
+        ui.horizontal(|ui| {
+            let star = if take.liked { "★" } else { "☆" };
+            let tip = if take.liked {
+                crate::i18n::t("Unlike Take")
+            } else {
+                crate::i18n::t("Like Take")
+            };
+            if ui.small_button(star).on_hover_text(tip).clicked() {
+                toggle_liked_at(app, take.id, target);
+            }
+            if ui
+                .selectable_label(selection.active_take_id == Some(take.id), label(take.id))
+                .clicked()
+            {
+                select_at(app, take.id, target);
+                ui.close();
+            }
+        });
     }
 }
 
 pub fn selector(app: &mut App, ui: &mut Ui, selection: &RetakeSelection) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
-        ComboBox::from_id_salt("retake-choice")
-            .width((ui.available_width() - 54.0).max(30.0))
+        crate::ui::theme::dropdown("retake-choice")
+            .width((ui.available_width() - 80.0).max(30.0))
             .selected_text(
                 selection
                     .active_take_id
@@ -282,12 +303,29 @@ pub fn selector(app: &mut App, ui: &mut Ui, selection: &RetakeSelection) {
             .show_ui(ui, |ui| choices(app, ui, selection))
             .response
             .on_hover_text(crate::lformat!("切换所选 {} 个音符的采样", selection.note_count));
+        if let Some(active_id) = selection.active_take_id {
+            let liked = selection.active_liked().unwrap_or(false);
+            let star = if liked { "★" } else { "☆" };
+            let tip = if liked {
+                crate::i18n::t("Unlike Take")
+            } else {
+                crate::i18n::t("Like Take")
+            };
+            if ui
+                .add(Button::new(star).min_size(vec2(22.0, 28.0)))
+                .on_hover_text(tip)
+                .clicked()
+            {
+                toggle_liked_at(app, active_id, Target::Selection);
+            }
+        } else {
+            ui.add_enabled(false, Button::new("☆").min_size(vec2(22.0, 28.0)));
+        }
         for (direction, text, tip) in [(-1, "‹", crate::i18n::t("上一个采样")), (1, "›", crate::i18n::t("下一个采样"))]
         {
-            let adjacent = selection.adjacent_id(direction);
             if ui
                 .add_enabled(
-                    adjacent.is_some(),
+                    selection.can_step(direction),
                     Button::new(text).min_size(vec2(22.0, 28.0)),
                 )
                 .on_hover_text(tip)

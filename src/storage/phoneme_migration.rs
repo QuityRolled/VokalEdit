@@ -85,8 +85,8 @@ pub(super) fn for_export(project: &mut Project) -> Result<(), String> {
         .collect::<std::collections::HashSet<_>>();
     let settings = SynthesisSettings::load()?;
     let mut catalog = VoiceCatalog::default();
-    for (_, root) in settings.database_roots() {
-        if let Ok(found) = VoiceCatalog::scan(root) {
+    for (_, root) in settings.scan_roots() {
+        if let Ok(found) = VoiceCatalog::scan(&root) {
             catalog.entries.extend(found.entries);
         }
     }

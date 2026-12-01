@@ -74,7 +74,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         let has_vectors=app.voice_inventory().and_then(|v|v.configuration.as_ref()).is_some_and(|c|c.family!=crate::synthesis::voice::VoiceFamily::Sv2);
         let mut domain=if has_vectors && settings.dds_controls && controls.dds.speaker_vectors {2}else{controls.acoustic_blend as u8};
         let old_domain=domain;
-        ComboBox::from_id_salt(("blend-domain",reference)).selected_text(crate::i18n::t(match domain {2=>"Speaker vectors",1=>"声学特征",_=>"渲染后的歌声"})).show_ui(ui,|ui| {
+        crate::ui::theme::dropdown(("blend-domain",reference)).selected_text(crate::i18n::t(match domain {2=>"Speaker vectors",1=>"声学特征",_=>"渲染后的歌声"})).show_ui(ui,|ui| {
             ui.selectable_value(&mut domain,0,crate::i18n::t("渲染后的歌声"));
             ui.selectable_value(&mut domain,1,crate::i18n::t("声学特征"));
             if has_vectors && settings.dds_controls {ui.selectable_value(&mut domain,2,crate::i18n::t("Speaker vectors"));}
@@ -102,7 +102,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                 ui.checkbox(&mut target.inherit_modes,crate::i18n::t("应用同名唱法"));
                 if let Some(config)=app.synthesis.inventory(&target.voice).and_then(|v|v.configuration.as_ref()) {
                     if !config.speakers.is_empty() {
-                        ComboBox::from_id_salt("blend-member").selected_text(target.speaker_id.and_then(|id|config.speakers.iter().find(|m|m.id==id as usize)).map_or(crate::i18n::t("默认合唱成员"),|m|m.name.as_str())).show_ui(ui,|ui| {
+                        crate::ui::theme::dropdown("blend-member").selected_text(target.speaker_id.and_then(|id|config.speakers.iter().find(|m|m.id==id as usize)).map_or(crate::i18n::t("默认合唱成员"),|m|m.name.as_str())).show_ui(ui,|ui| {
                             ui.selectable_value(&mut target.speaker_id,None,crate::i18n::t("默认合唱成员"));
                             for member in &config.speakers {ui.selectable_value(&mut target.speaker_id,Some(member.id as i32),format!("{} · {}",member.name,member.part));}
                         });
@@ -112,7 +112,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         }
         if let Some(index)=remove {controls.voices.remove(index);}
         if controls.voices.len()<3 {
-            ComboBox::from_id_salt(("add-blend",reference)).selected_text(crate::i18n::t("添加歌声…")).show_ui(ui,|ui| {
+            crate::ui::theme::dropdown(("add-blend",reference)).selected_text(crate::i18n::t("添加歌声…")).show_ui(ui,|ui| {
                 for (voice,label,path) in &catalog {
                     if !controls.voices.iter().any(|t|&t.voice==voice) && ui.selectable_label(false,label).on_hover_text(path).clicked() {
                         controls.voices.push(BlendTarget{voice:voice.clone(),weight:0.0,transpose:0,inherit_modes:false,speaker_id:None});ui.close();

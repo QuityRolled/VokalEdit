@@ -92,7 +92,7 @@ pub fn show(app:&mut App,ui:&mut Ui) {
         });
         section(ui,"reverb","Reverb",&mut value["reverb"],|ui,v|{
             let original=v.get("type").and_then(Value::as_str).unwrap_or("clean").to_owned();let mut selected=original.clone();
-            ComboBox::from_id_salt("type").width(ui.available_width()).selected_text(super::native_label(match selected.as_str(){"hall"=>"Reverb_Hall","room"=>"Reverb_Room",_=>"Reverb_Clean"})).show_ui(ui,|ui|{
+            crate::ui::theme::dropdown("type").width(ui.available_width()).selected_text(super::native_label(match selected.as_str(){"hall"=>"Reverb_Hall","room"=>"Reverb_Room",_=>"Reverb_Clean"})).show_ui(ui,|ui|{
                 for (key,label) in [("clean","Reverb_Clean"),("hall","Reverb_Hall"),("room","Reverb_Room")]{ui.selectable_value(&mut selected,key.to_owned(),super::native_label(label));}
             });
             if selected!=original {

@@ -48,6 +48,12 @@ impl InstrumentSettings {
             .or_else(|| self.key_override_enabled.then_some(self.key_override_value))
             .unwrap_or(0)
     }
+    /// Every instrument root to scan: the configured ones plus RynthV's own install folder.
+    pub fn scan_roots(&self) -> Vec<PathBuf> {
+        let mut roots = self.roots();
+        roots.extend(crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument));
+        roots
+    }
     pub fn roots(&self) -> Vec<PathBuf> {
         if !self.sources.is_empty() {
             return self.sources.clone();

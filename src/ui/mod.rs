@@ -37,6 +37,7 @@ pub mod scale;
 pub mod scripts;
 pub mod scrollbars;
 pub mod settings;
+pub mod library_install;
 pub mod missing_voices;
 pub mod sv1_migration;
 pub mod state;

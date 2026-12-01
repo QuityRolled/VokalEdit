@@ -1,5 +1,6 @@
 mod export;
 mod instrumental;
+mod library_install;
 mod clipboard;
 mod midi;
 mod missing_voices;
@@ -58,6 +59,7 @@ pub struct App {
     pub settings: bool,
     pub voice_manager: bool,
     pub instrument_manager: bool,
+    pub library_install: library_install::LibraryInstall,
     pub instrument_mixer:bool,
     pub instrument_rewrite:Option<ui::instruments::rewrite::Job>,
     pub rocoflex: ui::rocoflex::Integration,
@@ -160,6 +162,7 @@ impl App {
             settings: false,
             voice_manager: false,
             instrument_manager: false,
+            library_install: Default::default(),
             instrument_mixer:false,
             instrument_rewrite:None,
             rocoflex: ui::rocoflex::Integration::new(cc.wgpu_render_state.clone()),
@@ -449,8 +452,11 @@ impl eframe::App for App {
         self.poll_extract_notes();
         self.poll_midi_import();
         self.poll_project_import(&ctx);
+        self.poll_library_install();
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().map(|f|f.path().to_path_buf()).collect::<Vec<_>>());
-        if !self.rocoflex.owns_drop(&ctx) && let Some(path)=dropped.first() {
+        if (self.voice_manager || self.instrument_manager) && !dropped.is_empty() {
+            self.install_library_files(dropped, &ctx);
+        } else if !self.rocoflex.owns_drop(&ctx) && let Some(path)=dropped.first() {
             if dropped.len()!=1 {
                 self.error=Some(crate::i18n::t("Please drop one file at a time.").into());
             } else if self.project_import.is_some() || self.dropped_project.is_some() || self.midi_import.is_some() || self.audio_import.is_some() || self.pending.is_some() {

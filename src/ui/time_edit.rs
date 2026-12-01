@@ -110,7 +110,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             if matches!(edit.target, Target::Meter(_)) {
                 ui.add_space(4.0);
                 ui.label(RichText::new(crate::i18n::t("分母")).color(MUTED));
-                ComboBox::from_id_salt("time-event-denominator")
+                crate::ui::theme::dropdown("time-event-denominator")
                     .width(WIDTH)
                     .selected_text(edit.denominator.to_string())
                     .show_ui(ui, |ui| {

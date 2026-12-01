@@ -35,6 +35,17 @@ pub fn section_title_font() -> FontId {
     FontId::new(12.0, FontFamily::Name("SectionTitle".into()))
 }
 
+/// The app's combo box. Its options are drawn without a frame until highlighted, so the
+/// theme's fractional border on that frame would nudge their text; the popup drops it.
+pub fn dropdown(id_salt: impl AsIdSalt) -> ComboBox {
+    ComboBox::from_id_salt(id_salt).popup_style(style::StyleModifier::new(|style: &mut Style| {
+        let widgets = &mut style.visuals.widgets;
+        for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
+            state.bg_stroke = Stroke::NONE;
+        }
+    }))
+}
+
 pub fn install(ctx: &Context) {
     let mut style = Style {
         visuals: Visuals::dark(),

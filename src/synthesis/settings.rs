@@ -87,8 +87,16 @@ impl SynthesisSettings {
         .chain(self.voice_sources.iter().map(|path|("",path.as_path())))
     }
 
+    /// Every voice root to scan: the configured ones plus RynthV's own install folders.
+    pub fn scan_roots(&self) -> Vec<(&'static str, PathBuf)> {
+        self.database_roots()
+            .map(|(label, path)| (label, path.to_owned()))
+            .chain(super::install::voice_folders())
+            .collect()
+    }
+
     pub fn has_databases(&self) -> bool {
-        self.database_roots().next().is_some()
+        self.database_roots().next().is_some() || super::install::root().is_ok()
     }
 
     pub fn path() -> Result<PathBuf, String> {
@@ -141,8 +149,8 @@ impl SynthesisSettings {
             .ok_or_else(|| "尚未选择声库。".to_owned())?;
         let mut directories = Vec::new();
         let mut errors = Vec::new();
-        for (label, root) in self.database_roots() {
-            match VoiceCatalog::scan(root) {
+        for (label, root) in self.scan_roots() {
+            match VoiceCatalog::scan(&root) {
                 Ok(catalog) => {
                     directories.extend(catalog.entries.into_iter().filter_map(|entry| {
                         (entry.database_id == selected.database_id

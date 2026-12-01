@@ -180,7 +180,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     *threshold_index = (*threshold_index).min(SHORT_SILENCE_THRESHOLDS.len() - 1);
                     let (current_label, threshold_blicks) = SHORT_SILENCE_THRESHOLDS[*threshold_index];
                     ui.label(RichText::new(crate::i18n::t("Threshold")).color(MUTED));
-                    ComboBox::from_id_salt("remove-silences-threshold")
+                    crate::ui::theme::dropdown("remove-silences-threshold")
                         .width(WIDTH)
                         .selected_text(crate::i18n::t(current_label))
                         .show_ui(ui, |ui| {

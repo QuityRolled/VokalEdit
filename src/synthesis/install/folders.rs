@@ -1,0 +1,70 @@
+//! RynthV's own install folders inside its data folder. They are scanned alongside the
+//! voice and instrument folders the user configures.
+
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Synthesizer V Studio 2 voices: `<voice id>/<revision>/*.dnni`.
+    R3Voice,
+    /// Synthesizer V Studio 1 AI voices from `.sfpk` packages: `<voice name>/info.nofs`.
+    R2Voice,
+    /// R2 AI Flat voices from `.sfpk` packages: `<voice name>/info.nofs`.
+    R2FlatVoice,
+    /// Instruments: `<instrument id>/<revision>/*.dnni`.
+    Instrument,
+}
+
+impl Kind {
+    pub const VOICES: [Self; 3] = [Self::R3Voice, Self::R2Voice, Self::R2FlatVoice];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::R3Voice => "R3 AI 2",
+            Self::R2Voice => "R2 AI",
+            Self::R2FlatVoice => "R2 AI Flat",
+            Self::Instrument => "Instruments",
+        }
+    }
+
+    pub fn is_voice(self) -> bool {
+        self != Self::Instrument
+    }
+
+    fn relative(self) -> &'static str {
+        match self {
+            Self::R3Voice => "Voices/R3 AI 2",
+            Self::R2Voice => "Voices/R2 AI",
+            Self::R2FlatVoice => "Voices/R2 AI Flat",
+            Self::Instrument => "Instruments",
+        }
+    }
+}
+
+pub fn root() -> Result<PathBuf, String> {
+    crate::platform::config_directory().map(|directory| directory.join("Library"))
+}
+
+/// The install folder for `kind`, created on demand.
+pub fn folder(kind: Kind) -> Result<PathBuf, String> {
+    let path = root()?.join(kind.relative());
+    std::fs::create_dir_all(&path)
+        .map_err(|error| format!("Cannot create library folder {}: {error}", path.display()))?;
+    Ok(path)
+}
+
+/// Every voice install folder, labelled like the configured voice roots.
+pub fn voice_folders() -> Vec<(&'static str, PathBuf)> {
+    Kind::VOICES
+        .into_iter()
+        .filter_map(|kind| folder(kind).ok().map(|path| (kind.label(), path)))
+        .collect()
+}
+
+/// A fresh scratch folder for assembling an install before it is moved into place.
+pub(super) fn staging() -> Result<PathBuf, String> {
+    let path = root()?.join(".staging").join(uuid::Uuid::new_v4().simple().to_string());
+    std::fs::create_dir_all(&path)
+        .map_err(|error| format!("Cannot create staging folder {}: {error}", path.display()))?;
+    Ok(path)
+}
