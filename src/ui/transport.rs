@@ -1,5 +1,6 @@
 mod toggle;
 mod keyboard;
+pub mod seek_measure;
 pub use keyboard::shortcuts;
 
 use super::{

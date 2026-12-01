@@ -1,7 +1,8 @@
+pub mod cleanup;
+pub mod export;
 mod instruments;
 mod time;
 mod track;
-pub mod cleanup;
 
 use crate::model::TimeAxis;
 use midly::{Format, Timing};

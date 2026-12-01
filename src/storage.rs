@@ -4,6 +4,7 @@ use std::{collections::HashSet, fs, io::Write, path::Path};
 mod identity;
 mod phoneme_migration;
 pub mod sv1_migration;
+pub mod ust_export;
 mod audio;
 mod instrument;
 mod tunelab;

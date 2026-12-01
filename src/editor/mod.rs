@@ -11,6 +11,7 @@ mod instrumental;
 mod loop_region;
 mod lyrics;
 mod midi;
+mod navigation;
 mod project_cleanup;
 mod project_import;
 mod note_cleanup;

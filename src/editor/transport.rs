@@ -25,18 +25,29 @@ impl Default for Transport {
     }
 }
 impl Transport {
-    pub fn toggle(&mut self) {
-        if self.playing {
-            self.playing = false;
-            if self.return_on_pause {
-                self.position = self.start_position;
-            }
-        } else {
+    pub fn play(&mut self) {
+        if !self.playing {
             self.constrain_to_loop();
             self.start_position = self.position;
             self.playing = true;
         }
         self.last = Some(Instant::now());
+    }
+    pub fn pause(&mut self) {
+        if self.playing {
+            self.playing = false;
+            if self.return_on_pause {
+                self.position = self.start_position;
+            }
+        }
+        self.last = Some(Instant::now());
+    }
+    pub fn toggle(&mut self) {
+        if self.playing {
+            self.pause();
+        } else {
+            self.play();
+        }
     }
     pub fn stop(&mut self) {
         self.playing = false;

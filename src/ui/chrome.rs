@@ -1,7 +1,10 @@
 pub(crate) mod edit;
+mod file;
+mod project;
+mod transport;
 use super::state::Column;
 use crate::{
-    app::{App, FileAction, MidiImportMode},
+    app::{App, FileAction},
     model::*,
 };
 use eframe::egui::*;
@@ -19,6 +22,44 @@ pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bo
     } else {
         false
     }
+}
+
+pub(crate) fn select_item(ui: &mut Ui, text: &str, selected: bool) -> bool {
+    let response = ui.add(
+        Button::new(text)
+            .selected(selected)
+            .min_size(vec2(180.0, 22.0)),
+    );
+    if response.clicked() {
+        ui.close();
+        true
+    } else {
+        false
+    }
+}
+
+pub(crate) fn checkbox_item(
+    ui: &mut Ui,
+    value: &mut bool,
+    text: &str,
+    shortcut: &str,
+    enabled: bool,
+) -> bool {
+    let mut clicked = false;
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.horizontal(|ui| {
+            let response = ui.checkbox(value, text);
+            if !shortcut.is_empty() {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.weak(shortcut_text(shortcut));
+                });
+            }
+            if response.clicked() {
+                clicked = true;
+            }
+        });
+    });
+    clicked
 }
 
 fn section_header(ui: &mut Ui, title: &str) {
@@ -74,31 +115,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().button_padding = vec2(11.0, 4.0);
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.menu_button(crate::i18n::t("文件"), |ui| {
-            if item(ui, crate::i18n::t("新建"), "Ctrl+N", true) {
-                app.request_file(FileAction::New, &ctx);
-            }
-            if item(ui, crate::i18n::t("打开…"), "Ctrl+O", true) {
-                app.request_file(FileAction::Open, &ctx);
-            }
-            recent_menu(app, ui, &ctx);
-            ui.separator();
-            if item(ui, crate::i18n::t("保存"), "Ctrl+S", true) {
-                app.save_project(false);
-            }
-            if item(ui, crate::i18n::t("另存为…"), "Ctrl+Shift+S", app.can_save_project_as()) {
-                app.save_project(true);
-            }
-            ui.separator();
-            if item(ui, crate::i18n::t("导入…"), "Ctrl+Shift+I", true) {
-                app.request_file(FileAction::ImportMidi, &ctx);
-            }
-            if item(ui, crate::i18n::t("作为音轨导入…"), "", true) {
-                app.begin_midi_import(MidiImportMode::Tracks, &ctx);
-            }
-            if item(ui, crate::i18n::t("导入音频…"), "", true) {
-                app.import_audio(None, &ctx);
-            }
-            item(ui, crate::i18n::t("导出音频"), "", false);
+            file::menu(app, ui, &ctx);
         });
         ui.menu_button(crate::i18n::t("编辑"), |ui| {
             if item(
@@ -263,47 +280,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             }
         });
         ui.menu_button(crate::i18n::t("项目"), |ui| {
-            if item(ui, crate::i18n::t("添加歌声音轨…"), "", true) {
-                app.editor.add_track();
-            }
-            if item(ui,crate::i18n::t("Add Instrument Track..."),"",true){app.editor.add_instrument_track();}
-            if item(
-                ui,
-                crate::i18n::t("在走带处插入新组"),
-                "",
-                !app.editor.current_track().is_instrumental(),
-            ) {
-                app.editor.add_group();
-            }
-            if item(ui, crate::i18n::t("添加音频音轨…"), "", true) {
-                let id = app.editor.add_instrumental_track();
-                app.import_audio(Some(id), &ctx);
-            }
-            item(ui, crate::i18n::t("设置歌声"), "", false);
+            project::menu(app, ui, &ctx);
         });
         ui.menu_button(crate::i18n::t("走带控制"), |ui| {
-            if item(ui, crate::i18n::t("播放 / 暂停"), "Space", true) {
-                app.editor.transport.toggle();
-            }
-            if item(ui, crate::i18n::t("停止"), "Ctrl+Space", true) {
-                app.editor.transport.stop();
-            }
-            if ui
-                .checkbox(&mut app.editor.transport.looping, crate::i18n::t("循环播放"))
-                .changed()
-            {
-                app.preferences.looping = app.editor.transport.looping;
-            }
-            ui.checkbox(
-                &mut app.preferences.follow_playhead,
-                crate::i18n::t("Follow Playhead"),
-            );
-            if item(ui, crate::i18n::t("跳到开头"), "", true) {
-                app.editor.transport.position = 0;
-            }
-            if item(ui, crate::i18n::t("跳到结尾"), "Ctrl+End", true) {
-                app.editor.transport.position = app.editor.project.end();
-            }
+            transport::menu(app, ui);
         });
         ui.menu_button(crate::i18n::t("脚本"), |ui| {
             super::scripts::menu(app,ui);
@@ -477,8 +457,7 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     }
     for (key, direction) in [(Key::ArrowLeft, -1), (Key::ArrowRight, 1)] {
         if command(key, Modifiers::NONE) {
-            app.editor.transport.position =
-                (app.editor.transport.position + direction * ticks(app.view.step())).max(0);
+            app.editor.move_playhead_measure(direction);
         }
     }
 }

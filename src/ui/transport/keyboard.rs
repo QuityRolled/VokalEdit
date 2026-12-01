@@ -6,6 +6,8 @@ enum Action {
     Toggle,
     Stop,
     End,
+    ToggleLoop,
+    ToggleMetronome,
 }
 
 fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
@@ -13,6 +15,8 @@ fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
         Key::Space if modifiers.matches_exact(Modifiers::COMMAND) => Some(Action::Stop),
         Key::Space if modifiers.matches_exact(Modifiers::NONE) => Some(Action::Toggle),
         Key::End if modifiers.matches_exact(Modifiers::COMMAND) => Some(Action::End),
+        Key::L if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleLoop),
+        Key::M if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleMetronome),
         _ => None,
     }
 }
@@ -48,6 +52,15 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
             Action::Toggle => app.editor.transport.toggle(),
             Action::Stop => app.editor.transport.stop(),
             Action::End => app.editor.transport.position = app.editor.project.end(),
+            Action::ToggleLoop => {
+                app.editor.transport.looping = !app.editor.transport.looping;
+                app.preferences.looping = app.editor.transport.looping;
+            }
+            Action::ToggleMetronome => {
+                let next = !app.synthesis.metronome_enabled();
+                app.synthesis.set_metronome(next);
+                app.preferences.metronome = next;
+            }
         }
     }
 }

@@ -1,9 +1,11 @@
+mod export;
 mod instrumental;
 mod clipboard;
 mod midi;
 mod project_import;
 mod project_drop;
 mod project_save;
+mod recovery;
 mod transport_preferences;
 mod voice;
 pub use midi::{MidiImport, MidiImportMode, MidiImportPhase};
@@ -82,6 +84,7 @@ pub struct App {
     dropped_project: Option<PathBuf>,
     pub rename: Option<ui::rename::Rename>,
     pub time_edit: Option<ui::time_edit::TimeEdit>,
+    pub seek_measure: Option<ui::transport::seek_measure::SeekMeasure>,
     pub bpm_edit: Option<ui::tempo_input::BpmEdit>,
     pub lyric: Option<ui::piano::LyricEdit>,
     pub fill_lyrics: Option<ui::fill_lyrics::FillLyrics>,
@@ -94,6 +97,7 @@ pub struct App {
     last_layout: String,
     last_preferences: String,
     last_persist: Instant,
+    recovery: recovery::RecoveryState,
     window_title: String,
 }
 impl App {
@@ -182,6 +186,7 @@ impl App {
             dropped_project:None,
             rename: None,
             time_edit: None,
+            seek_measure: None,
             bpm_edit: None,
             lyric: None,
             fill_lyrics: None,
@@ -194,6 +199,7 @@ impl App {
             last_layout: String::new(),
             last_preferences,
             last_persist: Instant::now(),
+            recovery: recovery::RecoveryState::default(),
             window_title: String::new(),
         };
         app.restore_transport_choices();
@@ -240,6 +246,7 @@ impl App {
                 self.view_pan = ui::view_pan::ViewPan::default();
                 self.rename = None;
                 self.time_edit = None;
+                self.seek_measure = None;
                 self.bpm_edit = None;
                 self.lyric = None;
                 self.fill_lyrics = None;
@@ -268,6 +275,7 @@ impl App {
         ui::piano::cancel_audition(self);
         ui::tempo_input::finish(self);
         self.time_edit = None;
+        self.seek_measure = None;
         self.commit_lyric();
         self.fill_lyrics = None;
         self.modify_dialog = None;
@@ -294,12 +302,14 @@ impl App {
         self.view_pan.cancel(ctx);
         self.rename = None;
         self.time_edit = None;
+        self.seek_measure = None;
         self.lyric = None;
         self.fill_lyrics = None;
         self.modify_dialog = None;
         self.bpm_edit = None;
         match action {
             FileAction::New => {
+                self.recovery.clear();
                 self.editor = Editor::new(blank_project(self.preferences.default_instrument_track));
                 self.restore_transport_choices();
                 self.synthesis.reset_project();
@@ -478,6 +488,7 @@ impl eframe::App for App {
             && !self.about
             && self.rename.is_none()
             && self.time_edit.is_none()
+            && self.seek_measure.is_none()
             && self.bpm_edit.is_none()
             && self.fill_lyrics.is_none()
             && self.modify_dialog.is_none()
@@ -557,6 +568,7 @@ impl eframe::App for App {
         if self.pending.is_none() && self.error.is_none() {
             ui::scripts::dialog(self,&ctx);
             ui::time_edit::show(self, &ctx);
+            ui::transport::seek_measure::show(self, &ctx);
             ui::fill_lyrics::show(self, &ctx);
             ui::modify_dialogs::show(self, &ctx);
             ui::extract_notes::show(self, &ctx);
@@ -595,9 +607,11 @@ impl eframe::App for App {
         if self.last_persist.elapsed() > Duration::from_secs(3) {
             self.persist_layout();
         }
+        self.poll_recovery();
     }
     fn on_exit(&mut self) {
         ui::piano::cancel_audition(self);
+        self.recovery.clear();
         self.persist_layout();
     }
 }

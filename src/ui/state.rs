@@ -145,6 +145,23 @@ impl Default for ViewState {
     }
 }
 impl ViewState {
+    /// Opens `column` and brings it into view even if it was auto-hidden due to narrow width.
+    pub fn open(&mut self, column: Column) {
+        self.focused_panel = Some(column);
+        if !self.panel_order.contains(&column) {
+            self.panel_order.push(column);
+        }
+        if !self.columns.contains(&column) {
+            let rank = self.panel_order.iter().position(|c| *c == column).unwrap();
+            let index = self
+                .columns
+                .iter()
+                .position(|c| self.panel_order.iter().position(|p| p == c).unwrap() > rank)
+                .unwrap_or(self.columns.len());
+            self.columns.insert(index, column);
+        }
+    }
+
     pub fn toggle(&mut self, column: Column) {
         if self.columns.contains(&column) && self.auto_hidden.contains(&column) {
             self.focused_panel = Some(column);
@@ -154,12 +171,7 @@ impl ViewState {
             self.columns.retain(|c| *c != column);
             if self.focused_panel == Some(column) { self.focused_panel = None; }
         } else {
-            self.focused_panel = Some(column);
-            if !self.panel_order.contains(&column){self.panel_order.push(column);}
-            let rank = self.panel_order.iter().position(|c|*c==column).unwrap();
-            let index = self.columns.iter().position(|c|
-                self.panel_order.iter().position(|p|p==c).unwrap()>rank).unwrap_or(self.columns.len());
-            self.columns.insert(index, column);
+            self.open(column);
         }
     }
     pub fn step(&self) -> f64 {
