@@ -218,10 +218,13 @@ impl App {
         }
         ui::piano::cancel_audition(self);
         self.midi_import = None;
-        match storage::load(&path) {
-            Ok(project) => {
+        match storage::load_with_meta(&path) {
+            Ok(loaded) if loaded.needs_sv1_migration() => {
+                self.queue_sv1_open(path, loaded.project, loaded.source_version);
+            }
+            Ok(loaded) => {
                 self.scripts.stop();
-                self.editor = Editor::new(project);
+                self.editor = Editor::new(loaded.project);
                 self.restore_transport_choices();
                 self.synthesis.reset_project();
                 self.rocoflex.clear();
@@ -377,6 +380,7 @@ impl App {
     }
     fn dialogs(&mut self, ctx: &Context) {
         self.dropped_project_dialog(ctx);
+        self.project_import_dialogs(ctx);
         if let Some(action) = self.pending.clone() {
             let title=match &action {FileAction::New=>crate::i18n::t("新建..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("打开..."),FileAction::ImportMidi=>crate::i18n::t("导入..."),FileAction::Close=>crate::i18n::t("退出...")};
             match ui::prompt::unsaved(ctx,title) {
@@ -481,6 +485,7 @@ impl eframe::App for App {
             && !self.control_presets.is_naming()
             && !self.scripts.has_dialog()
             && self.midi_import.is_none()
+            && !self.project_import_has_dialog()
             && !Popup::is_any_open(&ctx)
         {
             ui::chrome::shortcuts(self, &ctx);

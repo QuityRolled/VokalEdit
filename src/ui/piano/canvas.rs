@@ -127,6 +127,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let groups = scene::snapshot(app);
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);
+    let hovered_gap = if app.gesture.is_none()
+        && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+        && canvas.contains(pos)
+        && scene::hit_note(app, &groups, canvas, pos).is_none()
+    {
+        let gaps = super::silence_indicators::collect(app, canvas, &groups);
+        super::silence_indicators::hit(&gaps, pos).map(|gap| gap.prev_note_id)
+    } else {
+        None
+    };
+    super::silence_indicators::draw(app, ui, canvas, &groups, hovered_gap);
     scene::draw_notes(app, ui, canvas, &groups);
     if !app.editor.current_track().is_instrument(){super::phonemes::draw(app,ui,canvas,&groups);}
     super::rendered::pitch(app, ui, canvas, &groups);
@@ -185,14 +196,32 @@ fn interaction(
     let hit = response
         .interact_pointer_pos()
         .and_then(|p| scene::hit_note(app, groups, canvas, p));
-    if let Some(p) = ui.input(|i| i.pointer.hover_pos())
-        && let Some((r, n)) = scene::hit_note(app, groups, canvas, p)
-    {
-        let rect = note_rect(&n, r.blick_offset, r.pitch_offset, canvas, app);
-        if (p.x - rect.left()).abs() < 6.0 || (p.x - rect.right()).abs() < 6.0 {
+    if let Some(p) = ui.input(|i| i.pointer.hover_pos()) {
+        if let Some((r, n)) = scene::hit_note(app, groups, canvas, p) {
+            let rect = note_rect(&n, r.blick_offset, r.pitch_offset, canvas, app);
+            if (p.x - rect.left()).abs() < 6.0 || (p.x - rect.right()).abs() < 6.0 {
+                response
+                    .clone()
+                    .on_hover_cursor(CursorIcon::ResizeHorizontal);
+            }
+        } else if app.gesture.is_none()
+            && canvas.contains(p)
+            && super::silence_indicators::hit(
+                &super::silence_indicators::collect(app, canvas, groups),
+                p,
+            )
+            .is_some()
+        {
             response
                 .clone()
-                .on_hover_cursor(CursorIcon::ResizeHorizontal);
+                .on_hover_cursor(CursorIcon::PointingHand)
+                .on_hover_ui_at_pointer(|ui| {
+                    ui.set_max_width(300.0);
+                    ui.strong(crate::i18n::t("Pause Between Notes"));
+                    ui.label(crate::i18n::t(
+                        "Small gaps between notes are treated as pauses. If this is not desired, click the highlighted area to fill up the gap.\n\nYou can disable this indicator in Settings.",
+                    ));
+                });
         }
     }
     if response.double_clicked()
@@ -233,6 +262,15 @@ fn interaction(
             } else {
                 app.editor.selected = BTreeSet::from([note.id]);
             }
+        } else if !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift)
+            && let Some(gap) = super::silence_indicators::hit(
+                &super::silence_indicators::collect(app, canvas, groups),
+                p,
+            )
+        {
+            app.editor
+                .close_silence_gap(gap.reference_id, gap.prev_note_id, gap.next_onset);
+            return;
         } else {
             let at = ticks(beat_at(canvas, &app.view.piano, p.x));
             if let Some(id) = app.editor.group_at(at) {

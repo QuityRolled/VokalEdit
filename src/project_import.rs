@@ -25,7 +25,19 @@ pub struct Asset {
     pub region:Option<serde_json::Value>,
     #[serde(default)]pub muted:bool,
 }
-pub struct Imported {pub project:Project,pub assets:Vec<Asset>,pub source:PathBuf}
+pub struct Imported {
+    pub project: Project,
+    pub assets: Vec<Asset>,
+    pub source: PathBuf,
+    pub svp_source_version: Option<i32>,
+}
+
+impl Imported {
+    pub fn needs_sv1_migration(&self) -> bool {
+        self.svp_source_version
+            .is_some_and(|version| version <= crate::storage::SV1_VERSION_MAX)
+    }
+}
 
 fn helper(action:&str,path:&Path,destination:Option<&Path>)->Result<serde_json::Value,String> {
     const BUNDLE:&[u8]=include_bytes!("../assets/project-import.mjs");
@@ -49,15 +61,25 @@ pub fn convert(path:&Path)->Result<Imported,String> {
         return Err("PROJECT_UNSUPPORTED_FORMAT".into());
     }
     if crate::storage::ProjectFormat::from_path(path).is_some() {
-        return Ok(Imported{project:crate::storage::load(path)?,assets:Vec::new(),source:path.into()});
+        let loaded = crate::storage::load_with_meta(path)?;
+        return Ok(Imported {
+            svp_source_version: loaded.needs_sv1_migration().then_some(loaded.source_version),
+            project: loaded.project,
+            assets: Vec::new(),
+            source: path.into(),
+        });
     }
     let result=helper("convert",path,None)?;
-    let project=if result["svp"].is_null() {data::project(result["data"].clone())?}else{
+    let (project, svp_source_version) = if result["svp"].is_null() {
+        (data::project(result["data"].clone())?, None)
+    } else {
         let bytes=serde_json::to_vec(&result["svp"]).map_err(|e|e.to_string())?;
-        crate::storage::load_svp_bytes(&bytes,path)?
+        let loaded = crate::storage::load_svp_bytes_with_meta(&bytes, path)?;
+        let svp_version = loaded.needs_sv1_migration().then_some(loaded.source_version);
+        (loaded.project, svp_version)
     };
     let assets=serde_json::from_value(result["assets"].clone()).map_err(|e|format!("归档音频信息无效：{e}"))?;
-    Ok(Imported{project,assets,source:path.into()})
+    Ok(Imported{project,assets,source:path.into(),svp_source_version})
 }
 impl Imported {
     pub fn extract(&mut self,destination:&Path)->Result<PathBuf,String> {

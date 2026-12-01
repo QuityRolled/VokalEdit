@@ -127,6 +127,14 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     toggle(ui, crate::i18n::t("显示波形"), &mut app.show_waveform);
     toggle(ui, crate::i18n::t("编排位于上方"), &mut app.view.arrangement_first);
     toggle(ui, crate::i18n::t("显示曲速和拍号轨"), &mut app.show_time_tracks);
+    toggle_hint(
+        ui,
+        crate::i18n::t("Show Silence Indicators"),
+        Some(crate::i18n::t(
+            "Highlight the small gaps between notes to make them easier to spot.",
+        )),
+        &mut app.preferences.show_silence_indicators,
+    );
     toggle(ui, crate::i18n::t("导入音频后自动检测曲速"), &mut app.preferences.auto_detect_tempo);
     section(ui, crate::i18n::t("装饰"));
     toggle(ui, crate::i18n::t("显示角色图像"), &mut app.preferences.display_background_image);

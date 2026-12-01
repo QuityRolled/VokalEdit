@@ -12,6 +12,7 @@ mod rendered;
 mod retakes;
 mod scale_guide;
 mod scene;
+mod silence_indicators;
 mod toolbar;
 use crate::model::*;
 pub use canvas::show;

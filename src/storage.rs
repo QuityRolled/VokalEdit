@@ -3,11 +3,27 @@ use std::{collections::HashSet, fs, io::Write, path::Path};
 
 mod identity;
 mod phoneme_migration;
+pub mod sv1_migration;
 mod audio;
 mod instrument;
 mod tunelab;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+pub use sv1_migration::{SV1_VERSION_MAX, Sv1MigrationOptions, apply_sv1_migration};
+
+#[derive(Clone, Debug)]
+pub struct LoadedProject {
+    pub project: Project,
+    pub format: ProjectFormat,
+    pub source_version: i32,
+}
+
+impl LoadedProject {
+    pub fn needs_sv1_migration(&self) -> bool {
+        self.format == ProjectFormat::Svp && self.source_version <= SV1_VERSION_MAX
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectFormat { Rvp, Svp, Ixp, Tlp, Tlpx }
 
 impl ProjectFormat {
@@ -57,6 +73,10 @@ impl ProjectFormat {
 pub fn synchronize_audio_references(project: &mut Project) { audio::save(project); }
 
 pub fn load(path: &Path) -> Result<Project, String> {
+    load_with_meta(path).map(|loaded| loaded.project)
+}
+
+pub fn load_with_meta(path: &Path) -> Result<LoadedProject, String> {
     if fs::metadata(path).map_err(|e| e.to_string())?.len() > 64 * 1024 * 1024 {
         return Err("工程超过 64 MiB 读取上限".into());
     }
@@ -66,10 +86,14 @@ pub fn load(path: &Path) -> Result<Project, String> {
 }
 
 pub fn load_svp_bytes(bytes: &[u8], path: &Path) -> Result<Project, String> {
+    load_svp_bytes_with_meta(bytes, path).map(|loaded| loaded.project)
+}
+
+pub fn load_svp_bytes_with_meta(bytes: &[u8], path: &Path) -> Result<LoadedProject, String> {
     decode_project(bytes, path, ProjectFormat::Svp)
 }
 
-fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Project, String> {
+fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<LoadedProject, String> {
     let bytes = if format==ProjectFormat::Tlpx {bytes} else {
         let bytes=bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes);
         bytes.trim_ascii_end().strip_suffix(&[0]).unwrap_or(bytes).trim_ascii_end()
@@ -89,6 +113,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Pr
         }
         ProjectFormat::Rvp|ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
     }
+    let source_version = project.version;
     project.version = RVP_VERSION;
     audio::load(&mut project)?;
     validate(&project)?;
@@ -108,7 +133,11 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Pr
     {
         group.notes.sort_by_key(|n| n.onset);
     }
-    Ok(project)
+    Ok(LoadedProject {
+        project,
+        format,
+        source_version,
+    })
 }
 
 pub fn save(path: &Path, project: &Project) -> Result<(), String> {

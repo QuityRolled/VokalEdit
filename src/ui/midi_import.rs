@@ -4,7 +4,7 @@ use crate::{
     ui::theme::*,
 };
 use eframe::egui::*;
-mod cleanup;
+pub mod cleanup;
 
 pub fn show(app: &mut App, ctx: &Context) {
     let Some(mut import) = app.midi_import.take() else {

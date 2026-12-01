@@ -3,8 +3,20 @@ use crate::ui::{child, theme::*};
 use eframe::egui::*;
 
 pub(super) fn row(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
+    row_with_hint(ui, label, None, |ui| {
+        content(ui);
+        None
+    });
+}
+
+fn row_with_hint(
+    ui: &mut Ui,
+    label: &str,
+    hint: Option<&str>,
+    content: impl FnOnce(&mut Ui) -> Option<Response>,
+) {
     let stacked = ui.available_width() < 360.0;
-    let (rect, _) = ui.allocate_exact_size(
+    let (rect, row_response) = ui.allocate_exact_size(
         vec2(ui.available_width(), if stacked { 70.0 } else { 46.0 }),
         Sense::hover(),
     );
@@ -31,15 +43,28 @@ pub(super) fn row(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
         );
     });
     let mut control = child(ui, controls, ui.id().with((label, "control")));
-    control.with_layout(Layout::right_to_left(Align::Center), content);
+    let inner = control
+        .with_layout(Layout::right_to_left(Align::Center), content)
+        .inner;
+    if let Some(hint) = hint {
+        row_response.on_hover_text(hint);
+        if let Some(inner) = inner {
+            inner.on_hover_text(hint);
+        }
+    }
 }
 
 pub(super) fn toggle(ui: &mut Ui, label: &str, value: &mut bool) {
-    row(ui, label, |ui| {
+    toggle_hint(ui, label, None, value);
+}
+
+pub(super) fn toggle_hint(ui: &mut Ui, label: &str, hint: Option<&str>, value: &mut bool) {
+    row_with_hint(ui, label, hint, |ui| {
         let response = ui.checkbox(value, "");
         response.widget_info(|| {
             WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *value, label)
         });
+        Some(response)
     });
 }
 
