@@ -2,6 +2,7 @@ mod export;
 mod instrumental;
 mod clipboard;
 mod midi;
+mod missing_voices;
 mod project_import;
 mod project_drop;
 mod project_save;
@@ -225,8 +226,12 @@ impl App {
         ui::piano::cancel_audition(self);
         self.midi_import = None;
         match storage::load_with_meta(&path) {
-            Ok(loaded) if loaded.needs_sv1_migration() => {
-                self.queue_sv1_open(path, loaded.project, loaded.source_version);
+            Ok(loaded)
+                if loaded.needs_sv1_migration()
+                    || self.needs_missing_voice_check(&loaded.project)
+                    || crate::editor::project_needs_cleanup(&loaded.project) =>
+            {
+                self.queue_project_open(path, loaded);
             }
             Ok(loaded) => {
                 self.scripts.stop();

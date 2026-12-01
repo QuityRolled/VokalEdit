@@ -66,6 +66,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0)
     };
     app.view.top_pitch = (app.view.top_pitch + vertical / app.view.row_height).clamp(12.0, 127.0);
+    if response.dragged_by(PointerButton::Primary) {
+        super::gestures::edge_scroll_active(app, ui, canvas);
+    }
     follow_playhead(
         ui,
         Rect::from_min_max(ruler.min, canvas.max),
@@ -127,17 +130,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let groups = scene::snapshot(app);
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);
+    let silence_gaps = super::silence_indicators::collect(app, canvas, &groups);
     let hovered_gap = if app.gesture.is_none()
         && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
         && canvas.contains(pos)
         && scene::hit_note(app, &groups, canvas, pos).is_none()
     {
-        let gaps = super::silence_indicators::collect(app, canvas, &groups);
-        super::silence_indicators::hit(&gaps, pos).map(|gap| gap.prev_note_id)
+        super::silence_indicators::hit(&silence_gaps, pos)
+            .map(|gap| (gap.reference_id, gap.prev_note_id))
     } else {
         None
     };
-    super::silence_indicators::draw(app, ui, canvas, &groups, hovered_gap);
+    super::silence_indicators::draw(app, ui, canvas, &groups, &silence_gaps, hovered_gap);
     scene::draw_notes(app, ui, canvas, &groups);
     if !app.editor.current_track().is_instrument(){super::phonemes::draw(app,ui,canvas,&groups);}
     super::rendered::pitch(app, ui, canvas, &groups);
@@ -146,10 +150,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     super::retakes::show(app, ui, canvas, &groups);
     scene::headers(app, ui, canvas, &groups);
     if app.editor.current_track().is_instrument(){crate::ui::instruments::articulation_toolbar(app,ui,canvas);}
-    if let Some(Gesture::Select { origin, .. }) = &app.gesture
+    if let Some(origin) = super::gestures::selection_origin(&app.gesture, app, canvas)
         && let Some(p) = ui.input(|i| i.pointer.interact_pos())
     {
-        let r = Rect::from_two_pos(*origin, p).intersect(canvas);
+        let r = Rect::from_two_pos(origin, p).intersect(canvas);
         ui.painter().rect_filled(r, 0, crate::ui::theme::accent(ui).gamma_multiply(0.12));
         ui.painter()
             .rect_stroke(r, 0, Stroke::new(1.0, crate::ui::theme::accent(ui)), StrokeKind::Inside);
@@ -268,6 +272,7 @@ fn interaction(
                 p,
             )
         {
+            app.editor.select_reference(app.editor.track, gap.reference_id);
             app.editor
                 .close_silence_gap(gap.reference_id, gap.prev_note_id, gap.next_onset);
             return;

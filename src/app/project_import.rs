@@ -4,7 +4,7 @@ use eframe::egui::Context;
 use rynthv::{
     midi::OverlapHandling,
     project_import::Imported,
-    storage::{ProjectFormat, Sv1MigrationOptions, apply_sv1_migration},
+    storage::{LoadedProject, Sv1MigrationOptions, apply_sv1_migration},
 };
 use std::{
     path::PathBuf,
@@ -17,13 +17,33 @@ enum Phase {
         imported: Imported,
         saved_path: Option<PathBuf>,
         options: Sv1MigrationOptions,
-        is_native_svp: bool,
+    },
+    /// Waiting for the voice catalog scan before checking for missing voices.
+    VoiceScan {
+        imported: Imported,
+        saved_path: Option<PathBuf>,
+        modified_on_open: bool,
+    },
+    MissingVoices {
+        imported: Imported,
+        saved_path: Option<PathBuf>,
+        modified_on_open: bool,
+        rows: Vec<ui::missing_voices::Row>,
     },
     Cleanup {
         imported: Imported,
         saved_path: Option<PathBuf>,
         handling: Option<OverlapHandling>,
+        modified_on_open: bool,
     },
+}
+
+/// Checks run on an opened project, in order.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    Sv1,
+    Voices,
+    Cleanup,
 }
 
 pub(super) struct Import {
@@ -47,24 +67,25 @@ impl App {
             .is_some_and(Import::has_dialog)
     }
 
-    pub(super) fn queue_sv1_open(&mut self, path: PathBuf, project: crate::model::Project, version: i32) {
-        self.project_import = Some(Import {
+    pub(super) fn queue_project_open(&mut self, path: PathBuf, loaded: LoadedProject) {
+        let svp_source_version = loaded
+            .needs_sv1_migration()
+            .then_some(loaded.source_version);
+        let imported = Imported {
+            project: loaded.project,
+            assets: Vec::new(),
             source: path.clone(),
-            mode: MidiImportMode::NewProject,
-            phase: Phase::Sv1Migration {
-                imported: Imported {
-                    project,
-                    assets: Vec::new(),
-                    source: path,
-                    svp_source_version: Some(version),
-                },
-                saved_path: None,
-                options: Sv1MigrationOptions::default(),
-                is_native_svp: true,
-            },
-            revision: self.editor.revision,
-            mark_imported_on_open: false,
-        });
+            svp_source_version,
+        };
+        self.advance_project_import(
+            path,
+            MidiImportMode::NewProject,
+            false,
+            false,
+            imported,
+            None,
+            Step::Sv1,
+        );
     }
 
     pub(super) fn begin_project_import(&mut self, path: PathBuf, mode: MidiImportMode, ctx: &Context) {
@@ -176,19 +197,14 @@ impl App {
             return;
         }
 
-        let is_native_svp = matches!(
-            ProjectFormat::from_path(&import.source),
-            Some(ProjectFormat::Rvp | ProjectFormat::Svp)
-        );
         self.advance_project_import(
             import.source,
             import.mode,
             import.mark_imported_on_open,
+            false,
             converted,
             path,
-            is_native_svp,
-            true,
-            true,
+            Step::Sv1,
         );
     }
 
@@ -201,7 +217,6 @@ impl App {
                 mut imported,
                 saved_path,
                 mut options,
-                is_native_svp,
             } => match ui::sv1_migration::dialog(ctx, &mut options) {
                 Some(ui::sv1_migration::ConversionAction::ApplyChanges) => {
                     let source_version = imported.svp_source_version.unwrap_or(179);
@@ -210,11 +225,10 @@ impl App {
                         import.source,
                         import.mode,
                         import.mark_imported_on_open,
+                        true,
                         imported,
                         saved_path,
-                        is_native_svp,
-                        false,
-                        true,
+                        Step::Voices,
                     );
                 }
                 Some(ui::sv1_migration::ConversionAction::ImportWithoutChanges) => {
@@ -222,11 +236,10 @@ impl App {
                         import.source,
                         import.mode,
                         import.mark_imported_on_open,
+                        false,
                         imported,
                         saved_path,
-                        is_native_svp,
-                        false,
-                        true,
+                        Step::Voices,
                     );
                 }
                 Some(ui::sv1_migration::ConversionAction::Cancel) => {
@@ -238,16 +251,79 @@ impl App {
                             imported,
                             saved_path,
                             options,
-                            is_native_svp,
                         },
                         ..import
                     });
                 }
             },
+            phase @ Phase::VoiceScan { .. } if self.synthesis.library.is_scanning() => {
+                self.project_import = Some(Import { phase, ..import });
+            }
+            Phase::VoiceScan {
+                imported,
+                saved_path,
+                modified_on_open,
+            } => {
+                self.advance_project_import(
+                    import.source,
+                    import.mode,
+                    import.mark_imported_on_open,
+                    modified_on_open,
+                    imported,
+                    saved_path,
+                    Step::Voices,
+                );
+            }
+            Phase::MissingVoices {
+                mut imported,
+                saved_path,
+                modified_on_open,
+                mut rows,
+            } => {
+                let candidates = self
+                    .synthesis
+                    .library
+                    .catalog()
+                    .map(crate::editor::missing_voices::replacement_candidates)
+                    .unwrap_or_default();
+                let action = ui::missing_voices::dialog(ctx, &mut rows, &candidates);
+                let replaced = match action {
+                    None => {
+                        self.project_import = Some(Import {
+                            phase: Phase::MissingVoices {
+                                imported,
+                                saved_path,
+                                modified_on_open,
+                                rows,
+                            },
+                            ..import
+                        });
+                        return;
+                    }
+                    Some(ui::missing_voices::Action::Cancel) => {
+                        self.status.clear();
+                        return;
+                    }
+                    Some(ui::missing_voices::Action::OpenAsIs) => false,
+                    Some(ui::missing_voices::Action::Replace) => {
+                        self.apply_voice_replacements(&mut imported.project, rows)
+                    }
+                };
+                self.advance_project_import(
+                    import.source,
+                    import.mode,
+                    import.mark_imported_on_open,
+                    modified_on_open || replaced,
+                    imported,
+                    saved_path,
+                    Step::Cleanup,
+                );
+            }
             Phase::Cleanup {
                 mut imported,
                 saved_path,
                 mut handling,
+                modified_on_open,
             } => match ui::midi_import::cleanup::dialog(
                 ctx,
                 "project-import-cleanup",
@@ -256,13 +332,13 @@ impl App {
                 &mut handling,
             ) {
                 Some(true) => {
-                    if handling.unwrap_or(OverlapHandling::Manual) == OverlapHandling::Automatic {
-                        crate::editor::cleanup_project(&mut imported.project);
-                    }
+                    let cleaned = handling.unwrap_or(OverlapHandling::Manual) == OverlapHandling::Automatic
+                        && crate::editor::cleanup_project(&mut imported.project) > 0;
                     self.finalize_project_import(
                         import.source,
                         import.mode,
                         import.mark_imported_on_open,
+                        modified_on_open || cleaned,
                         imported,
                         saved_path,
                     );
@@ -276,6 +352,7 @@ impl App {
                             imported,
                             saved_path,
                             handling,
+                            modified_on_open,
                         },
                         ..import
                     });
@@ -296,43 +373,57 @@ impl App {
         source: PathBuf,
         mode: MidiImportMode,
         mark_imported_on_open: bool,
+        modified_on_open: bool,
         imported: Imported,
         saved_path: Option<PathBuf>,
-        is_native_svp: bool,
-        check_sv1: bool,
-        check_cleanup: bool,
+        from: Step,
     ) {
-        if check_sv1 && imported.needs_sv1_migration() {
-            self.project_import = Some(Import {
-                source,
-                mode,
-                phase: Phase::Sv1Migration {
-                    imported,
-                    saved_path,
-                    options: Sv1MigrationOptions::default(),
-                    is_native_svp,
-                },
-                revision: self.editor.revision,
-                mark_imported_on_open,
-            });
-            return;
-        }
-        if check_cleanup && !is_native_svp && crate::editor::project_needs_cleanup(&imported.project)
+        let phase = if from <= Step::Sv1 && imported.needs_sv1_migration() {
+            Phase::Sv1Migration {
+                imported,
+                saved_path,
+                options: Sv1MigrationOptions::default(),
+            }
+        } else if from <= Step::Voices && self.synthesis.library.is_scanning() {
+            Phase::VoiceScan {
+                imported,
+                saved_path,
+                modified_on_open,
+            }
+        } else if from <= Step::Voices
+            && let Some(rows) = self.missing_voice_rows(&imported.project)
         {
-            self.project_import = Some(Import {
+            Phase::MissingVoices {
+                imported,
+                saved_path,
+                modified_on_open,
+                rows,
+            }
+        } else if from <= Step::Cleanup && crate::editor::project_needs_cleanup(&imported.project) {
+            Phase::Cleanup {
+                imported,
+                saved_path,
+                handling: Some(OverlapHandling::Automatic),
+                modified_on_open,
+            }
+        } else {
+            self.finalize_project_import(
                 source,
                 mode,
-                phase: Phase::Cleanup {
-                    imported,
-                    saved_path,
-                    handling: Some(OverlapHandling::Automatic),
-                },
-                revision: self.editor.revision,
                 mark_imported_on_open,
-            });
+                modified_on_open,
+                imported,
+                saved_path,
+            );
             return;
-        }
-        self.finalize_project_import(source, mode, mark_imported_on_open, imported, saved_path);
+        };
+        self.project_import = Some(Import {
+            source,
+            mode,
+            phase,
+            revision: self.editor.revision,
+            mark_imported_on_open,
+        });
     }
 
     fn finalize_project_import(
@@ -340,6 +431,7 @@ impl App {
         source: PathBuf,
         mode: MidiImportMode,
         mark_imported_on_open: bool,
+        modified_on_open: bool,
         converted: Imported,
         saved_path: Option<PathBuf>,
     ) {
@@ -350,7 +442,7 @@ impl App {
                 self.rocoflex.clear();
                 self.editor = Editor::new(converted.project);
                 self.restore_transport_choices();
-                if saved_path.is_none() && mark_imported_on_open {
+                if saved_path.is_none() && (mark_imported_on_open || modified_on_open) {
                     self.editor.mark_imported();
                 }
                 self.preferences.remember_project(&source);

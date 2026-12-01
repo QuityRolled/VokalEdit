@@ -23,7 +23,8 @@ enum Kind {
 pub struct AnchorGesture {
     track: EntityId,
     reference: GroupRef,
-    origin: Pos2,
+    origin_beat: f64,
+    origin_pitch: f32,
     initial: BTreeSet<String>,
     initial_candidates: Vec<PitchPoint>,
     selected: BTreeSet<String>,
@@ -38,8 +39,16 @@ impl AnchorGesture {
             && (matches!(self.kind, Kind::Select) || app.editor.is_editing())
     }
 
-    pub(super) fn selection_rect(&self, pointer: Pos2) -> Option<Rect> {
-        matches!(self.kind, Kind::Select).then(|| Rect::from_two_pos(self.origin, pointer))
+    pub(super) fn selection_rect(&self, app: &App, canvas: Rect, pointer: Pos2) -> Option<Rect> {
+        matches!(self.kind, Kind::Select).then(|| {
+            let origin = crate::ui::piano::gestures::screen_origin(
+                canvas,
+                &app.view,
+                self.origin_beat,
+                self.origin_pitch,
+            );
+            Rect::from_two_pos(origin, pointer)
+        })
     }
 }
 
@@ -111,10 +120,13 @@ pub(super) fn start(app: &mut App, ui: &Ui, canvas: Rect) {
         }
         Kind::Select
     };
+    let (origin_beat, origin_pitch) =
+        crate::ui::piano::gestures::world_origin(canvas, &app.view, origin);
     app.gesture = Some(Gesture::Anchor(Box::new(AnchorGesture {
         track: app.editor.track,
         reference,
-        origin,
+        origin_beat,
+        origin_pitch,
         initial,
         initial_candidates,
         selected: app.piano_anchor.ids.clone(),
@@ -138,13 +150,15 @@ pub(super) fn update(app: &mut App, ui: &Ui, canvas: Rect) {
         app.gesture = Some(Gesture::Anchor(gesture));
         return;
     };
+    let origin = crate::ui::piano::gestures::screen_origin(
+        canvas,
+        &app.view,
+        gesture.origin_beat,
+        gesture.origin_pitch,
+    );
     match &mut gesture.kind {
         Kind::Select => {
-            let rect = Rect::from_two_pos(gesture.origin, pointer).intersect(clip_rect(
-                &gesture.reference,
-                canvas,
-                &app.view.piano,
-            ));
+            let rect = Rect::from_two_pos(origin, pointer);
             let mut selected = gesture.selected.clone();
             if app.editor.group().is_some() {
                 for control in &super::controls(app) {
@@ -162,7 +176,7 @@ pub(super) fn update(app: &mut App, ui: &Ui, canvas: Rect) {
             handle,
             moved,
         } => {
-            let delta = pointer - gesture.origin;
+            let delta = pointer - origin;
             let time = ticks(delta.x as f64 / app.view.piano.beat_width as f64);
             let pitch = -(delta.y / app.view.row_height) as f64;
             if let Some(bounds) = transform::bounds(original, &gesture.selected) {
@@ -224,7 +238,7 @@ pub(super) fn extract_selection(app: &mut App, ui: &Ui, canvas: Rect) {
     let Some(pointer) = ui.input(|input| input.pointer.interact_pos()) else {
         return;
     };
-    let Some(area) = gesture.selection_rect(pointer) else {
+    let Some(area) = gesture.selection_rect(app, canvas, pointer) else {
         return;
     };
     if !gesture.owns(app) || area.width() < 4.0 || area.height() < 4.0 {

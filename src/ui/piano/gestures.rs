@@ -2,6 +2,99 @@ use super::{Gesture, NoteDrag, canvas::note_rect};
 use crate::{app::App, model::*, ui::timeline::*};
 use eframe::egui::*;
 use std::collections::BTreeSet;
+pub(super) fn world_origin(rect: Rect, view: &crate::ui::state::ViewState, pos: Pos2) -> (f64, f32) {
+    (
+        beat_at(rect, &view.piano, pos.x),
+        view.top_pitch - (pos.y - rect.top()) / view.row_height,
+    )
+}
+
+pub(super) fn screen_origin(
+    rect: Rect,
+    view: &crate::ui::state::ViewState,
+    beat: f64,
+    pitch: f32,
+) -> Pos2 {
+    pos2(
+        x_at(rect, &view.piano, beat),
+        rect.top() + (view.top_pitch - pitch) * view.row_height,
+    )
+}
+
+pub(super) fn selection_origin(gesture: &Option<Gesture>, app: &App, rect: Rect) -> Option<Pos2> {
+    let Some(Gesture::Select {
+        origin_beat,
+        origin_pitch,
+        ..
+    }) = gesture
+    else {
+        return None;
+    };
+    Some(screen_origin(rect, &app.view, *origin_beat, *origin_pitch))
+}
+
+fn edge_axis_speed(pos: f32, min: f32, max: f32, margin: f32) -> f32 {
+    if margin <= 0.0 || max - min <= margin * 2.0 {
+        return if pos < min {
+            -((min - pos) / 16.0).clamp(0.25, 3.0) * 320.0
+        } else if pos > max {
+            ((pos - max) / 16.0).clamp(0.25, 3.0) * 320.0
+        } else {
+            0.0
+        };
+    }
+    if pos < min + margin {
+        let depth = ((min + margin - pos) / margin).clamp(0.0, 3.0);
+        -(depth * 320.0)
+    } else if pos > max - margin {
+        let depth = ((pos - (max - margin)) / margin).clamp(0.0, 3.0);
+        depth * 320.0
+    } else {
+        0.0
+    }
+}
+
+pub(super) fn edge_scroll_view(
+    view: &mut crate::ui::state::ViewState,
+    rect: Rect,
+    pos: Pos2,
+    dt: f32,
+) -> bool {
+    const MARGIN: f32 = 24.0;
+    let dx = edge_axis_speed(pos.x, rect.left(), rect.right(), MARGIN) * dt;
+    let dy = edge_axis_speed(pos.y, rect.top(), rect.bottom(), MARGIN) * dt;
+    let old_start = view.piano.start;
+    let old_top = view.top_pitch;
+    if dx != 0.0 {
+        view.piano.start = (view.piano.start + dx as f64 / view.piano.beat_width as f64).max(0.0);
+    }
+    if dy != 0.0 {
+        view.top_pitch = (view.top_pitch - dy / view.row_height).clamp(12.0, 127.0);
+    }
+    (view.piano.start - old_start).abs() > 1e-9 || (view.top_pitch - old_top).abs() > 1e-6
+}
+
+pub(super) fn edge_scroll_active(app: &mut App, ui: &Ui, rect: Rect) {
+    if !matches!(
+        app.gesture,
+        Some(
+            Gesture::Select { .. }
+                | Gesture::Notes { .. }
+                | Gesture::Create { .. }
+                | Gesture::Anchor(_)
+        )
+    ) {
+        return;
+    }
+    let (Some(pos), dt) = ui.input(|i| (i.pointer.interact_pos(), i.predicted_dt)) else {
+        return;
+    };
+    let dt = dt.clamp(1.0 / 240.0, 0.05);
+    if edge_scroll_view(&mut app.view, rect, pos, dt) {
+        ui.ctx().request_repaint();
+    }
+}
+
 pub(super) fn pitch_at(app: &App, rect: Rect, y: f32) -> i32 {
     (app.view.top_pitch - (y - rect.top()) / app.view.row_height).ceil() as i32
 }
@@ -58,8 +151,10 @@ pub(super) fn start_gesture(
                 .notes
                 .extend(selected.clone());
         }
+        let (origin_beat, origin_pitch) = world_origin(rect, &app.view, origin);
         app.gesture = Some(Gesture::Notes {
-            origin,
+            origin_beat,
+            origin_pitch,
             notes: selected,
             kind,
             anchor: match kind {
@@ -82,7 +177,12 @@ pub(super) fn start_gesture(
                 .add_note(at, ticks(app.view.step()), pitch_at(app, rect, origin.y))
         {
             let onset = at - app.editor.active_ref().unwrap().blick_offset;
-            app.gesture = Some(Gesture::Create { origin, id, onset });
+            let (origin_beat, _) = world_origin(rect, &app.view, origin);
+            app.gesture = Some(Gesture::Create {
+                origin_beat,
+                id,
+                onset,
+            });
         } else {
             app.editor.finish();
         }
@@ -96,7 +196,12 @@ pub(super) fn start_gesture(
         } else {
             BTreeSet::new()
         };
-        app.gesture = Some(Gesture::Select { origin, initial });
+        let (origin_beat, origin_pitch) = world_origin(rect, &app.view, origin);
+        app.gesture = Some(Gesture::Select {
+            origin_beat,
+            origin_pitch,
+            initial,
+        });
     }
 }
 pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
@@ -110,16 +215,19 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
     let snapping = app.view.snap && !(modifiers.ctrl && modifiers.alt);
     let minimum = ticks(if snapping { app.view.step() } else { 0.01 });
     let Some(reference) = app.editor.active_ref().cloned() else {
+        app.gesture = Some(gesture);
         return;
     };
     match &gesture {
         Gesture::Notes {
-            origin,
+            origin_beat,
+            origin_pitch,
             notes,
             kind,
             anchor,
             movement,
         } => {
+            let origin = screen_origin(rect, &app.view, *origin_beat, *origin_pitch);
             let raw = ticks((p.x - origin.x) as f64 / app.view.piano.beat_width as f64);
             let mut delta = if snapping {
                 ticks(
@@ -169,7 +277,12 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
             }
             if let Some(movement)=movement {movement.apply(app.editor.group_mut().unwrap(),delta,pitch);}
         }
-        Gesture::Create { origin, id, onset } => {
+        Gesture::Create {
+            origin_beat,
+            id,
+            onset,
+        } => {
+            let origin_x = x_at(rect, &app.view.piano, *origin_beat);
             let beat = beat_at(rect, &app.view.piano, p.x);
             let end = ticks(if snapping {
                 app.view.snap_beat(beat)
@@ -188,26 +301,34 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
             {
                 n.onset = (*onset).min(end);
                 n.duration = (end - onset).abs().max(minimum);
-                if (p.x - origin.x).abs() < 2.0 {
+                if (p.x - origin_x).abs() < 2.0 {
                     n.onset = *onset;
                 }
             }
         }
-        Gesture::Select { origin, initial } => {
-            let r = Rect::from_two_pos(*origin, p);
+        Gesture::Select {
+            origin_beat,
+            origin_pitch,
+            initial,
+        } => {
+            let origin = screen_origin(rect, &app.view, *origin_beat, *origin_pitch);
+            let r = Rect::from_two_pos(origin, p);
             let mut selected = initial.clone();
             for n in app.editor.notes() {
-                if crate::ui::group_geometry::visible_note_rect(
-                    n,
-                    &reference,
-                    rect,
-                    &app.view.piano,
-                    app.view.top_pitch,
-                    app.view.row_height,
-                )
-                .is_some_and(|note| note.intersects(r))
-                {
-                    selected.insert(n.id);
+                if let Some((start, end)) = reference.note_range(n) {
+                    let y = rect.top()
+                        + (app.view.top_pitch - (n.pitch + reference.pitch_offset) as f32)
+                            * app.view.row_height;
+                    let note = Rect::from_min_max(
+                        pos2(x_at(rect, &app.view.piano, beats(start)), y + 1.0),
+                        pos2(
+                            x_at(rect, &app.view.piano, beats(end)),
+                            y + app.view.row_height - 1.0,
+                        ),
+                    );
+                    if note.intersects(r) {
+                        selected.insert(n.id);
+                    }
                 }
             }
             app.editor.selected = selected;
@@ -215,4 +336,70 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
         Gesture::Parameter { .. } | Gesture::Phoneme(_) | Gesture::Curve(_) | Gesture::Pitch(_) | Gesture::Anchor(_) | Gesture::Rap(_) => {}
     }
     app.gesture = Some(gesture);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::state::ViewState;
+
+    fn test_canvas() -> Rect {
+        Rect::from_min_max(pos2(100.0, 50.0), pos2(500.0, 350.0))
+    }
+
+    #[test]
+    fn edge_scroll_only_moves_near_or_past_edges() {
+        let mut view = ViewState::default();
+        view.piano.start = 4.0;
+        view.top_pitch = 72.0;
+        let canvas = test_canvas();
+
+        assert!(!edge_scroll_view(&mut view, canvas, pos2(300.0, 200.0), 0.016));
+        assert_eq!(view.piano.start, 4.0);
+        assert_eq!(view.top_pitch, 72.0);
+
+        assert!(edge_scroll_view(&mut view, canvas, pos2(520.0, 40.0), 0.1));
+        assert!(view.piano.start > 4.0);
+        assert!(view.top_pitch > 72.0);
+
+        let after_right_top = (view.piano.start, view.top_pitch);
+        assert!(edge_scroll_view(&mut view, canvas, pos2(90.0, 360.0), 0.1));
+        assert!(view.piano.start < after_right_top.0);
+        assert!(view.top_pitch < after_right_top.1);
+    }
+
+    #[test]
+    fn edge_scroll_clamps_bounds_and_keeps_world_origin_anchored() {
+        let mut view = ViewState::default();
+        view.piano.start = 0.0;
+        view.top_pitch = 12.0;
+        let canvas = test_canvas();
+        assert!(!edge_scroll_view(&mut view, canvas, pos2(50.0, 400.0), 0.1));
+
+        view.piano.start = 2.0;
+        view.top_pitch = 72.0;
+        let start_pos = pos2(180.0, 170.0);
+        let (origin_beat, origin_pitch) = world_origin(canvas, &view, start_pos);
+
+        assert!(edge_scroll_view(&mut view, canvas, pos2(540.0, 380.0), 0.25));
+        let anchored = screen_origin(canvas, &view, origin_beat, origin_pitch);
+        assert!(anchored.x < start_pos.x);
+        assert!(anchored.y < start_pos.y);
+
+        let note = Note::new(ticks(origin_beat), QUARTER, origin_pitch.floor() as i32);
+        let mut selected = BTreeSet::new();
+        let selection_rect = Rect::from_two_pos(anchored, pos2(540.0, 380.0));
+        let y = canvas.top() + (view.top_pitch - note.pitch as f32) * view.row_height;
+        let note_box = Rect::from_min_max(
+            pos2(x_at(canvas, &view.piano, beats(note.onset)), y + 1.0),
+            pos2(
+                x_at(canvas, &view.piano, beats(note.onset + note.duration)),
+                y + view.row_height - 1.0,
+            ),
+        );
+        if note_box.intersects(selection_rect) {
+            selected.insert(note.id);
+        }
+        assert!(selected.contains(&note.id));
+    }
 }

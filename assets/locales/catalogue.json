@@ -1653,7 +1653,16 @@
     "Tracks": "Tracks",
     "Groups": "Groups",
     "Record": "Record",
-    "Metronome": "Metronome"
+    "Metronome": "Metronome",
+    "Missing Voices": "Missing Voices",
+    "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.",
+    "Used by": "Used by",
+    "Replace with": "Replace with",
+    "Keep original": "Keep original",
+    "1 track": "1 track",
+    "{} tracks": "{} tracks",
+    "Open As Is": "Open As Is",
+    "Replace and Open": "Replace and Open"
   },
   "locales": {
     "de-de": {
@@ -3205,7 +3214,16 @@
       "Seek to Measure": "Zu Takt springen",
       "Destination (measure number)": "Ziel (Taktnummer)",
       "Move Playhead Forward": "Abspielposition vorwärts bewegen",
-      "Move Playhead Backward": "Abspielposition rückwärts bewegen"
+      "Move Playhead Backward": "Abspielposition rückwärts bewegen",
+      "Missing Voices": "Fehlende Stimmen",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "Dieses Projekt verwendet Stimmen, die auf diesem Gerät nicht installiert sind. Sie können es unverändert öffnen oder einen Ersatz auswählen.",
+      "Used by": "Verwendet von",
+      "Replace with": "Ersetzen durch",
+      "Keep original": "Original beibehalten",
+      "1 track": "1 Spur",
+      "{} tracks": "{0} Spuren",
+      "Open As Is": "Unverändert öffnen",
+      "Replace and Open": "Ersetzen und öffnen"
     },
     "es-la": {
       "DNNI v4 signatures": "Firmas DNNI v4",
@@ -4756,7 +4774,16 @@
       "Seek to Measure": "Ir al compás",
       "Destination (measure number)": "Destino (número de compás)",
       "Move Playhead Forward": "Mover cabezal hacia adelante",
-      "Move Playhead Backward": "Mover cabezal hacia atrás"
+      "Move Playhead Backward": "Mover cabezal hacia atrás",
+      "Missing Voices": "Voces faltantes",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "Este proyecto usa voces que no están instaladas en este dispositivo. Puedes abrirlo tal como está o elegir un reemplazo.",
+      "Used by": "Usada en",
+      "Replace with": "Reemplazar con",
+      "Keep original": "Mantener original",
+      "1 track": "1 pista",
+      "{} tracks": "{0} pistas",
+      "Open As Is": "Abrir tal como está",
+      "Replace and Open": "Reemplazar y abrir"
     },
     "fr-fr": {
       "DNNI v4 signatures": "Signatures DNNI v4",
@@ -6307,7 +6334,16 @@
       "Seek to Measure": "Aller à la mesure",
       "Destination (measure number)": "Destination (numéro de mesure)",
       "Move Playhead Forward": "Avancer la tête de lecture",
-      "Move Playhead Backward": "Reculer la tête de lecture"
+      "Move Playhead Backward": "Reculer la tête de lecture",
+      "Missing Voices": "Voix manquantes",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "Ce projet utilise des voix qui ne sont pas installées sur cet appareil. Vous pouvez l'ouvrir tel quel ou choisir un remplacement.",
+      "Used by": "Utilisée par",
+      "Replace with": "Remplacer par",
+      "Keep original": "Conserver l'original",
+      "1 track": "1 piste",
+      "{} tracks": "{0} pistes",
+      "Open As Is": "Ouvrir tel quel",
+      "Replace and Open": "Remplacer et ouvrir"
     },
     "ja-jp": {
       "DNNI v4 signatures": "DNNI v4 署名",
@@ -7880,7 +7916,16 @@
       "Seek to Measure": "小節へシーク",
       "Destination (measure number)": "移動先（小節番号）",
       "Move Playhead Forward": "再生位置を前に進める",
-      "Move Playhead Backward": "再生位置を後ろに戻す"
+      "Move Playhead Backward": "再生位置を後ろに戻す",
+      "Missing Voices": "見つからないボイス",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "このプロジェクトには、このデバイスにインストールされていないボイスが使われています。そのまま開くか、置き換えるボイスを選択できます。",
+      "Used by": "使用トラック",
+      "Replace with": "置き換え先",
+      "Keep original": "元のボイスを保持",
+      "1 track": "1 トラック",
+      "{} tracks": "{0} トラック",
+      "Open As Is": "そのまま開く",
+      "Replace and Open": "置き換えて開く"
     },
     "ko-kr": {
       "DNNI v4 signatures": "DNNI v4 서명",
@@ -9431,7 +9476,16 @@
       "Seek to Measure": "마디로 이동",
       "Destination (measure number)": "이동 위치(마디 번호)",
       "Move Playhead Forward": "재생 헤드 앞으로 이동",
-      "Move Playhead Backward": "재생 헤드 뒤로 이동"
+      "Move Playhead Backward": "재생 헤드 뒤로 이동",
+      "Missing Voices": "누락된 음성",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "이 프로젝트는 이 기기에 설치되지 않은 음성을 사용합니다. 그대로 열거나 대체할 음성을 선택할 수 있습니다.",
+      "Used by": "사용 트랙",
+      "Replace with": "대체 음성",
+      "Keep original": "원래 음성 유지",
+      "1 track": "트랙 1개",
+      "{} tracks": "트랙 {0}개",
+      "Open As Is": "그대로 열기",
+      "Replace and Open": "대체 후 열기"
     },
     "pt-br": {
       "DNNI v4 signatures": "Assinaturas DNNI v4",
@@ -10982,7 +11036,16 @@
       "Seek to Measure": "Ir para o compasso",
       "Destination (measure number)": "Destino (número do compasso)",
       "Move Playhead Forward": "Avançar cursor de reprodução",
-      "Move Playhead Backward": "Retroceder cursor de reprodução"
+      "Move Playhead Backward": "Retroceder cursor de reprodução",
+      "Missing Voices": "Vozes ausentes",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "Este projeto usa vozes que não estão instaladas neste dispositivo. Você pode abri-lo como está ou escolher uma substituta.",
+      "Used by": "Usada por",
+      "Replace with": "Substituir por",
+      "Keep original": "Manter original",
+      "1 track": "1 faixa",
+      "{} tracks": "{0} faixas",
+      "Open As Is": "Abrir como está",
+      "Replace and Open": "Substituir e abrir"
     },
     "ru-ru": {
       "DNNI v4 signatures": "Подписи DNNI v4",
@@ -12533,7 +12596,16 @@
       "Seek to Measure": "Перейти к такту",
       "Destination (measure number)": "Назначение (номер такта)",
       "Move Playhead Forward": "Переместить курсор вперёд",
-      "Move Playhead Backward": "Переместить курсор назад"
+      "Move Playhead Backward": "Переместить курсор назад",
+      "Missing Voices": "Отсутствующие голоса",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "В этом проекте используются голоса, которые не установлены на этом устройстве. Можно открыть его как есть или выбрать замену.",
+      "Used by": "Используется",
+      "Replace with": "Заменить на",
+      "Keep original": "Оставить исходный",
+      "1 track": "Треков: 1",
+      "{} tracks": "Треков: {0}",
+      "Open As Is": "Открыть как есть",
+      "Replace and Open": "Заменить и открыть"
     },
     "vi-vn": {
       "DNNI v4 signatures": "Chữ ký DNNI v4",
@@ -14084,7 +14156,16 @@
       "Seek to Measure": "Đi tới ô nhịp",
       "Destination (measure number)": "Đích (số ô nhịp)",
       "Move Playhead Forward": "Di chuyển đầu phát tới trước",
-      "Move Playhead Backward": "Di chuyển đầu phát lùi lại"
+      "Move Playhead Backward": "Di chuyển đầu phát lùi lại",
+      "Missing Voices": "Thiếu giọng",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "Dự án này dùng giọng chưa được cài đặt trên thiết bị này. Bạn có thể mở nguyên trạng hoặc chọn giọng thay thế.",
+      "Used by": "Dùng bởi",
+      "Replace with": "Thay bằng",
+      "Keep original": "Giữ giọng gốc",
+      "1 track": "1 rãnh",
+      "{} tracks": "{0} rãnh",
+      "Open As Is": "Mở nguyên trạng",
+      "Replace and Open": "Thay thế và mở"
     },
     "zh-cn": {
       " · overlapping notes split into {} parts": " · 重叠音符拆出 {0} 条声部",
@@ -15657,7 +15738,16 @@
       "Seek to Measure": "跳转到小节",
       "Destination (measure number)": "目标位置（小节数）",
       "Move Playhead Forward": "向前移动播放指针",
-      "Move Playhead Backward": "向后移动播放指针"
+      "Move Playhead Backward": "向后移动播放指针",
+      "Missing Voices": "缺少歌声",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "此工程使用了本设备上未安装的歌声。你可以直接打开，或选择替换的歌声。",
+      "Used by": "使用音轨",
+      "Replace with": "替换为",
+      "Keep original": "保留原歌声",
+      "1 track": "1 条音轨",
+      "{} tracks": "{0} 条音轨",
+      "Open As Is": "直接打开",
+      "Replace and Open": "替换并打开"
     },
     "zh-tw": {
       " · overlapping notes split into {} parts": " · 重疊音符拆出 {0} 條聲部",
@@ -17230,7 +17320,16 @@
       "Seek to Measure": "跳轉到小節",
       "Destination (measure number)": "目標位置（小節數）",
       "Move Playhead Forward": "向前移動播放指標",
-      "Move Playhead Backward": "向後移動播放指標"
+      "Move Playhead Backward": "向後移動播放指標",
+      "Missing Voices": "缺少歌聲",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "此專案使用了本裝置上未安裝的歌聲。你可以直接開啟，或選擇替換的歌聲。",
+      "Used by": "使用音軌",
+      "Replace with": "替換為",
+      "Keep original": "保留原歌聲",
+      "1 track": "1 條音軌",
+      "{} tracks": "{0} 條音軌",
+      "Open As Is": "直接開啟",
+      "Replace and Open": "替換並開啟"
     },
     "en-us": {
       " · overlapping notes split into {} parts": " · overlapping notes split into {0} parts",
@@ -18801,7 +18900,16 @@
       "Seek to Measure": "Seek to Measure",
       "Destination (measure number)": "Destination (measure number)",
       "Move Playhead Forward": "Move Playhead Forward",
-      "Move Playhead Backward": "Move Playhead Backward"
+      "Move Playhead Backward": "Move Playhead Backward",
+      "Missing Voices": "Missing Voices",
+      "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.": "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.",
+      "Used by": "Used by",
+      "Replace with": "Replace with",
+      "Keep original": "Keep original",
+      "1 track": "1 track",
+      "{} tracks": "{0} tracks",
+      "Open As Is": "Open As Is",
+      "Replace and Open": "Replace and Open"
     }
   }
 }

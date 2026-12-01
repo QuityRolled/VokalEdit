@@ -57,8 +57,9 @@ pub(in crate::ui::piano) fn draw(app: &App, ui: &Ui, canvas: Rect) {
     }
     if let Some(Gesture::Anchor(gesture)) = &app.gesture
         && let Some(pointer) = ui.input(|input| input.pointer.interact_pos())
-        && let Some(rect) = gesture.selection_rect(pointer)
+        && let Some(rect) = gesture.selection_rect(app, canvas, pointer)
     {
+        let rect = rect.intersect(canvas);
         painter.rect_filled(rect, 0, accent(ui).gamma_multiply(0.12));
         painter.rect_stroke(rect, 0, Stroke::new(1.0, accent(ui)), StrokeKind::Inside);
     }

@@ -32,13 +32,35 @@ pub fn count_group_issues(notes: &[Note]) -> (usize, usize) {
     (short_silences, overlaps)
 }
 
-/// Returns `true` when any group in `project` exceeds the small-gap/overlap threshold
+fn vocal_group_ids(project: &Project) -> std::collections::HashSet<String> {
+    let mut ids = std::collections::HashSet::new();
+    for track in &project.tracks {
+        if track.is_instrumental() || track.is_instrument() {
+            continue;
+        }
+        ids.insert(track.main_group.uuid.clone());
+        for reference in track.references() {
+            ids.insert(reference.group_id.clone());
+        }
+    }
+    ids
+}
+
+/// Returns `true` when any vocal group in `project` exceeds the small-gap/overlap threshold
 /// (`short_silences + overlaps > notes.len() / 10`).
 pub fn project_needs_cleanup(project: &Project) -> bool {
+    let ids = vocal_group_ids(project);
     project
         .library
         .iter()
-        .chain(project.tracks.iter().map(|track| &track.main_group))
+        .filter(|group| ids.contains(&group.uuid))
+        .chain(
+            project
+                .tracks
+                .iter()
+                .filter(|track| !track.is_instrumental() && !track.is_instrument())
+                .map(|track| &track.main_group),
+        )
         .any(|group| {
             let (short_silences, overlaps) = count_group_issues(&group.notes);
             short_silences + overlaps > group.notes.len() / 10
@@ -46,13 +68,21 @@ pub fn project_needs_cleanup(project: &Project) -> bool {
 }
 
 /// Automatically trims overlapping notes and stretches notes across short silences
-/// (`<= IMPORT_SHORT_SILENCE`) in every group of `project`.
+/// (`<= IMPORT_SHORT_SILENCE`) in every vocal group of `project`.
 pub fn cleanup_project(project: &mut Project) -> usize {
+    let ids = vocal_group_ids(project);
     let mut changed = 0;
     for group in project
         .library
         .iter_mut()
-        .chain(project.tracks.iter_mut().map(|track| &mut track.main_group))
+        .filter(|group| ids.contains(&group.uuid))
+        .chain(
+            project
+                .tracks
+                .iter_mut()
+                .filter(|track| !track.is_instrumental() && !track.is_instrument())
+                .map(|track| &mut track.main_group),
+        )
     {
         changed += cleanup_group(group, IMPORT_SHORT_SILENCE);
     }
@@ -181,5 +211,36 @@ mod tests {
         assert_eq!(editor.notes()[0].duration, QUARTER);
         editor.undo();
         assert_eq!(editor.notes()[0].duration, QUARTER - QUARTER / 8);
+    }
+
+    #[test]
+    fn skips_polyphonic_instrument_tracks_and_keeps_vocal_library_groups() {
+        let mut project = Project::default();
+        project.tracks[0].instrument = Some(crate::model::InstrumentTrack::default());
+        for i in 0..4 {
+            project.tracks[0]
+                .main_group
+                .notes
+                .push(Note::new(0, QUARTER, 60 + i));
+        }
+        assert!(!project_needs_cleanup(&project));
+
+        let mut vocal_group = Group::new("vocal");
+        let step = QUARTER;
+        let gap = QUARTER / 16;
+        for i in 0..4 {
+            vocal_group
+                .notes
+                .push(Note::new(i as i64 * step, step - gap, 64));
+        }
+        let mut vocal_track = crate::model::Track::new(1);
+        let group_ref = crate::model::GroupRef::new(&vocal_group, -1);
+        vocal_track.groups.push(group_ref);
+        project.library.push(vocal_group);
+        project.tracks.push(vocal_track);
+
+        assert!(project_needs_cleanup(&project));
+        assert_eq!(cleanup_project(&mut project), 3);
+        assert!(!project_needs_cleanup(&project));
     }
 }

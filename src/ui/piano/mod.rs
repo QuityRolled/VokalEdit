@@ -16,7 +16,6 @@ mod silence_indicators;
 mod toolbar;
 use crate::model::*;
 pub use canvas::show;
-use eframe::egui::Pos2;
 pub use keyboard::{KeyboardAudition, begin_keyboard_frame, cancel_audition, end_keyboard_frame};
 pub use pitch_anchor::{
     AnchorSelection, anchor_delete, anchor_keyboard, anchor_select_all, end_anchor_frame,
@@ -63,19 +62,21 @@ pub enum Gesture {
     Anchor(Box<pitch_anchor::AnchorGesture>),
     Pitch(Box<pitch_edit::PitchGesture>),
     Notes {
-        origin: Pos2,
+        origin_beat: f64,
+        origin_pitch: f32,
         notes: Vec<Note>,
         kind: NoteDrag,
         anchor: i64,
         movement: Option<Box<crate::editor::note_movement::NoteMovement>>,
     },
     Create {
-        origin: Pos2,
+        origin_beat: f64,
         id: EntityId,
         onset: i64,
     },
     Select {
-        origin: Pos2,
+        origin_beat: f64,
+        origin_pitch: f32,
         initial: BTreeSet<EntityId>,
     },
     Parameter {
