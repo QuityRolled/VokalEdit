@@ -87,6 +87,7 @@ pub struct F0PostRestSplit {
 #[derive(Clone, Debug)]
 pub struct PreparedPhrase {
     pub sv1_controls: Option<super::sv1::Sv1Controls>,
+    pub sv1_features: crate::synthesis::voice::Sv1VoiceFeatures,
     pub(crate) provider_source: Vec<ScoreNote>,
     pub experimental_dds_expression:bool,
     pub experimental_style_range: Option<(f32,f32)>,
@@ -134,6 +135,16 @@ impl ExplicitScore {
         duration_tree: &PreparedTree,
         family: VoiceFamily,
         default_language: &str,
+    ) -> Result<PreparedPhrase> {
+        self.prepare_with_sv1_vibmod(duration_tree, family, default_language, true)
+    }
+
+    pub(crate) fn prepare_with_sv1_vibmod(
+        &self,
+        duration_tree: &PreparedTree,
+        family: VoiceFamily,
+        default_language: &str,
+        sv1_f0_vibmod: bool,
     ) -> Result<PreparedPhrase> {
         if let Some(modes) = &self.vocal_modes {
             if !modes.is_empty() && !matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
@@ -273,9 +284,17 @@ impl ExplicitScore {
             phone_sources[record][phone].map(|source_id|(source_id,source[record].phones[phone].token.clone()))));
         let unison_notes = notes.clone();
         super::records::link_sustains(&mut records, &notes, family)?;
-        super::records::redistribute_onsets(duration_tree, &mut records, &mut notes,&mut phone_sources, family)?;
+        super::records::redistribute_onsets_with_sv1_vibmod(
+            duration_tree,
+            &mut records,
+            &mut notes,
+            &mut phone_sources,
+            family,
+            sv1_f0_vibmod,
+        )?;
         Ok(PreparedPhrase {
             sv1_controls: None,
+            sv1_features: Default::default(),
             provider_source: source.clone(),
             experimental_dds_expression:false,
             experimental_style_range: None,

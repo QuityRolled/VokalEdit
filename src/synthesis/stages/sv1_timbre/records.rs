@@ -113,6 +113,30 @@ fn native_controls(seed: u32, expression: f32) -> [f32; 3] {
         let shape = if factor < 0.5 { factor + factor } else { 0.995 };
         [shape.max(0.5), (factor * 0.5).clamp(0.0, 1.0), 1.0 - (factor - 1.0).max(0.0)]
     } else {
-        [0.995, factor.min(1.0), (0.2_f64 - f64::from(factor - 1.0) * 0.2) as f32]
+        [0.995, factor.clamp(0.0, 1.0), (0.2_f64 - f64::from(factor - 1.0) * 0.2) as f32]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::native_controls;
+
+    fn assert_close(actual: [f32; 3], expected: [f32; 3]) {
+        for (a, e) in actual.into_iter().zip(expected) {
+            assert!((a - e).abs() < 1e-6, "expected {expected:?}, got {actual:?}");
+        }
+    }
+
+    #[test]
+    fn native_controls_clamp_source_temp_and_preserve_guidance() {
+        assert_close(native_controls(0, 0.0), [0.995, 0.5, 1.0]);
+        assert_close(native_controls(0, 0.5), [0.995, 0.75, 0.5]);
+        assert_close(native_controls(0, -0.8), [0.5, 0.1, 1.0]);
+        assert_close(native_controls(0, -1.5), [0.5, 0.0, 1.0]);
+
+        assert_close(native_controls(42, 0.0), [0.995, 1.0, 0.2]);
+        assert_close(native_controls(42, -0.4), [0.995, 0.6, 0.28]);
+        assert_close(native_controls(42, -1.5), [0.995, 0.0, 0.5]);
+        assert_close(native_controls(42, 0.5), [0.995, 1.0, 0.1]);
     }
 }

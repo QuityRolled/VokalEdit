@@ -160,6 +160,7 @@ impl VoiceInventory {
                 shared_duration::attach(&mut voice)?;
                 Ok(Arc::new(voice.with_vocoder_override(self.vocoder_override.clone())
                 .with_acoustic_version(&configuration.version)
+                .with_sv1_features(configuration.sv1_features.clone())
                 .with_vocal_modes(Some(configuration.vocal_mode_names().to_vec()))?))
             })
             .clone()

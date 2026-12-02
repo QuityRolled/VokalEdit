@@ -64,6 +64,7 @@ impl<'a> Frontend<'a> {
         })
     }
 
+    #[allow(dead_code)]
     pub fn encode(
         &self,
         notes: &[FrontendNote],
@@ -72,9 +73,28 @@ impl<'a> Frontend<'a> {
         transpose: f32,
         contract: Contract,
     ) -> Result<Encoded> {
+        self.encode_with_sv1(notes, phones, phone_frames, transpose, contract, None)
+    }
+
+    pub fn encode_with_sv1(
+        &self,
+        notes: &[FrontendNote],
+        phones: &[TimedPhone],
+        phone_frames: &[usize],
+        transpose: f32,
+        contract: Contract,
+        sv1_context: Option<(&[String], bool)>,
+    ) -> Result<Encoded> {
         if phone_frames.len() != phones.len() {
             return Err(VoiceError::new(
                 "Compatible F0 phone timings differ from its phone records",
+            ));
+        }
+        if let Some((languages, _)) = sv1_context
+            && languages.len() != notes.len()
+        {
+            return Err(VoiceError::new(
+                "SV1 F0 note languages differ from its note count",
             ));
         }
         let mut rows = Sequence::zeros(notes.len(), 10)?;
@@ -89,17 +109,9 @@ impl<'a> Frontend<'a> {
                     "Invalid DDS F0 note kind or pitch",
                 ));
             }
-            if matches!(contract, Contract::Native { .. })
-                && note.tag.as_ref().is_some_and(|tag| !tag.is_empty())
-            {
-                return Err(VoiceError::new(
-                    "Native DDS F0 special-mode note tags are not supported",
-                ));
-            }
             let row = &mut rows.values[index * 10..(index + 1) * 10];
             let breath = note.phones.first().is_some_and(|phone| phone == "br")
                 && match contract {
-
                     Contract::Compatible => true,
                     Contract::Native { .. } => note.phones.len() == 1,
                 };
@@ -108,17 +120,8 @@ impl<'a> Frontend<'a> {
             row[1] = f32::from(note.kind == 2);
             row[2] = pitch;
             row[3] = (duration + 0.001).min(5.0).ln() as f32;
-            let tones_enabled = match contract {
-                Contract::Compatible => {
-
-                    row[4] = f32::from(note.flag);
-                    true
-                }
-                Contract::Native { .. } => {
-
-                    false
-                }
-            };
+            row[4] = f32::from(note.flag);
+            let tones_enabled = tones_enabled(contract, sv1_context, index);
             if tones_enabled
                 && let Some(tag) = note.tag.as_deref()
                 && let Some(tone) = ["1", "2", "3", "4", "5"]
@@ -207,4 +210,28 @@ fn frame(value: f64) -> Result<usize> {
 
 fn error(error: impl std::fmt::Display) -> VoiceError {
     VoiceError::new(error.to_string())
+}
+
+fn tones_enabled(contract: Contract, sv1_context: Option<(&[String], bool)>, index: usize) -> bool {
+    match contract {
+        Contract::Compatible => true,
+        Contract::Native { .. } => {
+            sv1_context.is_some_and(|(languages, hdvm)| hdvm && languages[index].contains("mandarin"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sv1_mandarin_tones_require_hdvm_and_mandarin_language() {
+        let langs = ["mandarin-xsampa".to_owned(), "japanese-romaji".to_owned()];
+        assert!(tones_enabled(Contract::Compatible, None, 0));
+        assert!(!tones_enabled(Contract::Native { enhancement: 0.0 }, None, 0));
+        assert!(!tones_enabled(Contract::Native { enhancement: 0.0 }, Some((&langs, false)), 0));
+        assert!(tones_enabled(Contract::Native { enhancement: 0.0 }, Some((&langs, true)), 0));
+        assert!(!tones_enabled(Contract::Native { enhancement: 0.0 }, Some((&langs, true)), 1));
+    }
 }

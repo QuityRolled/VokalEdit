@@ -53,6 +53,7 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
     let mut metadata = BTreeMap::new();
     let mut metadata_bytes = 0usize;
     let mut models = BTreeMap::new();
+    let mut best_f0_rank = 0u8;
     for index in 0..archive.records.len() {
         let key = archive.records[index].key.clone();
         if key.starts_with(b".") || key == b"f0model-configs" {
@@ -65,7 +66,21 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
                 String::from_utf8(value)
                     .map_err(|_| VoiceError::new("SV1 public metadata value is not UTF-8"))?,
             );
-        } else if key == b"f0model-dds" || model_key(&key) {
+        } else if let Some(rank) = f0_dds_rank(&key) {
+            let header = archive.prefix(index, 28)?;
+            if embedded::root_type(&header)? != types::F0_WRAPPER_TYPE_ID {
+                return Err(VoiceError::new("不支持的 SV1 模型类型"));
+            }
+            if rank == best_f0_rank {
+                return Err(VoiceError::new(
+                    "SV1 model resources have ambiguous stage roles",
+                ));
+            }
+            if rank > best_f0_rank {
+                best_f0_rank = rank;
+                models.insert("f0", index);
+            }
+        } else if model_key(&key) {
             let header = archive.prefix(index, 28)?;
             let role = match embedded::root_type(&header)? {
                 types::DURATION_TYPE_ID => "duration",
@@ -74,7 +89,7 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
                 types::VOCODER_TYPE_ID => "vocoder",
                 _ => return Err(VoiceError::new("不支持的 SV1 模型类型")),
             };
-            if (key == b"f0model-dds") != (role == "f0") || models.insert(role, index).is_some() {
+            if role == "f0" || models.insert(role, index).is_some() {
                 return Err(VoiceError::new(
                     "SV1 model resources have ambiguous stage roles",
                 ));
@@ -100,8 +115,29 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
     })
 }
 
+fn f0_dds_rank(key: &[u8]) -> Option<u8> {
+    match key {
+        b"f0model-dds3" => Some(3),
+        b"f0model-dds2" => Some(2),
+        b"f0model-dds" => Some(1),
+        _ => None,
+    }
+}
+
 fn model_key(key: &[u8]) -> bool {
     key.len() == 29
         && key.starts_with(&[0xb3, 0xd8, 0x12, 0x6b, 0x21, 0x18, 0x3f, 0x76])
         && key.ends_with(&[0x06, 0x25, 0x88, 0x49, 0xbd])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::f0_dds_rank;
+
+    #[test]
+    fn dds_f0_keys_prefer_highest_generation() {
+        assert!(f0_dds_rank(b"f0model-dds3") > f0_dds_rank(b"f0model-dds2"));
+        assert!(f0_dds_rank(b"f0model-dds2") > f0_dds_rank(b"f0model-dds"));
+        assert_eq!(f0_dds_rank(b"f0model-g5"), None);
+    }
 }

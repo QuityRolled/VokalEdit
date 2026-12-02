@@ -18,7 +18,7 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
     let selection = app.editor.performance_selection();
     let selected = selection.as_ref().ok().and_then(Option::as_ref);
     let enabled = editable(app, ui) && selected.is_some();
-    let native_voice = uses_native_voice(app);
+    let rap_supported = supports_rap(app);
     let mode = selected.map_or(Some(NoteMode::Singing), |selection| selection.mode);
     let clicked = ui
         .add_enabled_ui(enabled, |ui| {
@@ -37,7 +37,7 @@ pub(super) fn mode(app: &mut App, ui: &mut Ui) {
                     ),
                 )
                 .shrink(3.0);
-                let supported = value != NoteMode::Rap || !native_voice;
+                let supported = value != NoteMode::Rap || rap_supported;
                 let mut button_ui = ui.new_child(UiBuilder::new().max_rect(half));
                 if !supported {
                     button_ui.disable();
@@ -106,6 +106,7 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
     ];
     let mixed = selected.is_some_and(|s| s.expression_x.is_none() || s.expression_y.is_none());
     let native_voice = uses_native_voice(app);
+    let rap_supported = supports_rap(app);
     let response = ui
         .add_enabled_ui(enabled && !native_voice, |ui| {
             widgets::expression(ui, &mut value, mixed)
@@ -132,8 +133,8 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
     }
     if let Some(selection) = selected.filter(|selection| selection.mode != Some(NoteMode::Singing))
     {
-        rap::show(app, ui, selection, enabled && !native_voice);
-        if native_voice {
+        rap::show(app, ui, selection, enabled && rap_supported);
+        if !rap_supported {
             ui.weak(crate::i18n::t("此声库暂不支持说唱模式"));
         }
     }
@@ -189,6 +190,26 @@ fn uses_native_voice(app: &App) -> bool {
     app.voice_selection()
         .and_then(|voice| app.synthesis.library.entry(&voice))
         .is_some_and(|entry| matches!(entry.family,Some(VoiceFamily::Sv1|VoiceFamily::R1Std|VoiceFamily::R2Std)))
+}
+
+fn supports_rap(app: &App) -> bool {
+    let Some(entry) = app
+        .voice_selection()
+        .and_then(|voice| app.synthesis.library.entry(&voice))
+    else {
+        return true;
+    };
+    match entry.family {
+        Some(VoiceFamily::R1Std | VoiceFamily::R2Std) => false,
+        Some(VoiceFamily::Sv1) => app
+            .voice_inventory()
+            .and_then(|inventory| inventory.configuration.as_ref())
+            .is_some_and(|configuration| {
+                !configuration.sv1_features.rap_languages.is_empty()
+                    || configuration.sv1_features.musical_preference == "rap"
+            }),
+        _ => true,
+    }
 }
 
 fn normalize_expression(value: f64) -> f64 {

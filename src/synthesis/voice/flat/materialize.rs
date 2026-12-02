@@ -35,7 +35,8 @@ pub(super) fn prepare(profile:&Profile)->Result<PreparedVoice> {
         let tree=PreparedTree::prepare_records(ordered,matches!(role,"f0"|"timbre"|"vocoder"))?;
         files.push(PreparedFile {name:path.file_name().unwrap_or_default().to_string_lossy().into_owned(),trees:vec![PreparedModel{role,tree:Arc::new(tree)}]});
     }
-    Ok(PreparedVoice::new(files,VoiceFamily::Sv1,profile.configuration.f0_enhancement,Vec::new()))
+    Ok(PreparedVoice::new(files,VoiceFamily::Sv1,profile.configuration.f0_enhancement,Vec::new())
+        .with_sv1_features(profile.configuration.sv1_features.clone()))
 }
 
 fn field<'a>(profile:&'a Profile,current:&str,legacy:&str)->Option<&'a str> {

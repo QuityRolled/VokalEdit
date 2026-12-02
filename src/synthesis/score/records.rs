@@ -25,12 +25,13 @@ pub(super) fn link_sustains(
     Ok(())
 }
 
-pub(super) fn redistribute_onsets(
+pub(super) fn redistribute_onsets_with_sv1_vibmod(
     tree: &PreparedTree,
     records: &mut [DurationRecord],
     notes: &mut [FrontendNote],
     phone_sources:&mut [Vec<Option<super::PhoneSource>>],
     family: VoiceFamily,
+    sv1_f0_vibmod: bool,
 ) -> Result<()> {
     if records.len() != notes.len() || records.len()!=phone_sources.len() {
         return Err(VoiceError::new(
@@ -40,29 +41,17 @@ pub(super) fn redistribute_onsets(
 
     let mut prefixes = Vec::with_capacity(records.len());
     for record in records.iter() {
-        let mut first_core = None;
-        for (index, phone) in record.phones.iter().enumerate() {
-            let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token,phone.xsampa)?;
-            let core = match family {
-                VoiceFamily::R1Std | VoiceFamily::R2Std => return Err(VoiceError::new("STD banks use their own phoneme allocation")),
-
-                VoiceFamily::Sv1 => {
-                    matches!(resolved.source_class, Some("vowel" | "diphthong"))
-                }
-
-                VoiceFamily::Sv2Compatible | VoiceFamily::Sv2 => {
-                    matches!(phone.token.as_str(), "sil" | "pau")
-                        || matches!(
-                            resolved.source_class,
-                            Some("vowel" | "diphthong" | "silence" | "breath")
-                        )
-                }
-            };
-            if core && first_core.is_none() {
-                first_core = Some(index);
-            }
-        }
-        prefixes.push(first_core.unwrap_or(0));
+        let classes = record
+            .phones
+            .iter()
+            .map(|phone| -> Result<(Option<&str>, bool)> {
+                let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token, phone.xsampa)?;
+                let sv2_break = matches!(phone.token.as_str(), "sil" | "pau")
+                    || matches!(resolved.source_class, Some("silence" | "breath"));
+                Ok((resolved.source_class, sv2_break))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        prefixes.push(onset_prefix_len(&classes, family, sv1_f0_vibmod));
     }
 
     let mut previous: Option<usize> = None;
@@ -84,6 +73,10 @@ pub(super) fn redistribute_onsets(
         previous = Some(index);
     }
 
+    if matches!(family, VoiceFamily::R1Std | VoiceFamily::R2Std) {
+        return Err(VoiceError::new("STD banks use their own phoneme allocation"));
+    }
+
     for (record, note) in records.iter().zip(notes) {
         note.phones = record
             .phones
@@ -94,11 +87,58 @@ pub(super) fn redistribute_onsets(
     Ok(())
 }
 
+fn onset_prefix_len(
+    classes: &[(Option<&str>, bool)],
+    family: VoiceFamily,
+    sv1_f0_vibmod: bool,
+) -> usize {
+    let mut has_core = false;
+    let mut first_stop = None;
+    for (index, &(source_class, sv2_break)) in classes.iter().enumerate() {
+        let vowel = matches!(source_class, Some("vowel" | "diphthong"));
+        let core = match family {
+            VoiceFamily::Sv1 | VoiceFamily::R1Std | VoiceFamily::R2Std => vowel,
+            VoiceFamily::Sv2Compatible | VoiceFamily::Sv2 => vowel || sv2_break,
+        };
+        let stop = core
+            || (family == VoiceFamily::Sv1
+                && !sv1_f0_vibmod
+                && index > 0
+                && source_class == Some("semivowel"));
+        if core {
+            has_core = true;
+        }
+        if stop && first_stop.is_none() {
+            first_stop = Some(index);
+        }
+    }
+    if has_core {
+        first_stop.unwrap_or(0)
+    } else {
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::NotePerformance;
     use crate::synthesis::stages::duration::{DurationNote, ExplicitPhone};
+
+    #[test]
+    fn sv1_onset_redistribution_stops_on_medial_semivowel_without_vibmod() {
+        let classes = [
+            (Some("stop"), false),
+            (Some("semivowel"), false),
+            (Some("vowel"), false),
+        ];
+        assert_eq!(onset_prefix_len(&classes, VoiceFamily::Sv1, false), 1);
+        assert_eq!(onset_prefix_len(&classes, VoiceFamily::Sv1, true), 2);
+        let initial_glide = [(Some("semivowel"), false), (Some("vowel"), false)];
+        assert_eq!(onset_prefix_len(&initial_glide, VoiceFamily::Sv1, false), 1);
+        let no_vowel = [(Some("stop"), false), (Some("semivowel"), false)];
+        assert_eq!(onset_prefix_len(&no_vowel, VoiceFamily::Sv1, false), 0);
+    }
 
     #[test]
     fn link_sustains_preserves_unrounded_seconds_for_sv1() {

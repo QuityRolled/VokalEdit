@@ -15,6 +15,30 @@ pub fn prepare_owner(
     duration_tree: &PreparedTree,
     family: VoiceFamily,
 ) -> Result<PreparedPhrase> {
+    prepare_owner_with_features(input, lexicon, duration_tree, family, None)
+}
+
+pub fn prepare_owner_for_voice(
+    input: &OwnerInput,
+    lexicon: &LyricFrontend,
+    voice: &crate::synthesis::voice::PreparedVoice,
+) -> Result<PreparedPhrase> {
+    prepare_owner_with_features(
+        input,
+        lexicon,
+        voice.phoneme_model()?,
+        voice.family,
+        Some(&voice.sv1_features),
+    )
+}
+
+fn prepare_owner_with_features(
+    input: &OwnerInput,
+    lexicon: &LyricFrontend,
+    duration_tree: &PreparedTree,
+    family: VoiceFamily,
+    sv1_features: Option<&crate::synthesis::voice::Sv1VoiceFeatures>,
+) -> Result<PreparedPhrase> {
     let mut clean=input.clone();
     if family == VoiceFamily::Sv1 {
         super::sv1::inherit_voice_properties(&mut clean.voice);
@@ -55,8 +79,12 @@ pub fn prepare_owner(
             }
         }
     }
+    let sv1_f0_vibmod = sv1_features.map_or(true, |features| features.f0_vibmod);
     let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
-        .prepare(duration_tree, family, lexicon.default_language_key())?;
+        .prepare_with_sv1_vibmod(duration_tree, family, lexicon.default_language_key(), sv1_f0_vibmod)?;
+    if let Some(features) = sv1_features {
+        phrase.sv1_features = features.clone();
+    }
     phrase.pitch_controls = super::PreparedPitchControls::new(&clean, family == VoiceFamily::Sv1)?;
     if family == VoiceFamily::Sv1 {
         phrase.sv1_controls = Some(super::sv1::Sv1Controls::new(input, &phrase)?);
@@ -99,7 +127,16 @@ impl ExplicitScore {
         family: VoiceFamily,
     ) -> Result<Self> {
         let local_errors=crate::synthesis::plan::note_issues::for_input(input);
-        let clean=crate::synthesis::plan::note_issues::muted(input,&local_errors);
+        let mut clean=crate::synthesis::plan::note_issues::muted(input,&local_errors);
+        // Edits this voice cannot use fail their own note, not the whole group.
+        let mut note_failures = std::collections::BTreeMap::new();
+        for note in &mut clean.notes {
+            if !options::muted(&note.attributes)?
+                && let Some(message) = options::strip_unsupported(note, family)?
+            {
+                note_failures.insert(note.id, message);
+            }
+        }
         let input=&clean;
         options::validate_owner(input, family)?;
         validate_tempo(&input.tempo)?;
@@ -110,7 +147,6 @@ impl ExplicitScore {
             if options::muted(&note.attributes)? {
                 continue;
             }
-            options::validate_note(note, family)?;
             if note.duration <= 0 {
                 return Err(VoiceError::new(format!(
                     "Note {} has non-positive duration",
@@ -243,8 +279,8 @@ impl ExplicitScore {
             for (part_index, tokens) in syllables.into_iter().enumerate() {
                 score.notes.push(ScoreNote {
                     source_note_id: Some(note.id),
-                    note_error: error.clone(),
-                    retake_seeds: Some(super::retakes::note_seeds(note, family)?),
+                    note_error: error.clone().or_else(|| note_failures.get(&note.id).cloned()),
+                    retake_seeds: Some(super::retakes::note_seeds(note, &input.voice.instance_options, family)?),
                     performance,
                     duration_seconds,
                     pitch,

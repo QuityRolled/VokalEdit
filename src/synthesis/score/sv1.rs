@@ -41,27 +41,34 @@ pub struct Sv1Controls {
     pub phone_strengths: Vec<f32>,
     pub phone_alternatives: Vec<u32>,
     pub pitch_expression: Vec<f32>,
+    pub group_pitch_enhancement: Option<f32>,
+    pub pitch_enhancement_deltas: Vec<f32>,
     pub timbre_expression: Vec<f32>,
 }
 
 impl Sv1Controls {
     pub(super) fn new(input: &OwnerInput, phrase: &PreparedPhrase) -> Result<Self> {
         let notes: BTreeMap<_, _> = input.notes.iter().map(|note| (note.id, note)).collect();
+        let group_pitch = retakes::legacy_option(Some(&input.voice.instance_options), "pitchTakes")?;
         let mut controls = Self {
             duration_scales: Vec::new(),
             phone_strengths: Vec::new(),
             phone_alternatives: Vec::new(),
             pitch_expression: Vec::with_capacity(phrase.notes.len()),
+            group_pitch_enhancement: group_pitch.enhancement,
+            pitch_enhancement_deltas: Vec::with_capacity(phrase.notes.len()),
             timbre_expression: Vec::with_capacity(phrase.notes.len()),
         };
         for source in &phrase.source_note_ids {
             let note = source.and_then(|id| notes.get(&id).copied());
-            controls
-                .pitch_expression
-                .push(retakes::legacy_note(note, "pitchTakes")?.expression);
-            controls
-                .timbre_expression
-                .push(retakes::legacy_note(note, "timbreTakes")?.expression);
+            // An invalid retake list already failed its own note when the score was built
+            // (see `options::strip_unsupported`); that note renders without it.
+            let note_pitch = retakes::legacy_note(note, "pitchTakes").unwrap_or_default();
+            controls.pitch_expression.push(note_pitch.expression + group_pitch.expression);
+            controls.pitch_enhancement_deltas.push(note_pitch.enhancement.unwrap_or(0.0));
+            controls.timbre_expression.push(
+                retakes::legacy_note(note, "timbreTakes").map_or(0.0, |take| take.expression),
+            );
         }
         for sources in &phrase.phone_sources {
             for source in sources {
@@ -77,6 +84,15 @@ impl Sv1Controls {
             }
         }
         Ok(controls)
+    }
+
+    pub fn f0_enhancements(&self, default_enhancement: f32) -> Vec<f32> {
+        let base = self.group_pitch_enhancement.unwrap_or(default_enhancement);
+        let base = if base.is_finite() { f64::from(base) } else { 0.0 };
+        self.pitch_enhancement_deltas
+            .iter()
+            .map(|&delta| (base + f64::from(delta)).clamp(0.0, 1.0) as f32)
+            .collect()
     }
 
     pub fn acoustic_factors(&self, notes: impl Iterator<Item = usize>) -> Result<Vec<f32>> {
@@ -135,4 +151,30 @@ pub(super) fn validate_array(name: &str, value: &Value) -> bool {
                 })
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Sv1Controls;
+
+    #[test]
+    fn f0_enhancements_combine_voice_group_and_note_deltas() {
+        let controls = Sv1Controls {
+            duration_scales: Vec::new(),
+            phone_strengths: Vec::new(),
+            phone_alternatives: Vec::new(),
+            pitch_expression: vec![0.0, 0.2, -1.2],
+            group_pitch_enhancement: None,
+            pitch_enhancement_deltas: vec![0.0, -1.0, -0.35, 0.5],
+            timbre_expression: Vec::new(),
+        };
+        assert_eq!(controls.f0_enhancements(1.0), vec![1.0, 0.0, 0.65, 1.0]);
+
+        let mut with_group = controls;
+        with_group.group_pitch_enhancement = Some(0.4);
+        let actual = with_group.f0_enhancements(1.0);
+        for (got, expected) in actual.into_iter().zip([0.4, 0.0, 0.05, 0.9]) {
+            assert!((got - expected).abs() < 1e-6, "got {got}, expected {expected}");
+        }
+    }
 }

@@ -144,6 +144,10 @@ pub fn load_materialized_flat(manifest_path: &Path) -> Result<PreparedVoice> {
         });
     }
     let mut voice = PreparedVoice::new(files, VoiceFamily::Sv1, Some(manifest.f0_enhancement), Vec::new())
+        .with_sv1_features(super::Sv1VoiceFeatures {
+            f0_vibmod: true,
+            ..Default::default()
+        })
         .with_dds_half_precision_language(matches!(manifest.language_storage, LanguageStorage::Float16))?;
     let tree=voice.model("timbre")?;
     let node=tree.node(tree.root_index())?.children[1];
@@ -165,7 +169,12 @@ pub(super) fn metadata(path:&Path)->Result<super::config::VoiceConfiguration> {
 }
 
 pub(super) fn is_manifest(path:&Path)->bool {
-    path.file_name().is_some_and(|s|s.eq_ignore_ascii_case("manifest.json")) && path.is_file()
+    if !path.file_name().is_some_and(|s|s.eq_ignore_ascii_case("manifest.json")) || !path.is_file() {
+        return false;
+    }
+    read_bounded(path, MAX_MANIFEST_BYTES).ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|value| value.get("format").and_then(serde_json::Value::as_str) == Some("svflat-original-materialized-dds-v1"))
 }
 
 #[cfg(test)]

@@ -136,6 +136,7 @@ mod tests {
         // Verify global seat offset multiplies retake seeds uniquely per split track.
         let mut phrase = PreparedPhrase {
             sv1_controls: None,
+            sv1_features: Default::default(),
             provider_source: Vec::new(),
             experimental_dds_expression: false,
             experimental_style_range: None,

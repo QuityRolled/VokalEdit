@@ -1,7 +1,7 @@
 mod context;
 pub(crate) mod legato;
 mod automation;
-mod lyrics;
+pub(in crate::synthesis) mod lyrics;
 mod options;
 mod owner;
 mod model_phones;
@@ -10,7 +10,7 @@ mod pitch;
 mod saved_pitch;
 mod imported_expression;
 pub mod sv1;
-mod pronunciation;
+pub(in crate::synthesis) mod pronunciation;
 mod records;
 pub mod phonemes;
 mod retakes;
@@ -18,7 +18,7 @@ mod types;
 mod voice_binding;
 
 pub use lyrics::LyricFrontend;
-pub use owner::prepare_owner;
+pub use owner::{prepare_owner, prepare_owner_for_voice};
 pub use performance::PreparedPerformanceControls;
 pub use pitch::PreparedPitchControls;
 pub use automation::PreparedAutomation;

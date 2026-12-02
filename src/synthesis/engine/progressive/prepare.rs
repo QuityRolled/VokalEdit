@@ -20,7 +20,7 @@ pub fn prepare(
     mut checkpoint: impl FnMut(RenderStage) -> Result<()>,
 ) -> Result<PreparedRender> {
     voice.require_vocoder_override(input.experiments.settings.r2_vocoder)?;
-    let mut phrase = score::prepare_owner(input, lexicon, voice.phoneme_model()?, voice.family)?;
+    let mut phrase = score::prepare_owner_for_voice(input, lexicon, voice)?;
     super::super::experimental::prepare_modes(voice,input,&mut phrase)?;
     let experimental=super::super::experimental::needs_complete(input,voice.family)?;
     if experimental || !voice.speakers.is_empty() || phrase.unison.count>1 {

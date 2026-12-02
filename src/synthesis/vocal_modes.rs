@@ -12,6 +12,7 @@ pub struct VocalModeCoefficients {
     origin_seconds: f64,
     normalization:Vec<(String,f32)>,
     experimental_range:Option<(f32,f32)>,
+    sv1_style_shaping: bool,
 }
 
 pub fn validate_public(controls: &PublicModeMap) -> Result<()> {
@@ -72,7 +73,7 @@ fn resolve_registered_with_range(controls:&PublicModeMap,catalogue:&[String],ran
             secondary_timbre: percent(control.timbre),
         });
     }
-    Ok(VocalModeCoefficients { values, automation:None, origin_seconds:0.0,normalization:Vec::new(),experimental_range:range })
+    Ok(VocalModeCoefficients { values, automation:None, origin_seconds:0.0,normalization:Vec::new(),experimental_range:range,sv1_style_shaping:false })
 }
 
 pub fn for_phrase(voice:&PreparedVoice, phrase:&crate::synthesis::score::PreparedPhrase)
@@ -93,6 +94,7 @@ pub fn for_phrase(voice:&PreparedVoice, phrase:&crate::synthesis::score::Prepare
         coefficients.origin_seconds=phrase.start_seconds;
     }
     if let Some(coefficients)=&mut coefficients {
+        coefficients.sv1_style_shaping = voice.family == VoiceFamily::Sv1;
         let tree=voice.model("timbre")?;
         let node=tree.node(tree.root_index())?.children[1];
         let node=crate::synthesis::voice::speakers::style(tree,node,voice.speaker)?;
@@ -108,9 +110,14 @@ pub fn for_phrase(voice:&PreparedVoice, phrase:&crate::synthesis::score::Prepare
 
 impl VocalModeCoefficients {
     pub fn normalization_at(&self,frame:usize)->f32 {
+        let mut weights:Vec<f32>=self.normalization.iter()
+            .map(|(name,_)|self.at(name,self.values.get(name).map_or(0.0,|v|v.secondary_timbre),frame,"timbre"))
+            .collect();
+        if self.sv1_style_shaping {
+            shape_sv1_weights(&mut weights);
+        }
         let mut logarithm=0.0_f32;
-        for (name,coefficient) in &self.normalization {
-            let value=self.at(name,self.values.get(name).map_or(0.0,|v|v.secondary_timbre),frame,"timbre");
+        for (value,(_,coefficient)) in weights.into_iter().zip(&self.normalization) {
             logarithm+=value*coefficient;
         }
         logarithm.exp().max(0.000_01)
@@ -132,18 +139,52 @@ impl VocalModeCoefficients {
         }
     }
     pub fn pitch_weights_at(&self,names:&[String],frame:usize)->Vec<f32> {
-        names.iter().map(|name|self.at(name,self.values.get(name).map_or(0.0,|v|v.pitch),frame,"pitch")).collect()
+        let mut out:Vec<f32>=names.iter().map(|name|self.at(name,self.values.get(name).map_or(0.0,|v|v.pitch),frame,"pitch")).collect();
+        if self.sv1_style_shaping {
+            shape_sv1_weights(&mut out);
+        }
+        out
     }
     pub fn weights_at(&self,names:&[String],primary:bool,frame:usize)->Vec<f32> {
-        names.iter().map(|name|self.at(name,self.values.get(name).map_or(0.0,|v|
-            if primary {v.primary_ppg}else{v.secondary_timbre}),frame,if primary {"pronunciation"}else{"timbre"})).collect()
+        let mut out:Vec<f32>=names.iter().map(|name|self.at(name,self.values.get(name).map_or(0.0,|v|
+            if primary {v.primary_ppg}else{v.secondary_timbre}),frame,if primary {"pronunciation"}else{"timbre"})).collect();
+        if self.sv1_style_shaping {
+            shape_sv1_weights(&mut out);
+        }
+        out
     }
     pub fn pitch_weights(&self, model_names: &[String]) -> Vec<f32> {
-        model_names.iter().map(|name| self.values.get(name).map_or(0.0, |v| v.pitch)).collect()
+        let mut out:Vec<f32>=model_names.iter().map(|name| self.values.get(name).map_or(0.0, |v| v.pitch)).collect();
+        if self.sv1_style_shaping {
+            shape_sv1_weights(&mut out);
+        }
+        out
     }
     pub fn weights(&self, model_names: &[String], primary: bool) -> Vec<f32> {
-        model_names.iter().map(|name| self.values.get(name).map_or(0.0, |v|
-            if primary {v.primary_ppg} else {v.secondary_timbre})).collect()
+        let mut out:Vec<f32>=model_names.iter().map(|name| self.values.get(name).map_or(0.0, |v|
+            if primary {v.primary_ppg} else {v.secondary_timbre})).collect();
+        if self.sv1_style_shaping {
+            shape_sv1_weights(&mut out);
+        }
+        out
+    }
+}
+
+pub(crate) fn shape_sv1_weights(weights: &mut [f32]) {
+    let mut sum = 0.0_f32;
+    for value in weights.iter_mut() {
+        let mut shaped = value.max(0.0);
+        if shaped > 1.45 {
+            shaped = ((shaped - 1.45) * 5.0).tanh() * 0.2 + 1.45;
+        }
+        *value = shaped;
+        sum += shaped.min(1.0);
+    }
+    if sum > 1.0 {
+        let scale = 1.0 / sum;
+        for value in weights.iter_mut() {
+            *value *= scale;
+        }
     }
 }
 
@@ -264,5 +305,31 @@ mod acoustic_mode_tests {
         let actual = from_voice_options(&zero,VoiceFamily::Sv2).unwrap().unwrap();
         assert_eq!(actual["Breathy"].timbre, Some(0.0));
         assert_eq!(actual["Breathy"].pronunciation, None);
+    }
+
+    #[test]
+    fn sv1_weight_shaping_applies_soft_knee_and_min_sum_normalization() {
+        let mut weights = [-0.2, 0.8, 0.7, 1.5];
+        shape_sv1_weights(&mut weights);
+        assert_eq!(weights[0], 0.0);
+        let expected_high = ((1.5_f32 - 1.45) * 5.0).tanh() * 0.2 + 1.45;
+        let sum = 0.8_f32 + 0.7 + 1.0;
+        assert!((weights[1] - 0.8 / sum).abs() < 1e-6);
+        assert!((weights[2] - 0.7 / sum).abs() < 1e-6);
+        assert!((weights[3] - expected_high / sum).abs() < 1e-6);
+
+        let mut coeffs = resolve_registered(
+            &BTreeMap::from([
+                ("A".into(), PublicModeControl { pitch: Some(80.0), timbre: Some(80.0), pronunciation: Some(80.0) }),
+                ("B".into(), PublicModeControl { pitch: Some(80.0), timbre: Some(80.0), pronunciation: Some(80.0) }),
+            ]),
+            &["A".into(), "B".into()],
+        ).unwrap();
+        coeffs.sv1_style_shaping = true;
+        coeffs.normalization = vec![("A".into(), 0.5), ("B".into(), 0.5)];
+        let shaped = coeffs.weights(&["A".into(), "B".into()], false);
+        assert!((shaped[0] - 0.5).abs() < 1e-6);
+        assert!((shaped[1] - 0.5).abs() < 1e-6);
+        assert!((coeffs.normalization_at(0) - 0.5_f32.exp()).abs() < 1e-5);
     }
 }

@@ -306,6 +306,7 @@ mod tests {
         // Note 1 (0.40s + 0.05s gap = 90 frames): [b (20), aa (54)] + redistributed Note 2 onset [m (16)].
         let mut phrase = PreparedPhrase {
             sv1_controls: None,
+            sv1_features: Default::default(),
             provider_source: Vec::<ScoreNote>::new(),
             experimental_dds_expression: false,
             experimental_style_range: None,
@@ -367,6 +368,7 @@ mod tests {
         // Two-part note (0.40s + 0.10s gap = 100 frames) followed by vowel-initial note 2.
         let mut phrase = PreparedPhrase {
             sv1_controls: None,
+            sv1_features: Default::default(),
             provider_source: Vec::<ScoreNote>::new(),
             experimental_dds_expression: false,
             experimental_style_range: None,

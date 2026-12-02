@@ -136,20 +136,37 @@ pub(super) fn prepare_acoustics_with_host(
                 .iter()
                 .map(|phone| phone.duration_seconds)
                 .collect::<Vec<_>>();
+            let note_languages = prepared_phrase
+                .records
+                .iter()
+                .map(|record| {
+                    record
+                        .phones
+                        .first()
+                        .map(|phone| phone.language.clone())
+                        .unwrap_or_default()
+                })
+                .collect::<Vec<_>>();
             let stage = models::dds_pitch(voice)?;
             let expressiveness = crate::synthesis::engine::pitch::expressiveness(
                 &prepared_phrase,
                 stage.frame_seconds(),
                 stage.note_frames(&prepared_phrase.notes)?.iter().sum(),
             )?;
+            let sv1_enhancements = prepared_phrase
+                .sv1_controls
+                .as_ref()
+                .map(|controls| controls.f0_enhancements(voice.f0_enhancement.unwrap_or(0.0)));
             (
-                stage.predict_native_with_expression(
+                stage.predict_native_with_sv1(
                     &prepared_phrase.notes,
+                    &note_languages,
                     &phones,
                     &seconds,
                     &dds_pitch_seeds,
                     expressiveness.as_deref(),
                     prepared_phrase.sv1_controls.as_ref().map(|controls| controls.pitch_expression.as_slice()),
+                    sv1_enhancements.as_deref(),
                 )?,
                 None,
             )

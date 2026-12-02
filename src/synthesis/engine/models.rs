@@ -13,11 +13,10 @@ pub(super) fn dds_pitch(voice: &PreparedVoice) -> Result<Sv1F0Stage<'_>> {
     let tree = voice.model("f0")?;
     match voice.family {
         VoiceFamily::R1Std | VoiceFamily::R2Std => Err(VoiceError::new("STD banks use their dedicated pitch backend")),
-        VoiceFamily::Sv1 => Sv1F0Stage::prepare_native(
+        VoiceFamily::Sv1 => Sv1F0Stage::prepare_native_with_features(
             tree,
-            voice.f0_enhancement.ok_or_else(|| {
-                VoiceError::new("SV1 voice lacks its native F0 enhancement configuration")
-            })?,
+            voice.f0_enhancement.unwrap_or(0.0),
+            &voice.sv1_features,
         ),
         VoiceFamily::Sv2Compatible => Sv1F0Stage::prepare(tree),
         VoiceFamily::Sv2 => Err(VoiceError::new(

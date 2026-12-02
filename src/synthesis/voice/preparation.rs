@@ -7,6 +7,7 @@ pub struct PreparedVoice {
     vocoder_override: Option<Arc<super::vocoder_override::VocoderOverride>>,
     pub family: VoiceFamily,
     pub f0_enhancement: Option<f32>,
+    pub sv1_features: super::Sv1VoiceFeatures,
     pub(crate) dds_half_precision_language: bool,
     pub(crate) retained_acoustic_noise_only: bool,
     pub(crate) vocal_modes: Option<Vec<String>>,
@@ -60,6 +61,7 @@ impl PreparedVoice {
             vocoder_override: None,
             family,
             f0_enhancement,
+            sv1_features: super::Sv1VoiceFeatures::default(),
             dds_half_precision_language: false,
             retained_acoustic_noise_only: false,
             vocal_modes: None,
@@ -103,6 +105,12 @@ impl PreparedVoice {
         self.member_vocal_modes = super::member_modes::prepare(&self)?.into();
         self.summary();
         Ok(self)
+    }
+
+    pub(super) fn with_sv1_features(mut self, features: super::Sv1VoiceFeatures) -> Self {
+        self.sv1_features = features;
+        self.summary = OnceLock::new();
+        self
     }
 
     pub fn with_dds_half_precision_language(mut self, enabled: bool) -> Result<Self> {
@@ -152,12 +160,11 @@ impl PreparedVoice {
             VoiceFamily::R1Std | VoiceFamily::R2Std => return Err(VoiceError::new("STD banks do not use neural stage preparation")),
             VoiceFamily::Sv1 => {
                 crate::synthesis::stages::sv1_duration::Sv1DurationStage::prepare(self.model("duration")?)?;
-                let enhancement = self.f0_enhancement.ok_or_else(|| {
-                    VoiceError::new(
-                        "SV1 voice is missing an F0 enhancement configuration",
-                    )
-                })?;
-                Sv1F0Stage::prepare_native(self.model("f0")?, enhancement)?;
+                Sv1F0Stage::prepare_native_with_features(
+                    self.model("f0")?,
+                    self.f0_enhancement.unwrap_or(0.0),
+                    &self.sv1_features,
+                )?;
                 Sv1TimbreNetwork::prepare_native_with_language_precision(
                     self.model("timbre")?, self.dds_half_precision_language)?;
             }
@@ -199,6 +206,7 @@ impl PreparedVoice {
             vocoder_override: self.vocoder_override.clone(),
             family: self.family,
             f0_enhancement: self.f0_enhancement,
+            sv1_features: self.sv1_features.clone(),
             dds_half_precision_language: self.dds_half_precision_language,
             retained_acoustic_noise_only: self.retained_acoustic_noise_only,
             vocal_modes: Some(catalogue.public_names.clone()),
@@ -217,6 +225,7 @@ impl PreparedVoice {
         let mut files=self.files.clone();
         for model in files.iter_mut().flat_map(|f|&mut f.trees) {if model.role=="vocoder" {model.tree=Arc::clone(&tree);}}
         Ok(Self {files,vocoder_override:self.vocoder_override.clone(),family:self.family,f0_enhancement:self.f0_enhancement,
+            sv1_features:self.sv1_features.clone(),
             dds_half_precision_language:self.dds_half_precision_language,retained_acoustic_noise_only:self.retained_acoustic_noise_only,
             vocal_modes:self.vocal_modes.clone(),speakers:self.speakers.clone(),member_vocal_modes:Arc::clone(&self.member_vocal_modes),
             speaker:self.speaker,summary:OnceLock::new()})
