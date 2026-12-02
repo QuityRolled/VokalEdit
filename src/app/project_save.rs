@@ -21,7 +21,7 @@ impl App {
 
         let project = self.project_for_save();
         let current = self.path.as_deref().and_then(ProjectFormat::from_path)
-            .filter(|format| format.can_save(&project));
+            .filter(|format| format.can_save(&project) && !format.omits_tracks(&project));
         let target = if !save_as && current.is_some() {
             self.path.clone()
         } else {
@@ -45,11 +45,15 @@ impl App {
 
         match storage::save(&path, &project) {
             Ok(()) => {
-                self.editor.mark_saved();
+                let omits_tracks = ProjectFormat::from_path(&path)
+                    .is_some_and(|format| format.omits_tracks(&project));
                 self.preferences.remember_project(&path);
-                self.path = Some(path);
+                if !omits_tracks {
+                    self.editor.mark_saved();
+                    self.path = Some(path);
+                }
                 self.status = t("Project saved").into();
-                true
+                !omits_tracks
             }
             Err(error) => {
                 self.error = Some(error);

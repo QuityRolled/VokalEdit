@@ -7,6 +7,7 @@ pub mod sv1_migration;
 pub mod ust_export;
 mod audio;
 mod instrument;
+mod native_export;
 mod tunelab;
 
 pub use sv1_migration::{SV1_VERSION_MAX, Sv1MigrationOptions, apply_sv1_migration};
@@ -56,17 +57,17 @@ impl ProjectFormat {
     }
 
     pub fn can_save(self, project: &Project) -> bool {
-        if self == Self::Rvp {
+        if matches!(self, Self::Rvp | Self::Svp | Self::Ixp) {
             return true;
         }
         if project.tracks.iter().any(|track| track.rocoflex.is_some()) {
             return false;
         }
-        match self {
-            Self::Svp => !project.tracks.iter().any(Track::is_instrument),
-            Self::Ixp => project.tracks.iter().all(|track| track.is_instrument() || track.is_instrumental()),
-            Self::Rvp | Self::Tlp | Self::Tlpx => true,
-        }
+        true
+    }
+
+    pub fn omits_tracks(self, project: &Project) -> bool {
+        project.tracks.iter().any(|track| !native_export::includes_track(self, track))
     }
 }
 
@@ -151,6 +152,7 @@ pub fn save(path: &Path, project: &Project) -> Result<(), String> {
         }.into());
     }
     let mut ordered = project.clone();
+    native_export::prepare(&mut ordered, format);
     if format == ProjectFormat::Svp { phoneme_migration::for_export(&mut ordered)?; }
     let base = std::path::absolute(path).map_err(|e| e.to_string())?;
     for track in &mut ordered.tracks {
