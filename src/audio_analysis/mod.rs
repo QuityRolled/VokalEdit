@@ -22,3 +22,5 @@ pub fn to_mono(audio: &RenderedAudio) -> Vec<f32> {
         .map(|frame| frame.iter().sum::<f32>() * scale)
         .collect()
 }
+
+pub mod tempo_file;

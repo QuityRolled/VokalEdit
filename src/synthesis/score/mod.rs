@@ -1,5 +1,6 @@
 mod context;
 pub(crate) mod legato;
+pub(crate) mod gaps;
 mod automation;
 pub(in crate::synthesis) mod lyrics;
 mod options;

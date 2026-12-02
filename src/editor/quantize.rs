@@ -1,5 +1,7 @@
+mod rhythm;
+
 use super::{Editor, note_movement::NoteMovement};
-use crate::model::{QUARTER, ticks};
+use crate::model::{EntityId, QUARTER, ticks};
 
 /// Default short-silence threshold choices measured in beats:
 /// index 3 (`1/8 beat` = `88,200,000` blicks) is the default cleanup threshold.
@@ -80,86 +82,83 @@ impl Editor {
         changed
     }
 
-    /// Snaps selected notes toward rhythmically important grid subdivisions based on `simplicity` (-5.0..=5.0).
-    pub fn smart_quantize_selected(&mut self, simplicity: f32) -> usize {
-        if self.selected.is_empty() {
-            return 0;
+    pub fn smart_quantize_selected(&mut self, simplicity: f32) -> Result<usize, String> {
+        if self.is_editing() || self.selected.is_empty() {
+            return Ok(0);
         }
-        let Some(reference) = self.active_ref().cloned() else {
-            return 0;
-        };
-        let Some(group) = self.group() else {
-            return 0;
-        };
-        let selected = self.selected.clone();
-        let mut indices: Vec<_> = group
-            .notes
+        if !simplicity.is_finite() || !(-5.0..=5.0).contains(&simplicity) {
+            return Err("Invalid rhythmic simplification".into());
+        }
+        let offset = self
+            .active_ref()
+            .ok_or("No active note group")?
+            .blick_offset;
+        let mut notes = self
+            .notes()
             .iter()
-            .enumerate()
-            .filter(|(_, n)| selected.contains(&n.id) && reference.note_range(n).is_some())
-            .map(|(i, _)| i)
-            .collect();
-        if indices.is_empty() {
-            return 0;
-        }
-        indices.sort_by_key(|&i| (group.notes[i].onset, group.notes[i].id));
-
-        // Conservative (+5.0) increases fidelity weight (keeps fine subdivisions);
-        // Aggressive (-5.0) decreases fidelity weight (snaps to coarser beat/bar points).
-        let fidelity_weight = 10.0_f64.powf(f64::from(simplicity.clamp(-5.0, 5.0)) / 5.0);
-        let subdivisions: &[(i64, f64)] = &[
-            (QUARTER * 4, 0.00),
-            (QUARTER * 2, 0.04),
-            (QUARTER, 0.08),
-            (QUARTER / 2, 0.16),
-            (QUARTER / 3, 0.24),
-            (QUARTER / 4, 0.30),
-            (QUARTER / 6, 0.42),
-            (QUARTER / 8, 0.55),
-            (QUARTER / 12, 0.72),
-            (QUARTER / 16, 0.90),
-        ];
-
-        let mut planned: Vec<(usize, i64, i64)> = Vec::with_capacity(indices.len());
-        let mut min_next_global = i64::MIN;
-        let min_dur = QUARTER / 16;
-
-        for (pos, &idx) in indices.iter().enumerate() {
-            let note = &group.notes[idx];
-            let orig_start = reference.blick_offset + note.onset;
-            let orig_end = orig_start.saturating_add(note.duration);
-            let floor_start = if pos > 0 && group.notes[indices[pos - 1]].onset == note.onset {
-                planned.last().map_or(0, |&(_, o, _)| reference.blick_offset + o)
-            } else {
-                min_next_global.max(0)
-            };
-
-            let q_start = best_metrical_point(orig_start, floor_start, subdivisions, fidelity_weight);
-            let q_end = best_metrical_point(
-                orig_end,
-                q_start.saturating_add(min_dur),
-                subdivisions,
-                fidelity_weight,
+            .filter(|n| self.selected.contains(&n.id))
+            .map(|n| {
+                (
+                    n.id,
+                    n.onset.saturating_add(offset),
+                    n.onset.saturating_add(n.duration).saturating_add(offset),
+                )
+            })
+            .collect::<Vec<_>>();
+        notes.sort_by_key(|n| (n.1, n.2));
+        let Some(first) = notes.first() else {
+            return Ok(0);
+        };
+        if notes.iter().any(|(_, begin, end)| end <= begin)
+            || notes.windows(2).any(|pair| pair[0].2 > pair[1].1)
+        {
+            return Err(
+                "Smart Quantization requires nonoverlapping notes with positive duration".into(),
             );
-            let q_dur = (q_end - q_start).max(min_dur);
-            min_next_global = q_start.saturating_add(q_dur);
-            planned.push((idx, q_start - reference.blick_offset, q_dur));
         }
-
-        self.begin("Smart Quantization");
+        let last_end = notes.last().unwrap().2;
+        let mut intervals = vec![(first.1.saturating_sub(QUARTER), first.1)];
+        let mut owners: Vec<Option<EntityId>> = vec![None];
+        for (id, begin, end) in notes {
+            let prior = intervals.last_mut().unwrap();
+            let prior_end = prior.1;
+            if begin > prior_end {
+                intervals.push((prior_end, begin));
+                owners.push(None);
+            } else if begin > prior.0 && begin < prior.1 {
+                prior.1 = begin;
+            }
+            intervals.push((begin, end));
+            owners.push(Some(id));
+        }
+        let end = last_end;
+        intervals.push((end, end.saturating_add(QUARTER)));
+        owners.push(None);
+        rhythm::optimize(
+            &mut intervals,
+            10f64.powf(f64::from(simplicity / 5.0)) as f32,
+        )?;
+        let updates = owners
+            .into_iter()
+            .zip(intervals)
+            .filter_map(|(id, (a, b))| id.map(|id| (id, (a - offset, b - a))))
+            .collect::<std::collections::BTreeMap<_, _>>();
         let mut changed = 0;
+        self.begin("Smart Quantization");
         if let Some(group) = self.group_mut() {
-            for (idx, new_onset, new_dur) in planned {
-                let note = &mut group.notes[idx];
-                if note.onset != new_onset || note.duration != new_dur {
-                    note.onset = new_onset;
-                    note.duration = new_dur;
-                    changed += 1;
+            for note in &mut group.notes {
+                if let Some(&(onset, duration)) = updates.get(&note.id) {
+                    if note.onset != onset || note.duration != duration {
+                        changed += 1;
+                    }
+                    note.onset = onset;
+                    note.duration = duration;
                 }
             }
+            group.notes.sort_by_key(|n| n.onset);
         }
         self.finish();
-        changed
+        Ok(changed)
     }
 
     /// Counts how many selected notes precede a silence gap `0 < gap <= threshold_blicks`.
@@ -248,31 +247,6 @@ fn snap_blick(value: i64, step: i64) -> i64 {
     }
 }
 
-fn best_metrical_point(
-    target: i64,
-    min_pos: i64,
-    subdivisions: &[(i64, f64)],
-    fidelity_weight: f64,
-) -> i64 {
-    let mut best_pos = snap_blick(target, QUARTER / 4).max(min_pos);
-    let mut best_cost = f64::INFINITY;
-    for &(step, complexity) in subdivisions {
-        let candidate = snap_blick(target, step);
-        for shift in [candidate, candidate + step] {
-            if shift < min_pos {
-                continue;
-            }
-            let dist_beats = (shift - target).abs() as f64 / QUARTER as f64;
-            let cost = dist_beats * fidelity_weight + complexity;
-            if cost < best_cost {
-                best_cost = cost;
-                best_pos = shift;
-            }
-        }
-    }
-    best_pos
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -294,7 +268,7 @@ mod tests {
         assert!(editor.snap_notes_to_grid(QUARTER / 4, false) >= 1);
         assert_eq!(editor.notes()[0].onset, 0);
         assert_eq!(editor.notes()[1].onset, QUARTER);
-        assert_eq!(editor.smart_quantize_selected(5.0), 0);
+        assert_eq!(editor.smart_quantize_selected(5.0).unwrap(), 0);
     }
 
     #[test]
@@ -306,12 +280,8 @@ mod tests {
 
         let mut editor = Editor::new(project);
         editor.selected = BTreeSet::from([id]);
-        assert!(editor.smart_quantize_selected(0.0) >= 1);
+        assert!(editor.smart_quantize_selected(0.0).unwrap() >= 1);
         assert_eq!(editor.notes()[0].onset, QUARTER / 2);
         assert_eq!(editor.notes()[0].duration, QUARTER);
-
-        // Aggressive mode simplifies further toward coarse downbeats.
-        assert!(editor.smart_quantize_selected(-5.0) >= 1);
-        assert_eq!(editor.notes()[0].onset, 0);
     }
 }

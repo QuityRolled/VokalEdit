@@ -32,3 +32,4 @@ pub(crate) mod r1_std;
 
 pub(crate) mod r2_std;
 pub mod instruments;
+pub mod ornament;

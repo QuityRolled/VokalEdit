@@ -255,6 +255,13 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("解除组链接"), "", edit::can_unlink_groups(app)) {
                 edit::unlink_groups(app);
             }
+            let can_split_unison = !app.editor.is_editing()
+                && app.editor.unison_split_count().is_ok_and(|count| count > 1)
+                && app.voice_inventory().and_then(|voice| voice.configuration.as_ref())
+                    .is_some_and(|config| config.family == crate::synthesis::voice::VoiceFamily::Sv2);
+            if item(ui, crate::i18n::t("Split Unison into Tracks"), "", can_split_unison) {
+                super::unison_split::open(app);
+            }
         });
         ui.menu_button(crate::i18n::t("自动处理"), |ui| {
             section_header(ui, "Melody");

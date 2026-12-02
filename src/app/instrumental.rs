@@ -19,8 +19,11 @@ pub struct AudioImport {
 }
 
 pub struct TempoDetection {
+    instance: EntityId,
     track: EntityId,
-    rx: mpsc::Receiver<rynthv::audio_analysis::TempoAnalysis>,
+    path: PathBuf,
+    source_range: (f64, f64),
+    rx: mpsc::Receiver<Result<rynthv::audio_analysis::TempoAnalysis, String>>,
 }
 
 impl App {
@@ -171,22 +174,27 @@ impl App {
             return;
         };
         let audio = asset.audio.clone();
-        let onset = clip.onset_seconds;
+        let (begin, end) = clip.window();
+        let source_range = (begin - clip.onset_seconds, end - clip.onset_seconds);
         let wake = ctx.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let analysis = rynthv::audio_analysis::detect_tempo(&audio, onset);
+            let analysis = rynthv::audio_analysis::tempo_file::analyze_audio(&audio, Some(source_range));
             let _ = tx.send(analysis);
             wake.request_repaint();
         });
         self.tempo_detection = Some(TempoDetection {
+            instance: self.editor.instance,
             track: track_id,
+            path: clip.path,
+            source_range,
             rx,
         });
         self.status = crate::i18n::t("正在检测曲速…").into();
     }
 
     pub fn poll_tempo_detection(&mut self) {
+        if self.editor.is_editing() { return; }
         let Some(job) = &self.tempo_detection else {
             return;
         };
@@ -194,38 +202,25 @@ impl App {
             return;
         };
         let track_id = job.track;
-        if self.editor.is_editing() {
-            return;
-        }
+        let current = self.editor.project.tracks.iter().find(|track| track.id == track_id)
+            .and_then(|track| track.audio_clip());
+        let matches = self.editor.instance == job.instance && current.is_some_and(|clip| {
+            let (begin, end) = clip.window();
+            clip.path == job.path
+                && (begin - clip.onset_seconds, end - clip.onset_seconds) == job.source_range
+        });
         self.tempo_detection = None;
-        let Some(track) = self
-            .editor
-            .project
-            .tracks
-            .iter()
-            .find(|t| t.id == track_id)
-        else {
-            return;
+        if !matches { return; }
+        let analysis = match analysis {
+            Ok(analysis) => analysis,
+            Err(error) => { self.error = Some(error); return; }
         };
-        if !track.is_instrumental() {
+        let bpm = analysis.bpm;
+        if let Err(error) = self.editor.apply_audio_tempo(&[(track_id, analysis)]) {
+            self.error = Some(error);
             return;
         }
-        self.editor.begin(crate::i18n::t("检测曲速"));
-        if let Some(clip) = self
-            .editor
-            .project
-            .tracks
-            .iter_mut()
-            .find(|t| t.id == track_id)
-            .and_then(|t| t.instrumental.as_mut())
-            .and_then(|i| i.clip.as_mut())
-        {
-            clip.bpm = analysis.bpm;
-            clip.alternative_bpms = analysis.alternative_bpms;
-            clip.beat_locations = analysis.beat_locations;
-        }
-        self.editor.finish();
-        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已检测到曲速"), analysis.bpm);
+        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已检测到曲速"), bpm);
     }
 
     pub fn select_detected_tempo(&mut self, track_id: EntityId, bpm_hint: f64) {
@@ -249,7 +244,7 @@ impl App {
                 rynthv::audio_analysis::track_beats_for_bpm(
                     &asset.audio,
                     bpm_hint,
-                    clip.onset_seconds,
+                    0.0,
                 )
             } else {
                 (bpm_hint, clip.beat_locations)

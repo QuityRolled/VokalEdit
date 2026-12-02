@@ -280,6 +280,9 @@ mod tests {
 
     fn base_note() -> FrontendNote {
         FrontendNote {
+            leading_gap_seconds: 0.0,
+            gap_prefix: Vec::new(),
+            gap_suffix: 0,
             phones: vec!["a".into()],
             pitch: 60.0,
             pitch_offset: 0.0,

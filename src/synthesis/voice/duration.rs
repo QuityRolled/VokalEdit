@@ -29,7 +29,16 @@ impl PreparedVoice {
         control: f32,
     ) -> Result<DurationResult> {
         if self.uses_independent_timing() {
-            return provider::predict(self.phoneme_model()?, phrase, seeds, control);
+            let tree = self.phoneme_model()?;
+            let mut filtered = phrase.clone();
+            for (record, sources) in filtered.records.iter_mut().zip(&mut filtered.phone_sources) {
+                *sources = record.phones.iter().zip(sources.iter())
+                    .filter(|(phone, _)| !phone.separator).map(|(_, source)| *source).collect();
+                record.phones.retain(|phone| !phone.separator);
+            }
+            for note in &mut filtered.provider_source { note.phones.retain(|phone| !phone.separator); }
+            let result = provider::predict(tree, &filtered, seeds, control)?;
+            return crate::synthesis::stages::duration::separators::restore(tree, &phrase.records, result);
         }
         let records = &phrase.records;
         let tree = self.model("duration")?;

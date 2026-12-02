@@ -506,6 +506,9 @@ mod tests {
 
     fn note(pitch: f32, duration_seconds: f64, kind: u32, phones: &[&str]) -> FrontendNote {
         FrontendNote {
+            leading_gap_seconds: 0.0,
+            gap_prefix: Vec::new(),
+            gap_suffix: 0,
             phones: phones.iter().map(|s| (*s).to_owned()).collect(),
             pitch,
             pitch_offset: 0.0,

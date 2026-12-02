@@ -38,6 +38,10 @@ pub struct SeatingPlan {
 }
 
 impl UnisonSettings {
+    pub fn requires_members(&self) -> bool {
+        self.count > 1 || self.full_size > 1
+    }
+
     pub fn from_input(input: &VoiceInput) -> Result<Self> {
 
         Self::from_voice(input.instance_options.get("voice"))

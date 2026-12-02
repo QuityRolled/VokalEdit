@@ -64,6 +64,8 @@ pub struct App {
     pub instrument_manager: bool,
     pub library_install: library_install::LibraryInstall,
     pub instrument_mixer:bool,
+    pub resource_picker_requested: bool,
+    pub unison_split: Option<ui::unison_split::Dialog>,
     pub instrument_rewrite:Option<ui::instruments::rewrite::Job>,
     pub rocoflex: ui::rocoflex::Integration,
     pub voice_finetuning: ui::voice_finetuning::VoiceFinetuningState,
@@ -99,6 +101,7 @@ pub struct App {
     pub allow_close: bool,
     pub status: String,
     context: Context,
+    bridge: crate::agent_bridge::Bridge,
     settings_path: Option<PathBuf>,
     last_layout: String,
     last_preferences: String,
@@ -107,6 +110,24 @@ pub struct App {
     window_title: String,
 }
 impl App {
+    fn poll_agent_bridge(&mut self, ctx: &Context) {
+        if let Err(e) = self.bridge.configure(self.preferences.agent_bridge, ctx) {
+            self.error = Some(e);
+        }
+        if let Some(call) = self.bridge.next() {
+            let busy = self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
+                || self.pending.is_some() || self.lyric.is_some() || self.fill_lyrics.is_some()
+                || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
+                || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
+                || self.bpm_edit.is_some() || self.time_edit.is_some() || self.settings || self.about
+                || self.voice_manager || self.instrument_manager || self.instrument_mixer || self.unison_split.is_some() || self.modify_dialog.is_some()
+                || self.control_presets.is_naming() || self.preset_library.is_naming()
+                || self.synthesis.context_import.dialog.is_some() || self.rocoflex.owns_keyboard(ctx)
+                || self.error.is_some() || self.scripts.has_dialog() || Popup::is_any_open(ctx);
+            call.answer(&mut self.editor, &self.synthesis, busy);
+        }
+    }
+
     /// Menu, transport, workspace and status bar filling `ui`. Also used to render
     /// theme thumbnails into an offscreen context.
     pub fn draw_layout(&mut self, ui: &mut Ui, seeked: bool) {
@@ -193,8 +214,11 @@ impl App {
             }
         };
         preferences.apply(&cc.egui_ctx);
-        cc.egui_ctx
-            .options_mut(|options| options.zoom_with_keyboard = false);
+        cc.egui_ctx.options_mut(|options| {
+            options.zoom_with_keyboard = false;
+            #[cfg(not(target_os = "macos"))]
+            options.quit_shortcuts.clear();
+        });
         let last_preferences =
             serde_json::to_string_pretty(&preferences).expect("valid interface preferences");
         let mut app = Self {
@@ -215,6 +239,8 @@ impl App {
             instrument_manager: false,
             library_install: Default::default(),
             instrument_mixer:false,
+            resource_picker_requested: false,
+            unison_split: None,
             instrument_rewrite:None,
             rocoflex: ui::rocoflex::Integration::new(cc.wgpu_render_state.clone()),
             voice_finetuning: Default::default(),
@@ -250,6 +276,7 @@ impl App {
             allow_close: false,
             status: String::new(),
             context: cc.egui_ctx.clone(),
+            bridge: Default::default(),
             settings_path,
             last_layout: String::new(),
             last_preferences,
@@ -491,6 +518,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         ui::theme::set_accent(ui, self.editor.current_track().is_instrument());
         let ctx = ui.ctx().clone();
+        self.poll_agent_bridge(&ctx);
         ui::instruments::rewrite::poll(self,&ctx);
         if let Some(provider) = self.rocoflex.poll(&self.preferences.rocoflex, &ctx) {
             self.synthesis.set_rocoflex_provider(provider);
@@ -545,6 +573,7 @@ impl eframe::App for App {
             && !self.voice_manager
             && !self.instrument_manager
             && !self.instrument_mixer
+            && self.unison_split.is_none()
             && self.synthesis.context_import.dialog.is_none()
             && !self.about
             && self.rename.is_none()
@@ -590,6 +619,7 @@ impl eframe::App for App {
             ui::time_edit::show(self, &ctx);
             ui::transport::seek_measure::show(self, &ctx);
             ui::fill_lyrics::show(self, &ctx);
+            ui::unison_split::show(self, &ctx);
             ui::modify_dialogs::show(self, &ctx);
             ui::extract_notes::show(self, &ctx);
             ui::midi_import::show(self, &ctx);

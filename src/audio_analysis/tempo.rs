@@ -59,7 +59,7 @@ const HIST_SMOOTH_7: [f32; 7] = [
 ];
 
 /// Tempo detection and beat grid result for an imported audio clip.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TempoAnalysis {
     pub bpm: f64,
     pub alternative_bpms: Vec<f64>,

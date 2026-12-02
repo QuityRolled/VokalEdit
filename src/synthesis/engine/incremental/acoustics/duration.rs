@@ -30,6 +30,7 @@ pub(super) fn prepare(
     let mut current = voice.predict_sv2_duration(
         phrase, &seeds, Some(identity), phrase.voice_parameters.consonant_duration,
     )?;
+    crate::synthesis::score::gaps::publish(phrase, &mut current, voice.phoneme_model()?)?;
     crate::synthesis::score::phonemes::apply(phrase,&mut current)?;
     let old = &base.duration;
     validate_arrays(&current)?;

@@ -8,6 +8,7 @@ pub struct Preferences {
     pub language: crate::i18n::Language,
     pub zoom: f32,
     pub default_instrument_track: bool,
+    pub agent_bridge: bool,
     pub show_status_bar: bool,
     pub control_hints: bool,
     pub show_silence_indicators: bool,
@@ -22,6 +23,7 @@ pub struct Preferences {
     pub follow_playhead: bool,
     pub sync_note_parameters: bool,
     pub auto_detect_tempo: bool,
+    pub ornament_model: Option<std::path::PathBuf>,
     pub ornament_attack_tendency: f32,
     pub ornament_release_tendency: f32,
     pub smart_quantization_simplicity: f32,
@@ -40,6 +42,7 @@ impl Default for Preferences {
             language: Default::default(),
             zoom: 1.0,
             default_instrument_track: false,
+            agent_bridge: false,
             show_status_bar: true,
             control_hints: false,
             show_silence_indicators: true,
@@ -53,6 +56,7 @@ impl Default for Preferences {
             follow_playhead: true,
             sync_note_parameters: false,
             auto_detect_tempo: false,
+            ornament_model: None,
             ornament_attack_tendency: 80.0,
             ornament_release_tendency: 80.0,
             smart_quantization_simplicity: 0.0,
@@ -91,6 +95,12 @@ impl Preferences {
         }
         if !value.background_transparency.is_finite() || !(0.0..=1.0).contains(&value.background_transparency) {
             return Err(crate::i18n::t("图像透明度必须为 0% 至 100%").into());
+        }
+        if !value.smart_quantization_simplicity.is_finite()
+            || !(-5.0..=5.0).contains(&value.smart_quantization_simplicity)
+            || [value.ornament_attack_tendency, value.ornament_release_tendency]
+                .iter().any(|value| !value.is_finite() || !(50.0..=150.0).contains(value)) {
+            return Err("Invalid note processing preferences".into());
         }
         Ok(value)
     }

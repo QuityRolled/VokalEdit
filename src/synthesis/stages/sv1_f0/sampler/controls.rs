@@ -106,6 +106,9 @@ mod tests {
     #[test]
     fn controls_allow_extended_prediction_frames() {
         let mut note = FrontendNote {
+            leading_gap_seconds: 0.0,
+            gap_prefix: Vec::new(),
+            gap_suffix: 0,
             phones: vec!["a".into()],
             pitch: 60.0,
             pitch_offset: 0.0,

@@ -1704,7 +1704,15 @@
     "Cup mute, soft and rounded": "Cup mute, soft and rounded",
     "Stem mute, nasal and buzzing": "Stem mute, nasal and buzzing",
     "Played with no mute": "Played with no mute",
-    "Played with the mute attached, softer and veiled": "Played with the mute attached, softer and veiled"
+    "Played with the mute attached, softer and veiled": "Played with the mute attached, softer and veiled",
+    "Enable local agent bridge": "Enable local agent bridge",
+    "Note Beginning": "Note Beginning",
+    "Note Ending": "Note Ending",
+    "Select Model...": "Select Model...",
+    "Number of Voices per Track": "Number of Voices per Track",
+    "Split Unison into Tracks": "Split Unison into Tracks",
+    "Unload voices on new tracks": "Unload voices on new tracks",
+    "{} new tracks will be created.": "{} new tracks will be created."
   },
   "locales": {
     "de-de": {
@@ -3354,7 +3362,15 @@
       "Cup mute, soft and rounded": "Cup-Dämpfer, weich und rund",
       "Stem mute, nasal and buzzing": "Wah-Wah-Dämpfer, nasal und schnarrend",
       "Played with no mute": "Ohne Dämpfer gespielt",
-      "Played with the mute attached, softer and veiled": "Mit Dämpfer gespielt, weicher und verschleiert"
+      "Played with the mute attached, softer and veiled": "Mit Dämpfer gespielt, weicher und verschleiert",
+      "Enable local agent bridge": "Lokale Agentenbrücke aktivieren",
+      "Note Beginning": "Notenanfang",
+      "Note Ending": "Notenende",
+      "Select Model...": "Modell auswählen...",
+      "Number of Voices per Track": "Stimmen pro Spur",
+      "Split Unison into Tracks": "Unisono in Spuren aufteilen",
+      "Unload voices on new tracks": "Stimmen auf neuen Spuren entladen",
+      "{} new tracks will be created.": "{} neue Spuren werden erstellt."
     },
     "es-la": {
       "DNNI v4 signatures": "Firmas DNNI v4",
@@ -5003,7 +5019,15 @@
       "Cup mute, soft and rounded": "Sordina cup, suave y redonda",
       "Stem mute, nasal and buzzing": "Sordina wah-wah, nasal y zumbante",
       "Played with no mute": "Tocado sin sordina",
-      "Played with the mute attached, softer and veiled": "Tocado con sordina, más suave y velado"
+      "Played with the mute attached, softer and veiled": "Tocado con sordina, más suave y velado",
+      "Enable local agent bridge": "Activar el puente local para agentes",
+      "Note Beginning": "Inicio de la nota",
+      "Note Ending": "Final de la nota",
+      "Select Model...": "Seleccionar modelo...",
+      "Number of Voices per Track": "Número de voces por pista",
+      "Split Unison into Tracks": "Separar unísono en pistas",
+      "Unload voices on new tracks": "Quitar las voces de las pistas nuevas",
+      "{} new tracks will be created.": "Se crearán {} pistas nuevas."
     },
     "fr-fr": {
       "DNNI v4 signatures": "Signatures DNNI v4",
@@ -6652,7 +6676,15 @@
       "Cup mute, soft and rounded": "Sourdine cup, douce et ronde",
       "Stem mute, nasal and buzzing": "Sourdine wah-wah, nasale et bourdonnante",
       "Played with no mute": "Joué sans sourdine",
-      "Played with the mute attached, softer and veiled": "Joué avec sourdine, plus doux et voilé"
+      "Played with the mute attached, softer and veiled": "Joué avec sourdine, plus doux et voilé",
+      "Enable local agent bridge": "Activer la passerelle locale pour agents",
+      "Note Beginning": "Début de la note",
+      "Note Ending": "Fin de la note",
+      "Select Model...": "Sélectionner un modèle...",
+      "Number of Voices per Track": "Nombre de voix par piste",
+      "Split Unison into Tracks": "Diviser l’unisson en pistes",
+      "Unload voices on new tracks": "Décharger les voix sur les nouvelles pistes",
+      "{} new tracks will be created.": "{} nouvelles pistes seront créées."
     },
     "ja-jp": {
       "DNNI v4 signatures": "DNNI v4 署名",
@@ -8322,7 +8354,15 @@
       "Cup mute, soft and rounded": "カップミュート、柔らかく丸い",
       "Stem mute, nasal and buzzing": "ステムミュート、鼻にかかったうなる音",
       "Played with no mute": "ミュートなしで演奏",
-      "Played with the mute attached, softer and veiled": "ミュートを付けて演奏、柔らかくくぐもった音"
+      "Played with the mute attached, softer and veiled": "ミュートを付けて演奏、柔らかくくぐもった音",
+      "Enable local agent bridge": "ローカルエージェントブリッジを有効にする",
+      "Note Beginning": "ノート前半部の調整",
+      "Note Ending": "ノート後半部の調整",
+      "Select Model...": "モデルを選択...",
+      "Number of Voices per Track": "トラックごとのボイス数",
+      "Split Unison into Tracks": "ユニゾンをトラックに分割",
+      "Unload voices on new tracks": "新規トラックのボイスをアンロード",
+      "{} new tracks will be created.": "{} 個の新規トラックが作成されます。"
     },
     "ko-kr": {
       "DNNI v4 signatures": "DNNI v4 서명",
@@ -9971,7 +10011,15 @@
       "Cup mute, soft and rounded": "컵 뮤트, 부드럽고 둥긂",
       "Stem mute, nasal and buzzing": "스템 뮤트, 비음 섞인 버징",
       "Played with no mute": "약음기 없이 연주",
-      "Played with the mute attached, softer and veiled": "약음기를 달고 연주, 더 부드럽고 흐릿함"
+      "Played with the mute attached, softer and veiled": "약음기를 달고 연주, 더 부드럽고 흐릿함",
+      "Enable local agent bridge": "로컬 에이전트 브리지 사용",
+      "Note Beginning": "노트 앞부분 조정",
+      "Note Ending": "노트 뒷부분 조정",
+      "Select Model...": "모델 선택...",
+      "Number of Voices per Track": "트랙당 보이스 수",
+      "Split Unison into Tracks": "유니즌을 트랙으로 분리",
+      "Unload voices on new tracks": "새 트랙의 보이스 언로드",
+      "{} new tracks will be created.": "새 트랙 {}개가 생성됩니다."
     },
     "pt-br": {
       "DNNI v4 signatures": "Assinaturas DNNI v4",
@@ -11620,7 +11668,15 @@
       "Cup mute, soft and rounded": "Surdina cup, suave e arredondada",
       "Stem mute, nasal and buzzing": "Surdina wah-wah, nasal e zumbida",
       "Played with no mute": "Tocado sem surdina",
-      "Played with the mute attached, softer and veiled": "Tocado com surdina, mais suave e velado"
+      "Played with the mute attached, softer and veiled": "Tocado com surdina, mais suave e velado",
+      "Enable local agent bridge": "Ativar a ponte local para agentes",
+      "Note Beginning": "Início da nota",
+      "Note Ending": "Fim da nota",
+      "Select Model...": "Selecionar modelo...",
+      "Number of Voices per Track": "Número de vozes por faixa",
+      "Split Unison into Tracks": "Dividir uníssono em faixas",
+      "Unload voices on new tracks": "Remover as vozes das novas faixas",
+      "{} new tracks will be created.": "Serão criadas {} novas faixas."
     },
     "ru-ru": {
       "DNNI v4 signatures": "Подписи DNNI v4",
@@ -13269,7 +13325,15 @@
       "Cup mute, soft and rounded": "Сурдина-чашка, мягкая и округлая",
       "Stem mute, nasal and buzzing": "Сурдина ва-ва, гнусавая и жужжащая",
       "Played with no mute": "Без сурдины",
-      "Played with the mute attached, softer and veiled": "С сурдиной, мягче и приглушённее"
+      "Played with the mute attached, softer and veiled": "С сурдиной, мягче и приглушённее",
+      "Enable local agent bridge": "Включить локальный мост для агентов",
+      "Note Beginning": "Начало ноты",
+      "Note Ending": "Конец ноты",
+      "Select Model...": "Выбрать модель...",
+      "Number of Voices per Track": "Количество голосов на дорожку",
+      "Split Unison into Tracks": "Разделить унисон на дорожки",
+      "Unload voices on new tracks": "Выгрузить голоса новых дорожек",
+      "{} new tracks will be created.": "Будет создано новых дорожек: {}."
     },
     "vi-vn": {
       "DNNI v4 signatures": "Chữ ký DNNI v4",
@@ -14918,7 +14982,15 @@
       "Cup mute, soft and rounded": "Cup mute, mềm và tròn",
       "Stem mute, nasal and buzzing": "Stem mute, giọng mũi và rè",
       "Played with no mute": "Chơi không dùng bộ giảm âm",
-      "Played with the mute attached, softer and veiled": "Chơi có bộ giảm âm, mềm và mờ hơn"
+      "Played with the mute attached, softer and veiled": "Chơi có bộ giảm âm, mềm và mờ hơn",
+      "Enable local agent bridge": "Bật cầu nối tác nhân cục bộ",
+      "Note Beginning": "Đầu nốt",
+      "Note Ending": "Cuối nốt",
+      "Select Model...": "Chọn mô hình...",
+      "Number of Voices per Track": "Số giọng trên mỗi rãnh",
+      "Split Unison into Tracks": "Tách đồng âm thành các rãnh",
+      "Unload voices on new tracks": "Gỡ giọng khỏi các rãnh mới",
+      "{} new tracks will be created.": "Sẽ tạo {} rãnh mới."
     },
     "zh-cn": {
       " · overlapping notes split into {} parts": " · 重叠音符拆出 {0} 条声部",
@@ -16588,7 +16660,15 @@
       "Cup mute, soft and rounded": "杯型弱音器，柔和圆润",
       "Stem mute, nasal and buzzing": "哇音弱音器，鼻音感、带嗡鸣",
       "Played with no mute": "不加弱音器演奏",
-      "Played with the mute attached, softer and veiled": "加弱音器演奏，更柔和朦胧"
+      "Played with the mute attached, softer and veiled": "加弱音器演奏，更柔和朦胧",
+      "Enable local agent bridge": "启用本地代理桥接",
+      "Note Beginning": "音符前半部分",
+      "Note Ending": "音符后半部分",
+      "Select Model...": "选择模型...",
+      "Number of Voices per Track": "每条音轨的成员数量",
+      "Split Unison into Tracks": "将齐唱拆分为音轨",
+      "Unload voices on new tracks": "卸载新音轨的歌声",
+      "{} new tracks will be created.": "将创建 {} 条新音轨。"
     },
     "zh-tw": {
       " · overlapping notes split into {} parts": " · 重疊音符拆出 {0} 條聲部",
@@ -18258,7 +18338,15 @@
       "Cup mute, soft and rounded": "杯型弱音器，柔和圓潤",
       "Stem mute, nasal and buzzing": "哇音弱音器，鼻音感、帶嗡鳴",
       "Played with no mute": "不加弱音器演奏",
-      "Played with the mute attached, softer and veiled": "加弱音器演奏，更柔和朦朧"
+      "Played with the mute attached, softer and veiled": "加弱音器演奏，更柔和朦朧",
+      "Enable local agent bridge": "啟用本機代理橋接",
+      "Note Beginning": "音符前半部分",
+      "Note Ending": "音符後半部分",
+      "Select Model...": "選擇模型...",
+      "Number of Voices per Track": "每條音軌的成員數量",
+      "Split Unison into Tracks": "將齊唱拆分為音軌",
+      "Unload voices on new tracks": "卸載新音軌的歌聲",
+      "{} new tracks will be created.": "將建立 {} 條新音軌。"
     },
     "en-us": {
       " · overlapping notes split into {} parts": " · overlapping notes split into {0} parts",
@@ -19926,7 +20014,15 @@
       "Cup mute, soft and rounded": "Cup mute, soft and rounded",
       "Stem mute, nasal and buzzing": "Stem mute, nasal and buzzing",
       "Played with no mute": "Played with no mute",
-      "Played with the mute attached, softer and veiled": "Played with the mute attached, softer and veiled"
+      "Played with the mute attached, softer and veiled": "Played with the mute attached, softer and veiled",
+      "Enable local agent bridge": "Enable local agent bridge",
+      "Note Beginning": "Note Beginning",
+      "Note Ending": "Note Ending",
+      "Select Model...": "Select Model...",
+      "Number of Voices per Track": "Number of Voices per Track",
+      "Split Unison into Tracks": "Split Unison into Tracks",
+      "Unload voices on new tracks": "Unload voices on new tracks",
+      "{} new tracks will be created.": "{} new tracks will be created."
     }
   }
 }

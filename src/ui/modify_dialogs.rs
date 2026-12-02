@@ -13,6 +13,7 @@ use eframe::egui::{
 #[derive(Clone)]
 pub enum ModifyDialog {
     Ornament {
+        model: Option<std::path::PathBuf>,
         attack: f32,
         release: f32,
     },
@@ -35,6 +36,7 @@ pub enum ModifyDialog {
 pub fn open_ornament(app: &mut App) {
     prepare_open(app);
     app.modify_dialog = Some(ModifyDialog::Ornament {
+        model: app.preferences.ornament_model.clone(),
         attack: app.preferences.ornament_attack_tendency,
         release: app.preferences.ornament_release_tendency,
     });
@@ -110,8 +112,13 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.set_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 10.0;
             match &mut dialog {
-                ModifyDialog::Ornament { attack, release } => {
+                ModifyDialog::Ornament { model, attack, release } => {
                     title(ui, crate::i18n::t("Ornament Selected Notes"));
+                    if ui.button(crate::i18n::t("Select Model...")).clicked()
+                        && let Some(path) = rfd::FileDialog::new().add_filter("DNNI", &["dnni"]).pick_file() {
+                        *model = Some(path);
+                    }
+                    if let Some(path) = model { ui.label(path.display().to_string()); }
                     slider_field(
                         ui,
                         WIDTH,
@@ -172,7 +179,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         0.1,
                         1,
                         "",
-                        Some((crate::i18n::t("Aggressive"), crate::i18n::t("Conservative"))),
+                        Some((crate::i18n::t("Conservative"), crate::i18n::t("Aggressive"))),
                     );
                 }
                 ModifyDialog::RemoveSilences { threshold_index } => {
@@ -259,10 +266,12 @@ pub fn show(app: &mut App, ctx: &Context) {
     if submit && can_confirm {
         ctx.memory_mut(|m| m.surrender_focus(Id::new("transpose-semitones-value")));
         match dialog {
-            ModifyDialog::Ornament { attack, release } => {
+            ModifyDialog::Ornament { model, attack, release } => {
+                app.preferences.ornament_model = model.clone();
                 app.preferences.ornament_attack_tendency = attack;
                 app.preferences.ornament_release_tendency = release;
                 match app.editor.ornament_selected_notes(OrnamentOptions {
+                    model,
                     attack_tendency: attack,
                     release_tendency: release,
                 }) {
@@ -299,8 +308,10 @@ pub fn show(app: &mut App, ctx: &Context) {
             }
             ModifyDialog::SmartQuantize { simplicity } => {
                 app.preferences.smart_quantization_simplicity = simplicity;
-                let changed = app.editor.smart_quantize_selected(simplicity);
-                app.status = crate::lformat!("Quantized {} notes", changed);
+                match app.editor.smart_quantize_selected(simplicity) {
+                    Ok(changed) => app.status = crate::lformat!("Quantized {} notes", changed),
+                    Err(error) => app.error = Some(error),
+                }
             }
             ModifyDialog::RemoveSilences { threshold_index } => {
                 let idx = threshold_index.min(SHORT_SILENCE_THRESHOLDS.len() - 1);

@@ -8,6 +8,10 @@ pub enum Choice {
     Save,
 }
 
+pub(crate) fn form_frame() -> Frame {
+    Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(4).inner_margin(24)
+}
+
 pub(super) fn action_button(
     ui: &mut Ui,
     button: Button<'_>,

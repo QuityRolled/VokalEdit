@@ -45,6 +45,9 @@ pub(super) fn redistribute_onsets_with_sv1_vibmod(
             .phones
             .iter()
             .map(|phone| -> Result<(Option<&str>, bool)> {
+                if phone.separator {
+                    return Ok((None, false));
+                }
                 let resolved = tree.resolve_phone_alphabet(&phone.language, &phone.token, phone.xsampa)?;
                 let sv2_break = matches!(phone.token.as_str(), "sil" | "pau")
                     || matches!(resolved.source_class, Some("silence" | "breath"));
@@ -63,6 +66,13 @@ pub(super) fn redistribute_onsets_with_sv1_vibmod(
         if let Some(previous) = previous
             && prefix > 0
         {
+            if notes[index].leading_gap_seconds>0.0 {
+                if !records[index].phones[0].separator {
+                    return Err(VoiceError::new("Gap prefix lacks its source separator"));
+                }
+                notes[index].gap_prefix=records[index].phones[..prefix].iter().map(|p|p.token.clone()).collect();
+                notes[previous].gap_suffix=prefix;
+            }
             let (earlier, current) = records.split_at_mut(index);
             earlier[previous]
                 .phones
@@ -146,6 +156,9 @@ mod tests {
         let notes = [0_u32, 2]
             .into_iter()
             .map(|kind| FrontendNote {
+                leading_gap_seconds: 0.0,
+                gap_prefix: Vec::new(),
+                gap_suffix: 0,
                 phones: if kind == 2 { Vec::new() } else { vec!["a".into()] },
                 pitch: 60.0,
                 pitch_offset: 0.0,
@@ -167,6 +180,7 @@ mod tests {
                 Vec::new()
             } else {
                 vec![ExplicitPhone {
+                    separator: false,
                     xsampa: false,
                     language: "japanese".into(),
                     token: "a".into(),

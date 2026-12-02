@@ -37,6 +37,11 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
     if item(ui, crate::i18n::t("在走带处插入新组"), "", has_notes_space) {
         app.editor.add_group();
     }
+    if app.editor.current_track().is_instrument()
+        && item(ui, crate::i18n::t("Select Instrument"), "", true) {
+        app.view.open(crate::ui::state::Column::Voice);
+        app.resource_picker_requested = true;
+    }
     set_voice_menu(app, ui);
     go_to_group_menu(app, ui);
 }
@@ -78,6 +83,10 @@ fn set_voice_menu(app: &mut App, ui: &mut Ui) {
     let enabled = !track.is_instrumental() && !track.is_instrument();
     ui.add_enabled_ui(enabled, |ui| {
         ui.menu_button(crate::i18n::t("设置歌声"), |ui| {
+            if item(ui, crate::i18n::t("选择歌声"), "", true) {
+                app.view.open(crate::ui::state::Column::Voice);
+                app.resource_picker_requested = true;
+            }
             let selected = app.voice_selection();
             if item(ui, crate::i18n::t("管理歌声"), "", true) {
                 app.voice_manager = true;

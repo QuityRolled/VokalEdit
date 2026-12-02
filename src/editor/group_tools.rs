@@ -271,7 +271,13 @@ impl Editor {
             let Some(mut group) = self.project.group(&group_id).cloned() else {
                 continue;
             };
+            let old_ids: Vec<_> = group.notes.iter().map(|note| note.id).collect();
             renew_group(&mut group);
+            if self.reference == Some(id) {
+                self.selected = old_ids.iter().zip(&group.notes)
+                    .filter(|(old_id, _)| self.selected.contains(old_id))
+                    .map(|(_, note)| note.id).collect();
+            }
             let uuid = group.uuid.clone();
             self.project.library.push(group);
             let reference = self.reference_mut(id).unwrap();

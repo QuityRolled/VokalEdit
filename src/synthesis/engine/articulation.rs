@@ -85,6 +85,7 @@ pub(super) fn restore(phrase: &mut PreparedPhrase, duration: &mut DurationResult
             let phone_index = phrase.records[record_index].phones.len();
             phrase.records[record_index].phones.push(if silent {
                 ExplicitPhone {
+                    separator: false,
                     xsampa: false,
                     language: original_phone.language.clone(),
                     token: "sil".into(),
@@ -226,6 +227,9 @@ mod tests {
 
     fn test_note(_id: u64, duration_seconds: f64, parts: u32, part_index: u32, phones: &[&str]) -> FrontendNote {
         FrontendNote {
+            leading_gap_seconds: 0.0,
+            gap_prefix: Vec::new(),
+            gap_suffix: 0,
             phones: phones.iter().map(|s| (*s).to_owned()).collect(),
             pitch: 60.0,
             pitch_offset: 0.0,
@@ -248,6 +252,7 @@ mod tests {
             phones: phones
                 .iter()
                 .map(|token| ExplicitPhone {
+                    separator: false,
                     xsampa: false,
                     language: "english".into(),
                     token: (*token).to_owned(),

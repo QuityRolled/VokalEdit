@@ -19,7 +19,6 @@ pub(super) fn padded(score: &ExplicitScore, family: VoiceFamily, default_languag
             let mut context = padded_sv2(score);
 
             if family == VoiceFamily::Sv2 {
-                context.f0_short_rests = super::legato::fold_short_rests(&mut context.notes)?;
                 let trailing = context.notes.len().checked_sub(1);
                 let leading_count = 1 + usize::from(context.has_alignment_prefix);
                 for (index, note) in context.notes.iter_mut().enumerate() {
@@ -94,6 +93,7 @@ fn padded_sv2(score: &ExplicitScore) -> ContextNotes {
 
 fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
     ScoreNote {
+        leading_gap_seconds: 0.0,
         source_note_id: None,
         note_error: None,
         retake_seeds: Default::default(),
@@ -101,6 +101,7 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
         duration_seconds,
         pitch: edge.pitch,
         phones: vec![ScorePhone {
+            separator:false,
             vocoder_token:None,
             xsampa:false,
             language: edge

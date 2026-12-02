@@ -82,6 +82,7 @@ pub(super) fn prepare_acoustics_with_host(
     };
     if voice.family==VoiceFamily::Sv2 {
         crate::synthesis::engine::articulation::restore(&mut prepared_phrase, &mut duration)?;
+        crate::synthesis::score::gaps::publish(&prepared_phrase, &mut duration, voice.phoneme_model()?)?;
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
     }
     let phrase = &prepared_phrase;

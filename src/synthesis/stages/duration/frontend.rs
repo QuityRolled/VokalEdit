@@ -15,6 +15,8 @@ const FRONTEND_TYPE: [u8; 16] = [
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ExplicitPhone {
     #[serde(default)]
+    pub separator: bool,
+    #[serde(default)]
     pub xsampa: bool,
     pub language: String,
     pub token: String,
@@ -223,13 +225,14 @@ pub fn postprocess_controlled(
     }
     // Apply the obstruent length-bias adjustment to obstruent logits.
     let adjustment = (1.0 + control.clamp(-0.9, 0.9)).ln();
-    postprocess_biased(
-        tree,
-        records,
-        &sv2_allocation_scalars(&prediction.scalars),
-        FRONTEND_TYPE,
+    let indices = super::separators::indices(records);
+    let scalars: Vec<_> = indices.iter().map(|&index| prediction.scalars[index]).collect();
+    let filtered = super::separators::filtered(records);
+    let allocated = postprocess_biased(
+        tree, &filtered, &sv2_allocation_scalars(&scalars), FRONTEND_TYPE,
         Some(OBSTRUENT_BIAS + adjustment),
-    )
+    )?;
+    super::separators::allocations(records, allocated)
 }
 
 /// Adds the default duration-logit bias (`ln(0.8)`) to obstruents

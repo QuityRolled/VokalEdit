@@ -8,6 +8,7 @@ mod track_type;
 pub mod note_movement;
 mod history;
 mod instrumental;
+mod audio_tempo;
 mod loop_region;
 mod lyrics;
 pub mod missing_voices;
@@ -24,6 +25,7 @@ mod parameters;
 mod quantize;
 mod experiments;
 mod unison;
+mod unison_split;
 mod phonemes;
 mod automation;
 mod retakes;
@@ -61,6 +63,7 @@ pub struct SelectionState {
     pub groups:BTreeSet<(EntityId,EntityId)>,
 }
 pub struct Editor {
+    pub instance: EntityId,
     pub project: Project,
     pub track: EntityId,
     pub reference: Option<EntityId>,
@@ -85,6 +88,7 @@ impl Editor {
         let reference = track.visible_references().next().map(|r| r.id);
         let track_id=track.id;
         Self {
+            instance: new_id(),
             track: track.id,
             reference,
             project,
