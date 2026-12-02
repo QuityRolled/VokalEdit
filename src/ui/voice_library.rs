@@ -27,10 +27,14 @@ use crate::{
 };
 use eframe::egui::*;
 
-pub use management::dialogs;
+pub use management::content as manager_content;
 pub use panel::show;
 pub use paths::settings;
 pub use selector::popup;
+
+pub fn dialogs(app: &mut App, ctx: &Context) {
+    style_presets::dialog(app, ctx);
+}
 
 fn selected_entry(app: &App) -> Option<&VoiceCatalogEntry> {
     app.synthesis.library.entry(&app.voice_selection()?)

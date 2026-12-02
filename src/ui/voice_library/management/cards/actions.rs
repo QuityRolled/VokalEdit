@@ -25,26 +25,11 @@ pub(super) fn primary(
         .settings
         .phoneme_directory(entry)
         .is_none();
-    let label = if !entry.availability.is_loadable() {
-        crate::i18n::t("不可用")
-    } else if current && loading {
-        crate::i18n::t("正在加载…")
-    } else if problem {
-        crate::i18n::t("处理问题")
-    } else if current && loaded {
-        crate::i18n::t("取消当前音轨歌声")
-    } else if loaded {
-        crate::i18n::t("用于当前音轨")
-    } else if missing_dictionary {
-        crate::i18n::t("设置词典目录")
-    } else if current && matches!(voice, VoiceState::Failed(_)) {
-        crate::i18n::t("重试加载")
-    } else {
-        crate::i18n::t("加载歌声")
-    };
+    let label = crate::i18n::t("Load Voice");
     let enabled = stable
         && entry.availability.is_loadable()
         && !(current && loading)
+        && !(current && loaded)
         && !app.editor.current_track().is_instrumental()
         && !app.editor.current_track().is_instrument()
         && !app.synthesis.library.is_scanning()
@@ -54,8 +39,6 @@ pub(super) fn primary(
     if crate::ui::resource_manager::action_button(ui, label, size, enabled, outline).clicked() {
         if problem {
             state.expanded = Some(entry.database_id.clone());
-        } else if current && loaded {
-            app.unload_voice();
         } else if missing_dictionary {
             if let Some(version) = crate::synthesis::settings::PhonemeVersion::entry(entry) {
                 paths::choose_phoneme_data(app, version);

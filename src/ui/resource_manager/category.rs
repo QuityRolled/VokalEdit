@@ -17,12 +17,34 @@ impl Category {
 }
 
 pub fn dialogs(app: &mut App, ctx: &Context) {
-    // Snapshot the category so switching cannot draw two modals in one frame.
-    let instruments = app.instrument_manager;
-    crate::ui::voice_library::dialogs(app, ctx);
-    if instruments {
-        crate::ui::instruments::dialog(app, ctx);
+    if app.voice_manager || app.instrument_manager {
+        let close = super::dialog(
+            ctx,
+            "product-manager",
+            app,
+            |app, ui, rect| {
+                super::header(ui, rect, crate::i18n::t("Close Product Manager"), |ui| {
+                    if app.instrument_manager {
+                        crate::ui::instruments::settings(app, ui);
+                    } else {
+                        crate::ui::voice_library::settings(app, ui);
+                    }
+                })
+            },
+            |app, ui| {
+                if app.instrument_manager {
+                    crate::ui::instruments::manager_content(app, ui);
+                } else {
+                    crate::ui::voice_library::manager_content(app, ui);
+                }
+            },
+        );
+        if close {
+            app.voice_manager = false;
+            app.instrument_manager = false;
+        }
     }
+    crate::ui::voice_library::dialogs(app, ctx);
 }
 
 pub fn search_products(

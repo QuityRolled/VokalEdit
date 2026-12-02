@@ -16,34 +16,17 @@ pub(super) struct State {
     pub expanded: Option<String>,
     pub available_only: bool,
 }
-pub fn dialog(app: &mut App, ctx: &Context) {
+pub fn content(app: &mut App, ui: &mut Ui) {
+    let ctx = ui.ctx().clone();
     let id = Id::new("instrument-manager-state");
-    if !app.instrument_manager {
-        return;
-    }
-    app.synthesis.instruments.ensure_scan(ctx);
+    app.synthesis.instruments.ensure_scan(&ctx);
     let mut state = ctx
-        .data_mut(|d| d.get_temp::<State>(id))
+        .data_mut(|data| data.get_temp::<State>(id))
         .unwrap_or_default();
-    let close = resource_manager::dialog(
-        ctx,
-        "instrument-manager",
-        &mut (&mut *app, &mut state),
-        |(app, _), ui, rect| {
-            resource_manager::header(
-                ui,
-                rect,
-                crate::i18n::t("Close Product Manager"),
-                |ui| super::settings::show(app, ui),
-            )
-        },
-        |(app, state), ui| body(app, ui, state),
-    );
-    ctx.data_mut(|d| d.insert_temp(id, state));
-    if close {
-        app.instrument_manager = false;
-    }
+    body(app, ui, &mut state);
+    ctx.data_mut(|data| data.insert_temp(id, state));
 }
+
 fn toolbar(app: &mut App, ui: &mut Ui, state: &mut State) {
     resource_manager::toolbar_style(ui);
     let wide = ui.available_width() >= 670.;
@@ -76,7 +59,7 @@ fn actions(app: &mut App, ui: &mut Ui, state: &mut State) {
     let filter = ui.add(
         Button::new(crate::i18n::t("筛选"))
             .min_size(vec2(76., 36.))
-            .corner_radius(14),
+            .corner_radius(4),
     );
     Popup::from_toggle_button_response(&filter)
         .width(240.)

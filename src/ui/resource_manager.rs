@@ -139,7 +139,7 @@ pub fn header(
 pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 40.), Sense::hover());
     ui.painter()
-        .rect_filled(rect, 5, Color32::from_rgb(43, 43, 43));
+        .rect_filled(rect, 4, Color32::from_rgb(43, 43, 43));
     let center = rect.left_center() + vec2(19., -1.);
     ui.painter()
         .circle_stroke(center, 5.5, Stroke::new(1.8, TEXT()));
@@ -198,7 +198,7 @@ pub fn toolbar_style(ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = 36.;
     ui.visuals_mut().widgets.inactive.bg_fill = CARD;
     ui.visuals_mut().widgets.inactive.weak_bg_fill = CARD;
-    crate::ui::theme::set_widget_corner_radius(ui, 12);
+    crate::ui::theme::set_widget_corner_radius(ui, 4);
 }
 pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
     let reverse=ui.layout().main_dir()==Direction::RightToLeft;
@@ -240,7 +240,7 @@ pub fn action_button(ui: &mut Ui, label: &str, size: Vec2, enabled: bool, outlin
     } else {
         SURFACE
     }))
-    .corner_radius(13)
+    .corner_radius(4)
     .stroke(Stroke::new(0.8, if enabled { ACCENT } else { BORDER() }));
     let fill = if !enabled || outline { CARD } else { ACCENT };
     super::prompt::action_button(ui, button, size, enabled, fill)

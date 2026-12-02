@@ -34,7 +34,7 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
             crate::lformat!("筛选 · {count}")
         })
         .min_size(vec2(76.0, 36.0))
-        .corner_radius(14),
+        .corner_radius(4),
     );
     Popup::from_toggle_button_response(&filter)
         .width(240.0)

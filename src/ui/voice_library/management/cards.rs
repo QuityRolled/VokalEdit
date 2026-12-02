@@ -113,7 +113,7 @@ fn version(
         ui.id().with("revision"),
     );
     controls.spacing_mut().interact_size.y = 22.0;
-    crate::ui::theme::set_widget_corner_radius(&mut controls, 10);
+    crate::ui::theme::set_widget_corner_radius(&mut controls, 4);
     controls.visuals_mut().widgets.inactive.bg_fill = BUTTON();
     controls.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON();
     crate::ui::theme::dropdown("version")
