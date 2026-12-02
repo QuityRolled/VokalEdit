@@ -149,3 +149,4 @@ pub mod articulation;
 mod note_dynamics;
 mod parameter_series;
 mod vibrato;
+mod waveform;

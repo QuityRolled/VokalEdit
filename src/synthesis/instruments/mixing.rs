@@ -65,6 +65,7 @@ pub struct Track {
     pub mic_names: Vec<String>,
     pub(crate) mic_gains: Vec<Arc<OutputGains>>,
     pub stems: Vec<Vec<Arc<RenderedAudio>>>,
+    pub waveforms: Vec<Arc<crate::synthesis::rendered::Waveform>>,
     pitch_signals: Vec<Vec<crate::synthesis::rendered::pitch_visibility::PitchSignal>>,
     pub pending: Option<std::ops::Range<usize>>,
     pub error: Option<String>,
@@ -79,7 +80,7 @@ impl Track {
             .collect();
         let stems = vec![Vec::new(); mic_names.len()];
         let pitch_signals = (0..mic_names.len()).map(|_| Vec::new()).collect();
-        Self { spec, state: None, mic_names, mic_gains, stems, pitch_signals, pending, error: None, complete: false }
+        Self { spec, state: None, mic_names, mic_gains, stems, waveforms: Vec::new(), pitch_signals, pending, error: None, complete: false }
     }
 
     pub fn update_mic_gains(&mut self, gains: &BTreeMap<String, [f32; 2]>) {
@@ -120,7 +121,12 @@ struct Work {
     hash: u64,
     cancel: Arc<AtomicBool>,
     rx: mpsc::Receiver<Result<(State, bool), String>>,
-    pcm: mpsc::Receiver<Vec<PublishedStem>>,
+    pcm: mpsc::Receiver<Publication>,
+}
+
+enum Publication {
+    Stems(Vec<PublishedStem>),
+    Waveform(Arc<crate::synthesis::rendered::Waveform>),
 }
 
 struct PublishedStem {
@@ -163,7 +169,14 @@ impl Mixer {
         let mut changed=false;
         if let Some(job)=&self.job {
             let track=self.tracks.get_mut(&job.id).unwrap();
-            let publish = |track: &mut Track, chunk: Vec<PublishedStem>| {
+            let publish = |track: &mut Track, publication: Publication| {
+                let chunk = match publication {
+                    Publication::Waveform(waveform) => {
+                        track.waveforms.push(waveform);
+                        return;
+                    }
+                    Publication::Stems(chunk) => chunk,
+                };
                 if let Some(first) = chunk.first()
                     && let Some(pending) = &mut track.pending
                 {
@@ -189,7 +202,7 @@ impl Mixer {
                 if track.spec.hash==job.hash {
                     match result {
                         Ok((state,done))=>{track.state=Some(state);track.complete=done;if done {track.pending=None;}},
-                        Err(error)=>{track.error=Some(error);for stem in &mut track.stems { stem.clear(); }track.pending=None;},
+                        Err(error)=>{track.error=Some(error);for stem in &mut track.stems { stem.clear(); }track.waveforms.clear();track.pending=None;},
                     }
                 }
                 self.job=None;changed=true;
@@ -250,7 +263,7 @@ impl Mixer {
                                     let pitch_signal = crate::synthesis::rendered::pitch_visibility::PitchSignal::new(&audio);
                                     rendered.push(PublishedStem { audio, pitch_signal });
                                 }
-                                pcm_tx.send(rendered).map_err(|_| "Instrument mix cancelled")?;
+                                pcm_tx.send(Publication::Stems(rendered)).map_err(|_| "Instrument mix cancelled")?;
                                 wake.request_repaint();
                             }
                             Ok(())
@@ -260,13 +273,18 @@ impl Mixer {
                             let count=(until-state.cursor).min(4096) as usize;
                             let spatial=state.microphones.spatial();
                             let mut block=vec![vec![[0.;4];count];state.effects.len()];
+                            let mut waveform = vec![0.0; count];
                             for (lane,frames) in block.iter_mut().enumerate() {
                                 if spatial {
                                     for &(source,member) in &state.layout[lane] {
                                         input[source].add(state.cursor,frames,&performance[source],Some(member));
                                     }
                                 }else{for (source,controls) in input.iter().zip(&performance) {source.add(state.cursor,frames,controls,None);}}
+                                super::waveform::accumulate(frames, &mut waveform);
                                 state.effects[lane].process(frames);
+                            }
+                            if let Some(waveform) = super::waveform::from_mixed(state.cursor, waveform)? {
+                                pcm_tx.send(Publication::Waveform(waveform)).map_err(|_| "Instrument mix cancelled")?;
                             }
                             state.microphones.feed(&block,count,false,&stop,&mut emit)?;
                             state.cursor+=count as i64;

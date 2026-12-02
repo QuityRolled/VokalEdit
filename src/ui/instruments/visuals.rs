@@ -77,59 +77,19 @@ pub fn waveform_lane(app: &App, ui: &Ui) {
         .accent
         .gamma_multiply(0.55);
     if let Some(output) = app.synthesis.instruments.mixer.tracks.get(&app.editor.track) {
-        let active: Vec<_> = output
-            .stems
-            .iter()
-            .enumerate()
-            .filter_map(|(i, chunks)| {
-                let weight = output.mic_weight(i);
-                (weight > 0.0 && !chunks.is_empty()).then_some((chunks, weight))
-            })
-            .collect();
-        let Some((reference_chunks, _)) = active.first() else {
-            timeline::playhead_line(ui, canvas, &app.view.piano, app.editor.transport.position);
-            return;
-        };
         let seconds = |pos| {
-            app.editor
-                .project
-                .time
-                .seconds_at(crate::model::ticks(timeline::beat_at(
-                    canvas,
-                    &app.view.piano,
-                    pos,
-                )))
+            app.editor.project.time.seconds_at(crate::model::ticks(
+                timeline::beat_at(canvas, &app.view.piano, pos)))
         };
-        for (chunk_idx, reference) in reference_chunks.iter().enumerate() {
-            let mut px = x(app, canvas, reference.start_seconds()).max(canvas.left());
-            let end = x(app, canvas, reference.end_seconds()).min(canvas.right());
+        for waveform in &output.waveforms {
+            let mut px = x(app, canvas, waveform.start_seconds()).max(canvas.left());
+            let end = x(app, canvas, waveform.end_seconds()).min(canvas.right());
             while px < end {
-                let s0 = seconds(px);
-                let s1 = seconds(px + 1.0);
-                let mut peak = 0.0_f32;
-                for (chunks, weight) in &active {
-                    let Some(audio) = chunks.get(chunk_idx) else {
-                        continue;
-                    };
-                    let samples = audio.samples();
-                    let channels = audio.layout().channels();
-                    let a = ((s0 - audio.start_seconds()) * 48000.0).max(0.0) as usize * channels;
-                    let b = (((s1 - audio.start_seconds()) * 48000.0).ceil().max(0.0) as usize * channels)
-                        .min(samples.len());
-                    if a < b {
-                        let stem_peak = samples[a..b].iter().fold(0.0_f32, |acc, s| acc.max(s.abs()));
-                        peak += stem_peak * *weight;
-                    }
-                }
-                if peak > 0.0 {
-                    let h = (peak * canvas.height() * 1.5).min(canvas.height() / 2.0);
-                    p.line_segment(
-                        [
-                            pos2(px, canvas.center().y - h),
-                            pos2(px, canvas.center().y + h),
-                        ],
-                        Stroke::new(1.0, color),
-                    );
+                if let Some((minimum, maximum)) = waveform.peak_range(seconds(px), seconds(px + 1.0)) {
+                    let scale = canvas.height() * 1.5;
+                    let top = (canvas.center().y - maximum * scale).clamp(canvas.top(), canvas.bottom());
+                    let bottom = (canvas.center().y - minimum * scale).clamp(canvas.top(), canvas.bottom());
+                    p.line_segment([pos2(px, top), pos2(px, bottom)], Stroke::new(1.0, color));
                 }
                 px += 1.0;
             }
