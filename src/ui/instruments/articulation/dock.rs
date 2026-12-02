@@ -1,8 +1,22 @@
 use super::*;
+use crate::ui::icons::{Icon, IconButton};
+
+const BUTTON_WIDTH: f32 = 32.0;
+const INTERVAL_WIDTH: f32 = 74.0;
+fn dropdown_width(group: &Group) -> f32 {
+    if group.default == "Senza Sordino" { 104.0 } else { 80.0 }
+}
 
 pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
     if canvas.width() < 80.0 || canvas.height() < 48.0 { return; }
-    let size = vec2(452.0_f32.min(canvas.width()-8.0), 36.0);
+    let supported = supported(app);
+    let toggles: Vec<_> = TOGGLES.into_iter().filter(|(name, ..)| shown(&supported, name)).collect();
+    let groups = visible_groups(app);
+    let trill = trill_supported(app);
+    let content = (2 + toggles.len()) as f32 * BUTTON_WIDTH
+        + groups.iter().map(|g| dropdown_width(g) + 14.0).sum::<f32>()
+        + if trill { INTERVAL_WIDTH } else { 0.0 };
+    let size = vec2((content + 26.0).min(canvas.width()-8.0), 36.0);
     let travel = (canvas.size()-size-vec2(8.0,8.0)).max(Vec2::ZERO);
     let position = app.view.instrument_dock;
     let origin = canvas.min+vec2(4.0+travel.x*position[0],4.0+travel.y*position[1]);
@@ -32,18 +46,22 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
                                     crate::i18n::t("Smart Articulations")).selected(super::super::smart::chosen(app))).clicked() {
                                     super::super::smart::toggle(app);
                                 }
-                                for (name,icon,_) in ITEMS {
+                                let separator=|ui:&mut Ui,rect:Rect|ui.painter().vline(rect.left()-1.0,
+                                    rect.top()..=rect.bottom(),Stroke::new(0.5,BORDER()));
+                                ui.visuals_mut().override_text_color=Some(color);
+                                for group in &groups {
+                                    ui.add_space(6.0);
+                                    let response=technique(app,ui,group,dropdown_width(group));
+                                    separator(ui,response.rect.expand2(vec2(4.0,-3.0)));
+                                }
+                                for (index,(name,icon,_)) in toggles.iter().copied().enumerate() {
                                     let response=ui.add_enabled(enabled(app,name),button(icon,label(name)).selected(chosen(app,name)));
-                                    if matches!(name,"Staccato"|"Trill") {
-                                        ui.painter().vline(response.rect.left()-1.0,
-                                            response.rect.top()..=response.rect.bottom(),Stroke::new(0.5,BORDER()));
-                                    }
+                                    if index==0 || name=="Trill" { separator(ui,response.rect); }
                                     if response.clicked() {
                                         toggle(app,name);
                                     }
                                 }
-                                ui.visuals_mut().override_text_color=Some(color);
-                                interval(app,ui);
+                                if trill { interval(app,ui); }
                             }));
                         let (rect,response)=ui.allocate_exact_size(vec2(grip_width,30.0),Sense::drag());
                         ui.painter().vline(rect.left()-1.0,rect.top()+2.0..=rect.bottom()-2.0,

@@ -1,4 +1,1 @@
-<svg width="8" height="32" viewBox="0 0 8 32" xmlns="http://www.w3.org/2000/svg">
-  <path d="M7.74509,8.25 L7.27829,31.0156 C7.26979,31.4236 6.93639,31.75 6.52829,31.75 L1.48729,31.75 C1.07926,31.75 0.74593,31.4236 0.73729,31.0156 L0.25585,8.25 L7.74509,8.25 Z" stroke="white" stroke-width="0.5" fill="none"/>
-  <path d="M0.0078,1 C0.0078,0.44772 0.45552,0 1.0078,0 L7.0078,0 C7.56009,0 8.0078,0.44772 8.0078,1 L8.0078,8 L0.0078,8 L0.0078,1 Z" fill="white"/>
-</svg>
+<svg width="8" height="32" viewBox="0 0 8 32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0.8 8V30.5A1.2 1.2 0 0 0 2 31.7H6A1.2 1.2 0 0 0 7.2 30.5V8" stroke="white" stroke-width="0.6"/><rect x="0.5" y="0.3" width="7" height="8.3" rx="0.6" fill="white"/></svg>

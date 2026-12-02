@@ -21,7 +21,7 @@ use crate::{
     ui::{icons::Icon, state::Column},
 };
 pub use effects::show as effects_panel;
-pub use manager::dialog;
+pub use manager::content as manager_content;
 pub use mixer::dialog as mixer_dialog;
 pub use mixer::show as mixer_panel;
 pub use note::show as note_panel;
@@ -85,7 +85,7 @@ fn section(ui: &mut eframe::egui::Ui, title: &str, content: impl FnOnce(&mut efr
 }
 fn native_label(key: &str) -> &str {
     let value = crate::i18n::t(key);
-    for prefix in ["Articulation_", "Mic_", "Reverb_", "Effects_"] {
+    for prefix in ["Articulation_", "Technique_", "Mic_", "Reverb_", "Effects_"] {
         if let Some(value) = value.strip_prefix(prefix) {
             return value;
         }

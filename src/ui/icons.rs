@@ -49,7 +49,7 @@ pub enum Icon {
     Effects,
     Dynamics,
     InstrumentAutomation,
-    Staccato, Tenuto, Accent, Slur, Tremolo, Breath, Harmonics, Fall, Trill,
+    Staccato, Tenuto, Accent, Slur, Portamento, Tremolo, Breath, Harmonics, Scoop, Doit, Fall, Stopped, Trill,
     Reset, SmartArticulation,
 }
 impl Icon {
@@ -65,6 +65,10 @@ impl Icon {
             Self::Breath => Image::new(include_image!("../../assets/icons/rinstx/breath.svg")),
             Self::Harmonics => Image::new(include_image!("../../assets/icons/rinstx/harmonic.svg")),
             Self::Fall => Image::new(include_image!("../../assets/icons/rinstx/fall.svg")),
+            Self::Portamento => Image::new(include_image!("../../assets/icons/rinstx/portamento.svg")),
+            Self::Scoop => Image::new(include_image!("../../assets/icons/rinstx/scoop.svg")),
+            Self::Doit => Image::new(include_image!("../../assets/icons/rinstx/doit.svg")),
+            Self::Stopped => Image::new(include_image!("../../assets/icons/rinstx/stopped.svg")),
             Self::Trill => Image::new(include_image!("../../assets/icons/rinstx/trill.svg")),
             Self::Reset => Image::new(include_image!("../../assets/icons/rinstx/reset.svg")),
             Self::SmartArticulation => Image::new(include_image!("../../assets/icons/rinstx/auto.svg")),
