@@ -49,14 +49,14 @@ fn show(app: &mut App, ui: &mut Ui, state: &mut State) {
     if app.synthesis.library.is_scanning() {
         ui.horizontal(|ui| {
             ui.spinner();
-            text(ui, crate::i18n::t("正在扫描歌声…"));
+            text(ui, crate::i18n::t("Scanning voices..."));
         });
         return;
     }
     if let Some(error) = app.synthesis.library.settings_error() {
-        error_label(ui, crate::i18n::t("无法读取声库列表"));
-        ui.collapsing(crate::i18n::t("查看原因"), |ui| error_label(ui, error));
-        ui.menu_button(crate::i18n::t("选择声库目录…"), |ui| {
+        error_label(ui, crate::i18n::t("Could not read voice list"));
+        ui.collapsing(crate::i18n::t("Show Cause"), |ui| error_label(ui, error));
+        ui.menu_button(crate::i18n::t("Select Voice Directory..."), |ui| {
             paths::directory_menu(app, ui)
         });
         return;
@@ -70,13 +70,13 @@ fn show(app: &mut App, ui: &mut Ui, state: &mut State) {
                 .catalog()
                 .is_some_and(|catalog| !catalog.entries.is_empty())
             {
-                crate::i18n::t("部分声库目录无法读取")
+                crate::i18n::t("Some voice directories could not be read")
             } else {
-                crate::i18n::t("无法读取声库目录")
+                crate::i18n::t("Could not read voice directory")
             },
         );
-        ui.collapsing(crate::i18n::t("查看原因"), |ui| error_label(ui, error));
-        ui.menu_button(crate::i18n::t("选择声库目录…"), |ui| {
+        ui.collapsing(crate::i18n::t("Show Cause"), |ui| error_label(ui, error));
+        ui.menu_button(crate::i18n::t("Select Voice Directory..."), |ui| {
             paths::directory_menu(app, ui)
         });
         ui.add_space(12.0);
@@ -103,11 +103,11 @@ fn empty(app: &mut App, ui: &mut Ui, state: &mut State) {
             if !state.query.is_empty() || !state.language.is_empty() || !state.vendor.is_empty() {
                 text(
                     ui,
-                    RichText::new(crate::i18n::t("没有匹配的歌声"))
+                    RichText::new(crate::i18n::t("No matching voices"))
                         .font(section_title_font())
                         .size(16.0),
                 );
-                if ui.button(crate::i18n::t("清除搜索与筛选")).clicked() {
+                if ui.button(crate::i18n::t("Clear Search and Filters")).clicked() {
                     state.query.clear();
                     state.language.clear();
                     state.vendor.clear();
@@ -115,11 +115,11 @@ fn empty(app: &mut App, ui: &mut Ui, state: &mut State) {
             } else {
                 text(
                     ui,
-                    RichText::new(crate::i18n::t("没有可显示的声库"))
+                    RichText::new(crate::i18n::t("No voices to display"))
                         .font(section_title_font())
                         .size(16.0),
                 );
-                ui.menu_button(crate::i18n::t("选择声库目录…"), |ui| {
+                ui.menu_button(crate::i18n::t("Select Voice Directory..."), |ui| {
                     paths::directory_menu(app, ui)
                 });
             }

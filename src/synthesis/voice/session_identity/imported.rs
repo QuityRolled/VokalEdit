@@ -44,13 +44,13 @@ pub(super) fn read(voice_name: &str, model_version: u8) -> Result<Option<u64>> {
         {
             let _ = fingerprint;
             return Err(VoiceError::new(
-                "该模型上下文绑定原 Windows 机器，请使用手动导入上下文文件将所选声库保存为便携上下文。",
+                "This model context is bound to the original Windows device. Import a context file manually to save a portable context for the selected voice.",
             ));
         }
         #[cfg(windows)]
         if fingerprint != &machine_fingerprint()? {
             return Err(VoiceError::new(
-                "模型上下文与当前 Windows 用户或处理器不匹配。请重新获取本机上下文或手动导入。",
+                "The model context does not match the current Windows user or processor. Read this device's context again or import it manually.",
             ));
         }
     }
@@ -63,7 +63,7 @@ pub(super) fn read_source(voice_name: &str, model_version: u8, path: &Path) -> R
         .map(|entry| entry.identity)
         .ok_or_else(|| {
             VoiceError::new(format!(
-                "所选文件中没有声库 {voice_name}（模型版本 {model_version}）的模型上下文记录。"
+                "The selected file has no model context for {voice_name} (model version {model_version})."
             ))
         })
 }
@@ -128,7 +128,7 @@ fn validate(context: &Context) -> Result<()> {
             })
         {
             return Err(VoiceError::new(
-                "模型上下文记录格式无效或包含重复声库记录。",
+                "Model context records are invalid or contain duplicate voices.",
             ));
         }
     }

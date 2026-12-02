@@ -75,7 +75,7 @@ pub fn search_products(
         |ui| {
             let search_width = (width - selector_width - ui.spacing().item_spacing.x).max(0.0);
             let hint = crate::i18n::t(match category {
-                Category::Voices => "搜索歌声",
+                Category::Voices => "Search Voices",
                 Category::Instruments => "Search Instruments",
             });
             super::search(ui, query, search_width, hint);

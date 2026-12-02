@@ -48,7 +48,7 @@ pub fn foreground(color: Color32) -> Color32 {
 pub fn picker(ui: &mut Ui, current: TrackColor) -> Option<TrackColor> {
     let mut picked = None;
     ui.scope(|ui| {
-        ui.label(RichText::new(crate::i18n::t("音轨颜色")).size(11.0).color(TEXT()));
+        ui.label(RichText::new(crate::i18n::t("Track Color")).size(11.0).color(TEXT()));
         ui.add_space(5.0);
         ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
         for row in TrackColor::PALETTE.chunks(6) {

@@ -56,19 +56,19 @@ fn resolve(voice_name: &str, model_version: u8, path: &Path, manual_key: Option<
     super::model_suffix(model_version)?;
     if path.as_os_str().is_empty() {
         return Err(VoiceError::new(
-            "请先选择 Synthesizer V Studio 2 的本地会话文件。",
+            "Select a local Synthesizer V Studio 2 session file first.",
         ));
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
         super::persisted::read_session_identity(path, voice_name, model_version, manual_key)
-            .map_err(|error| error.with_context("无法从所选会话文件读取模型上下文"))
+            .map_err(|error| error.with_context("Could not read model context from the selected session"))
     }
     #[cfg(not(all(windows, target_arch = "x86_64")))]
     {
         let _ = manual_key;
         Err(VoiceError::new(
-            "本地会话文件导入仅支持 Windows x64；当前平台可导入上下文文件或手动输入。",
+            "Local session import requires Windows x64. Import a context file or enter an identity on this platform.",
         ))
     }
 }

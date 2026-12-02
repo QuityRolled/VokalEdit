@@ -47,7 +47,7 @@ pub(super) fn read_field(process_id: u32) -> Result<Zeroizing<Vec<u8>>> {
     let process = Handle::process(process_id, true)?;
     if !access::same_user_and_session(&process)? {
         return Err(VoiceError::new(
-            "只能从当前 Windows 用户、当前会话的原编辑器导入模型上下文。",
+            "Model context can only be imported from the current Windows user's editor in the current session.",
         ));
     }
     let path = process::image_path(&process)?;
@@ -55,18 +55,18 @@ pub(super) fn read_field(process_id: u32) -> Result<Zeroizing<Vec<u8>>> {
     let _verified_executable = verify_executable(&path, &layout.executable_sha256)?;
     let (base, size) = process::main_module(process_id, &path)?;
     if layout.singleton_offset.checked_add(size_of::<u64>()).is_none_or(|end| end > size) {
-        return Err(VoiceError::new("原编辑器的主模块范围不符合已验证版本。"));
+        return Err(VoiceError::new("The original editor's main module range does not match the validated version."));
     }
     let slot = base
         .checked_add(layout.singleton_offset)
-        .ok_or_else(|| VoiceError::new("原编辑器的主模块地址无效。"))?;
+        .ok_or_else(|| VoiceError::new("The original editor's main module address is invalid."))?;
     let field = memory::session_field(&process, slot, layout.identity_pointer_offset)?;
 
     if process::main_module(process_id, &path)? != (base, size)
         || !access::same_user_and_session(&process)?
     {
         return Err(VoiceError::new(
-            "原编辑器进程在导入期间发生变化，请重新选择来源。",
+            "The original editor process changed during import; select the source again.",
         ));
     }
     Ok(field)
@@ -81,7 +81,7 @@ fn verify_executable(path: &Path, expected_sha256: &[u8; 32]) -> Result<File> {
         .open(path)?;
     if file.metadata()?.len() > MAXIMUM_EXECUTABLE_BYTES {
         return Err(VoiceError::new(
-            "所选原编辑器的可执行文件大小超出已支持范围。",
+            "The selected original editor executable size is outside the supported range.",
         ));
     }
     let mut hash = Sha256::new();
@@ -95,7 +95,7 @@ fn verify_executable(path: &Path, expected_sha256: &[u8; 32]) -> Result<File> {
     }
     if hash.finalize()[..] != expected_sha256[..] {
         return Err(VoiceError::new(
-            "所选原编辑器与配置的模型上下文来源不匹配。",
+            "The selected editor does not match the configured model context source",
         ));
     }
     Ok(file)

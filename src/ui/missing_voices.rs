@@ -75,7 +75,7 @@ fn table(ui: &mut Ui, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]) {
             .spacing([16.0, 8.0])
             .min_col_width(80.0)
             .show(ui, |ui| {
-                header(ui, crate::i18n::t("歌声"));
+                header(ui, crate::i18n::t("VOICE"));
                 header(ui, crate::i18n::t("Used by"));
                 header(ui, crate::i18n::t("Replace with"));
                 ui.end_row();

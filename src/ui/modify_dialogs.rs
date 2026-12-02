@@ -243,10 +243,10 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(96.0, 32.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
                 submit |= prompt::action_button(ui, confirm, size, can_confirm, accent).clicked();
                 cancel |= ui
-                    .add_sized(size, Button::new(crate::i18n::t("取消")))
+                    .add_sized(size, Button::new(crate::i18n::t("CANCEL")))
                     .clicked();
             });
         });
@@ -289,7 +289,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 if let Some(reference) = app.editor.active_ref().cloned() {
                     let segments = piano::sample_pitch_deviation_segments(app, &reference);
                     if segments.is_empty() {
-                        app.status = crate::i18n::t("当前所选音符尚无已渲染的音高曲线").into();
+                        app.status = crate::i18n::t("The selected notes have no rendered pitch curve yet").into();
                     } else {
                         match app
                             .editor

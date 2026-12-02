@@ -186,7 +186,7 @@ fn header(ui: &mut Ui, id: Id, title: &str, collapsed: &mut bool, ready: bool, c
         ));
     }
     let commit = ui.add_enabled_ui(ready, |ui| ui.place(confirm, Button::new(text))).inner;
-    let closed = ui.place(close, IconButton::new(Icon::Close, t("关闭"))).clicked();
+    let closed = ui.place(close, IconButton::new(Icon::Close, t("Off"))).clicked();
     (closed, ready && commit.clicked())
 }
 

@@ -250,14 +250,14 @@ fn interaction(
             app.editor.selected = BTreeSet::from([note.id]);
             app.edit_lyric();
         } else {
-            app.editor.begin(crate::i18n::t("创建音符"));
+            app.editor.begin(crate::i18n::t("Create Notes"));
             let at = ticks(app.view.snap_beat(beat_at(canvas, &app.view.piano, p.x))).max(0);
             if app
                 .editor
                 .add_note(at, QUARTER, pitch_at(app, canvas, p.y))
                 .is_none()
             {
-                app.status = crate::i18n::t("请在音符组范围内创建音符，或在编排中插入新的音符组").into();
+                app.status = crate::i18n::t("Create notes within the note group, or insert a new note group in the arrangement").into();
             }
             app.editor.finish();
         }
@@ -311,7 +311,7 @@ fn interaction(
     response.context_menu(|ui| {
         let selected = !app.editor.selected.is_empty();
         if !app.editor.current_track().is_instrument() && ui
-            .add_enabled(selected, Button::new(crate::i18n::t("填入歌词…")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+L")))
+            .add_enabled(selected, Button::new(crate::i18n::t("Insert Lyrics...")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+L")))
             .clicked()
         {
             crate::ui::fill_lyrics::open(app);
@@ -320,7 +320,7 @@ fn interaction(
         let mute_text = if app.editor.selected_notes_all_muted() {
             crate::i18n::t("Unmute Note")
         } else {
-            crate::i18n::t("静音音符")
+            crate::i18n::t("Mute Note")
         };
         if ui.add_enabled(selected, Button::new(mute_text)).clicked() {
             app.commit_lyric();
@@ -331,14 +331,14 @@ fn interaction(
         crate::ui::retakes::commands(app, ui);
         ui.separator();
         if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("复制")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+C")))
+            .add_enabled(selected, Button::new(crate::i18n::t("Copy")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+C")))
             .clicked()
         {
             crate::ui::chrome::edit::copy_note_menu(app, ui.ctx());
             ui.close();
         }
         if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("剪切")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+X")))
+            .add_enabled(selected, Button::new(crate::i18n::t("Cut")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+X")))
             .clicked()
         {
             crate::ui::chrome::edit::cut_note_menu(app, ui.ctx());
@@ -347,16 +347,16 @@ fn interaction(
         if ui
             .add_enabled(
                 crate::ui::chrome::edit::can_paste_note_menu(app),
-                Button::new(crate::i18n::t("粘贴")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+V")),
+                Button::new(crate::i18n::t("Paste")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+V")),
             )
-            .on_hover_text(crate::i18n::t("在播放游标处粘贴音符"))
+            .on_hover_text(crate::i18n::t("Paste Notes at Playhead"))
             .clicked()
         {
             crate::ui::chrome::edit::paste_note_menu(app, ui.ctx());
             ui.close();
         }
         if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("删除所选音符")))
+            .add_enabled(selected, Button::new(crate::i18n::t("Delete Selected Notes")))
             .clicked()
         {
             app.commit_lyric();

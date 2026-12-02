@@ -14,7 +14,7 @@ impl EnsemblePitch {
         let clock=(pitch.start_seconds,pitch.frame_seconds);
         if let Some(previous)=self.clock {
             if previous!=clock||self.sums.len()!=pitch.values.len() {
-                return Err(VoiceError::new("齐唱成员的音高显示时钟不一致"));
+                return Err(VoiceError::new("Unison member pitch-display clocks differ"));
             }
         }else{
             self.clock=Some(clock);
@@ -24,13 +24,13 @@ impl EnsemblePitch {
             self.maximum=vec![f32::NEG_INFINITY;pitch.values.len()];
         }
         for segment in &pitch.segments {
-            if segment.end>pitch.values.len() {return Err(VoiceError::new("齐唱音高显示范围无效"))}
+            if segment.end>pitch.values.len() {return Err(VoiceError::new("Invalid unison pitch display range"))}
             for index in segment.clone() {
                 let value=pitch.values[index];
                 if !value.is_finite(){continue}
                 self.sums[index]+=value;
                 self.counts[index]=self.counts[index].checked_add(1)
-                    .ok_or_else(||VoiceError::new("齐唱音高成员数量超出范围"))?;
+                    .ok_or_else(||VoiceError::new("Unison pitch member count exceeds the supported range"))?;
                 self.minimum[index]=self.minimum[index].min(value);
                 self.maximum[index]=self.maximum[index].max(value);
             }

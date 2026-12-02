@@ -47,7 +47,7 @@ fn family_name(entry: &VoiceCatalogEntry) -> &'static str {
         Some(VoiceFamily::Sv1) => if entry.database_id.starts_with("flat:"){ "R2 AI Flat" }else{ "R2 AI" },
         Some(VoiceFamily::Sv2Compatible) => "R3 AI",
         Some(VoiceFamily::Sv2) => "R3 AI 2",
-        None => crate::i18n::t("未知格式"),
+        None => crate::i18n::t("Unknown Format"),
     }
 }
 
@@ -61,16 +61,16 @@ fn weak(ui: &mut Ui, value: impl Into<String>) {
 
 fn language_name(language: &str) -> &str {
     match language {
-        "mandarin" | "mandarin-xsampa" | "zh" | "ZH" => crate::i18n::t("普通话"),
-        "english" | "english-arpabet" | "en" | "EN" => crate::i18n::t("英语"),
-        "japanese" | "japanese-romaji" | "ja" | "JA" => crate::i18n::t("日语"),
-        "spanish" | "spanish-xsampa" | "es" | "ES" => crate::i18n::t("西班牙语"),
-        "cantonese" | "cantonese-xsampa" | "yue" | "YUE" => crate::i18n::t("粤语"),
-        "korean" | "korean-xsampa" | "ko" | "KO" => crate::i18n::t("韩语"),
-        "italian" | "italian-xsampa" => crate::i18n::t("意大利语"),
-        "french" | "french-xsampa" => crate::i18n::t("法语"),
-        "german" | "german-xsampa" => crate::i18n::t("德语"),
-        "portuguese" | "portuguese-xsampa" => crate::i18n::t("葡萄牙语"),
+        "mandarin" | "mandarin-xsampa" | "zh" | "ZH" => crate::i18n::t("Mandarin Chinese"),
+        "english" | "english-arpabet" | "en" | "EN" => crate::i18n::t("English"),
+        "japanese" | "japanese-romaji" | "ja" | "JA" => crate::i18n::t("Japanese"),
+        "spanish" | "spanish-xsampa" | "es" | "ES" => crate::i18n::t("Spanish"),
+        "cantonese" | "cantonese-xsampa" | "yue" | "YUE" => crate::i18n::t("Cantonese Chinese"),
+        "korean" | "korean-xsampa" | "ko" | "KO" => crate::i18n::t("Korean"),
+        "italian" | "italian-xsampa" => crate::i18n::t("Italian"),
+        "french" | "french-xsampa" => crate::i18n::t("French"),
+        "german" | "german-xsampa" => crate::i18n::t("German"),
+        "portuguese" | "portuguese-xsampa" => crate::i18n::t("Portuguese"),
         other => other,
     }
 }

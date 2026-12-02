@@ -26,7 +26,7 @@ impl European {
             Language::German=>"german-dict.txt",
             Language::Portuguese=>"portuguese-brazil-dict.txt",
             Language::Italian=>"italian-dict.txt",
-            _=>return Err(VoiceError::new("无效的欧洲语言发音前端")),
+            _=>return Err(VoiceError::new("Invalid European-language pronunciation frontend")),
         };
         let name=if legacy {match language {
             Language::French=>"french-xsampa-dict.txt",Language::German=>"german-xsampa-dict.txt",
@@ -59,10 +59,10 @@ impl European {
             for word in lyrics.split_whitespace() {
                 let count=self.word(word)?.len();
                 let end=first.checked_add(count).filter(|&end|end<=parts.len())
-                    .ok_or_else(||VoiceError::new("自动发音的词语与音节数量不一致"))?;
+                    .ok_or_else(||VoiceError::new("Automatic pronunciation word and syllable counts differ"))?;
                 spellings.push(word);words.push(parts[first..end].to_vec());owners.push(index);first=end;
             }
-            if first!=parts.len(){return Err(VoiceError::new("自动发音的词语与音节数量不一致"))}
+            if first!=parts.len(){return Err(VoiceError::new("Automatic pronunciation word and syllable counts differ"))}
         }
         match self.language {
             Language::French=>french::link(&spellings,&mut words,&self.classes),

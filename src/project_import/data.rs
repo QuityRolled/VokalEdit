@@ -14,11 +14,11 @@ struct Speed {tick_position:i64,bpm:f64}
 struct Signature {measure_position:i32,numerator:u32,denominator:u32}
 #[derive(Deserialize)]#[serde(rename_all="camelCase")]
 struct Pitch {ticks:Vec<i64>,values:Vec<Option<f64>>,is_absolute:bool}
-fn blick(tick:i64)->Result<i64,String>{tick.checked_mul(QUARTER/480).ok_or("导入工程时间超出范围".into())}
+fn blick(tick:i64)->Result<i64,String>{tick.checked_mul(QUARTER/480).ok_or("Imported project time is out of range".into())}
 
 pub(super) fn project(value:serde_json::Value)->Result<Project,String> {
-    let document:Document=serde_json::from_value(value).map_err(|e|format!("通用工程数据无效：{e}"))?;
-    if document.format_version!=1{return Err("不支持的 UtaFormatix Data 版本".into());}
+    let document:Document=serde_json::from_value(value).map_err(|e|format!("Invalid universal project data: {e}"))?;
+    if document.format_version!=1{return Err("Unsupported UtaFormatix Data version".into());}
     let source=document.project;
     let mut p=Project::default();p.tracks.clear();
     if !source.name.trim().is_empty() {
@@ -33,9 +33,9 @@ pub(super) fn project(value:serde_json::Value)->Result<Project,String> {
     for lane in source.tracks {
         let mut track=Track::new(p.tracks.len());track.name=lane.name;
         for n in lane.notes {
-            if !(0..=127).contains(&n.key)||n.tick_off<=n.tick_on{return Err("导入工程包含无效音符".into());}
+            if !(0..=127).contains(&n.key)||n.tick_off<=n.tick_on{return Err("The imported project contains invalid notes".into());}
             let start=blick(n.tick_on)?;let end=blick(n.tick_off)?;
-            let mut note=Note::new(start,end.checked_sub(start).ok_or("导入音符时长超出范围")?,n.key);
+            let mut note=Note::new(start,end.checked_sub(start).ok_or("Imported note duration is out of range")?,n.key);
             note.lyrics=n.lyric;note.phonemes=n.phoneme.unwrap_or_default();
             track.main_group.notes.push(note);
         }
@@ -50,9 +50,9 @@ pub(super) fn project(value:serde_json::Value)->Result<Project,String> {
 
 fn apply_pitch(group:&mut Group,pitch:Pitch)->Result<(),String> {
     if pitch.ticks.len()!=pitch.values.len() || pitch.ticks.windows(2).any(|w|w[0]>w[1]) || pitch.values.iter().flatten().any(|v|!v.is_finite()) {
-        return Err("导入工程的音高数据无效".into());
+        return Err("The imported project's pitch data is invalid".into());
     }
-    if !pitch.is_absolute && pitch.values.iter().any(Option::is_none){return Err("相对音高数据不能包含空值".into());}
+    if !pitch.is_absolute && pitch.values.iter().any(Option::is_none){return Err("Relative pitch data cannot contain null values".into());}
 
     let mut samples:Vec<(i64,Option<f64>)>=Vec::new();
     for (&tick,&value) in pitch.ticks.iter().zip(&pitch.values) {

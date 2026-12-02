@@ -9,12 +9,12 @@ impl Editor {
 
     pub fn voice_parameter_with_inheritance(&self, spec: ParameterSpec, inherit: bool) -> Result<(EntityId, f32), String> {
         let track = self.current_track();
-        if track.is_instrumental() { return Err("伴奏轨没有歌声参数".into()); }
+        if track.is_instrumental() { return Err("Instrumental tracks have no voice parameters".into()); }
         let reference = self.active_ref().unwrap_or(&track.main_ref);
         let value=reference.extra.get("voice").and_then(|v|v.get(spec.key))
             .or_else(|| inherit.then(||track.main_ref.extra.get("voice").and_then(|voice| voice.get(spec.key))).flatten())
             .map_or(Ok(0.0),|v|v.as_f64().filter(|v|v.is_finite()).map(|v|v as f32)
-                .ok_or_else(||format!("{}参数无效",spec.label)))?;
+                .ok_or_else(||format!("Invalid {} parameter",spec.label)))?;
         Ok((reference.id,value))
     }
     pub fn set_voice_parameter(&mut self, reference_id: EntityId,spec:ParameterSpec, value: f32) -> Result<bool, String> {
@@ -22,22 +22,22 @@ impl Editor {
     }
 
     pub fn set_voice_parameter_with_inheritance(&mut self, reference_id: EntityId, spec: ParameterSpec, value: f32, inherit: bool) -> Result<bool, String> {
-        if self.is_editing() { return Err("请先完成当前编辑".into()); }
-        if !value.is_finite() || value.abs()>spec.limit { return Err(format!("{}必须在 {}..{} 范围内",spec.label,-spec.limit,spec.limit)); }
+        if self.is_editing() { return Err("Finish the current edit first".into()); }
+        if !value.is_finite() || value.abs()>spec.limit { return Err(format!("{} must be between {} and {}",spec.label,-spec.limit,spec.limit)); }
         let (selected, previous) = self.voice_parameter_with_inheritance(spec, inherit)?;
-        if selected != reference_id { return Err("选中的音符组已经改变".into()); }
+        if selected != reference_id { return Err("The selected note group has changed".into()); }
         if value == previous { return Ok(false); }
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
         let mut next = reference.extra.clone();
         next.entry("voice".into()).or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut().ok_or("voice 字段必须是对象")?
+            .as_object_mut().ok_or("voice must be an object")?
             .insert(spec.key.into(), Value::from(value));
         if crate::synthesis::parameters::VOICE_CONTROLS.iter().any(|s|s.key==spec.key && spec.limit>s.limit) {
             let mut controls=crate::synthesis::experiments::ExperimentControls::from_extra(&next).map_err(|e|e.to_string())?;
             controls.extended_expression=true;
             next.insert("rynthvExperiments".into(),serde_json::to_value(controls).map_err(|e|e.to_string())?);
         }
-        self.begin(&format!("调整歌声{}",spec.label));
+        self.begin(&format!("Adjust Voice {}",spec.label));
         let track = self.project.tracks.iter_mut().find(|track| track.id == self.track).expect("selected track exists");
         std::iter::once(&mut track.main_ref).chain(&mut track.groups)
             .find(|reference| reference.id == reference_id).expect("validated reference").extra = next;

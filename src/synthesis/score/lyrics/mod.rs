@@ -125,7 +125,7 @@ impl LyricFrontend {
         format: crate::model::PhonemeFormat,
     ) -> Result<Self> {
         let parse = |id: &str| {
-            Language::parse(id).ok_or_else(|| VoiceError::new(format!("无法识别声库语言：{id}")))
+            Language::parse(id).ok_or_else(|| VoiceError::new(format!("Unrecognized voice language: {id}")))
         };
         let default_language_key=default_language.to_owned();
         let default_language = parse(default_language)?;
@@ -136,7 +136,7 @@ impl LyricFrontend {
             .map(|id| Ok((parse(id)?, OnceLock::new())))
             .collect::<Result<HashMap<_, _>>>()?;
         if !dictionaries.contains_key(&default_language) {
-            return Err(VoiceError::new("声库未声明支持其默认语言"));
+            return Err(VoiceError::new("The voice does not declare support for its default language"));
         }
         let catalog=crate::model::PhonemeCatalog::load_format(directory.as_ref(),format).map_err(VoiceError::new)?;
         let local_alphabet=!catalog.uses_system_symbols();
@@ -158,7 +158,7 @@ impl LyricFrontend {
         let language = super::options::language(input, self.default_language)?;
         if !self.dictionaries.contains_key(&language) {
             return Err(VoiceError::new(format!(
-                "当前声库不支持{}",
+                "The current voice does not support {}",
                 language.label()
             )));
         }
@@ -169,7 +169,7 @@ impl LyricFrontend {
         let language = super::options::note_language(note, inherited)?;
         if !self.dictionaries.contains_key(&language) {
             return Err(VoiceError::new(format!(
-                "当前声库不支持{}",
+                "The current voice does not support {}",
                 language.label()
             )));
         }
@@ -180,7 +180,7 @@ impl LyricFrontend {
         self
             .dictionaries
             .get(&language)
-            .ok_or_else(|| VoiceError::new(format!("当前声库不支持{}", language.label())))?
+            .ok_or_else(|| VoiceError::new(format!("The current voice does not support {}", language.label())))?
             .get_or_init(|| {let legacy=self.local_alphabet; match language {
                 Language::Mandarin => MandarinLexicon::load(&self.directory,legacy).map(Lexicon::Mandarin),
                 Language::Japanese => {
@@ -232,7 +232,7 @@ impl LyricFrontend {
         }?;
         if result.is_empty() || result.iter().any(Vec::is_empty) {
             return Err(VoiceError::new(format!(
-                "{}歌词没有可合成的音素",
+                "{} lyrics contain no synthesizable phonemes",
                 language.label()
             )));
         }

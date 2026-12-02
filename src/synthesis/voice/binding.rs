@@ -33,12 +33,12 @@ impl VoiceCatalog {
         let selected = effective_singer_database(track, instance);
         let database = selected
             .as_object()
-            .ok_or("歌声 database 必须是对象")?;
+            .ok_or("Voice database must be an object")?;
         let text = |key| -> Result<&str, String> {
             match database.get(key) {
                 None => Ok(""),
                 Some(Value::String(s)) => Ok(s),
-                _ => Err(format!("歌声 database.{key} 必须是字符串")),
+                _ => Err(format!("Voice database.{key} must be a string")),
             }
         };
         let id = text("id")?;
@@ -53,7 +53,7 @@ impl VoiceCatalog {
             Some(
                 version
                     .parse::<VoiceRevision>()
-                    .map_err(|_| format!("歌声版本无效：{version}"))?,
+                    .map_err(|_| format!("Invalid voice revision: {version}"))?,
             )
         };
         let matches: Vec<_> = self
@@ -71,7 +71,7 @@ impl VoiceCatalog {
                     .is_some_and(|first| first.database_id != e.database_id)
             })
         {
-            return Err(format!("存在多个同名歌声 {name}，请为音轨重新选择歌手"));
+            return Err(format!("Multiple voices share the name {name}; select the track's singer again"));
         }
 
         let entry = matches.iter().copied().filter(|e|Some(e.revision)==revision)
@@ -79,10 +79,10 @@ impl VoiceCatalog {
             .or_else(||matches.into_iter().max_by_key(|e|(e.revision,e.availability.is_loadable())))
             .ok_or_else(|| {
                 format!(
-                    "找不到歌声 {}（版本 {}），请检查 databases 目录",
+                    "Voice {} (revision {}) not found; check the databases directory",
                     if name.is_empty() { id } else { name },
                     if version.is_empty() {
-                        "默认"
+                        "Default"
                     } else {
                         version
                     }
@@ -90,7 +90,7 @@ impl VoiceCatalog {
             })?;
         if let VoiceAvailability::Unsupported(reason) = &entry.availability {
             return Err(format!(
-                "歌声 {}（版本 {}）不可用：{reason}",
+                "Voice {} (revision {}) is unavailable: {reason}",
                 entry.display_name, entry.revision,
             ));
         }

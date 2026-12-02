@@ -69,7 +69,7 @@ fn read_font(path: &Path, index: u32) -> Result<FontData, String> {
 
 #[cfg(target_os = "windows")]
 fn system_font(bold: bool) -> Result<FontData, String> {
-    let root = std::env::var_os("WINDIR").ok_or(crate::i18n::t("缺少 WINDIR，无法加载中文字体"))?;
+    let root = std::env::var_os("WINDIR").ok_or(crate::i18n::t("WINDIR is missing; unable to load the Chinese font"))?;
     let path = std::path::PathBuf::from(root).join("Fonts").join(if bold {
         "msyhbd.ttc"
     } else {

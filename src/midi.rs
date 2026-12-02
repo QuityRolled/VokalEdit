@@ -55,35 +55,35 @@ pub struct MidiNote {
 }
 
 pub fn load(path: &Path) -> Result<MidiFile, String> {
-    let file = File::open(path).map_err(|e| format!("无法打开 MIDI 文件：{e}"))?;
+    let file = File::open(path).map_err(|e| format!("Could not open MIDI file: {e}"))?;
     if file
         .metadata()
-        .map_err(|e| format!("无法读取 MIDI 文件：{e}"))?
+        .map_err(|e| format!("Could not read MIDI file: {e}"))?
         .len()
         > MAX_BYTES
     {
-        return Err("MIDI 文件不能超过 64 MiB".into());
+        return Err("MIDI files cannot exceed 64 MiB".into());
     }
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("无法读取 MIDI 文件：{e}"))?;
+        .map_err(|e| format!("Could not read MIDI file: {e}"))?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("MIDI 文件不能超过 64 MiB".into());
+        return Err("MIDI files cannot exceed 64 MiB".into());
     }
     let (header, source_tracks) =
-        midly::parse(&bytes).map_err(|e| format!("MIDI 文件格式无效或不完整：{e}"))?;
+        midly::parse(&bytes).map_err(|e| format!("Invalid or incomplete MIDI file: {e}"))?;
     if header.format == Format::Sequential {
-        return Err("暂不支持 Format 2 MIDI；请先转换为 Format 0 或 Format 1".into());
+        return Err("Format 2 MIDI is unsupported; convert it to Format 0 or Format 1 first".into());
     }
     let ppqn = match header.timing {
         Timing::Metrical(ppqn) if ppqn.as_int() > 0 => ppqn.as_int(),
-        Timing::Metrical(_) => return Err("MIDI 的每四分音符刻度数不能为 0".into()),
-        Timing::Timecode(_, _) => return Err("暂不支持使用 SMPTE 时间码计时的 MIDI".into()),
+        Timing::Metrical(_) => return Err("MIDI ticks per quarter note cannot be zero".into()),
+        Timing::Timecode(_, _) => return Err("SMPTE-timecode MIDI timing is unsupported".into()),
     };
     let declared_tracks = source_tracks.size_hint().0;
     if declared_tracks > MAX_TRACKS {
-        return Err(format!("MIDI 最多支持 {MAX_TRACKS} 个源音轨"));
+        return Err(format!("MIDI supports at most {MAX_TRACKS} source tracks"));
     }
     let mut budget = Budget::default();
     let mut time = time::TimeEvents::default();
@@ -93,13 +93,13 @@ pub fn load(path: &Path) -> Result<MidiFile, String> {
     for (index, source) in source_tracks.enumerate() {
         count += 1;
         if count > MAX_TRACKS {
-            return Err(format!("MIDI 最多支持 {MAX_TRACKS} 个源音轨"));
+            return Err(format!("MIDI supports at most {MAX_TRACKS} source tracks"));
         }
-        let events = source.map_err(|e| format!("MIDI 音轨 {} 格式无效：{e}", index + 1))?;
+        let events = source.map_err(|e| format!("Invalid MIDI track {}: {e}", index + 1))?;
         let parsed = track::parse(index, events, ppqn, &mut budget, &mut time, &mut warnings)?;
         if tracks.len() + parsed.len() > MAX_ENTRIES {
             return Err(format!(
-                "MIDI 拆分通道后超过 {MAX_ENTRIES} 条音轨，无法导入"
+                "Splitting MIDI channels exceeds {MAX_ENTRIES} tracks"
             ));
         }
         tracks.extend(parsed);
@@ -108,7 +108,7 @@ pub fn load(path: &Path) -> Result<MidiFile, String> {
         || count == 0
         || (header.format == Format::SingleTrack && count != 1)
     {
-        return Err("MIDI 实际音轨数量与文件头不一致".into());
+        return Err("Actual MIDI track count does not match the header".into());
     }
     Ok(MidiFile {
         tracks,
@@ -127,7 +127,7 @@ impl Budget {
     fn event(&mut self) -> Result<(), String> {
         self.events += 1;
         if self.events > MAX_EVENTS {
-            return Err(format!("MIDI 事件数超过 {MAX_EVENTS}，无法导入"));
+            return Err(format!("MIDI exceeds {MAX_EVENTS} events and cannot be imported"));
         }
         Ok(())
     }
@@ -135,7 +135,7 @@ impl Budget {
     fn note(&mut self) -> Result<(), String> {
         self.notes += 1;
         if self.notes > MAX_NOTES {
-            return Err(format!("MIDI 音符数超过 {MAX_NOTES}，无法导入"));
+            return Err(format!("MIDI exceeds {MAX_NOTES} notes and cannot be imported"));
         }
         Ok(())
     }

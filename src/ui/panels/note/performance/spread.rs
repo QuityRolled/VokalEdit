@@ -11,15 +11,15 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
     let selected=selection.as_ref().ok().and_then(Option::as_ref);
     let enabled=editable(app,ui)&&selected.is_some();
     for (index,label,parameter) in [
-        (0,crate::i18n::t("音符开头"),PerformanceParameter::ChoirOnset),
-        (1,crate::i18n::t("乐句结尾"),PerformanceParameter::ChoirTail),
-        (2,crate::i18n::t("音高"),PerformanceParameter::ChoirPitch),
+        (0,crate::i18n::t("Note Start"),PerformanceParameter::ChoirOnset),
+        (1,crate::i18n::t("Phrase End"),PerformanceParameter::ChoirTail),
+        (2,crate::i18n::t("Pitch"),PerformanceParameter::ChoirPitch),
     ] {
         let current=selected.and_then(|s|s.choir_spread[index]);
         let mixed=selected.is_some()&&current.is_none();
         let mut value=current.unwrap_or(1.)/2.;
         let response=ui.add_enabled_ui(enabled,|ui|widgets::labeled_slider(ui,label,
-            if mixed {crate::i18n::t("多个值").into()}else{format!("{:.0}%",current.unwrap_or(1.)*100.)},
+            if mixed {crate::i18n::t("Multiple Values").into()}else{format!("{:.0}%",current.unwrap_or(1.)*100.)},
             &mut value,mixed,0.5)).inner;
         interaction::apply(app,ui.ctx(),&response,parameter,|editor| {
             editor.update_choir_spread(parameter,(value*40.).round()/20.);

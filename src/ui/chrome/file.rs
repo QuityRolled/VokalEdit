@@ -3,28 +3,28 @@ use crate::app::{App, FileAction, MidiImportMode};
 use eframe::egui::*;
 
 pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
-    if item(ui, crate::i18n::t("新建"), "Ctrl+N", true) {
+    if item(ui, crate::i18n::t("New"), "Ctrl+N", true) {
         app.request_file(FileAction::New, ctx);
     }
-    if item(ui, crate::i18n::t("打开…"), "Ctrl+O", true) {
+    if item(ui, crate::i18n::t("Open..."), "Ctrl+O", true) {
         app.request_file(FileAction::Open, ctx);
     }
     recent_menu(app, ui, ctx);
     ui.separator();
-    if item(ui, crate::i18n::t("保存"), "Ctrl+S", true) {
+    if item(ui, crate::i18n::t("Save"), "Ctrl+S", true) {
         app.save_project(false);
     }
-    if item(ui, crate::i18n::t("另存为…"), "Ctrl+Shift+S", app.can_save_project_as()) {
+    if item(ui, crate::i18n::t("Save As..."), "Ctrl+Shift+S", app.can_save_project_as()) {
         app.save_project(true);
     }
     ui.separator();
-    if item(ui, crate::i18n::t("导入…"), "Ctrl+Shift+I", true) {
+    if item(ui, crate::i18n::t("Import..."), "Ctrl+Shift+I", true) {
         app.request_file(FileAction::ImportMidi, ctx);
     }
-    if item(ui, crate::i18n::t("作为音轨导入…"), "", true) {
+    if item(ui, crate::i18n::t("Import as Tracks..."), "", true) {
         app.begin_midi_import(MidiImportMode::Tracks, ctx);
     }
-    if item(ui, crate::i18n::t("导入音频…"), "", true) {
+    if item(ui, crate::i18n::t("Import Audio..."), "", true) {
         app.import_audio(None, ctx);
     }
     export_menu(app, ui);

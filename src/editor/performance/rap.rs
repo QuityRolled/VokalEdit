@@ -38,7 +38,7 @@ impl Editor {
         if notes.is_empty() {
             return false;
         }
-        self.begin("切换说唱声调");
+        self.begin("Change Rap Tone");
         let value = accent.map_or_else(String::new, |accent| accent.to_string());
         if let Some(group) = self.project.group_mut(&group) {
             for note in &mut group.notes {

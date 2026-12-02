@@ -77,7 +77,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 let color = super::theme::accent(ui);
                 if super::prompt::action_button(
                     ui,
-                    Button::new(crate::i18n::t("确定")),
+                    Button::new(crate::i18n::t("OK")),
                     vec2(80., 28.),
                     true,
                     color,
@@ -87,7 +87,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     confirm = true;
                 }
                 if ui
-                    .add_sized(vec2(80., 28.), Button::new(crate::i18n::t("取消")))
+                    .add_sized(vec2(80., 28.), Button::new(crate::i18n::t("CANCEL")))
                     .clicked()
                 {
                     cancel = true;

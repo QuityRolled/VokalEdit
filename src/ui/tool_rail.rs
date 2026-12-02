@@ -48,7 +48,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if content.add(button(Icon::Cloud, crate::i18n::t("Product Manager"))).clicked() {
         if instrument{app.instrument_manager=true;}else{app.voice_manager = true;}
     }
-    if content.add(button(Icon::Settings, crate::i18n::t("设置"))).clicked() {
+    if content.add(button(Icon::Settings, crate::i18n::t("Settings"))).clicked() {
         app.settings = true;
     }
 }

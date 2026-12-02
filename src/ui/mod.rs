@@ -62,11 +62,11 @@ pub fn parameter_label(parameter: &crate::model::Parameter) -> std::borrow::Cow<
     if let crate::model::Parameter::Experimental{key,label}=parameter {
         if key.starts_with("ddsPhoneMix_") {return format!("{} {label}",crate::i18n::t("Mix phoneme")).into();}
         if let Some((component,name))=key.strip_prefix("vocalModeComponent_").and_then(|v|v.split_once(':')) {
-            let lane=match component {"pitch"=>"音高","timbre"=>"音色",_=>"发音"};
+            let lane=match component {"pitch"=>"Pitch","timbre"=>"Timbre",_=>"Pronun."};
             return format!("{name} · {}",crate::i18n::t(lane)).into();
         }
         if key.starts_with("voiceBlend_") {
-            return format!("{} · {}",crate::i18n::t("歌声混合"),label.split_once(" · ").map_or(label.as_str(),|(_,tail)|tail)).into();
+            return format!("{} · {}",crate::i18n::t("Voice blend offset"),label.split_once(" · ").map_or(label.as_str(),|(_,tail)|tail)).into();
         }
     }
     if matches!(parameter,crate::model::Parameter::VocalMode(_)) {parameter.label().into()}

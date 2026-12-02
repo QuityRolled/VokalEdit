@@ -24,12 +24,12 @@ impl Column {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Editor => crate::i18n::t("编辑器"),
+            Self::Editor => crate::i18n::t("Editor"),
             Self::Voice => crate::i18n::t("Voice"),
-            Self::Note => crate::i18n::t("音符"),
-            Self::Dictionary => crate::i18n::t("词典"),
+            Self::Note => crate::i18n::t("Notes"),
+            Self::Dictionary => crate::i18n::t("DICTIONARY"),
             Self::Render => crate::i18n::t("Render"),
-            Self::Script => crate::i18n::t("脚本"),
+            Self::Script => crate::i18n::t("Scripts"),
             Self::Effects => crate::i18n::t("Effects"),
         }
     }

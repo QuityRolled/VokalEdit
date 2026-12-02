@@ -52,11 +52,11 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                     if let Some(xsampa)=alphabet {rows[index].xsampa=xsampa;}
                 } else if reattack {
                     rows[index].syllables=vec![Vec::new()];rows[index].kind=0;rows[index].error=None;
-                } else { fail(&mut rows[index], "前面的歌词没有可继续分配的音节"); }
+                } else { fail(&mut rows[index], "The preceding lyrics have no syllable left to distribute"); }
             }
             Some(Marker::Sustain) => {
                 if !linked {
-                    fail(&mut rows[index],"延音前缺少相连的音符");
+                    fail(&mut rows[index],"A sustain note lacks a connected preceding note");
 
                     rows[index].placeholder_language=Some(default_language);
                 }
@@ -130,9 +130,9 @@ pub(super) fn validate(row:&mut ResolvedNote,tree:&PreparedTree,frontend:&super:
             if row.syllables.len()==1 && row.syllables[0].len()==1 && numbered_breath(token) {
                 row.kind=1;return Ok(());
             }
-            let error=format!("不支持的音素：{token}");fail(row,error);return Ok(());
+            let error=format!("Unsupported phoneme: {token}");fail(row,error);return Ok(());
         }
     }
-    if row.syllables.iter().all(Vec::is_empty) {fail(row,"歌词没有可合成的音素");}
+    if row.syllables.iter().all(Vec::is_empty) {fail(row,"Lyrics contain no synthesizable phonemes");}
     Ok(())
 }

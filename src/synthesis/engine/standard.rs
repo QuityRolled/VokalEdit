@@ -35,7 +35,7 @@ impl StandardRenderer {
         for note in &input.notes {
             if note.attributes.get("muted").and_then(serde_json::Value::as_bool)==Some(true) {continue;}
             if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std && note.pitch.saturating_add(input.pitch_offset)==0 {
-                errors.insert(note.id,"音符音高超出范围".into());
+                errors.insert(note.id,"Note pitch is out of range".into());
             }
             if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std &&
                 note.attributes.get("phonemes").is_some_and(|value|value.as_array().is_none_or(|rows|!rows.is_empty())) {
@@ -45,18 +45,18 @@ impl StandardRenderer {
             let begin=input.tempo.seconds_at(crate::synthesis::plan::GlobalBlick(start));
             let end=input.tempo.seconds_at(crate::synthesis::plan::GlobalBlick(start.saturating_add(note.duration)));
             let minimum=if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R1Std {0.01}else{0.005};
-            if end-begin<minimum {errors.insert(note.id,"音符时长无效".into());}
+            if end-begin<minimum {errors.insert(note.id,"Invalid note duration".into());}
         }
         let mut clean=crate::synthesis::plan::note_issues::muted(input,&errors);
         clean.notes.sort_by_key(|note|(note.onset.0,note.id));
         let mut sink=stream::Sink::new(input,errors.clone(),emit);
         let mut observer=|event:stream::NativeEvent<'_>|sink.update(event);
         let mut audio=if clean.notes.iter().all(|note|note.attributes.get("muted").and_then(serde_json::Value::as_bool)==Some(true)) {
-            let coverage=input.coverage().ok_or_else(||crate::synthesis::voice::VoiceError::new("没有可合成的音符"))?;
+            let coverage=input.coverage().ok_or_else(||crate::synthesis::voice::VoiceError::new("No notes to synthesize"))?;
             let origin=input.tempo.seconds_at(coverage.start).max(0.0);
             let end=input.tempo.seconds_at(coverage.end);
             let count=((end-origin)*f64::from(input.sample_rate)).ceil().max(1.0) as usize;
-            if count>32*1024*1024 {return Err(crate::synthesis::voice::VoiceError::new("音频区间过长"));}
+            if count>32*1024*1024 {return Err(crate::synthesis::voice::VoiceError::new("Audio range is too long"));}
             NativeAudio {samples:vec![0.0;count],rate:input.sample_rate,origin,pitch_origin:origin,pitch_hop:0.005,pitch:Vec::new(),phones:Vec::new(),note_errors:Default::default()}
         }else{match &mut self.backend {Backend::R1(bank)=>r1_sections::render(bank,&clean,cancel,&mut observer)?,Backend::R2(renderer)=>r2::render(renderer,&clean,cancel,&mut observer)?}};
         audio.note_errors.extend(errors);

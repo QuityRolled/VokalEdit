@@ -262,7 +262,7 @@ impl Editor {
         if ids.is_empty() {
             return;
         }
-        self.begin("解除组链接");
+        self.begin("Unlink Group");
         for id in ids {
             if !self.is_group_linked(id) {
                 continue;

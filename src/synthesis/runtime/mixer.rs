@@ -76,7 +76,7 @@ pub(super) fn mix_with_recordings(
     let mut spans = Vec::new();
     spans
         .try_reserve_exact(owners.len())
-        .map_err(|error| format!("无法分配混音片段：{error}"))?;
+        .map_err(|error| format!("Could not allocate a mix segment: {error}"))?;
     let mut output_frames = 0;
     for owner in owners {
         if owner.controls.rocoflex || has_effects(&owner.controls.mixer) {
@@ -84,16 +84,16 @@ pub(super) fn mix_with_recordings(
         }
         if owner.audio.sample_rate() != NATIVE_SAMPLE_RATE {
             return Err(format!(
-                "音符组 {} 的 PCM 采样率为 {} Hz，混音要求所有音符组使用 48000 Hz",
+                "Note group {} uses {} Hz PCM; mixing requires all note groups to use 48000 Hz",
                 owner.owner.0,
                 owner.audio.sample_rate()
             ));
         }
         let controls = Controls::read(&owner.controls.mixer)
-            .map_err(|error| format!("音轨 {}：{error}", owner.controls.track_id))?;
+            .map_err(|error| format!("Track {}: {error}", owner.controls.track_id))?;
         if controls.solo != solo_tracks.contains(&owner.controls.track_id) {
             return Err(format!(
-                "音轨 {} 的独奏状态与项目混音快照不一致",
+                "Track {} solo state differs from the project mix snapshot",
                 owner.controls.track_id
             ));
         }
@@ -109,7 +109,7 @@ pub(super) fn mix_with_recordings(
         output_frames = output_frames.max(
             span.output_start
                 .checked_add(span.frames)
-                .ok_or("混音结束位置溢出")?,
+                .ok_or("Mix end position overflow")?,
         );
         spans.push(span);
     }
@@ -134,11 +134,11 @@ pub(super) fn mix_with_recordings(
     if spans.is_empty() {
         return Ok(None);
     }
-    let sample_count = output_frames.checked_mul(2).ok_or("混音样本数量溢出")?;
+    let sample_count = output_frames.checked_mul(2).ok_or("Mix sample count overflow")?;
     let mut samples = Vec::new();
     samples
         .try_reserve_exact(sample_count)
-        .map_err(|error| format!("无法分配立体声混音缓冲区：{error}"))?;
+        .map_err(|error| format!("Could not allocate a stereo mixing buffer: {error}"))?;
     samples.resize(sample_count, 0.0_f32);
     for span in spans {
         let channels = span.audio.layout().channels();
@@ -158,7 +158,7 @@ pub(super) fn mix_with_recordings(
     RenderedAudio::new(NATIVE_SAMPLE_RATE, 0.0, ChannelLayout::Stereo, samples)
         .map(Arc::new)
         .map(Some)
-        .map_err(|error| format!("混音输出无效：{error}"))
+        .map_err(|error| format!("Invalid mix output: {error}"))
 }
 
 pub(super) fn has_effects(mixer:&Extra)->bool {
@@ -168,7 +168,7 @@ pub(super) fn has_effects(mixer:&Extra)->bool {
 fn prepare_span(owner: &PublishedOwner, controls: Controls) -> Result<Option<Span<'_>>, String> {
     let coverage = owner.coverage;
     if coverage.sample_rate == 0 || coverage.sample_end.0 < coverage.sample_start.0 {
-        return Err(format!("音符组 {} 的音频覆盖范围无效", owner.owner.0));
+        return Err(format!("Invalid audio coverage for note group {}", owner.owner.0));
     }
 
     let first = native_bound(coverage.sample_start.0, coverage.sample_rate)?;
@@ -177,14 +177,14 @@ fn prepare_span(owner: &PublishedOwner, controls: Controls) -> Result<Option<Spa
 
     if !origin.is_finite() || origin < 0.0 || origin >= isize::MAX as f64 {
         return Err(format!(
-            "音符组 {} 的 PCM 开始位置超出地址范围",
+            "PCM start position for note group {} exceeds the address range",
             owner.owner.0
         ));
     }
     let origin = origin as usize;
     let end = origin
         .checked_add(owner.audio.frames())
-        .ok_or("音符组 PCM 结束位置溢出")?;
+        .ok_or("Note group PCM end position overflow")?;
     let output_start = first.max(origin);
     let output_end = last.min(end);
     if output_end <= output_start {
@@ -279,7 +279,7 @@ fn native_bound(project_sample: i64, project_rate: u32) -> Result<usize, String>
     let numerator = i128::from(project_sample.max(0)) * i128::from(NATIVE_SAMPLE_RATE);
     let denominator = i128::from(project_rate);
     let frame = (numerator + denominator - 1) / denominator;
-    usize::try_from(frame).map_err(|_| "音符组覆盖范围超出地址范围".into())
+    usize::try_from(frame).map_err(|_| "Note group coverage exceeds the address range".into())
 }
 
 impl Controls {
@@ -297,11 +297,11 @@ impl Controls {
         let decibels = number(extra, "gainDecibel")?;
         let pan = number(extra, "pan")?;
         if !(-1.0..=1.0).contains(&pan) {
-            return Err("声像 pan 必须在 -1 到 1 之间".into());
+            return Err("pan must be between -1 and 1".into());
         }
         let gain = 10.0_f64.powf(decibels / 20.0);
         if !gain.is_finite() {
-            return Err("gainDecibel 产生了非有限增益".into());
+            return Err("gainDecibel produced a nonfinite gain".into());
         }
         Ok(Self {
             mute,
@@ -316,7 +316,7 @@ fn boolean(extra: &Extra, field: &str) -> Result<bool, String> {
     extra
         .get(field)
         .and_then(serde_json::Value::as_bool)
-        .ok_or_else(|| format!("混音字段 {field} 缺失或不是布尔值"))
+        .ok_or_else(|| format!("Mixer field {field} is missing or not boolean"))
 }
 
 fn number(extra: &Extra, field: &str) -> Result<f64, String> {
@@ -324,5 +324,5 @@ fn number(extra: &Extra, field: &str) -> Result<f64, String> {
         .get(field)
         .and_then(serde_json::Value::as_f64)
         .filter(|number| number.is_finite())
-        .ok_or_else(|| format!("混音字段 {field} 缺失或不是有限数值"))
+        .ok_or_else(|| format!("Mixer field {field} is missing or not finite"))
 }

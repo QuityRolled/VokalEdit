@@ -37,7 +37,7 @@ impl Editor {
                 || !data.pitch_controls.is_empty()
                 || !data.parameters.is_empty())
         {
-            let origin = data.origin().ok_or("剪贴板数据无效。")?;
+            let origin = data.origin().ok_or("Invalid clipboard data.")?;
             let selection = self.selection();
             let mut next = Editor::new(self.project.clone());
             next.restore_selection(selection.clone());
@@ -51,9 +51,9 @@ impl Editor {
                         .origin()
                         .unwrap()
                         .checked_sub(origin)
-                        .ok_or("粘贴位置超出可用范围。")?,
+                        .ok_or("Paste position is out of range.")?,
                 )
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             let mut count = next.paste_groups(&groups, group_at)?;
             next.restore_selection(selection);
             let mut inner = data;
@@ -64,15 +64,15 @@ impl Editor {
                 .checked_add(
                     inner
                         .origin()
-                        .ok_or("剪贴板数据无效。")?
+                        .ok_or("Invalid clipboard data.")?
                         .checked_sub(origin)
-                        .ok_or("粘贴位置超出可用范围。")?,
+                        .ok_or("Paste position is out of range.")?,
                 )
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             count += next.paste_content_checked(inner, inner_at,admit)?;
             let selected = next.selection();
             self.finish();
-            self.begin("粘贴");
+            self.begin("Paste");
             self.project = next.project;
             self.restore_selection(selected);
             self.finish();
@@ -83,26 +83,26 @@ impl Editor {
         }
         admit(self,&data,at)?;
         if data.notes.is_empty() {
-            let reference = self.active_ref().ok_or("请先选择音符组。")?.clone();
+            let reference = self.active_ref().ok_or("Select a note group first.")?.clone();
             let delta = at
                 .checked_sub(reference.blick_offset)
                 .and_then(|v| v.checked_sub(data.origin()?))
-                .ok_or("粘贴位置超出可用范围。")?;
-            let mut group = self.group().ok_or("请先选择音符组。")?.clone();
+                .ok_or("Paste position is out of range.")?;
+            let mut group = self.group().ok_or("Select a note group first.")?.clone();
             let minimum = reference
                 .blick_offset
                 .checked_neg()
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             let count = curves::paste(&mut group, &data, delta, minimum)?;
             self.finish();
-            self.begin("粘贴");
+            self.begin("Paste");
             *self.group_mut().unwrap() = group;
             self.finish();
             return Ok(count);
         }
         let plan = PastePlan::prepare(self, &data, at, false)?;
         self.finish();
-        self.begin("粘贴音符");
+        self.begin("Paste Notes");
         let count = plan.apply(self);
         self.finish();
         Ok(count)
@@ -111,7 +111,7 @@ impl Editor {
         let Some(data) = self.capture_note_selection(parameters)? else {
             return Ok(0);
         };
-        let reference = self.active_ref().ok_or("请先选择音符组。")?;
+        let reference = self.active_ref().ok_or("Select a note group first.")?;
         let at = data
             .notes
             .iter()
@@ -119,15 +119,15 @@ impl Editor {
                 n.onset
                     .checked_add(n.duration)
                     .and_then(|t| t.checked_add(reference.blick_offset))
-                    .ok_or("所选音符的时间跨度超出可用范围。")
+                    .ok_or("The selected notes' time span is out of range.")
             })
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
             .max()
-            .ok_or("请先选择音符。")?;
+            .ok_or("Select notes first.")?;
         let plan = PastePlan::prepare(self, &data, at, true)?;
         self.finish();
-        self.begin("重复音符");
+        self.begin("Duplicate Notes");
         let count = plan.apply(self);
         self.finish();
         Ok(count)

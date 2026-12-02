@@ -134,12 +134,12 @@ pub fn show(
             let Some(at) = ui.ctx().data(|data| data.get_temp::<i64>(menu_id)) else {
                 return;
             };
-            if ui.button(crate::i18n::t("将循环开始标记移至此处")).clicked() {
+            if ui.button(crate::i18n::t("Move loop start marker here")).clicked() {
                 transport.loop_region.place_start(at);
                 transport.looping = true;
                 ui.close();
             }
-            if ui.button(crate::i18n::t("将循环结束标记移至此处")).clicked() {
+            if ui.button(crate::i18n::t("Move loop end marker here")).clicked() {
                 transport.loop_region.place_end(at);
                 transport.looping = true;
                 ui.close();

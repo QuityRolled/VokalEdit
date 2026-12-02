@@ -35,7 +35,7 @@ impl LiveMixer {
         for (id, request) in &plan.requests {
             let coverage = request.coverage;
             if coverage.sample_rate == 0 || coverage.sample_end.0 < coverage.sample_start.0 {
-                return Err(format!("音符组 {} 的音频覆盖范围无效", id.0));
+                return Err(format!("Invalid audio coverage for note group {}", id.0));
             }
             let coverage = native_bound(coverage.sample_start.0, coverage.sample_rate)?
                 ..native_bound(coverage.sample_end.0, coverage.sample_rate)?;
@@ -43,12 +43,12 @@ impl LiveMixer {
             let output = plan
                 .output_controls
                 .get(id)
-                .ok_or_else(|| format!("音符组 {} 缺少混音控制", id.0))?;
+                .ok_or_else(|| format!("Note group {} lacks mixing controls", id.0))?;
             let controls = Controls::read(&output.mixer)
-                .map_err(|error| format!("音轨 {}：{error}", output.track_id))?;
+                .map_err(|error| format!("Track {}: {error}", output.track_id))?;
             if controls.solo != solo_tracks.contains(&output.track_id) {
                 return Err(format!(
-                    "音轨 {} 的独奏状态与项目混音快照不一致",
+                    "Track {} solo state differs from the project mix snapshot",
                     output.track_id
                 ));
             }
@@ -155,10 +155,10 @@ impl LiveMixer {
             return Ok(());
         };
         if model.end < model.start {
-            return Err(format!("音符组 {} 的模型采样范围无效", id.0));
+            return Err(format!("Invalid model sample range for note group {}", id.0));
         }
-        let start = usize::try_from(model.start.max(0)).map_err(|_| "模型开始位置超出地址范围")?;
-        let end = usize::try_from(model.end.max(0)).map_err(|_| "模型结束位置超出地址范围")?;
+        let start = usize::try_from(model.start.max(0)).map_err(|_| "Model start position exceeds the address range")?;
+        let end = usize::try_from(model.end.max(0)).map_err(|_| "Model end position exceeds the address range")?;
         let before = owner.coverage.start..owner.coverage.end.min(start);
         let after = owner.coverage.start.max(end)..owner.coverage.end;
 
@@ -207,7 +207,7 @@ impl LiveMixer {
             let end = dirty.end.min(source.total_frames());
             for index in dirty.start / LIVE_BLOCK_FRAMES..end.div_ceil(LIVE_BLOCK_FRAMES) {
                 let start = index * LIVE_BLOCK_FRAMES;
-                let frames = source.block_frames(index).ok_or("混音块超出项目范围")?;
+                let frames = source.block_frames(index).ok_or("Mix block is outside the project range")?;
                 let range = start..start + frames;
                 let relevant = self
                     .owners

@@ -122,14 +122,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
             canvas.center(),
             Align2::CENTER_CENTER,
             crate::lformat!(
-                "尚未为 \"{}\" 设置参数编辑。\n点击开始编辑此唱法。",
+                "Parameter editing has not been set up for \"{}\".\nClick to start editing this vocal mode.",
                 crate::ui::parameter_label(&lane.foreground)
             ),
             FontId::proportional(12.0),
             MUTED(),
         );
         if response.clicked() {
-            app.editor.begin(crate::i18n::t("开始编辑唱法曲线"));
+            app.editor.begin(crate::i18n::t("Start Editing Vocal Mode Curve"));
             app.editor
                 .group_mut()
                 .unwrap()
@@ -279,7 +279,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         && group_clip.contains(p)
     {
         let (t, v) = point_from(p, app);
-        app.editor.begin(crate::i18n::t("添加参数控制点"));
+        app.editor.begin(crate::i18n::t("Add Parameter Control Point"));
         app.editor
             .group_mut()
             .unwrap()
@@ -305,8 +305,8 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     }
     response.context_menu(|ui| {
         selection::menu(app,ui);
-        if ui.button(crate::i18n::t("清空此参数的控制点")).clicked() {
-            app.editor.begin(crate::i18n::t("清空参数"));
+        if ui.button(crate::i18n::t("Clear Control Points for This Parameter")).clicked() {
+            app.editor.begin(crate::i18n::t("Clear Parameter"));
             app.editor
                 .group_mut()
                 .unwrap()

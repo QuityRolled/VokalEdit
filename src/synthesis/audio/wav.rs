@@ -20,7 +20,7 @@ pub fn save_wav_as(
     if ![44100, 48000, 96000].contains(&format.sample_rate)
         || ![16, 24, 32].contains(&format.bit_depth)
     {
-        return Err(AudioError::Wave("不支持的导出格式".into()));
+        return Err(AudioError::Wave("Unsupported export format".into()));
     }
     if audio.sample_rate() == format.sample_rate && audio.layout() == format.layout {
         encode(path, audio, format.bit_depth)

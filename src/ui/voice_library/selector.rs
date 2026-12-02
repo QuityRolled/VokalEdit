@@ -16,8 +16,8 @@ pub(super) fn selected_card(app: &mut App, ui: &mut Ui) {
     let entry = selected_entry(app);
     let track=app.editor.current_track();
     let missing=app.synthesis.voice_not_installed(track,app.editor.active_ref().unwrap_or(&track.main_ref));
-    let name = if missing { crate::i18n::t("选择歌声") }
-        else { app.voice_name().unwrap_or(crate::i18n::t("选择歌声")) };
+    let name = if missing { crate::i18n::t("Select a Voice...") }
+        else { app.voice_name().unwrap_or(crate::i18n::t("Select a Voice...")) };
     let response = selection_card(ui, entry, name);
     if std::mem::take(&mut app.resource_picker_requested) {
         Popup::open_id(ui.ctx(), Popup::menu(&response).get_id());
@@ -32,7 +32,7 @@ fn selection_card(ui: &mut Ui, entry: Option<&VoiceCatalogEntry>, name: &str) ->
         entry.map_or(name, |entry| entry.localized_display_name()),
         hint.as_deref(),
         entry.map(|entry| entry.directory.display().to_string()),
-        crate::i18n::t("选择歌声"),
+        crate::i18n::t("Select a Voice..."),
         |ui, rect| artwork::paint(ui, rect, entry.and_then(|entry| entry.icon.as_ref())),
     )
 }
@@ -53,7 +53,7 @@ pub fn popup(app: &mut App, anchor: &Response) {
 
 pub(crate) fn donor_picker(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Option<VoiceSelection>) {
     let entry = donor.as_ref().and_then(|donor| catalog.entries.iter().find(|entry| entry.selection() == *donor));
-    let anchor = selection_card(ui, entry, crate::i18n::t("选择歌声"));
+    let anchor = selection_card(ui, entry, crate::i18n::t("Select a Voice..."));
     if let Some(Choice::Voice(voice)) = voice_picker(&anchor, Some(catalog), donor.as_ref(), false, false, false, false, None) {
         *donor = Some(voice);
     }
@@ -61,7 +61,7 @@ pub(crate) fn donor_picker(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Opti
 
 pub(crate) fn vocoder_picker(ui: &mut Ui, catalog: Option<&VoiceCatalog>, donor: &mut Option<VoiceSelection>, scanning: bool, r3: bool) {
     let entry = donor.as_ref().and_then(|key| catalog?.entries.iter().find(|entry| entry.selection() == *key));
-    let anchor = selection_card(ui, entry, crate::i18n::t("选择歌声"));
+    let anchor = selection_card(ui, entry, crate::i18n::t("Select a Voice..."));
     if let Some(Choice::Voice(voice)) = voice_picker(&anchor, catalog, donor.as_ref(), false, false, scanning, false, Some(r3)) {
         *donor = Some(voice);
     }
@@ -94,13 +94,13 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             ui.set_width(280.0);
             ui.set_height(picker_height);
             ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
-            let compact = crate::ui::resource_picker::header(ui,crate::i18n::t("歌声"));
+            let compact = crate::ui::resource_picker::header(ui,crate::i18n::t("VOICE"));
             let input_id=search_id.with("input");
             let focus = ui.ctx().data(|data| data.get_temp::<bool>(focus_id)).unwrap_or(false);
             if focus {ui.ctx().memory_mut(|memory|memory.request_focus(input_id));}
             let search = ui.add_sized(vec2(ui.available_width(),28.0),
                 TextEdit::singleline(&mut query).id(input_id)
-                    .hint_text(crate::i18n::t("搜索歌声名称"))
+                    .hint_text(crate::i18n::t("Search voice names"))
                     .vertical_align(Align::Center));
 
             if focus {
@@ -117,12 +117,12 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             ui.ctx().data_mut(|data| data.insert_temp(filter_id, filter));
             separator(ui);
             if track_actions {
-                if menu_row(ui, crate::i18n::t("管理歌声"), Some(Icon::Cloud), true).clicked() {
+                if menu_row(ui, crate::i18n::t("Manage Voices"), Some(Icon::Cloud), true).clicked() {
                     choice = Some(Choice::Manage);
                     ui.close();
                 }
                 separator(ui);
-                if menu_row(ui, crate::i18n::t("取消当前音轨歌声"), None, can_clear).clicked() {
+                if menu_row(ui, crate::i18n::t("Unload Current Track Voice"), None, can_clear).clicked() {
                     choice = Some(Choice::Clear);
                     ui.close();
                 }
@@ -131,7 +131,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             if scanning {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    weak(ui, crate::i18n::t("正在扫描歌声…"));
+                    weak(ui, crate::i18n::t("Scanning voices..."));
                 });
             }
             let needle = query.trim().to_lowercase();
@@ -142,9 +142,9 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
                 error_label(
                     ui,
                     if entries.is_empty() {
-                        crate::i18n::t("无法读取声库目录，请在“管理歌声”中查看原因。")
+                        crate::i18n::t("Could not read the voice directory. See Manage Voices for details.")
                     } else {
-                        crate::i18n::t("部分声库目录无法读取，已列出可读取的歌声。")
+                        crate::i18n::t("Some voice directories could not be read; readable voices are listed.")
                     },
                 );
             }
@@ -156,8 +156,8 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             list.show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if entries.is_empty() && !scanning {
-                        weak(ui, if track_actions && needle.is_empty() && representatives.is_empty() {crate::i18n::t("没有可选歌声，请在“管理歌声”中设置 databases 目录。")}
-                            else {crate::i18n::t("没有匹配的歌声")});
+                        weak(ui, if track_actions && needle.is_empty() && representatives.is_empty() {crate::i18n::t("No voices available. Configure the databases directory in Manage Voices.")}
+                            else {crate::i18n::t("No matching voices")});
                     }
                     for category in 0..7 {
                         let banks:Vec<_>=entries.iter().filter(|entry|category_of(entry)==category).collect();
@@ -165,7 +165,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
                         {
                             separator(ui);
                             let title=LABELS.get(category as usize).copied()
-                                .unwrap_or_else(||crate::i18n::t("其他歌声 · 暂不可用"));
+                                .unwrap_or_else(||crate::i18n::t("Other voices · unavailable"));
                             menu_row(ui,title,None,false);
                         }
                         for entry in banks {
@@ -271,7 +271,7 @@ fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool, compact: bool) -
         .on_hover_cursor(CursorIcon::Default)
         .on_hover_text(match &entry.availability {
             VoiceAvailability::Loadable | VoiceAvailability::IndependentTiming => crate::lformat!(
-                "{} · {} · 版本 {}\n{}",
+                "{} · {} · Version {}\n{}",
                 entry.localized_display_name(),
                 family_name(entry),
                 entry.revision,

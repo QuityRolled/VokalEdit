@@ -50,7 +50,7 @@ impl UnisonSettings {
     pub fn from_voice(value: Option<&Value>) -> Result<Self> {
         let mut settings=Self::default();
         let Some(value)=value else{return Ok(settings)};
-        let object=value.as_object().ok_or_else(||VoiceError::new("voice 必须为对象"))?;
+        let object=value.as_object().ok_or_else(||VoiceError::new("voice must be an object"))?;
         for (key,value) in object {
             match key.as_str() {
 
@@ -64,7 +64,7 @@ impl UnisonSettings {
                 _=>(),
             }
         }
-        if settings.full_size>4096 {return Err(VoiceError::new("齐唱座位数量超出处理范围"))}
+        if settings.full_size>4096 {return Err(VoiceError::new("Unison seating count exceeds the supported range"))}
         Ok(settings)
     }
 
@@ -84,7 +84,7 @@ impl UnisonSettings {
         index: usize,
         global_member: usize,
     ) -> Result<PreparedPhrase> {
-        if index>=self.count {return Err(VoiceError::new("齐唱成员编号超出范围"))}
+        if index>=self.count {return Err(VoiceError::new("Unison member index is out of range"))}
         let mut member=phrase.clone();
         let offset=(global_member as u32).wrapping_mul(7919);
         if offset!=0 {
@@ -101,7 +101,7 @@ impl UnisonSettings {
 }
 
 fn integer(value: &Value,key: &str)->Result<i64> {value.as_i64().ok_or_else(||invalid(key))}
-fn invalid(key:&str)->VoiceError {VoiceError::new(format!("齐唱参数 {key} 无效"))}
+fn invalid(key:&str)->VoiceError {VoiceError::new(format!("Invalid unison parameter {key}"))}
 
 #[cfg(test)]
 mod tests {

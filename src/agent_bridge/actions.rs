@@ -269,7 +269,7 @@ pub(super) fn dispatch(
                 e.finish();
             }
             "set_track_mixer" => {
-                e.begin("调整混音");
+                e.begin("Adjust Mix");
                 let mixer = &mut e.project.tracks[ti].mixer;
                 for k in ["gainDecibel", "pan", "mute", "solo"] {
                     if let Some(v) = q.args.get(k) {

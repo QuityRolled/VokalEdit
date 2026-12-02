@@ -20,10 +20,10 @@ pub(crate) struct Support {
 
 impl Support {
     pub fn for_app(app: &App, ctx: &Context) -> Result<Self, String> {
-        let key = app.voice_selection().ok_or("未加载歌声")?;
-        let entry = app.synthesis.library.entry(&key).ok_or("未加载歌声")?;
-        let inventory = app.voice_inventory().ok_or("未加载歌声")?;
-        let configuration = inventory.configuration.as_ref().ok_or("未加载歌声")?;
+        let key = app.voice_selection().ok_or("No voice loaded")?;
+        let entry = app.synthesis.library.entry(&key).ok_or("No voice loaded")?;
+        let inventory = app.voice_inventory().ok_or("No voice loaded")?;
+        let configuration = inventory.configuration.as_ref().ok_or("No voice loaded")?;
         let (directory, format) = super::resources(app)?;
         let stamp = crate::model::PhonemeCatalog::source_stamp(&directory, format)?;
         let conversion = app.synthesis.library.settings.converter_for(entry)?;
@@ -180,7 +180,7 @@ pub(in crate::ui) fn manual_text(
     if !note.has_legacy_phonemes() || !super::xsampa_enabled(app) {
         return Ok(note.phonemes.clone());
     }
-    let language = super::language(app, note).ok_or("未设置音素语言")?;
+    let language = super::language(app, note).ok_or("No phoneme language selected")?;
     Support::for_app(app, ctx)?.upgrade(language, &note.phonemes)
 }
 

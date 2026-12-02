@@ -94,7 +94,7 @@ fn recent_menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
                 let response = ui
                     .add_enabled(exists, Button::new(name).min_size(vec2(220.0, 22.0)))
                     .on_hover_text(path.display().to_string())
-                    .on_disabled_hover_text(crate::lformat!("文件不存在：{}", path.display()));
+                    .on_disabled_hover_text(crate::lformat!("File does not exist: {}", path.display()));
                 if response.clicked() {
                     ui.close();
                     app.request_file(FileAction::OpenPath(path), ctx);
@@ -114,53 +114,53 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
     MenuBar::new().ui(ui, |ui| {
         ui.spacing_mut().button_padding = vec2(11.0, 4.0);
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.menu_button(crate::i18n::t("文件"), |ui| {
+        ui.menu_button(crate::i18n::t("File"), |ui| {
             file::menu(app, ui, &ctx);
         });
-        ui.menu_button(crate::i18n::t("编辑"), |ui| {
+        ui.menu_button(crate::i18n::t("Edit"), |ui| {
             if item(
                 ui,
-                &crate::lformat!("撤销 {}", crate::i18n::message(app.editor.undo_label())),
+                &crate::lformat!("Undo {}", crate::i18n::message(app.editor.undo_label())),
                 "Ctrl+Z",
                 app.editor.can_undo(),
             ) {
                 app.editor.undo();
             }
-            if item(ui, crate::i18n::t("重做"), "Ctrl+Y", app.editor.can_redo()) {
+            if item(ui, crate::i18n::t("Redo"), "Ctrl+Y", app.editor.can_redo()) {
                 app.editor.redo();
             }
             ui.separator();
-            if item(ui, crate::i18n::t("全选"), "Ctrl+A", true) {
+            if item(ui, crate::i18n::t("Select All"), "Ctrl+A", true) {
                 edit::select_all(app);
             }
             ui.checkbox(&mut app.preferences.sync_note_parameters,crate::i18n::t("Sync Parameters with Note Movement"));
-            if item(ui, crate::i18n::t("取消选择"), "Esc", true) {
+            if item(ui, crate::i18n::t("Unselect"), "Esc", true) {
                 edit::clear(app);
             }
             let selected = edit::selected(app);
-            if item(ui, crate::i18n::t("删除所选内容"), "Delete", selected) {
+            if item(ui, crate::i18n::t("Delete Selection"), "Delete", selected) {
                 edit::delete(app);
             }
             ui.separator();
-            if item(ui, crate::i18n::t("复制"), "Ctrl+C", selected && !app.editor.track_focus) {
+            if item(ui, crate::i18n::t("Copy"), "Ctrl+C", selected && !app.editor.track_focus) {
                 edit::copy(app, &ctx);
             }
-            if item(ui, crate::i18n::t("剪切"), "Ctrl+X", selected && !app.editor.track_focus) {
+            if item(ui, crate::i18n::t("Cut"), "Ctrl+X", selected && !app.editor.track_focus) {
                 edit::cut(app, &ctx);
             }
-            if item(ui, crate::i18n::t("粘贴"), "Ctrl+V", edit::can_paste(app)) {
+            if item(ui, crate::i18n::t("Paste"), "Ctrl+V", edit::can_paste(app)) {
                 edit::paste(app, &ctx);
             }
         });
-        ui.menu_button(crate::i18n::t("查看"), |ui| {
-            ui.checkbox(&mut app.show_time_tracks, crate::i18n::t("显示曲速和拍号轨"));
+        ui.menu_button(crate::i18n::t("View"), |ui| {
+            ui.checkbox(&mut app.show_time_tracks, crate::i18n::t("Show Tempo and Time Signature Tracks"));
             if ui
-                .checkbox(&mut app.view.arrangement_collapsed, crate::i18n::t("折叠编排"))
+                .checkbox(&mut app.view.arrangement_collapsed, crate::i18n::t("Collapse Arrangement"))
                 .clicked()
             {
                 ui.close();
             }
-            ui.checkbox(&mut app.view.arrangement_first, crate::i18n::t("编排位于上方"));
+            ui.checkbox(&mut app.view.arrangement_first, crate::i18n::t("Arrangement Above Piano Roll"));
             ui.separator();
             for column in Column::PANELS {
                 let mut active = app.view.columns.contains(&column);
@@ -169,15 +169,15 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 }
             }
             ui.separator();
-            if item(ui, crate::i18n::t("设置"), "", true) {
+            if item(ui, crate::i18n::t("Settings"), "", true) {
                 app.settings = true;
             }
         });
-        ui.menu_button(crate::i18n::t("修改"), |ui| {
+        ui.menu_button(crate::i18n::t("Modify"), |ui| {
             let notes = edit::notes_selected(app);
             let vocal = edit::vocal_notes_selected(app);
             section_header(ui, "Notes");
-            if item(ui, crate::i18n::t("填入歌词…"), "Ctrl+L", vocal) {
+            if item(ui, crate::i18n::t("Insert Lyrics..."), "Ctrl+L", vocal) {
                 super::fill_lyrics::open(app);
             }
             if item(ui, crate::i18n::t("Shift Lyrics to the Right"), "Ctrl+Shift+→", vocal) {
@@ -241,10 +241,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             if item(ui, crate::i18n::t("Shift Down by one semitone"), "↓", can_transpose) {
                 edit::transpose_semitones(app, -1);
             }
-            if item(ui, crate::i18n::t("升高八度"), "Ctrl+↑", can_transpose) {
+            if item(ui, crate::i18n::t("Shift Up by an Octave"), "Ctrl+↑", can_transpose) {
                 edit::transpose(app, true);
             }
-            if item(ui, crate::i18n::t("降低八度"), "Ctrl+↓", can_transpose) {
+            if item(ui, crate::i18n::t("Shift Down by an Octave"), "Ctrl+↓", can_transpose) {
                 edit::transpose(app, false);
             }
             ui.separator();
@@ -252,7 +252,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 app.commit_lyric();
                 app.editor.merge_selected_groups();
             }
-            if item(ui, crate::i18n::t("解除组链接"), "", edit::can_unlink_groups(app)) {
+            if item(ui, crate::i18n::t("Unlink Group"), "", edit::can_unlink_groups(app)) {
                 edit::unlink_groups(app);
             }
             let can_split_unison = !app.editor.is_editing()
@@ -263,7 +263,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 super::unison_split::open(app);
             }
         });
-        ui.menu_button(crate::i18n::t("自动处理"), |ui| {
+        ui.menu_button(crate::i18n::t("Auto-Process"), |ui| {
             section_header(ui, "Melody");
             if item(ui, crate::i18n::t("Ornament Selected Notes..."), "", edit::vocal_notes_selected(app)) {
                 super::modify_dialogs::open_ornament(app);
@@ -275,28 +275,28 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             section_header(ui, "Audio Analysis");
             let audio_track = app.target_audio_track();
             let can_analyze = audio_track.is_some() && !app.editor.is_editing();
-            if item(ui, crate::i18n::t("从音频提取音符…"), "", can_analyze) {
+            if item(ui, crate::i18n::t("Extract Notes from Audio..."), "", can_analyze) {
                 if let Some(track_id) = audio_track {
                     app.open_extract_notes(track_id, ui.ctx());
                 }
             }
-            if item(ui, crate::i18n::t("检测曲速"), "", can_analyze) {
+            if item(ui, crate::i18n::t("Detect Tempo"), "", can_analyze) {
                 if let Some(track_id) = audio_track {
                     app.detect_track_tempo(track_id, ui.ctx());
                 }
             }
         });
-        ui.menu_button(crate::i18n::t("项目"), |ui| {
+        ui.menu_button(crate::i18n::t("Project"), |ui| {
             project::menu(app, ui, &ctx);
         });
-        ui.menu_button(crate::i18n::t("走带控制"), |ui| {
+        ui.menu_button(crate::i18n::t("Transport"), |ui| {
             transport::menu(app, ui);
         });
-        ui.menu_button(crate::i18n::t("脚本"), |ui| {
+        ui.menu_button(crate::i18n::t("Scripts"), |ui| {
             super::scripts::menu(app,ui);
         });
-        ui.menu_button(crate::i18n::t("其他"), |ui| {
-            if item(ui, crate::i18n::t("关于 RynthV"), "", true) {
+        ui.menu_button(crate::i18n::t("Help"), |ui| {
+            if item(ui, crate::i18n::t("About RynthV"), "", true) {
                 app.about = true;
             }
         });

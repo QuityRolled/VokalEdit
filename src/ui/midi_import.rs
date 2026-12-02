@@ -40,7 +40,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 12.0;
             ui.label(
-                RichText::new(crate::i18n::t("导入 MIDI"))
+                RichText::new(crate::i18n::t("Import Midi"))
                     .font(FontId::new(18.0, FontFamily::Name("SectionTitle".into()))),
             );
             ui.label(
@@ -59,7 +59,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 MidiImportPhase::Loading(_) => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(crate::i18n::t("正在读取 MIDI 音轨…"));
+                        ui.label(crate::i18n::t("Reading MIDI tracks..."));
                     });
                 }
                 MidiImportPhase::Failed(error) => {
@@ -76,13 +76,13 @@ pub fn show(app: &mut App, ctx: &Context) {
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(crate::i18n::t("要导入的音轨")).color(MUTED()));
+                        ui.label(RichText::new(crate::i18n::t("Tracks to Import")).color(MUTED()));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button(crate::i18n::t("取消全选")).clicked() {
+                            if ui.small_button(crate::i18n::t("Unselect All")).clicked() {
                                 selected.fill(false);
                                 import.validation_error = None;
                             }
-                            if ui.small_button(crate::i18n::t("全选")).clicked() {
+                            if ui.small_button(crate::i18n::t("Select All")).clicked() {
                                 import.validation_error = None;
                                 for (selected, track) in selected.iter_mut().zip(&file.tracks) {
                                     *selected = !track.notes.is_empty();
@@ -124,8 +124,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         .any(|(track, &selected)| selected && !track.notes.is_empty());
                     ui.label(
                         RichText::new(match import.mode {
-                            MidiImportMode::NewProject => crate::i18n::t("新建工程，使用 MIDI 的曲速和拍号。"),
-                            MidiImportMode::Tracks => crate::i18n::t("从工程起点追加音轨，保留当前曲速和拍号。"),
+                            MidiImportMode::NewProject => crate::i18n::t("Create a new project using the MIDI tempo and time signatures."),
+                            MidiImportMode::Tracks => crate::i18n::t("Append tracks from the project start, preserving the current tempo and time signatures."),
                         })
                         .size(11.0)
                         .color(MUTED()),
@@ -133,7 +133,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     ui.checkbox(&mut import.split_voices, "Split Voices into Tracks")
                         .on_hover_text("Keep every note and distribute overlapping notes across separate monophonic tracks.");
                     if !file.warnings.is_empty() {
-                        CollapsingHeader::new(crate::lformat!("导入提示（{}）", file.warnings.len())).show(
+                        CollapsingHeader::new(crate::lformat!("Import Notices ({})", file.warnings.len())).show(
                             ui,
                             |ui| {
                                 ScrollArea::vertical()
@@ -150,7 +150,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         );
                     }
                     if file.tracks.iter().all(|track| track.notes.is_empty()) {
-                        ui.label(crate::i18n::t("文件中没有可导入的音符。"));
+                        ui.label(crate::i18n::t("The file contains no notes to import."));
                     }
                 }
             }
@@ -160,10 +160,10 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let size = vec2((ui.available_width() - 10.0) / 2.0, 34.0);
-                cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
+                cancel = ui.add_sized(size, Button::new(crate::i18n::t("CANCEL"))).clicked();
                 ui.add_space(2.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("导入")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("Import")).color(CANVAS()));
                 submit = super::prompt::action_button(ui, confirm, size, can_import, accent).clicked();
             });
         });
@@ -205,7 +205,7 @@ fn finish_import(app: &mut App, mut import: crate::app::MidiImport) {
 }
 
 fn track_label(track: &MidiTrack) -> String {
-    let mut details = crate::lformat!("{} 个音符", track.notes.len());
+    let mut details = crate::lformat!("{} notes", track.notes.len());
     if let Some(low) = track.notes.iter().map(|note| note.pitch).min() {
         let high = track.notes.iter().map(|note| note.pitch).max().unwrap();
         details.push_str(&format!("，{} – {}", pitch_name(low), pitch_name(high)));

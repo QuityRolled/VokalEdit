@@ -46,22 +46,22 @@ pub(super) fn expression(ui: &mut Ui, value: &mut [f64; 2], mixed: bool) -> Resp
         (
             rect.min + vec2(8.0, 8.0),
             Align2::LEFT_TOP,
-            crate::i18n::t("鲜活"),
+            crate::i18n::t("Vibrant"),
         ),
         (
             rect.right_top() + vec2(-8.0, 8.0),
             Align2::RIGHT_TOP,
-            crate::i18n::t("精修"),
+            crate::i18n::t("Refined"),
         ),
         (
             rect.left_bottom() + vec2(8.0, -8.0),
             Align2::LEFT_BOTTOM,
-            crate::i18n::t("机械"),
+            crate::i18n::t("Rigid"),
         ),
         (
             rect.max - vec2(8.0, 8.0),
             Align2::RIGHT_BOTTOM,
-            crate::i18n::t("原生"),
+            crate::i18n::t("Raw"),
         ),
     ] {
         painter.text(position, anchor, text, FontId::proportional(12.0), MUTED());
@@ -80,7 +80,7 @@ pub(super) fn expression(ui: &mut Ui, value: &mut [f64; 2], mixed: bool) -> Resp
         painter.text(
             rect.center() + vec2(0.0, 18.0),
             Align2::CENTER_TOP,
-            crate::i18n::t("多个值"),
+            crate::i18n::t("Multiple Values"),
             FontId::proportional(11.0),
             MUTED(),
         );

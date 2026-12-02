@@ -13,7 +13,7 @@ pub(super) fn load(project: &mut Project) -> Result<(), String> {
             None
         } else {
             let duration_seconds = audio.and_then(|a| a.get("duration"))
-                .and_then(Value::as_f64).ok_or("伴奏文件缺少有效时长")?;
+                .and_then(Value::as_f64).ok_or("Instrumental file lacks a valid duration")?;
             let bpm = audio.and_then(|a| a.get("bpm"))
                 .and_then(Value::as_f64)
                 .filter(|v| v.is_finite() && *v >= 0.0)

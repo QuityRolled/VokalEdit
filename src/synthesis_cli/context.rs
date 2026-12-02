@@ -72,7 +72,7 @@ impl ContextImport {
             .as_ref()
             .ok_or("Voice configuration is missing")?;
         if !configuration.family.requires_identity() {
-            return Err("原生 SV1 声库不需要导入模型上下文。".into());
+            return Err("Native SV1 voices do not require imported model context.".into());
         }
         let name = &configuration.name;
         let version = configuration.model_version;

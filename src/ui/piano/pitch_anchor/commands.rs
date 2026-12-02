@@ -47,7 +47,7 @@ pub fn anchor_cut(app: &mut App,ctx:&eframe::egui::Context) {
     }
     if !anchor_copy(app,ctx){return;}
     let ids = app.piano_anchor.ids.clone();
-    app.editor.begin(crate::i18n::t("剪切音高控制点"));
+    app.editor.begin(crate::i18n::t("Cut Pitch Control Points"));
     if let Some(group) = app.editor.group_mut() {
         group
             .pitch_controls
@@ -98,7 +98,7 @@ pub fn anchor_duplicate(app: &mut App) {
     }
     let pitch_offset = reference.pitch_offset;
     let at = left.saturating_add(reference.blick_offset);
-    insert(app, controls, pitch_offset, at, crate::i18n::t("复制音高控制点"));
+    insert(app, controls, pitch_offset, at, crate::i18n::t("Copy Pitch Control Points"));
 }
 
 pub fn anchor_shift_octave(app: &mut App, up: bool) {
@@ -141,9 +141,9 @@ pub fn anchor_transpose(app: &mut App, semitones: f64) {
         return;
     }
     let label = if (semitones - 12.0).abs() < 1e-6 {
-        crate::i18n::t("音高控制点升八度")
+        crate::i18n::t("Raise Pitch Control Points One Octave")
     } else if (semitones + 12.0).abs() < 1e-6 {
-        crate::i18n::t("音高控制点降八度")
+        crate::i18n::t("Lower Pitch Control Points One Octave")
     } else {
         crate::i18n::t("Transpose")
     };
@@ -157,13 +157,13 @@ pub fn anchor_transpose(app: &mut App, semitones: f64) {
 
 pub fn anchor_create_points(app: &mut App) -> Result<usize, &'static str> {
     if app.editor.current_track().is_instrument() {
-        return Err(crate::i18n::t("伴奏轨没有歌声参数"));
+        return Err(crate::i18n::t("Instrumental tracks have no voice parameters"));
     }
     if !super::can_add_points(app) {
-        return Err(crate::i18n::t("请先为当前音轨选择歌声"));
+        return Err(crate::i18n::t("Select a voice for the current track first"));
     }
     let Some(reference) = app.editor.active_ref().cloned() else {
-        return Err(crate::i18n::t("请先选择音符组"));
+        return Err(crate::i18n::t("Select a note group first"));
     };
     let selected_notes: Vec<_> = app
         .editor
@@ -172,7 +172,7 @@ pub fn anchor_create_points(app: &mut App) -> Result<usize, &'static str> {
         .filter(|n| app.editor.selected.contains(&n.id) && reference.note_range(n).is_some())
         .collect();
     if selected_notes.is_empty() {
-        return Err(crate::i18n::t("在钢琴卷帘中选择音符"));
+        return Err(crate::i18n::t("Select notes in the piano roll"));
     }
     let start = selected_notes.iter().map(|n| n.onset).min().unwrap();
     let end = selected_notes
@@ -182,7 +182,7 @@ pub fn anchor_create_points(app: &mut App) -> Result<usize, &'static str> {
         .unwrap();
     let points = super::extract::extract(app, &reference, (start, end), (-128.0, 256.0));
     if points.is_empty() {
-        return Err(crate::i18n::t("当前所选音符尚无已渲染的音高曲线"));
+        return Err(crate::i18n::t("The selected notes have no rendered pitch curve yet"));
     }
     let ids = app.editor.create_anchor_points(points);
     let count = ids.len();

@@ -11,7 +11,7 @@ pub(super) fn link_sustains(
     let mut previous: Option<usize> = None;
     for (index, note) in notes.iter().enumerate() {
         if note.kind == 2 {
-            let previous = previous.ok_or_else(|| VoiceError::new("延音前缺少音符记录"))?;
+            let previous = previous.ok_or_else(|| VoiceError::new("A sustain note lacks a preceding note record"))?;
             let seconds = if family == VoiceFamily::Sv1 {
                 note.duration_seconds
             } else {

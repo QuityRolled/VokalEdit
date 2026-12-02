@@ -28,7 +28,7 @@ pub(super) fn begin(app: &mut App, lane: u64, time: i64) {
         .filter(|p| app.parameter_lane.selected.contains(&p.0))
         .copied()
         .collect();
-    app.editor.begin(crate::i18n::t("移动参数控制点"));
+    app.editor.begin(crate::i18n::t("Move Parameter Control Points"));
     app.parameter_lane.drag = Some(PointDrag {
         original,
         points,

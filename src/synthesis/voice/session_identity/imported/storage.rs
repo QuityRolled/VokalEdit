@@ -29,17 +29,17 @@ fn decode(file: File) -> Result<Context> {
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > MAX_CONTEXT_BYTES {
         return Err(VoiceError::new(
-            "模型上下文必须是大小不超过 1 MiB 的 JSON 文件。",
+            "Model context must be a JSON file no larger than 1 MiB.",
         ));
     }
     let mut bytes = Zeroizing::new(Vec::new());
     file.take(MAX_CONTEXT_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_CONTEXT_BYTES {
-        return Err(VoiceError::new("模型上下文文件超过 1 MiB 大小限制。"));
+        return Err(VoiceError::new("The model context file exceeds 1 MiB."));
     }
 
     let context: Context =
-        serde_json::from_slice(&bytes).map_err(|_| VoiceError::new("模型上下文文件格式无效。"))?;
+        serde_json::from_slice(&bytes).map_err(|_| VoiceError::new("Invalid model context file format."))?;
     super::validate(&context)?;
     Ok(context)
 }
@@ -61,10 +61,10 @@ pub(super) fn save(path: &Path, entry: VoiceContext) -> Result<()> {
         context.voices.push(entry);
     }
     let bytes = Zeroizing::new(
-        serde_json::to_vec_pretty(&context).map_err(|_| VoiceError::new("无法编码模型上下文。"))?,
+        serde_json::to_vec_pretty(&context).map_err(|_| VoiceError::new("Could not encode model context."))?,
     );
     if bytes.len() as u64 > MAX_CONTEXT_BYTES {
-        return Err(VoiceError::new("模型上下文文件超过 1 MiB 大小限制。"));
+        return Err(VoiceError::new("The model context file exceeds 1 MiB."));
     }
     let temporary = directory.join(format!("context-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {

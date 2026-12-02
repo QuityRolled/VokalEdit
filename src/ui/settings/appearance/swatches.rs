@@ -81,7 +81,7 @@ fn swatch(ui: &mut Ui, cell: Rect, slot: Slot, palette: &mut Palette, preset: Pa
                 hex_field(ui, id.with("hex"), palette.slot_mut(slot));
                 let original = preset.get(slot);
                 if ui
-                    .add_enabled(palette.get(slot) != original, Button::new(crate::i18n::t("重置")))
+                    .add_enabled(palette.get(slot) != original, Button::new(crate::i18n::t("Reset")))
                     .on_hover_text(crate::i18n::t("Restore this color from the selected preset."))
                     .clicked()
                 {

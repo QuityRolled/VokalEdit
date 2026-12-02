@@ -57,7 +57,7 @@ pub(super) fn combo<T: PartialEq + Clone>(
     let label = options
         .iter()
         .find(|(v, _)| v == value)
-        .map_or(crate::i18n::t("未支持的值"), |(_, label)| *label);
+        .map_or(crate::i18n::t("Unsupported Value"), |(_, label)| *label);
     crate::ui::theme::dropdown(id)
         .width(ui.available_width())
         .selected_text(label)

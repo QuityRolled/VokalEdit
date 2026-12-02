@@ -129,7 +129,7 @@ pub(super) fn start_gesture(
         } else {
             NoteDrag::Move
         };
-        app.editor.begin(crate::i18n::t("拖动音符"));
+        app.editor.begin(crate::i18n::t("Move Notes"));
         let mut selected: Vec<_> = app
             .editor
             .notes()
@@ -164,7 +164,7 @@ pub(super) fn start_gesture(
             movement,
         });
     } else if app.piano_tool == super::Tool::NoteDraw || modifiers.ctrl {
-        app.editor.begin(crate::i18n::t("创建音符"));
+        app.editor.begin(crate::i18n::t("Create Notes"));
         let beat = beat_at(rect, &app.view.piano, origin.x);
         let at = ticks(if app.view.snap && !(modifiers.ctrl && modifiers.alt) {
             app.view.snap_beat(beat)

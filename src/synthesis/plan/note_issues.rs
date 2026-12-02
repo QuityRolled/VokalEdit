@@ -8,13 +8,13 @@ pub fn timeline(rows:impl IntoIterator<Item=(u64,i64,i64,i32,bool)>)->BTreeMap<u
     rows.sort_by_key(|r|(r.1,r.0));
     for (id,start,duration,pitch,_) in rows {
         if duration<=0 || start.checked_add(duration).is_none() {
-            errors.insert(id,"音符时长无效".into());continue;
+            errors.insert(id,"Invalid note duration".into());continue;
         }
-        if !(0..=127).contains(&pitch) {errors.insert(id,"音符音高超出范围".into());continue;}
+        if !(0..=127).contains(&pitch) {errors.insert(id,"Note pitch is out of range".into());continue;}
         active.retain(|&(_,end)|end>start);
         if !active.is_empty() {
-            errors.insert(id,"音符重叠，请调整受影响的音符".into());
-            for &(other,_) in &active {errors.insert(other,"音符重叠，请调整受影响的音符".into());}
+            errors.insert(id,"Overlapping notes; adjust the affected notes".into());
+            for &(other,_) in &active {errors.insert(other,"Overlapping notes; adjust the affected notes".into());}
         }
         active.push((id,start+duration));
     }

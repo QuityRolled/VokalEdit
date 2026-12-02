@@ -57,7 +57,7 @@ fn toolbar(app: &mut App, ui: &mut Ui, state: &mut State) {
 }
 fn actions(app: &mut App, ui: &mut Ui, state: &mut State) {
     let filter = ui.add(
-        Button::new(crate::i18n::t("筛选"))
+        Button::new(crate::i18n::t("Filter"))
             .min_size(vec2(76., 36.))
             .corner_radius(4),
     );
@@ -65,13 +65,13 @@ fn actions(app: &mut App, ui: &mut Ui, state: &mut State) {
         .width(240.)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
-            ui.checkbox(&mut state.available_only, crate::i18n::t("可加载"));
+            ui.checkbox(&mut state.available_only, crate::i18n::t("Loadable"));
         });
     resource_manager::sorting(ui, &mut state.sort);
     if ui
         .add_enabled(
             !app.synthesis.instruments.is_scanning(),
-            Button::new(crate::i18n::t("刷新")).min_size(vec2(52., 36.)),
+            Button::new(crate::i18n::t("Refresh")).min_size(vec2(52., 36.)),
         )
         .clicked()
     {
@@ -146,7 +146,7 @@ fn body(app: &mut App, ui: &mut Ui, state: &mut State) {
                     .size(16.),
             );
             if !state.query.is_empty() || state.available_only {
-                if ui.button(crate::i18n::t("清除搜索与筛选")).clicked() {
+                if ui.button(crate::i18n::t("Clear Search and Filters")).clicked() {
                     state.query.clear();
                     state.available_only = false;
                 }
@@ -159,7 +159,7 @@ fn body(app: &mut App, ui: &mut Ui, state: &mut State) {
         }
     }
     if !app.synthesis.instruments.catalog.warnings.is_empty() {
-        ui.collapsing(crate::i18n::t("查看原因"), |ui| {
+        ui.collapsing(crate::i18n::t("Show Cause"), |ui| {
             for warning in &app.synthesis.instruments.catalog.warnings {
                 ui.colored_label(Color32::LIGHT_RED, warning);
             }

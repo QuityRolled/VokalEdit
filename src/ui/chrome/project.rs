@@ -20,13 +20,13 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
         app.editor.reset_current_track_mixer();
     }
     ui.separator();
-    if item(ui, crate::i18n::t("添加歌声音轨…"), "", true) {
+    if item(ui, crate::i18n::t("Add Voice Track..."), "", true) {
         app.editor.add_track();
     }
     if item(ui, crate::i18n::t("Add Instrument Track..."), "", true) {
         app.editor.add_instrument_track();
     }
-    if item(ui, crate::i18n::t("添加音频音轨…"), "", true) {
+    if item(ui, crate::i18n::t("Add Audio Track..."), "", true) {
         app.import_audio(None, ctx);
     }
     go_to_track_menu(app, ui);
@@ -34,7 +34,7 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
     ui.separator();
     section_header(ui, "Groups");
     let has_notes_space = !app.editor.current_track().is_instrumental();
-    if item(ui, crate::i18n::t("在走带处插入新组"), "", has_notes_space) {
+    if item(ui, crate::i18n::t("Insert New Group at Playhead"), "", has_notes_space) {
         app.editor.add_group();
     }
     if app.editor.current_track().is_instrument()
@@ -82,13 +82,13 @@ fn set_voice_menu(app: &mut App, ui: &mut Ui) {
     let track = app.editor.current_track();
     let enabled = !track.is_instrumental() && !track.is_instrument();
     ui.add_enabled_ui(enabled, |ui| {
-        ui.menu_button(crate::i18n::t("设置歌声"), |ui| {
-            if item(ui, crate::i18n::t("选择歌声"), "", true) {
+        ui.menu_button(crate::i18n::t("Set Voice"), |ui| {
+            if item(ui, crate::i18n::t("Select a Voice..."), "", true) {
                 app.view.open(crate::ui::state::Column::Voice);
                 app.resource_picker_requested = true;
             }
             let selected = app.voice_selection();
-            if item(ui, crate::i18n::t("管理歌声"), "", true) {
+            if item(ui, crate::i18n::t("Manage Voices"), "", true) {
                 app.voice_manager = true;
             }
             if item(ui, crate::i18n::t("Unload the Voice"), "", app.has_voice()) {
@@ -154,7 +154,7 @@ fn go_to_group_menu(app: &mut App, ui: &mut Ui) {
                     .project
                     .group(&reference.group_id)
                     .map(|g| track.group_display_name(g).into_owned())
-                    .unwrap_or_else(|| crate::i18n::t("未命名音符组").to_owned());
+                    .unwrap_or_else(|| crate::i18n::t("Untitled Group").to_owned());
                 (reference.id, format!("{}: {}", index + 1, name))
             })
             .collect()

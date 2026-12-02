@@ -18,7 +18,7 @@ pub(super) fn scan(
         Err(error) => {
             catalog
                 .warnings
-                .push(format!("无法读取声库 {database_id}：{error}"));
+                .push(format!("Could not read voice {database_id}: {error}"));
             return Ok(());
         }
     };
@@ -84,8 +84,8 @@ pub(super) fn revision(
             let missing = configuration.models.missing(configuration.model_version);
             if configuration.version != version.to_string() {
                 entry.availability =
-                    VoiceAvailability::Unsupported("声库配置版本与目录版本不一致".to_owned());
-            } else if missing == ["时长"] {
+                    VoiceAvailability::Unsupported("Voice configuration revision does not match its directory revision".to_owned());
+            } else if missing == ["Duration"] {
                 entry.availability = if configuration.model_version == 2 {
                     VoiceAvailability::IndependentTiming
                 } else {
@@ -93,7 +93,7 @@ pub(super) fn revision(
                 };
             } else if !missing.is_empty() {
                 entry.availability = VoiceAvailability::Unsupported(format!(
-                    "缺少本地{}模型，当前安装内容无法在本机合成",
+                    "Local {} model is missing; the installed files cannot synthesize on this device",
                     missing.join("、")
                 ));
             }

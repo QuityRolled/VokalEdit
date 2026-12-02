@@ -71,13 +71,13 @@ impl Editor {
             note.onset = note
                 .onset
                 .checked_add(reference.blick_offset)
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
         }
         for curve in data.parameters.values_mut() {
             for (position, _) in &mut curve.points {
                 *position = position
                     .checked_add(reference.blick_offset)
-                    .ok_or("粘贴位置超出可用范围。")?;
+                    .ok_or("Paste position is out of range.")?;
             }
         }
         notes.sort_by_key(|n| (n.onset, n.pitch, n.id));

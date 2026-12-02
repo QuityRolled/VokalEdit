@@ -139,7 +139,7 @@ impl VoiceCatalog {
         for entry in &mut catalog.entries {
             if counts[&(entry.database_id.clone(), entry.revision)] > 1 {
                 entry.availability = VoiceAvailability::Unsupported(
-                    "相同声库版本存在多个文件，请移除重复项后刷新".to_owned(),
+                    "Multiple files have the same voice revision; remove duplicates and refresh".to_owned(),
                 );
             }
         }
@@ -233,7 +233,7 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
                 }
             }
         }
-        Err(error) => catalog.warnings.push(format!("无法读取目录 {}：{error}", path.display())),
+        Err(error) => catalog.warnings.push(format!("Cannot read directory {}: {error}", path.display())),
     }
     if found_nofs || depth >= MAX_CONTAINER_DEPTH {
         return catalog;
@@ -260,7 +260,7 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
                 }
             }
         }
-        Err(error) => catalog.warnings.push(format!("无法读取目录 {}：{error}", path.display())),
+        Err(error) => catalog.warnings.push(format!("Cannot read directory {}: {error}", path.display())),
     }
     catalog
 }

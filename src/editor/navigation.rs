@@ -34,7 +34,7 @@ impl Editor {
 
     fn set_current_track_mixer_flag(&mut self, field: &str, value: bool) {
         let id = self.track;
-        self.begin("音轨混音");
+        self.begin("Track Mix");
         if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == id) {
             track.mixer.insert(field.into(), value.into());
         }
@@ -58,7 +58,7 @@ impl Editor {
             return;
         }
         let id = self.track;
-        self.begin("重置音轨混音");
+        self.begin("Reset Track Mixer");
         if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == id) {
             track.mixer.insert("gainDecibel".into(), serde_json::json!(0.0));
             track.mixer.insert("pan".into(), serde_json::json!(0.0));

@@ -90,7 +90,7 @@ impl App {
 
     pub(super) fn begin_project_import(&mut self, path: PathBuf, mode: MidiImportMode, ctx: &Context) {
         if self.project_import.is_some() {
-            self.error = Some(crate::i18n::t("已有工程正在导入。").into());
+            self.error = Some(crate::i18n::t("A project import is already running.").into());
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -110,9 +110,9 @@ impl App {
                     revision: self.editor.revision,
                     mark_imported_on_open: true,
                 });
-                self.status = crate::i18n::t("正在导入工程…").into();
+                self.status = crate::i18n::t("Importing project...").into();
             }
-            Err(e) => self.error = Some(crate::lformat!("无法启动工程导入：{e}")),
+            Err(e) => self.error = Some(crate::lformat!("Could not start project import: {e}")),
         }
     }
 
@@ -139,7 +139,7 @@ impl App {
                 });
                 return;
             }
-            Err(TryRecvError::Disconnected) => Err(crate::i18n::t("工程导入线程意外停止。").into()),
+            Err(TryRecvError::Disconnected) => Err(crate::i18n::t("The project import thread stopped unexpectedly.").into()),
         };
         let (mut converted, path) = match result {
             Ok(r) => r,
@@ -153,7 +153,7 @@ impl App {
             self.status.clear();
             self.error = Some(
                 crate::i18n::t(
-                    "导入期间当前工程已更改，已保留当前工程。请保存后重新打开要导入的文件。",
+                    "The current project changed during import and was preserved. Save it before reopening the file to import.",
                 )
                 .into(),
             );
@@ -161,10 +161,10 @@ impl App {
         }
         if !converted.assets.is_empty() {
             let Some(destination) = rfd::FileDialog::new()
-                .set_title(crate::i18n::t("选择导入工程与音频的保存文件夹"))
+                .set_title(crate::i18n::t("Select Folder for Imported Project and Audio"))
                 .pick_folder()
             else {
-                self.status = crate::i18n::t("已取消导入").into();
+                self.status = crate::i18n::t("Import canceled").into();
                 return;
             };
             let (tx, rx) = mpsc::channel();
@@ -192,7 +192,7 @@ impl App {
                         ..import
                     });
                 }
-                Err(e) => self.error = Some(crate::lformat!("无法启动音频解压：{e}")),
+                Err(e) => self.error = Some(crate::lformat!("Could not start audio extraction: {e}")),
             }
             return;
         }
@@ -344,7 +344,7 @@ impl App {
                     );
                 }
                 Some(false) => {
-                    self.status = crate::i18n::t("已取消导入").into();
+                    self.status = crate::i18n::t("Import canceled").into();
                 }
                 None => {
                     self.project_import = Some(Import {
@@ -483,7 +483,7 @@ impl App {
         }
         self.status = if mark_imported_on_open {
             crate::lformat!(
-                "已导入 {}",
+                "Imported {}",
                 source.file_name().unwrap_or_default().to_string_lossy()
             )
         } else {

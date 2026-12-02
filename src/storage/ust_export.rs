@@ -22,10 +22,10 @@ pub fn encode_group_ust(
     reference: &GroupRef,
 ) -> Result<String, String> {
     if track.is_instrumental() {
-        return Err("伴奏轨无法导出为 UST".into());
+        return Err("Instrumental tracks cannot be exported as UST".into());
     }
     let Some(group) = project.group(&reference.group_id) else {
-        return Err("当前选中的音符组不存在".into());
+        return Err("Selected note group does not exist".into());
     };
     let mut items: Vec<(i64, i64, i32, String)> = group
         .notes
@@ -40,7 +40,7 @@ pub fn encode_group_ust(
         .collect();
     items.sort_by_key(|item| (item.0, item.2));
     if items.is_empty() {
-        return Err("当前音符组没有可导出的音符".into());
+        return Err("No exportable notes in current group".into());
     }
 
     let origin_blick = reference.blick_absolute_begin.max(0).min(items[0].0);

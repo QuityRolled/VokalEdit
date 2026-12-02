@@ -142,7 +142,7 @@ impl SynthesisSettings {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map_err(|error|format!("Cannot read synthesis settings {}: {error}",path.display())),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(format!("无法读取合成设置 {}：{error}", path.display())),
+            Err(error) => Err(format!("Could not read synthesis settings {}: {error}", path.display())),
         }
     }
 
@@ -152,9 +152,9 @@ impl SynthesisSettings {
         Self::load()?;
         let parent = path.parent().expect("settings path has a parent");
         fs::create_dir_all(parent)
-            .map_err(|error| format!("无法创建合成设置目录 {}：{error}", parent.display()))?;
+            .map_err(|error| format!("Could not create synthesis settings directory {}: {error}", parent.display()))?;
         let bytes = serde_json::to_vec_pretty(self)
-            .map_err(|error| format!("无法序列化合成设置：{error}"))?;
+            .map_err(|error| format!("Could not serialize synthesis settings: {error}"))?;
         let temporary = parent.join(format!("synthesis-{}.tmp", uuid::Uuid::new_v4()));
         let result = (|| -> std::io::Result<()> {
             let mut file = fs::OpenOptions::new()
@@ -169,17 +169,17 @@ impl SynthesisSettings {
         if result.is_err() {
             let _ = fs::remove_file(&temporary);
         }
-        result.map_err(|error| format!("无法保存合成设置 {}：{error}", path.display()))
+        result.map_err(|error| format!("Could not save synthesis settings {}: {error}", path.display()))
     }
 
     pub fn selected_directory(&self) -> Result<PathBuf, String> {
         if !self.has_databases() {
-            return Err("尚未设置声库目录。".to_owned());
+            return Err("No voice directory configured.".to_owned());
         }
         let selected = self
             .selected_voice
             .as_ref()
-            .ok_or_else(|| "尚未选择声库。".to_owned())?;
+            .ok_or_else(|| "No voice selected.".to_owned())?;
         let mut directories = Vec::new();
         let mut errors = Vec::new();
         for (label, root) in self.scan_roots() {
@@ -200,7 +200,7 @@ impl SynthesisSettings {
             1 => Ok(directories.pop().expect("one selected directory")),
             0 => {
                 let mut message = format!(
-                    "声库 {}/{} 不在已配置的声库目录中。",
+                    "Voice {}/{} is not in the configured voice directories.",
                     selected.database_id, selected.revision
                 );
                 if !errors.is_empty() {
@@ -210,7 +210,7 @@ impl SynthesisSettings {
                 Err(message)
             }
             _ => Err(format!(
-                "声库 {}/{} 对应多个文件，请检查声库目录配置。",
+                "Voice {}/{} matches multiple files; check the voice directory configuration.",
                 selected.database_id, selected.revision
             )),
         }

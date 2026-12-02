@@ -14,7 +14,7 @@ impl Editor {
         else {
             return;
         };
-        self.begin("删除曲速");
+        self.begin("Delete Tempo");
         self.project.time.tempo.remove(index);
         self.finish();
     }
@@ -31,14 +31,14 @@ impl Editor {
         else {
             return;
         };
-        self.begin("删除拍号");
+        self.begin("Delete Time Signature");
         self.project.time.meter.remove(slot);
         self.finish();
     }
 
     pub fn set_tempo(&mut self, position: i64, bpm: f64) -> Result<(), String> {
         if position < 0 || !bpm.is_finite() || bpm <= 0.0 {
-            return Err("曲速位置必须非负，BPM 必须是大于 0 的有限数值".into());
+            return Err("Tempo position must be nonnegative and BPM must be finite and greater than 0".into());
         }
         let slot = self
             .project
@@ -46,9 +46,9 @@ impl Editor {
             .tempo
             .binary_search_by_key(&position, |t| t.position);
         self.begin(if slot.is_ok() {
-            "编辑曲速"
+            "Edit Tempo"
         } else {
-            "插入曲速"
+            "Insert Tempo"
         });
         match slot {
             Ok(index) => self.project.time.tempo[index].bpm = bpm,
@@ -76,7 +76,7 @@ impl Editor {
             || !denominator.is_power_of_two()
             || denominator > 64
         {
-            return Err("拍号分子须为 1–64，分母须为 1、2、4、8、16、32 或 64".into());
+            return Err("The time-signature numerator must be 1-64 and the denominator must be 1, 2, 4, 8, 16, 32, or 64".into());
         }
         let slot = self
             .project
@@ -84,9 +84,9 @@ impl Editor {
             .meter
             .binary_search_by_key(&index, |m| m.index);
         self.begin(if slot.is_ok() {
-            "编辑拍号"
+            "Edit Time Signature"
         } else {
-            "插入拍号"
+            "Insert Time Signature"
         });
         match slot {
             Ok(slot) => {

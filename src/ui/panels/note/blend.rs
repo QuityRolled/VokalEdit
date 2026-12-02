@@ -9,7 +9,7 @@ pub(super) fn available(app:&App)->bool {
 pub(super) fn show(app:&mut App,ui:&mut Ui) {
     let Ok((reference,controls))=app.editor.experiment_controls() else{return;};
     let notes:Vec<_>=app.editor.notes().iter().filter(|n|app.editor.selected.contains(&n.id)).cloned().collect();
-    if notes.is_empty() {ui.weak(crate::i18n::t("在钢琴卷帘中选择音符"));return;}
+    if notes.is_empty() {ui.weak(crate::i18n::t("Select notes in the piano roll"));return;}
     let selection:Vec<_>=notes.iter().map(|n|n.id).collect();
     for target in controls.voices {
         let key=format!("{}:{}",target.voice.database_id,target.voice.revision);
@@ -18,8 +18,8 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
             ui.label(title);
             let local=match LocalBlendWeight::read(&notes[0].extra,&key) {Ok(v)=>v,Err(e)=>{ui.colored_label(Color32::LIGHT_RED,e.to_string());return;}};
             let mut edits=Vec::new();
-            if let Some(value)=weight(ui,"note",crate::i18n::t("覆盖音符混合比例"),local.note,target.weight) {edits.push((None,value));}
-            if notes.len()>1 && notes[1..].iter().any(|n|LocalBlendWeight::read(&n.extra,&key).is_ok_and(|v|v.note!=local.note)) {ui.weak(crate::i18n::t("多个值"));}
+            if let Some(value)=weight(ui,"note",crate::i18n::t("Override note blend ratio"),local.note,target.weight) {edits.push((None,value));}
+            if notes.len()>1 && notes[1..].iter().any(|n|LocalBlendWeight::read(&n.extra,&key).is_ok_and(|v|v.note!=local.note)) {ui.weak(crate::i18n::t("Multiple Values"));}
             if notes.len()==1 {
                 let mut phones=std::collections::BTreeMap::new();
                 for snapshot in app.synthesis.phonemes(OwnerId::new(reference)) {
@@ -28,8 +28,8 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                         phones.insert(source.phone_index,phone.token.clone());
                     }}
                 }
-                CollapsingHeader::new(crate::i18n::t("逐音素混合")).id_salt("phone-blend").show(ui,|ui| {
-                    if phones.is_empty() {ui.weak(crate::i18n::t("等待音素准备完成。"));}
+                CollapsingHeader::new(crate::i18n::t("Per-phoneme blending")).id_salt("phone-blend").show(ui,|ui| {
+                    if phones.is_empty() {ui.weak(crate::i18n::t("Waiting for phoneme preparation."));}
                     for (index,token) in phones {
                         if let Some(value)=weight(ui,index,&format!("{} · {token}",index+1),local.phones.get(&index).copied(),local.note.unwrap_or(target.weight)) {
                             edits.push((Some(PhoneSource{note_id:notes[0].id,phone_index:index}),value));

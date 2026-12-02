@@ -46,7 +46,7 @@ impl Editor {
     }
     pub fn delete_clipboard_groups(&mut self) {
         let selected = self.selected_groups.clone();
-        self.begin("删除音符组");
+        self.begin("Delete Group");
         for track in &mut self.project.tracks {
             if selected.contains(&(track.id, track.main_ref.id)) {
                 if let Some(audio) = &mut track.instrumental {
@@ -96,7 +96,7 @@ impl Editor {
                 data.groups.push(reference.clone());
                 let mut group = project
                     .group(&reference.group_id)
-                    .ok_or("音符组不存在。")?
+                    .ok_or("Note group does not exist.")?
                     .clone();
                 group.uuid = uuid::Uuid::new_v4().to_string();
                 data.library.push(group);
@@ -128,7 +128,7 @@ impl Editor {
                 .tracks
                 .iter()
                 .position(|t| t.id == track)
-                .ok_or("音轨不存在。")?;
+                .ok_or("Track does not exist.")?;
             data.tracks.fill(index);
         }
         self.paste_groups_linked(&data, at, linked)
@@ -140,10 +140,10 @@ impl Editor {
         linked: bool,
     ) -> Result<usize, String> {
         if at < 0 {
-            return Err("粘贴位置不能早于项目起点。".into());
+            return Err("The paste position cannot precede the project start.".into());
         }
-        let origin = data.origin().ok_or("剪贴板数据无效。")?;
-        let delta = at.checked_sub(origin).ok_or("粘贴位置超出可用范围。")?;
+        let origin = data.origin().ok_or("Invalid clipboard data.")?;
+        let delta = at.checked_sub(origin).ok_or("Paste position is out of range.")?;
         let mut tracks = self.project.tracks.clone();
         let mut library = Vec::new();
         let mut selected = BTreeSet::new();
@@ -208,16 +208,16 @@ impl Editor {
                     .and_then(|t| t.checked_sub(r.blick_absolute_begin))
             }
             .filter(|d| *d > 0)
-            .ok_or("音符组时间范围无效。")?;
+            .ok_or("Invalid note group time range.")?;
             let proposed = r
                 .blick_absolute_begin
                 .checked_add(delta)
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             let mut begin = proposed;
             loop {
                 let end = begin
                     .checked_add(duration)
-                    .ok_or("粘贴位置超出可用范围。")?;
+                    .ok_or("Paste position is out of range.")?;
                 let collision = tracks[target]
                     .visible_references()
                     .filter(|r| {
@@ -229,7 +229,7 @@ impl Editor {
                     .max();
                 if let Some(next) = collision {
                     if next == i64::MAX {
-                        return Err("音符组时间范围无效。".into());
+                        return Err("Invalid note group time range.".into());
                     }
                     begin = next;
                 } else {
@@ -238,16 +238,16 @@ impl Editor {
             }
             let shift = begin
                 .checked_sub(r.blick_absolute_begin)
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             r.blick_offset = r
                 .blick_offset
                 .checked_add(shift)
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             r.blick_absolute_begin = begin;
             if reference.blick_absolute_end >= 0 {
                 r.blick_absolute_end = begin
                     .checked_add(duration)
-                    .ok_or("粘贴位置超出可用范围。")?;
+                    .ok_or("Paste position is out of range.")?;
             }
             selected.insert((tracks[target].id, r.id));
             tracks[target].groups.push(r);
@@ -266,7 +266,7 @@ impl Editor {
         });
         let count = selected.len();
         self.finish();
-        self.begin("粘贴音符组");
+        self.begin("Paste Note Groups");
         self.project.library.extend(library);
         self.project.tracks = tracks;
         self.selected_groups = selected;

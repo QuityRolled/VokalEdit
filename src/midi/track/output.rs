@@ -49,7 +49,7 @@ impl Track {
         }
         self.warn(index, ended, warnings);
         let name = if self.name.is_empty() {
-            crate::lformat!("音轨 {}", index + 1)
+            crate::lformat!("Track {}", index + 1)
         } else {
             self.name.clone()
         };
@@ -70,12 +70,12 @@ impl Track {
                 notes.sort_by_key(|note| (note.onset, note.pitch));
                 let name = if split && ports {
                     crate::lformat!(
-                        "{name} · 端口 {} / 通道 {}",
+                        "{name} · Port {} / Channel {}",
                         channel.port + 1,
                         channel.number + 1
                     )
                 } else if split {
-                    crate::lformat!("{name} · 通道 {}", channel.number + 1)
+                    crate::lformat!("{name} · Channel {}", channel.number + 1)
                 } else {
                     name.clone()
                 };
@@ -111,43 +111,43 @@ impl Track {
         let diagnostics = &self.diagnostics;
         let mut details = Vec::new();
         if !ended {
-            details.push("缺少结束标记，使用最后一个事件的位置作为音轨终点".into());
+            details.push("End marker missing; using the final event as the track endpoint".into());
         }
         if diagnostics.dangling > 0 {
             details.push(format!(
-                "{} 个音符缺少关闭事件，已在音轨终点结束",
+                "{} notes lack note-off events and were ended at the track endpoint",
                 diagnostics.dangling
             ));
         }
         if diagnostics.unmatched_off > 0 {
             details.push(format!(
-                "忽略 {} 个未配对的音符关闭事件",
+                "Ignored {} unmatched note-off events",
                 diagnostics.unmatched_off
             ));
         }
         if diagnostics.zero_duration > 0 {
             details.push(format!(
-                "忽略 {} 个没有正时长的音符",
+                "Ignored {} notes without positive duration",
                 diagnostics.zero_duration
             ));
         }
         if diagnostics.unmatched_lyrics > 0 {
             details.push(format!(
-                "{} 项歌词没有同一时刻开始的音符，未导入",
+                "{} lyrics have no note starting at the same time and were not imported",
                 diagnostics.unmatched_lyrics
             ));
         }
         if diagnostics.lossy_text > 0 {
-            details.push("含非 UTF-8 文本，无法识别的字符已显示为 �".into());
+            details.push("Contains non-UTF-8 text; unrecognized characters are shown as the replacement character".into());
         }
         if diagnostics.performance {
-            details.push("踏板、控制器、弯音及触后不转换为歌声参数".into());
+            details.push("Pedals, controllers, pitch bend, and aftertouch are not converted to voice parameters".into());
         }
         if diagnostics.smpte_offset {
-            details.push("忽略 SMPTE 播放起始偏移，保留 MIDI 音符相对时间".into());
+            details.push("SMPTE playback start offset ignored; MIDI note relative timing retained".into());
         }
         if !details.is_empty() {
-            warnings.push(format!("音轨 {}：{}", index + 1, details.join("；")));
+            warnings.push(format!("Track {}: {}", index + 1, details.join("；")));
         }
     }
 }

@@ -14,7 +14,7 @@ pub(super) fn paste(
         note.onset = note
             .onset
             .checked_add(delta)
-            .ok_or("粘贴位置超出可用范围。")?;
+            .ok_or("Paste position is out of range.")?;
         notes.push((note, true));
     }
     let ranges = super::regions::selected(notes);
@@ -31,7 +31,7 @@ pub(super) fn paste(
                 .find(|p| p.key() == key)
                 .map_or(0.0, |p| p.default_value()) as f32;
             for &(left, end) in &ranges {
-                let right = end.checked_sub(1).ok_or("粘贴位置超出可用范围。")?;
+                let right = end.checked_sub(1).ok_or("Paste position is out of range.")?;
                 points.retain(|&position, _| position < left || position >= end);
                 points.insert(left, f64::from(target.sample(left, default)));
                 points.insert(right, f64::from(target.sample(right, default)));
@@ -40,7 +40,7 @@ pub(super) fn paste(
         for &(position, value) in &source.points {
             let position = position
                 .checked_add(delta)
-                .ok_or("粘贴位置超出可用范围。")?;
+                .ok_or("Paste position is out of range.")?;
             if position < minimum {
                 continue;
             }
@@ -68,12 +68,12 @@ pub(in crate::editor) fn shift_control(
     let (pos, pitch, id) = match control {
         PitchControl::Point(p) => (&mut p.pos, &mut p.pitch, &mut p.id),
         PitchControl::Curve(c) => (&mut c.pos, &mut c.pitch, &mut c.id),
-        _ => return Err("剪贴板音高控制点无效。".into()),
+        _ => return Err("Invalid clipboard pitch controls.".into()),
     };
-    *pos = pos.checked_add(delta).ok_or("粘贴位置超出可用范围。")?;
+    *pos = pos.checked_add(delta).ok_or("Paste position is out of range.")?;
     *pitch += f64::from(pitch_offset);
     if !pitch.is_finite() {
-        return Err("剪贴板音高控制点无效。".into());
+        return Err("Invalid clipboard pitch controls.".into());
     }
     if renew {
         *id = (uuid::Uuid::new_v4().as_u128() as u64).to_string();

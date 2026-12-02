@@ -11,10 +11,10 @@ fn voice_key(app: &App) -> Option<String> {
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let Some(inventory) = app.voice_inventory() else {
-        weak(ui,crate::i18n::t("加载歌声后显示支持的唱法")); return;
+        weak(ui,crate::i18n::t("Load a voice to display its vocal modes")); return;
     };
     let Some(configuration) = inventory.configuration.as_ref() else {
-        weak(ui,crate::i18n::t("加载歌声后显示支持的唱法")); return;
+        weak(ui,crate::i18n::t("Load a voice to display its vocal modes")); return;
     };
     let capability = VocalModeEditCapability::from_inventory(inventory);
     let independent = capability.as_ref().map_or(
@@ -32,12 +32,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         Err(error) => { error_label(ui,error); return; }
     };
     let mut reason = capability.as_ref().err().cloned();
-    if selected_voice.is_none() { reason = Some(crate::i18n::t("等待声库与当前选择匹配。").into()); }
-    if app.editor.is_editing() { reason = Some(crate::i18n::t("请先完成当前编辑，再调整唱法。").into()); }
+    if selected_voice.is_none() { reason = Some(crate::i18n::t("Waiting for the loaded voice to match the selection.").into()); }
+    if app.editor.is_editing() { reason = Some(crate::i18n::t("Finish the current edit before adjusting vocal modes.").into()); }
 
     if names.is_empty() {
         names.extend(selection.controls.keys().cloned());
-        if names.is_empty() { weak(ui,crate::i18n::t("此歌声没有可用的唱法")); }
+        if names.is_empty() { weak(ui,crate::i18n::t("This voice has no available vocal modes")); }
     }
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -53,7 +53,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
 
         let current = app.voice_inventory().map(VocalModeEditCapability::from_inventory);
         if voice_key(app) != selected_voice || current.as_ref() != Some(&capability) {
-            app.error = Some(crate::i18n::t("歌声或唱法目录已变化；已取消旧的拖动。").into());
+            app.error = Some(crate::i18n::t("The voice or vocal mode catalog changed; the previous drag was canceled.").into());
             continue;
         }
         if let Ok(capability) = &capability {
@@ -68,7 +68,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
     let unsupported=eframe::egui::Id::new("unsupported-style-lanes");
     if ui.ctx().data(|data|data.get_temp::<bool>(unsupported)).unwrap_or(false)
-        && crate::ui::prompt::notice(ui.ctx(),crate::i18n::t("功能不支持"),
-            "请将旧版兼容歌声升级版本 2 以单独控制音高、音色和发音。")
+        && crate::ui::prompt::notice(ui.ctx(),crate::i18n::t("Feature Not Supported"),
+            "Upgrade the voice to version 2 to individually control pitch, timbre, and pronunciation.")
     {ui.ctx().data_mut(|data|data.remove::<bool>(unsupported));}
 }

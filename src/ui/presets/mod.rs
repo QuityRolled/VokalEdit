@@ -20,8 +20,8 @@ fn library(state:&mut State)->Result<&mut (PathBuf,Store),String> {
     state.library.as_mut().unwrap().as_mut().map_err(|e|e.clone())
 }
 fn save(app:&mut App,state:&mut State,target:&Target,name:&str)->Result<(),String> {
-    if name.trim().is_empty()||name.chars().any(char::is_control){return Err(crate::i18n::t("请输入预设名称，不能含控制字符").into());}
-    if !target.valid(app){return Err(crate::i18n::t("选中的音符组已经改变").into());}
+    if name.trim().is_empty()||name.chars().any(char::is_control){return Err(crate::i18n::t("Enter a preset name without control characters").into());}
+    if !target.valid(app){return Err(crate::i18n::t("The selected note group has changed").into());}
     let (path,store)=library(state)?;let mut next=store.clone();
     next.scopes.entry(target.scope.clone()).or_default().insert(name.into(),Preset {signature:target.signature.clone(),value:target.value.clone()});
     next.save(path)?;*store=next;target.apply(app,target.value.clone(),name)
@@ -60,7 +60,7 @@ pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
             crate::ui::theme::dropdown(("control-preset",kind)).width(ui.available_width()).selected_text(text)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui|{
                 ui.set_min_width(ui.available_width().max(180.));
-                for (id,label) in [(0,"保存"),(1,"保存为新的预设")] {
+                for (id,label) in [(0,"Save"),(1,"Save to New Preset")] {
                     if ui.add_enabled(!app.editor.is_editing()&&(id!=0||!name.is_empty()),Button::new(crate::i18n::t(label)).frame(false).min_size(vec2(ui.available_width(),28.))).clicked(){action=Some((id,name.to_owned()));ui.close();}
                 }
                 ui.separator();
@@ -69,7 +69,7 @@ pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
                     ui.horizontal(|ui|{
                         let width=(ui.available_width()-24.).max(20.);
                         if ui.add_enabled(!app.editor.is_editing()&&preset.signature==target.signature,Button::selectable(name==label,label).min_size(vec2(width,28.))).clicked(){action=Some((2,label.clone()));ui.close();}
-                        if ui.add(IconButton::new(Icon::Close,crate::i18n::t("删除")).size(vec2(20.,24.)).icon_size(12.)).clicked(){action=Some((3,label.clone()));}
+                        if ui.add(IconButton::new(Icon::Close,crate::i18n::t("Delete")).size(vec2(20.,24.)).icon_size(12.)).clicked(){action=Some((3,label.clone()));}
                     });
                 }
             });

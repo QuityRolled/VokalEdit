@@ -37,9 +37,9 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, cells: &[Cell]) 
         && let Some((cell, tip)) = hit(origin)
     {
         app.editor.begin(if tip {
-            crate::i18n::t("调整说唱语调")
+            crate::i18n::t("Adjust Rap Intonation")
         } else {
-            crate::i18n::t("调整说唱音调")
+            crate::i18n::t("Adjust Rap Pitch")
         });
         app.gesture = Some(Gesture::Rap(Box::new(RapGesture {
             cell: cell.clone(),

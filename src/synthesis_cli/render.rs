@@ -70,7 +70,7 @@ fn run_with_settings(
         };
         Some(selected)
     } else if args.duration_identity.is_some() {
-        return Err("原生 SV1 时长模型不接受 --duration-identity 条件。".into());
+        return Err("Native SV1 duration models do not accept a --duration-identity condition.".into());
     } else {
         None
     };
@@ -80,7 +80,7 @@ fn run_with_settings(
     }
     let started = Instant::now();
     let output = engine::synthesize(voice, identity, &phrase, |stage| {
-        eprintln!("合成：{}", stage.label());
+        eprintln!("Synthesis: {}", stage.label());
         Ok(())
     })
     .map_err(|error| error.to_string());

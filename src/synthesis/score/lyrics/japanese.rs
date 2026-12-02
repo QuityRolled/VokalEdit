@@ -170,7 +170,7 @@ impl Japanese {
                     .last()
                     .and_then(|phones| phones.last())
                     .filter(|phone| matches!(phone.as_str(), "a" | "i" | "u" | "e" | "o"))
-                    .ok_or_else(|| VoiceError::new("日语长音前缺少元音，请填写罗马音或显式音素"))?;
+                    .ok_or_else(|| VoiceError::new("A Japanese long vowel lacks a preceding vowel; enter romaji or explicit phonemes"))?;
                 result.push(vec![vowel.clone()]);
                 continue;
             }

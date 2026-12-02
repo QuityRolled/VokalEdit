@@ -91,7 +91,7 @@ impl TakeSet {
 
     pub fn from_value(value: &Value) -> Result<Self, String> {
         let set: Self = serde_json::from_value(value.clone())
-            .map_err(|error| format!("重录采样数据无效：{error}"))?;
+            .map_err(|error| format!("Invalid retake data: {error}"))?;
         set.validate()?;
         Ok(set)
     }
@@ -99,16 +99,16 @@ impl TakeSet {
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = BTreeSet::new();
         if self.takes.is_empty() || self.takes.iter().any(|take| !ids.insert(take.id)) {
-            return Err("重录采样列表为空或采样编号重复".into());
+            return Err("The retake list is empty or contains duplicate take IDs".into());
         }
         if self.takes.iter().any(|take| take.id > i32::MAX as u32) {
-            return Err("重录采样编号超出范围".into());
+            return Err("Retake ID is out of range".into());
         }
         if !ids.contains(&self.active_take_id) {
-            return Err("当前重录采样不存在".into());
+            return Err("The current retake does not exist".into());
         }
         if !ids.contains(&0) {
-            return Err("重录采样缺少默认采样".into());
+            return Err("The default retake is missing".into());
         }
         Ok(())
     }
@@ -130,7 +130,7 @@ impl TakeSet {
 
     pub fn select(&mut self, id: u32) -> Result<(), String> {
         if !self.takes.iter().any(|take| take.id == id) {
-            return Err(format!("采样 {id} 不存在"));
+            return Err(format!("Take {id} does not exist"));
         }
         self.active_take_id = id;
         Ok(())
@@ -155,7 +155,7 @@ impl TakeSet {
     /// Sets the `liked` flag for take `id`.
     pub fn set_liked(&mut self, id: u32, liked: bool) -> Result<(), String> {
         let Some(take) = self.takes.iter_mut().find(|take| take.id == id) else {
-            return Err(format!("采样 {id} 不存在"));
+            return Err(format!("Take {id} does not exist"));
         };
         take.liked = liked;
         Ok(())
@@ -163,10 +163,10 @@ impl TakeSet {
 
     pub fn append(&mut self, id: u32, component: RetakeComponent) -> Result<(), String> {
         if id > i32::MAX as u32 {
-            return Err("重录采样编号已用尽".into());
+            return Err("Retake IDs are exhausted".into());
         }
         if self.takes.iter().any(|take| take.id == id) {
-            return Err(format!("采样编号 {id} 已存在"));
+            return Err(format!("Take ID {id} already exists"));
         }
         let take = self.active().rerolled(id, component);
         self.takes.push(take);

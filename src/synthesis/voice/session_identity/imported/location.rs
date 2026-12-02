@@ -65,13 +65,13 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
         )
     };
     if length == 0 || length as usize >= buffer.len() {
-        return Err(VoiceError::new("无法核对模型上下文的实际保存路径。"));
+        return Err(VoiceError::new("Could not verify the model context's actual save path."));
     }
     let actual = normalize(&String::from_utf16_lossy(&buffer[..length as usize]));
     let expected = normalize(&expected.to_string_lossy());
     if !actual.eq_ignore_ascii_case(&expected) {
         return Err(VoiceError::new(
-            "模型上下文路径被宿主程序重定向。请从桌面启动 RynthV 后执行导入。",
+            "The host redirected the model context path. Start RynthV from the desktop before importing.",
         ));
     }
     Ok(())
@@ -94,21 +94,21 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 {
         return Err(VoiceError::new(
-            "模型上下文必须是普通文件，不能使用硬链接。",
+            "Model context must be a regular file; hard links are not supported.",
         ));
     }
     let expected = std::path::absolute(expected)?;
     let parent = expected
         .parent()
-        .ok_or_else(|| VoiceError::new("模型上下文路径缺少父目录。"))?;
+        .ok_or_else(|| VoiceError::new("The model context path lacks a parent directory."))?;
     let filename = expected
         .file_name()
-        .ok_or_else(|| VoiceError::new("模型上下文路径缺少文件名。"))?;
+        .ok_or_else(|| VoiceError::new("The model context path lacks a file name."))?;
 
     let expected = parent.canonicalize()?.join(filename);
     let actual = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
     if actual != expected {
-        return Err(VoiceError::new("模型上下文的实际路径与预期路径不一致。"));
+        return Err(VoiceError::new("The actual model context path differs from the expected path."));
     }
     Ok(())
 }
@@ -128,16 +128,16 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 {
         return Err(VoiceError::new(
-            "模型上下文必须是普通文件，不能使用硬链接。",
+            "Model context must be a regular file; hard links are not supported.",
         ));
     }
     let expected = std::path::absolute(expected)?;
     let parent = expected
         .parent()
-        .ok_or_else(|| VoiceError::new("模型上下文路径缺少父目录。"))?;
+        .ok_or_else(|| VoiceError::new("The model context path lacks a parent directory."))?;
     let filename = expected
         .file_name()
-        .ok_or_else(|| VoiceError::new("模型上下文路径缺少文件名。"))?;
+        .ok_or_else(|| VoiceError::new("The model context path lacks a file name."))?;
     // Resolve only the parent: user directories may be symlinked, while
     // open_read/open_lock/create_temporary reject links to the file itself.
     let expected = parent.canonicalize()?.join(filename);
@@ -152,13 +152,13 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
         )
     };
     if length < 0 {
-        return Err(VoiceError::new("无法读取模型上下文的实际路径。"));
+        return Err(VoiceError::new("Cannot resolve the model context's actual path."));
     }
     let end = buffer.iter().position(|&byte| byte == 0).unwrap_or(buffer.len());
     let actual = std::str::from_utf8(&buffer[..end])
-        .map_err(|_| VoiceError::new("模型上下文的实际路径不是有效 UTF-8。"))?;
+        .map_err(|_| VoiceError::new("The model context's actual path is not valid UTF-8."))?;
     if Path::new(actual) != expected {
-        return Err(VoiceError::new("模型上下文的实际路径与预期路径不一致。"));
+        return Err(VoiceError::new("The actual model context path differs from the expected path."));
     }
     Ok(())
 }
@@ -166,6 +166,6 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub(super) fn verify(_file: &File, _expected: &Path) -> Result<()> {
     Err(VoiceError::new(
-        "模型上下文导入当前仅支持 Windows、Linux 和 macOS。",
+        "Model context import currently supports Windows, Linux, and macOS only.",
     ))
 }

@@ -130,12 +130,12 @@ fn version(
                         &mut revision,
                         version.revision,
                         crate::lformat!(
-                            "版本 {}{}",
+                            "Version {}{}",
                             version.revision,
                             if version.availability.is_loadable() {
                                 ""
                             } else {
-                                crate::i18n::t(" · 不可用")
+                                crate::i18n::t(" · unavailable")
                             }
                         ),
                     );
@@ -182,31 +182,31 @@ fn badge(ui: &Ui, app: &App, entry: &VoiceCatalogEntry, current: bool, rect: Rec
     let (label, color, check) = if !matches!(voice, VoiceState::Unloaded) {
         match voice {
             VoiceState::Loaded(_) if app.synthesis.voice_error(&key).is_some() => (
-                crate::i18n::t("待配置"),
+                crate::i18n::t("Not configured"),
                 Color32::from_rgb(219, 167, 101),
                 false,
             ),
             VoiceState::Loaded(_) => (
                 if current {
-                    crate::i18n::t("当前音轨")
+                    crate::i18n::t("Current Track")
                 } else {
-                    crate::i18n::t("已加载")
+                    crate::i18n::t("Loaded")
                 },
                 ACCENT,
                 true,
             ),
-            VoiceState::Loading => (crate::i18n::t("正在加载"), MUTED(), false),
+            VoiceState::Loading => (crate::i18n::t("Loading"), MUTED(), false),
             VoiceState::Failed(_) => (
-                crate::i18n::t("加载失败"),
+                crate::i18n::t("Failed to load"),
                 Color32::from_rgb(218, 142, 126),
                 false,
             ),
-            VoiceState::Unloaded => (crate::i18n::t("未加载"), MUTED(), false),
+            VoiceState::Unloaded => (crate::i18n::t("Not loaded"), MUTED(), false),
         }
     } else if entry.availability.is_loadable() {
-        (crate::i18n::t("可加载"), MUTED(), false)
+        (crate::i18n::t("Loadable"), MUTED(), false)
     } else {
-        (crate::i18n::t("不可用"), MUTED(), false)
+        (crate::i18n::t("Unavailable"), MUTED(), false)
     };
     let point = if left {
         rect.left_center() + vec2(if check { 19.0 } else { 0.0 }, 0.0)

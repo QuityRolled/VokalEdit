@@ -18,7 +18,7 @@ impl LocalWeights {
                 for phone in primary.visuals.phonemes.0.iter().filter(|p|p.source.is_some_and(|s|s.note_id==note.id && s.phone_index==index)) {
                     result.phones.push([phone.start_seconds,phone.end_seconds,f64::from(value)]);found=true;
                 }
-                if !found {return Err(VoiceError::new("局部混合所引用的音素已经改变；请重新选择音素。"));}
+                if !found {return Err(VoiceError::new("The phoneme referenced by the local blend has changed; select the phoneme again."));}
             }
         }
         result.notes.sort_by(|a,b|a[0].total_cmp(&b[0]));result.phones.sort_by(|a,b|a[0].total_cmp(&b[0]));

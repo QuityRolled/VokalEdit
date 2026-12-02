@@ -16,12 +16,12 @@ pub struct VocalModeEditCapability {
 
 impl VocalModeEditCapability {
     pub fn from_inventory(inventory: &VoiceInventory) -> Result<Self, String> {
-        let config = inventory.configuration.as_ref().ok_or("歌声配置尚未加载。")?;
+        let config = inventory.configuration.as_ref().ok_or("Voice configuration has not loaded.")?;
         if !config.speakers.is_empty() {
-            let prepared=inventory.preparation().ok_or("等待合唱成员及唱法目录加载。")?;
+            let prepared=inventory.preparation().ok_or("Waiting for choir member models and vocal mode catalogs.")?;
             if prepared.member_vocal_modes.len()!=config.speakers.len()
                 || prepared.summary().stage_preparation_error.is_some()
-            {return Err("合唱成员的唱法目录或模型尚未准备好。".into());}
+            {return Err("Choir member vocal mode catalogs or models are not ready.".into());}
         }
         let mut capability=Self::from_parts(config.family, Some(config.vocal_mode_names()))?;
         let range=crate::synthesis::experiments::ExperimentalSettings::ui().style_range();
@@ -32,8 +32,8 @@ impl VocalModeEditCapability {
     }
 
     fn from_parts(family: VoiceFamily, resolved: Option<&[String]>) -> Result<Self, String> {
-        let catalogue = resolved.ok_or("唱法目录尚未加载。")?;
-        if catalogue.is_empty() { return Err("此歌声没有公开可用的唱法。".into()); }
+        let catalogue = resolved.ok_or("The vocal mode catalog has not loaded.")?;
+        if catalogue.is_empty() { return Err("This voice has no public vocal modes.".into()); }
         Ok(Self { catalogue: catalogue.to_vec(), independent_lanes: family==VoiceFamily::Sv2,native_sv1:family==VoiceFamily::Sv1,minimum:0,maximum:150 })
     }
 
@@ -47,10 +47,10 @@ pub struct VocalModeSelection {
 
 fn controls(extra: &Extra) -> Result<PublicModeMap, String> {
     let Some(voice) = extra.get("voice") else { return Ok(PublicModeMap::new()); };
-    let voice = voice.as_object().ok_or("歌声 voice 字段不是对象；保留原始值，不能编辑唱法。")?;
+    let voice = voice.as_object().ok_or("The voice field is not an object; its original value is preserved and vocal modes cannot be edited.")?;
     let Some(value) = voice.get("vocalModeParams") else { return Ok(PublicModeMap::new()); };
     let parsed: PublicModeMap = serde_json::from_value(value.clone())
-        .map_err(|error| format!("保存的唱法格式不能编辑（原值保留）：{error}"))?;
+        .map_err(|error| format!("The saved vocal mode format cannot be edited; its original value is preserved: {error}"))?;
 
     Ok(parsed)
 }
@@ -71,7 +71,7 @@ impl Editor {
 
     pub fn vocal_mode_selection(&self) -> Result<VocalModeSelection, String> {
         let track = self.current_track();
-        if track.is_instrumental() { return Err("伴奏轨不能设置歌声唱法。".into()); }
+        if track.is_instrumental() { return Err("Audio tracks cannot have vocal modes.".into()); }
         let reference = self.active_ref().unwrap_or(&track.main_ref);
         let local = controls(&reference.extra)?;
 
@@ -89,22 +89,22 @@ impl Editor {
         &mut self, reference_id: EntityId, capability: &VocalModeEditCapability,
         name: &str, changes: &[(PublicModeComponent, f64)],
     ) -> Result<bool, String> {
-        if self.is_editing() { return Err("请先完成当前编辑，再调整唱法。".into()); }
+        if self.is_editing() { return Err("Finish the current edit before adjusting vocal modes.".into()); }
         if changes.is_empty() { return Ok(false); }
         if !capability.independent_lanes && ![
             PublicModeComponent::Pitch,PublicModeComponent::Timbre,PublicModeComponent::Pronunciation,
         ].iter().all(|component|changes.iter().any(|(changed,_)|changed==component)) {
-            return Err("请将旧版兼容歌声升级版本 2 以单独控制音高、音色和发音。".into());
+            return Err("Upgrade the voice to version 2 to individually control pitch, timbre, and pronunciation.".into());
         }
         if changes.iter().any(|(_, value)| !value.is_finite() || !(f64::from(capability.minimum)..=f64::from(capability.maximum)).contains(value)) {
-            return Err(format!("唱法值必须是 {}..{} 范围的有限数值。",capability.minimum,capability.maximum));
+            return Err(format!("Vocal mode values must be finite numbers within {}..{}.",capability.minimum,capability.maximum));
         }
         let selected = self.vocal_mode_selection_for(capability)?;
         if selected.reference_id != reference_id {
-            return Err("选中的音符组已经改变；已取消旧的唱法编辑。".into());
+            return Err("The selected note group has changed; the previous vocal mode edit was canceled.".into());
         }
         if !capability.catalogue.iter().any(|entry| entry == name) {
-            return Err("保存或选择的唱法不属于当前歌声的公开目录；未修改项目。".into());
+            return Err("The saved or selected vocal mode is not in this voice's public catalogue; the project was not changed.".into());
         }
         if changes.iter().all(|(_, value)| *value == 0.0) && !selected.controls.contains_key(name) {
             return Ok(false);
@@ -112,21 +112,21 @@ impl Editor {
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
         let mut next = reference.extra.clone();
         let voice = next.entry("voice".into()).or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut().ok_or("voice 字段必须是对象")?;
+            .as_object_mut().ok_or("voice must be an object")?;
         if capability.native_sv1 || voice.get("vocalModeInherited").and_then(Value::as_bool) == Some(true) {
             voice.insert("vocalModeInherited".into(), Value::Bool(false));
             voice.insert("vocalModeParams".into(), serde_json::to_value(&selected.controls)
                 .map_err(|error| error.to_string())?);
         }
         let params = voice.entry("vocalModeParams").or_insert_with(|| Value::Object(Map::new()))
-            .as_object_mut().ok_or("vocalModeParams 字段必须是对象")?;
+            .as_object_mut().ok_or("The vocalModeParams field must be an object")?;
         let initial = selected.controls.get(name).cloned().unwrap_or_default();
         let stored = params.entry(name).or_insert_with(|| Value::Object(Map::new()));
         if stored.is_number() {
             *stored = serde_json::to_value(initial).map_err(|error| error.to_string())?;
         }
         let mode = stored
-            .as_object_mut().ok_or("唱法必须是独立音高、音色与发音字段的对象")?;
+            .as_object_mut().ok_or("A vocal mode must be an object with separate pitch, timbre, and pronunciation fields")?;
         for &(component, value) in changes {
             let field = match component {
                 PublicModeComponent::Timbre => "timbre",
@@ -142,7 +142,7 @@ impl Editor {
             params.remove(name);
         }
         if next == reference.extra { return Ok(false); }
-        self.begin("调整歌声唱法");
+        self.begin("Adjust vocal mode");
         let track = self.project.tracks.iter_mut().find(|track| track.id == self.track)
             .expect("selected track exists");
         let target = std::iter::once(&mut track.main_ref).chain(&mut track.groups)

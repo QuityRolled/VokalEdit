@@ -31,9 +31,9 @@ pub(super) fn controls(
         }
     }
     let label = if app.synthesis.needs_context_import(selection) {
-        crate::i18n::t("导入模型上下文…")
+        crate::i18n::t("Import Model Context...")
     } else {
-        crate::i18n::t("重新导入上下文…")
+        crate::i18n::t("Reimport Context...")
     };
     if ui
         .add_enabled(
@@ -41,9 +41,9 @@ pub(super) fn controls(
             Button::new(label),
         )
         .on_hover_text(
-            crate::i18n::t("从本地会话文件、上下文文件、手动输入或原编辑器进程重新导入此歌声的模型上下文"),
+            crate::i18n::t("Reimport this voice's model context from a local session, context file, manual identity, or original editor process"),
         )
-        .on_disabled_hover_text(crate::i18n::t("当前声库不可用，或正在扫描声库、导入上下文"))
+        .on_disabled_hover_text(crate::i18n::t("This voice is unavailable, or voices are being scanned or imported"))
         .clicked()
     {
         app.synthesis.open_context_import(selection.clone());
@@ -63,14 +63,14 @@ pub(super) fn dialog(app: &mut App, ctx: &Context) {
     let modal = Modal::new(Id::new("voice-model-context-import")).show(ctx, |ui| {
         ui.set_width(420.0);
         ui.spacing_mut().item_spacing.y = 8.0;
-        text(ui, RichText::new(crate::i18n::t("导入模型上下文")).strong().size(16.0));
-        text(ui, crate::lformat!("当前声库：{}", dialog.voice_name));
+        text(ui, RichText::new(crate::i18n::t("Import Model Context")).strong().size(16.0));
+        text(ui, crate::lformat!("Current voice: {}", dialog.voice_name));
         weak(
             ui,
             if dialog.model_version == 1 {
-                crate::i18n::t("版本 1 兼容歌声")
+                crate::i18n::t("Version 1 compatible voices")
             } else {
-                crate::i18n::t("版本 2 歌声")
+                crate::i18n::t("Version 2 voices")
             },
         );
         ui.add_enabled_ui(!importing, |ui| {
@@ -79,22 +79,22 @@ pub(super) fn dialog(app: &mut App, ctx: &Context) {
                     ui.selectable_value(
                         &mut source,
                         ContextImportSource::SessionFile,
-                        crate::i18n::t("本地会话文件"),
+                        crate::i18n::t("Local Session File"),
                     )
                     .on_disabled_hover_text(
-                        crate::i18n::t("导入本地会话文件仅支持 Windows x64；当前平台可导入上下文文件或手动输入"),
+                        crate::i18n::t("Importing a local session requires Windows x64. Import a context file or enter an identity on this platform."),
                     );
                 });
                 ui.add_enabled_ui(session_identity::supports_online_import(), |ui| {
-                    ui.selectable_value(&mut source, ContextImportSource::Online, crate::i18n::t("从原版获取"))
+                    ui.selectable_value(&mut source, ContextImportSource::Online, crate::i18n::t("Read from original editor"))
                         .on_disabled_hover_text(
-                            crate::i18n::t("从原版获取仅支持 Windows x64；当前平台可导入上下文文件或手动输入"),
+                            crate::i18n::t("Reading from the original editor requires Windows x64. Import a context file or enter an identity on this platform."),
                         );
                 });
             });
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut source, ContextImportSource::File, crate::i18n::t("上下文文件"));
-                ui.selectable_value(&mut source, ContextImportSource::Manual, crate::i18n::t("手动输入"));
+                ui.selectable_value(&mut source, ContextImportSource::File, crate::i18n::t("Context File"));
+                ui.selectable_value(&mut source, ContextImportSource::Manual, crate::i18n::t("Manual Input"));
             });
         });
         ui.separator();
@@ -107,7 +107,7 @@ pub(super) fn dialog(app: &mut App, ctx: &Context) {
         if importing {
             ui.horizontal(|ui| {
                 ui.spinner();
-                text(ui, crate::i18n::t("导入"));
+                text(ui, crate::i18n::t("Import"));
             });
         }
         if let Some(error) = &dialog.error {
@@ -119,13 +119,13 @@ pub(super) fn dialog(app: &mut App, ctx: &Context) {
                 refresh = ui
                     .add_enabled(
                         dialog.phase == ContextImportPhase::Ready,
-                        Button::new(crate::i18n::t("刷新进程")),
+                        Button::new(crate::i18n::t("Refresh Processes")),
                     )
                     .clicked();
             }
-            cancel = ui.add_enabled(!importing, Button::new(crate::i18n::t("取消"))).clicked();
+            cancel = ui.add_enabled(!importing, Button::new(crate::i18n::t("CANCEL"))).clicked();
             import = ui
-                .add_enabled(dialog.can_import(), Button::new(crate::i18n::t("导入")))
+                .add_enabled(dialog.can_import(), Button::new(crate::i18n::t("Import")))
                 .clicked();
         });
     });

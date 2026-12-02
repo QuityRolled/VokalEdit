@@ -49,16 +49,16 @@ impl Parameter {
     }
     pub fn label(&self) -> &str {
         match self {
-            Self::Pitch => "音高偏差",
-            Self::Vibrato => "颤音包络",
-            Self::Loudness => "响度",
-            Self::Tension => "张力",
-            Self::Breathiness => "气声",
-            Self::Voicing => "发声",
-            Self::Gender => "性别",
-            Self::ToneShift => "声区转换",
-            Self::Mouth => "口型",
-            Self::Rap => "说唱语调",
+            Self::Pitch => "Pitch Deviation",
+            Self::Vibrato => "Vibrato Envelope",
+            Self::Loudness => "Loudness",
+            Self::Tension => "Tension",
+            Self::Breathiness => "Breathiness",
+            Self::Voicing => "Voicing",
+            Self::Gender => "Gender",
+            Self::ToneShift => "Tone Shift",
+            Self::Mouth => "Mouth Opening",
+            Self::Rap => "Rap Intonation",
             Self::VocalMode(key) => key.strip_prefix("vocalMode_").unwrap_or(key),
             Self::Experimental {label,..} => label,
         }
@@ -120,7 +120,7 @@ impl Automation {
         if !["linear","cosine","cubic"].contains(&self.mode.as_str())
             || self.points.iter().any(|(_,v)|!(*v as f32).is_finite())
             || self.points.windows(2).any(|p|p[0].0>=p[1].0) {
-            return Err("参数插值模式、控制点顺序或数值无效".into());
+            return Err("Invalid parameter interpolation, point order or value".into());
         }
         Ok(())
     }
@@ -149,7 +149,7 @@ pub(super) mod flat_points {
     ) -> Result<Vec<(i64, f64)>, D::Error> {
         let values = Vec::<Value>::deserialize(deserializer)?;
         if !values.len().is_multiple_of(2) {
-            return Err(D::Error::custom("参数控制点必须为 time/value 对"));
+            return Err(D::Error::custom("Parameter control points must be time/value pairs"));
         }
         values
             .as_chunks::<2>()
@@ -158,10 +158,10 @@ pub(super) mod flat_points {
             .map(|p| {
                 Ok((
                     p[0].as_i64()
-                        .ok_or_else(|| D::Error::custom("控制点时间必须为 i64"))?,
+                        .ok_or_else(|| D::Error::custom("Control-point time must be i64"))?,
                     p[1].as_f64()
                         .filter(|v| v.is_finite())
-                        .ok_or_else(|| D::Error::custom("控制点值必须为有限数"))?,
+                        .ok_or_else(|| D::Error::custom("Control-point values must be finite"))?,
                 ))
             })
             .collect()

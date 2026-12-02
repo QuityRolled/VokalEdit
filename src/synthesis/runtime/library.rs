@@ -38,7 +38,7 @@ fn scan_roots(settings: &SynthesisSettings) -> LibraryScan {
                 );
             }
             Err(error) => errors.push(format!(
-                "无法扫描 {label} 声库目录 {}：{error}",
+                "Could not scan {label} voice directory {}: {error}",
                 root.display()
             )),
         }
@@ -59,7 +59,7 @@ fn scan_roots(settings: &SynthesisSettings) -> LibraryScan {
     }) {
         if duplicates.len() > 1 {
             let message = format!(
-                "声库 {}/{} 对应多个文件，请检查声库目录配置。\n{}",
+                "Voicebank {}/{} matches multiple files; check the voicebank folder configuration.\n{}",
                 duplicates[0].database_id, duplicates[0].revision,
                 duplicates.iter().map(|e|e.directory.display().to_string()).collect::<Vec<_>>().join("\n")
             );
@@ -173,7 +173,7 @@ impl VoiceLibrary {
                 let _ = sender.send(result);
             }) {
             Ok(_) => self.scan = Some(rx),
-            Err(error) => self.catalog_error = Some(format!("无法启动声库扫描：{error}")),
+            Err(error) => self.catalog_error = Some(format!("Could not start voice scanning: {error}")),
         }
     }
 
@@ -190,7 +190,7 @@ impl VoiceLibrary {
             }
             Err(TryRecvError::Disconnected) => {
                 self.scan = None;
-                self.catalog_error = Some("声库扫描线程意外终止。".into());
+                self.catalog_error = Some("The voice scanning thread stopped unexpectedly.".into());
                 true
             }
             Err(TryRecvError::Empty) => false,

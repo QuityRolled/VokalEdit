@@ -51,7 +51,7 @@ impl Editor {
         {
             return;
         }
-        self.begin("插入音符组");
+        self.begin("Insert Note Group");
         self.insert_group(track, at, 32 * QUARTER);
         self.finish();
     }
@@ -164,7 +164,7 @@ impl Editor {
         else {
             return;
         };
-        self.begin("删除音符组");
+        self.begin("Delete Group");
         for track in &mut self.project.tracks {
             track.groups.retain(|r| r.id != id);
         }
@@ -184,13 +184,13 @@ impl Editor {
             .find(|r| r.id == id)
             .map(|r| r.group_id.clone());
         if let Some(group_id) = group_id {
-            self.begin("重命名音符组");
+            self.begin("Rename Note Group");
             self.project.group_mut(&group_id).unwrap().name = name;
             self.finish();
         }
     }
     pub fn rename_track(&mut self, id: EntityId, name: String) {
-        self.begin("重命名音轨");
+        self.begin("Rename Track");
         if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == id) {
             track.name = name;
         }
@@ -205,7 +205,7 @@ impl Editor {
         if index == target {
             return;
         }
-        self.begin("调整音轨顺序");
+        self.begin("Reorder Tracks");
         let track = self.project.tracks.remove(index);
         self.project.tracks.insert(target, track);
         self.update_track_order();

@@ -46,9 +46,9 @@ impl App {
         self.commit_lyric();
         self.editor.finish();
         let Some(path) = rfd::FileDialog::new()
-            .set_title(crate::i18n::t("导入工程"))
+            .set_title(crate::i18n::t("Import Project"))
             .add_filter(
-                crate::i18n::t("歌声工程"),
+                crate::i18n::t("Vocal Project"),
                 rynthv::project_import::EXTENSIONS,
             )
             .pick_file()
@@ -100,15 +100,15 @@ impl App {
         let phase = match worker {
             Ok(_) => MidiImportPhase::Loading(rx),
             Err(error) if mode == MidiImportMode::NewProject => {
-                self.error = Some(crate::lformat!("无法启动 MIDI 读取线程：{error}"));
+                self.error = Some(crate::lformat!("Could not start the MIDI reader thread: {error}"));
                 return;
             }
             Err(error) => {
-                MidiImportPhase::Failed(crate::lformat!("无法启动 MIDI 读取线程：{error}"))
+                MidiImportPhase::Failed(crate::lformat!("Could not start the MIDI reader thread: {error}"))
             }
         };
         if mode == MidiImportMode::NewProject {
-            self.status = crate::i18n::t("正在导入工程…").into();
+            self.status = crate::i18n::t("Importing project...").into();
         }
         self.midi_import = Some(MidiImport {
             path,
@@ -138,7 +138,7 @@ impl App {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
-                Err(crate::i18n::t("MIDI 读取线程意外停止。").into())
+                Err(crate::i18n::t("The MIDI reader thread stopped unexpectedly.").into())
             }
         };
         import.phase = match result {
@@ -166,11 +166,11 @@ impl App {
             kinds,
         } = &import.phase
         else {
-            return Err(crate::i18n::t("MIDI 尚未读取完成。").into());
+            return Err(crate::i18n::t("MIDI reading has not finished.").into());
         };
         if import.mode == MidiImportMode::NewProject && self.editor.revision != import.revision {
             return Err(crate::i18n::t(
-                "导入期间当前工程已更改，已保留当前工程。请保存后重新打开要导入的文件。",
+                "The current project changed during import and was preserved. Save it before reopening the file to import.",
             )
             .into());
         }
@@ -227,13 +227,13 @@ impl App {
             self.view.top_pitch = (first.pitch + 9).clamp(12, 127) as f32;
         }
         self.status = crate::lformat!(
-            "已导入 {} 个音符到 {} 条音轨",
+            "Imported {} notes into {} tracks",
             summary.notes,
             summary.tracks
         );
         if summary.split_tracks > 0 {
             self.status.push_str(&crate::lformat!(
-                " · 重叠音符拆出 {} 条声部",
+                " · overlapping notes split into {} parts",
                 summary.split_tracks
             ));
         }

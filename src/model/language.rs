@@ -69,16 +69,16 @@ impl Language {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::English => "英语",
-            Self::Mandarin => "汉语普通话",
-            Self::Japanese => "日语",
-            Self::Spanish => "西班牙语",
-            Self::Cantonese => "汉语广东话",
-            Self::Korean => "韩语",
-            Self::French => "法语",
-            Self::German => "德语",
-            Self::Portuguese => "葡萄牙语",
-            Self::Italian => "意大利语",
+            Self::English => "English",
+            Self::Mandarin => "Mandarin Chinese",
+            Self::Japanese => "Japanese",
+            Self::Spanish => "Spanish",
+            Self::Cantonese => "Cantonese Chinese",
+            Self::Korean => "Korean",
+            Self::French => "French",
+            Self::German => "German",
+            Self::Portuguese => "Portuguese",
+            Self::Italian => "Italian",
         }
     }
 
@@ -91,17 +91,17 @@ impl Language {
 
 pub fn database_language(database: &Value, inherited: Language) -> Result<Language, String> {
     if !database.is_object() {
-        return Err("歌声的 database 字段必须是对象".into());
+        return Err("The voice's database field must be an object".into());
     }
     let mut selected = inherited;
     for field in ["language", "languageOverride"] {
         if let Some(value) = database.get(field) {
             let value = value
                 .as_str()
-                .ok_or_else(|| format!("database.{field} 必须是字符串"))?;
+                .ok_or_else(|| format!("database.{field} must be a string"))?;
             if !value.is_empty() {
                 selected =
-                    Language::parse(value).ok_or_else(|| format!("不支持的歌声语言：{value}"))?;
+                    Language::parse(value).ok_or_else(|| format!("Unsupported voice language: {value}"))?;
             }
         }
     }

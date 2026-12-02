@@ -109,12 +109,12 @@ fn start(app: &mut App, ctx: &Context, canvas: Rect, pos: Pos2, button: PointerB
         return false;
     }
     let Some(reference) = app.editor.active_ref().cloned() else {
-        app.status = crate::i18n::t("请先点击音符组标题，再绘制音高曲线").into();
+        app.status = crate::i18n::t("Click the note group header before drawing pitch curves").into();
         return false;
     };
     let global = ticks(beat_at(canvas, &app.view.piano, pos.x));
     if !reference.contains(global) {
-        app.status = crate::i18n::t("请在当前音符组范围内绘制音高，点击标题可切换音符组").into();
+        app.status = crate::i18n::t("Draw pitch within the current note group; click a group header to change groups").into();
         return false;
     }
     let Some(group) = app.editor.group() else {
@@ -135,9 +135,9 @@ fn start(app: &mut App, ctx: &Context, canvas: Rect, pos: Pos2, button: PointerB
         return false;
     }
     app.editor.begin(if button == PointerButton::Primary {
-        crate::i18n::t("手绘音高")
+        crate::i18n::t("Freehand Pitch")
     } else {
-        crate::i18n::t("擦除手绘音高")
+        crate::i18n::t("Erase Freehand Pitch")
     });
     app.gesture = Some(Gesture::Pitch(Box::new(PitchGesture {
         track: app.editor.track,

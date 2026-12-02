@@ -61,7 +61,7 @@ impl PhoneTable {
             };
         }
         if table.entries.is_empty() {
-            return Err(VoiceError::new(format!("词典为空：{}", path.display())));
+            return Err(VoiceError::new(format!("Dictionary is empty: {}", path.display())));
         }
         Ok(table)
     }
@@ -368,7 +368,7 @@ impl WordReadings {
                 .and_then(|(keys, rest)| Some((keys, rest.strip_suffix(']')?)))
                 .ok_or_else(|| {
                     VoiceError::new(format!(
-                        "{}:{}: 词典读音格式错误",
+                        "{}:{}: invalid dictionary pronunciation",
                         path.display(),
                         index + 1
                     ))
@@ -429,12 +429,12 @@ fn normalize_apostrophes(text: &str) -> String {
 
 pub(super) fn read(path: &Path) -> Result<String> {
     fs::read_to_string(path)
-        .map_err(|error| VoiceError::new(format!("无法读取发音词典 {}：{error}", path.display())))
+        .map_err(|error| VoiceError::new(format!("Could not read pronunciation dictionary {}: {error}", path.display())))
 }
 
 pub(super) fn unknown(text: &str) -> VoiceError {
     VoiceError::new(format!(
-        "词典未覆盖歌词 {text:?}，请使用对应语言的注音或显式音素"
+        "The dictionary has no pronunciation for {text:?}; enter a phonetic reading in the matching language or explicit phonemes"
     ))
 }
 

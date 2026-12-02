@@ -24,7 +24,7 @@ impl PhonemeCatalog {
         static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
         let stamp=Self::source_stamp(directory,format)?;
         let key=(directory.to_owned(),format);
-        let mut cache=CACHE.get_or_init(Default::default).lock().map_err(|_|"音素表缓存不可用")?;
+        let mut cache=CACHE.get_or_init(Default::default).lock().map_err(|_|"Phoneme catalogue cache is unavailable")?;
         if let Some((previous,value))=cache.get(&key) && *previous==stamp { return value.clone(); }
         let value=Self::load_format(directory,format).map(Arc::new);
         cache.insert(key,(stamp,value.clone()));
@@ -61,27 +61,27 @@ impl PhonemeCatalog {
         let columns=match lines.next() {
             Some("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\tExample")=>5,
             Some("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category")=>4,
-            _=>return Err("无法识别音素表列格式".into()),
+            _=>return Err("Unrecognized phoneme catalogue column format".into()),
         };
         let mut entries = Vec::new();
         for (index, line) in lines.enumerate() {
             if line.trim().is_empty() { continue; }
             let fields: Vec<_> = line.split('\t').collect();
             if fields.len() != columns || fields[1].is_empty() || fields[3].is_empty() {
-                return Err(format!("音素表第 {} 行无效", index + 2));
+                return Err(format!("Invalid phoneme catalogue row {}", index + 2));
             }
             let language = if fields[0] == "Common" { None } else {
                 Some(Language::parse(&fields[0].to_ascii_lowercase())
-                    .ok_or_else(|| format!("音素表语言无效：{}", fields[0]))?)
+                    .ok_or_else(|| format!("Invalid phoneme catalogue language: {}", fields[0]))?)
             };
             if entries.iter().any(|e: &PhonemeEntry| e.language == language && e.symbol == fields[1]) {
-                return Err(format!("音素表有重复符号：{}", fields[1]));
+                return Err(format!("Duplicate phoneme catalogue symbol: {}", fields[1]));
             }
             entries.push(PhonemeEntry { language, symbol: fields[1].into(),
                 xsampa: if fields[2].is_empty() {fields[1]} else {fields[2]}.into(),
                 category: fields[3].into(), example: fields.get(4).copied().unwrap_or_default().into() });
         }
-        if entries.is_empty() { return Err("音素表为空".into()); }
+        if entries.is_empty() { return Err("Phoneme catalogue is empty".into()); }
         Ok(Self { entries, system_symbols: true })
     }
 
@@ -126,7 +126,7 @@ impl PhonemeCatalog {
         text.split_whitespace().map(|symbol| {
             let entry = self.for_language(language).find(|entry|
                 if to_xsampa {entry.symbol == symbol} else {entry.xsampa == symbol})
-                .ok_or_else(|| format!("{}不支持音素：{symbol}", language.label()))?;
+                .ok_or_else(|| format!("{} does not support phoneme: {symbol}", language.label()))?;
             Ok(if to_xsampa {entry.xsampa.clone()} else {entry.symbol.clone()})
         }).collect::<Result<Vec<_>, String>>().map(|phones| phones.join(" "))
     }

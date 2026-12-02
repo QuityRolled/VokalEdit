@@ -28,20 +28,20 @@ pub(super) fn read_session_identity(
 ) -> Result<SessionCondition> {
     const MAX_SESSION_BYTES: u64 = 1024 * 1024;
     let file = File::open(path)
-        .map_err(|error| VoiceError::new(format!("无法打开所选会话文件：{error}")))?;
+        .map_err(|error| VoiceError::new(format!("Cannot open the selected session file: {error}")))?;
     let metadata = file.metadata()?;
     if !metadata.is_file() || metadata.len() > MAX_SESSION_BYTES {
-        return Err(VoiceError::new("请选择大小不超过 1 MiB 的会话文件。"));
+        return Err(VoiceError::new("Select a session file no larger than 1 MiB."));
     }
     let mut bytes = PrivateBytes(Vec::new());
     file.take(MAX_SESSION_BYTES + 1)
         .read_to_end(&mut bytes.0)
-        .map_err(|error| VoiceError::new(format!("无法读取所选会话文件：{error}")))?;
+        .map_err(|error| VoiceError::new(format!("Cannot read the selected session file: {error}")))?;
     if bytes.0.len() as u64 > MAX_SESSION_BYTES {
-        return Err(VoiceError::new("所选会话文件超过 1 MiB。"));
+        return Err(VoiceError::new("The selected session file exceeds 1 MiB."));
     }
     if bytes.0.is_empty() {
-        return Err(VoiceError::new("所选会话文件的长度无效。"));
+        return Err(VoiceError::new("The selected session file has an invalid length."));
     }
 
     if evaluation::is_plaintext(&bytes.0) {
@@ -49,7 +49,7 @@ pub(super) fn read_session_identity(
             .map(|identity| SessionCondition { identity, protection: SessionProtection::Plaintext });
     }
     if !bytes.0.len().is_multiple_of(8) {
-        return Err(VoiceError::new("所选会话文件的长度无效。"));
+        return Err(VoiceError::new("The selected session file has an invalid length."));
     }
     if let Ok(payload) = decode(&bytes.0, &[0; 8]) {
         if evaluation::is_session(&payload.0) || evaluation::is_plaintext(&payload.0) {

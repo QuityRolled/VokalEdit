@@ -18,7 +18,7 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
         };
         let Some(job)=state.cache.take_owner(owner)else{continue;};
         let _active=control.register(&job,state.reset_generation);
-        let _=events.send(Event::Progress {revision:state.revision,owner,stage:crate::i18n::t("正在合成歌声").into()});
+        let _=events.send(Event::Progress {revision:state.revision,owner,stage:crate::i18n::t("Synthesizing voice").into()});
         let zero = job.request.input.experiments.settings.zero_gru_weights;
         let rendered=execution::render_scope(job.cancellation(),zero,||{
             execution::checkpoint()?;
@@ -59,7 +59,7 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
                 Completion::Published=>{if let Some(phones)=phones {
                     let _=events.send(Event::Phonemes {revision:state.revision,owner,snapshot:PhonemeSnapshot {input:Arc::clone(&job.request.input),phones}});
                 }},
-                Completion::Failed(error)=>{state.rebuild_source=true;let _=events.send(Event::Error {revision:Some(state.revision),error:crate::lformat!("音符组合成失败：{error}")});},
+                Completion::Failed(error)=>{state.rebuild_source=true;let _=events.send(Event::Error {revision:Some(state.revision),error:crate::lformat!("Note group synthesis failed: {error}")});},
                 Completion::Discarded=>{},
             }
         }

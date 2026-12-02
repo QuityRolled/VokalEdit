@@ -62,7 +62,7 @@ pub(super) fn descriptor<'a>(payload: &'a [u8], voice_name: &str) -> Result<&'a 
         records += 1;
         if values[2] == voice_name && matches!(values[4], "Voice Databases" | "Voice Databases 2") {
             if found {
-                return Err(VoiceError::new("试用会话包含重复的声库记录。"));
+                return Err(VoiceError::new("The evaluation session contains duplicate voice records."));
             }
             found = true;
         }
@@ -72,7 +72,7 @@ pub(super) fn descriptor<'a>(payload: &'a [u8], voice_name: &str) -> Result<&'a 
     }
     if !found {
         return Err(VoiceError::new(format!(
-            "所选试用会话未列出声库 {voice_name}。请选择包含此声库的原始试用会话文件。"
+            "The selected evaluation session does not list {voice_name}. Select its original evaluation session file."
         )));
     }
     Ok(descriptor.as_bytes())
@@ -80,7 +80,7 @@ pub(super) fn descriptor<'a>(payload: &'a [u8], voice_name: &str) -> Result<&'a 
 
 fn invalid_session() -> VoiceError {
     VoiceError::new(
-        "无法读取所选 session，文件格式无效。",
+        "Could not read the selected session; invalid file format.",
     )
 }
 
@@ -110,8 +110,8 @@ mod tests {
         let error = descriptor(payload("Fixture Voice").as_bytes(), "Other Voice")
             .unwrap_err()
             .to_string();
-        assert!(error.contains("未列出声库"));
-        assert!(!error.contains("已验证"));
+        assert!(error.contains("does not list Other Voice"));
+        assert!(!error.contains("verified"));
     }
 
     #[test]
@@ -123,8 +123,8 @@ mod tests {
             payload("Fixture Voice").replace("K9=synthetic", "K8=synthetic").into_bytes(),
         ] {
             let error = descriptor(&data, "Fixture Voice").unwrap_err().to_string();
-            assert!(error.contains("格式无效"));
-            assert!(!error.contains("已验证"));
+            assert!(error.contains("invalid file format"));
+            assert!(!error.contains("verified"));
         }
     }
 
@@ -135,8 +135,8 @@ mod tests {
         data.push('\n');
         data.push_str(&record);
         let error = descriptor(data.as_bytes(), "Fixture Voice").unwrap_err().to_string();
-        assert!(error.contains("重复的声库记录"));
-        assert!(!error.contains("已验证"));
+        assert!(error.contains("duplicate voice records"));
+        assert!(!error.contains("verified"));
     }
 
     #[test]

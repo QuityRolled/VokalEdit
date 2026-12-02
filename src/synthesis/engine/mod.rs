@@ -35,10 +35,10 @@ pub enum RenderStage {
 impl RenderStage {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Duration => "音素时长",
-            Self::Pitch => "音高",
-            Self::Timbre => "音色",
-            Self::Vocoder => "声码器",
+            Self::Duration => "Phoneme Duration",
+            Self::Pitch => "Pitch",
+            Self::Timbre => "Timbre",
+            Self::Vocoder => "Vocoder",
         }
     }
 }

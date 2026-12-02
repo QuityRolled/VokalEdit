@@ -36,7 +36,7 @@ pub(super) fn show(ui:&mut Ui,settings:&UnisonSettings,plan:&SeatingPlan,speaker
     Image::new(include_image!("../../../../assets/icons/choir-shuffle.svg"))
         .tint(if response.hovered(){TEXT()}else{MUTED()}).paint_at(ui,icon.shrink(2.0));
     response.on_hover_ui(|ui| {
-        ui.strong(crate::i18n::t("轮换成员"));
-        ui.label(crate::i18n::t("点击以对合唱团成员及站位进行轮换，可创造多样的声音质感。"));
+        ui.strong(crate::i18n::t("Shuffle Members"));
+        ui.label(crate::i18n::t("Click to shuffle the choir members and their positions. This can affect the sound texture."));
     }).clicked()
 }

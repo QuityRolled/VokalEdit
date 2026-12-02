@@ -29,7 +29,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 12.0;
             ui.label(
-                RichText::new(crate::i18n::t("从音频提取音符"))
+                RichText::new(crate::i18n::t("Extract Notes from Audio"))
                     .font(FontId::new(18.0, FontFamily::Name("SectionTitle".into()))),
             );
             ui.label(
@@ -43,13 +43,13 @@ pub fn show(app: &mut App, ctx: &Context) {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(crate::i18n::t("正在从音频提取音符…"));
+                        ui.label(crate::i18n::t("Extracting notes from audio..."));
                     });
                     ui.add_space(4.0);
                 }
                 ExtractNotesPhase::Ready => {
                     ui.horizontal(|ui| {
-                        ui.label(crate::i18n::t("音符检测灵敏度"));
+                        ui.label(crate::i18n::t("Note Detection Sensitivity"));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.add(
                                 Slider::new(&mut state.options.onset_sensitivity, 0..=100)
@@ -61,19 +61,19 @@ pub fn show(app: &mut App, ctx: &Context) {
 
                     ui.checkbox(
                         &mut state.options.transfer_pitch,
-                        crate::i18n::t("将音高传送到转换后的音符"),
+                        crate::i18n::t("Transfer pitch onto converted notes"),
                     );
                     ui.checkbox(
                         &mut state.options.pitch_correction,
-                        crate::i18n::t("将音高四舍五入至最近的半音"),
+                        crate::i18n::t("Round pitch to the nearest semitone"),
                     );
                     ui.checkbox(
                         &mut state.options.enable_lyrics,
-                        crate::i18n::t("语音歌词转录"),
+                        crate::i18n::t("Phonetic lyrics transcription"),
                     );
 
                     ui.horizontal(|ui| {
-                        ui.label(crate::i18n::t("语言"));
+                        ui.label(crate::i18n::t("Language"));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             crate::ui::theme::dropdown("extract-notes-language")
                                 .width(150.0)
@@ -102,10 +102,10 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 let size = vec2((ui.available_width() - 10.0) / 2.0, 34.0);
-                cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
+                cancel = ui.add_sized(size, Button::new(crate::i18n::t("CANCEL"))).clicked();
                 ui.add_space(2.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
                 submit = super::prompt::action_button(ui, confirm, size, can_submit, accent).clicked();
             });
         });
@@ -117,7 +117,7 @@ pub fn show(app: &mut App, ctx: &Context) {
 
     if cancel {
         if is_running {
-            app.status = crate::i18n::t("已取消音符提取").into();
+            app.status = crate::i18n::t("Note extraction cancelled").into();
         }
         return;
     }

@@ -21,8 +21,8 @@ pub fn start(
     app.commit_lyric();
     app.editor.select_reference(track, original.id);
     app.editor.begin(match kind {
-        GroupEdit::Move => crate::i18n::t("移动音符组"),
-        _ => crate::i18n::t("调整音符组范围"),
+        GroupEdit::Move => crate::i18n::t("Move the group"),
+        _ => crate::i18n::t("Adjust Note Group Range"),
     });
     app.group_gesture = Some(GroupGesture {
         original: original.clone(),
@@ -95,7 +95,7 @@ pub fn context_menu(
         app.commit_lyric();
         app.editor.merge_selected_groups();
     }
-    if menu_item(ui, crate::i18n::t("解除组链接"), "", can_unlink) {
+    if menu_item(ui, crate::i18n::t("Unlink Group"), "", can_unlink) {
         app.commit_lyric();
         app.editor.unlink_groups(&targets);
     }
@@ -107,15 +107,15 @@ pub fn context_menu(
 
     ui.separator();
     let ctx = ui.ctx().clone();
-    if menu_item(ui, crate::i18n::t("复制"), "Ctrl+C", !targets.is_empty()) {
+    if menu_item(ui, crate::i18n::t("Copy"), "Ctrl+C", !targets.is_empty()) {
         app.editor.group_focus = true;
         super::chrome::edit::copy(app, &ctx);
     }
-    if menu_item(ui, crate::i18n::t("剪切"), "Ctrl+X", ordinary) {
+    if menu_item(ui, crate::i18n::t("Cut"), "Ctrl+X", ordinary) {
         app.editor.group_focus = true;
         super::chrome::edit::cut(app, &ctx);
     }
-    if menu_item(ui, crate::i18n::t("删除所选内容"), "Delete", ordinary) {
+    if menu_item(ui, crate::i18n::t("Delete Selection"), "Delete", ordinary) {
         app.editor.group_focus = true;
         super::chrome::edit::delete(app);
     }
@@ -129,16 +129,16 @@ pub fn context_menu(
         app.editor.paste_voice_preset(&targets, &preset);
     }
 
-    ui.menu_button(crate::i18n::t("设置歌声"), |ui| {
+    ui.menu_button(crate::i18n::t("Set Voice"), |ui| {
         let inherits_all = targets.iter().all(|id| {
             app.editor.reference_by_id(*id).is_some_and(|(_, r)| {
                 r.database.as_object().is_none_or(serde_json::Map::is_empty)
             })
         });
         let inherit_label = if inherits_all {
-            format!("✓ {}", crate::i18n::t("（继承音轨默认值）"))
+            format!("✓ {}", crate::i18n::t("(inherit track defaults)"))
         } else {
-            crate::i18n::t("（继承音轨默认值）").to_owned()
+            crate::i18n::t("(inherit track defaults)").to_owned()
         };
         if ui.button(inherit_label).clicked() {
             app.commit_lyric();
@@ -163,9 +163,9 @@ pub fn context_menu(
                 .collect()
         };
         if app.synthesis.library.is_scanning() && entries.is_empty() {
-            ui.add_enabled(false, Button::new(crate::i18n::t("正在加载歌声…")));
+            ui.add_enabled(false, Button::new(crate::i18n::t("Loading voice...")));
         } else if entries.is_empty() {
-            ui.add_enabled(false, Button::new(crate::i18n::t("未找到可用歌声")));
+            ui.add_enabled(false, Button::new(crate::i18n::t("No available voice was found")));
         } else {
             let active_id = (!inherits_all && targets.len() == 1)
                 .then(|| {
@@ -197,7 +197,7 @@ pub fn context_menu(
     });
 
     ui.separator();
-    if menu_item(ui, crate::i18n::t("重命名音符组…"), "", targets.len() == 1) {
+    if menu_item(ui, crate::i18n::t("Rename Note Group..."), "", targets.len() == 1) {
         if let Some(group) = app.editor.project.group(&reference.group_id) {
             let name = app.editor.project.tracks.iter()
                 .find(|track| track.id == track_id)

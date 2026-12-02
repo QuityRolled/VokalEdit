@@ -114,11 +114,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
             let current = super::current(app).is_some_and(|e| e.selection == entry.selection);
             let available = app.synthesis.library.settings.instruments.can_render(entry);
             let label = crate::i18n::t(if !available {
-                "加载失败"
+                "Failed to load"
             } else if current {
-                "当前音轨"
+                "Current Track"
             } else {
-                "可加载"
+                "Loadable"
             });
             let status = if compact {
                 Rect::from_min_max(
@@ -173,8 +173,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 ui.separator();
                 ui.add_space(10.);
                 if !available {
-                    resource_manager::error_label(ui, crate::i18n::t("合成环境准备失败"));
-                    ui.collapsing(crate::i18n::t("查看错误详情"), |ui| {
+                    resource_manager::error_label(ui, crate::i18n::t("Failed to prepare synthesis"));
+                    ui.collapsing(crate::i18n::t("Show Error Details"), |ui| {
                         resource_manager::error_label(ui, "Instrument auxiliary model is not installed in the selected version directory");
                     });
                 }

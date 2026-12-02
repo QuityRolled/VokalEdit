@@ -6,18 +6,18 @@ pub struct TrackColor(u32);
 
 impl TrackColor {
     pub const PALETTE: [(&'static str, Self); 12] = [
-        ("红色", Self::from_rgb(207, 77, 91)),
-        ("橙色", Self::from_rgb(191, 117, 85)),
-        ("赭黄", Self::from_rgb(190, 160, 77)),
-        ("黄色", Self::from_rgb(218, 185, 58)),
-        ("绿色", Self::from_rgb(125, 178, 53)),
-        ("翠绿", Self::from_rgb(47, 177, 106)),
-        ("青色", Self::from_rgb(49, 174, 166)),
-        ("天蓝", Self::from_rgb(62, 145, 192)),
-        ("蓝色", Self::from_rgb(78, 115, 195)),
-        ("靛蓝", Self::from_rgb(103, 81, 204)),
-        ("紫色", Self::from_rgb(149, 77, 202)),
-        ("品红", Self::from_rgb(173, 75, 175)),
+        ("Red", Self::from_rgb(207, 77, 91)),
+        ("Orange", Self::from_rgb(191, 117, 85)),
+        ("Ochre", Self::from_rgb(190, 160, 77)),
+        ("Yellow", Self::from_rgb(218, 185, 58)),
+        ("Green", Self::from_rgb(125, 178, 53)),
+        ("Emerald", Self::from_rgb(47, 177, 106)),
+        ("Cyan", Self::from_rgb(49, 174, 166)),
+        ("Sky Blue", Self::from_rgb(62, 145, 192)),
+        ("Blue", Self::from_rgb(78, 115, 195)),
+        ("Indigo", Self::from_rgb(103, 81, 204)),
+        ("Purple", Self::from_rgb(149, 77, 202)),
+        ("Magenta", Self::from_rgb(173, 75, 175)),
     ];
 
     pub const fn from_rgb(r: u8, g: u8, b: u8) -> Self {
@@ -57,11 +57,11 @@ impl TryFrom<String> for TrackColor {
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         if value.len() != 8 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("音轨颜色必须是八位 ARGB 十六进制数");
+            return Err("Track color must contain eight ARGB hexadecimal digits");
         }
         u32::from_str_radix(&value, 16)
             .map(Self)
-            .map_err(|_| "音轨颜色无效")
+            .map_err(|_| "Invalid track color")
     }
 }
 

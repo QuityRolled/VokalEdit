@@ -154,12 +154,12 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui) {
     let selected = parameter_has_selection(app);
     let ctx = ui.ctx().clone();
     for (label, enabled, operation) in [
-        ("全选", true, 0),
-        ("复制", selected, 1),
-        ("剪切", selected, 2),
-        ("粘贴", parameter_can_paste(app), 3),
-        ("删除", selected, 4),
-        ("重复", selected, 5),
+        ("Select All", true, 0),
+        ("Copy", selected, 1),
+        ("Cut", selected, 2),
+        ("Paste", parameter_can_paste(app), 3),
+        ("Delete", selected, 4),
+        ("Duplicate", selected, 5),
     ] {
         if ui
             .add_enabled(enabled, Button::new(crate::i18n::t(label)))

@@ -141,7 +141,7 @@ fn can_add_points(app: &mut App) -> bool {
             .and_then(|entry| entry.family)
     });
     if family.is_some_and(|family| family != crate::synthesis::voice::VoiceFamily::Sv2) {
-        app.status = crate::i18n::t("当前声库暂不支持音高控制点，请使用手绘音高模式").into();
+        app.status = crate::i18n::t("Pitch control points are not supported for this voice; use freehand pitch instead").into();
         false
     } else {
         true
@@ -171,7 +171,7 @@ pub fn anchor_delete(app: &mut App) {
         return;
     }
     let selected = app.piano_anchor.ids.clone();
-    app.editor.begin(crate::i18n::t("删除音高控制点"));
+    app.editor.begin(crate::i18n::t("Delete Pitch Control Point"));
     if let Some(group) = app.editor.group_mut() {
         group
             .pitch_controls

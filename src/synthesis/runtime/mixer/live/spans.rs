@@ -21,18 +21,18 @@ impl ReadySpans {
     ) -> Result<Range<usize>, String> {
         if audio.sample_rate() != LIVE_SAMPLE_RATE {
             return Err(format!(
-                "实时混音要求 48000 Hz PCM，收到 {} Hz",
+                "Realtime mixing requires 48000 Hz PCM; received {} Hz",
                 audio.sample_rate()
             ));
         }
         let origin = (audio.start_seconds() * f64::from(LIVE_SAMPLE_RATE)).round();
         if !origin.is_finite() || origin < 0.0 || origin >= isize::MAX as f64 {
-            return Err("PCM 开始位置超出地址范围".into());
+            return Err("PCM start position exceeds the address range".into());
         }
         let origin = origin as usize;
         let end = origin
             .checked_add(audio.frames())
-            .ok_or("PCM 结束位置溢出")?;
+            .ok_or("PCM end position overflow")?;
         let range = intersection(&(origin..end), coverage);
         if !range.is_empty() {
             self.replace(

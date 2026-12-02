@@ -10,7 +10,7 @@ fn snap_id() -> Id {Id::new("vocal-mode-snap")}
 
 pub(super) fn snap_button(ui: &mut Ui) {
     let mut enabled = snap_enabled(ui.ctx());
-    if ui.add(IconButton::new(Icon::Magnet,crate::i18n::t("唱法对齐到 5%"))
+    if ui.add(IconButton::new(Icon::Magnet,crate::i18n::t("Snap vocal modes to 5%"))
         .size(vec2(32.0,24.0)).framed().selected(enabled)).clicked()
     {
         enabled = !enabled;
@@ -38,7 +38,7 @@ pub(super) fn show(ui: &mut Ui, voice_key: &str, reference: EntityId, slot: usiz
             name, FontId::proportional(13.0), CAPTION);
         if hidden {
             ui.painter().text(pos2(card.right()-36.0, card.top()+10.0), Align2::RIGHT_TOP,
-                crate::i18n::t("隐藏唱法"), FontId::proportional(10.0), CAPTION);
+                crate::i18n::t("Hidden style"), FontId::proportional(10.0), CAPTION);
         }
         let toggle_rect = Rect::from_min_size(card.min + vec2(card.width()-30.0, 4.0), Vec2::splat(24.0));
         let toggle = ui.interact(toggle_rect, ui.id().with("expand"), Sense::click());
@@ -48,7 +48,7 @@ pub(super) fn show(ui: &mut Ui, voice_key: &str, reference: EntityId, slot: usiz
             ui.painter().line_segment([center-vec2(0.0,5.0), center+vec2(0.0,5.0)], Stroke::new(1.0,CAPTION));
         }
         toggle.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true,
-            if expanded {crate::i18n::t("折叠唱法")} else {crate::i18n::t("展开唱法")}));
+            if expanded {crate::i18n::t("Collapse Vocal Mode")} else {crate::i18n::t("Expand Vocal Mode")}));
         if toggle.clicked() {
             if independent {
                 expanded = !expanded;
@@ -62,7 +62,7 @@ pub(super) fn show(ui: &mut Ui, voice_key: &str, reference: EntityId, slot: usiz
         let source = [control.pitch, control.timbre, control.pronunciation];
         if expanded {
             let width = (card.width()-20.0)/3.0;
-            for (index, label) in [crate::i18n::t("音高"), crate::i18n::t("音色"), crate::i18n::t("发音")].into_iter().enumerate() {
+            for (index, label) in [crate::i18n::t("Pitch"), crate::i18n::t("Timbre"), crate::i18n::t("Pronun.")].into_iter().enumerate() {
                 let rect = Rect::from_min_size(card.min + vec2(7.0+index as f32*(width+3.0), 34.0), vec2(width,60.0));
                 if let Some(values) = mode_knob::show(ui, rect, ui.id().with(index), source,
                     Some(index), label, snap, unavailable)

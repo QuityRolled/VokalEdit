@@ -25,7 +25,7 @@ impl Editor {
     ) -> Result<ImportSummary, String> {
         let plan = ImportPlan::prepare(midi, selected, kinds, handling, &self.project)?;
         self.finish();
-        self.begin("导入 MIDI 音轨");
+        self.begin("Import MIDI Tracks");
         let summary = self.append_midi(plan);
         self.finish();
         Ok(summary)
@@ -42,7 +42,7 @@ impl Editor {
         blank.time = midi.time.clone();
         let plan = ImportPlan::prepare(midi, selected, kinds, handling, &blank)?;
         let mut editor = Self::new(Project::default());
-        editor.begin("导入 MIDI");
+        editor.begin("Import Midi");
         editor.project.tracks.clear();
         editor.project.time = midi.time.clone();
         let summary = editor.append_midi(plan);

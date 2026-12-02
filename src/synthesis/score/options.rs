@@ -20,7 +20,7 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
     for control in &input.pitch_controls {
         if matches!(control, PitchControl::Point(_)) && family != VoiceFamily::Sv2 {
             return Err(VoiceError::new(
-                "音高控制点仅支持二代歌声；当前歌声请改用手绘音高曲线。",
+                "Pitch control points require second-generation voices; use freehand pitch for this voice.",
             ));
         }
         let extra = match control {
@@ -87,7 +87,7 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
         .unwrap_or("");
     if !dictionary.is_empty() && input.voice.dictionary.is_none() {
         return Err(VoiceError::new(format!(
-            "工程中找不到发音词典：{dictionary}"
+            "Pronunciation dictionary not found in project: {dictionary}"
         )));
     }
     if let Some(key) = input.voice.track_options.keys().next() {
@@ -215,10 +215,10 @@ fn extension_supported(key: &str, value: &Value, family: VoiceFamily) -> Result<
 pub(super) fn validate_performance(value: NotePerformance, family: VoiceFamily) -> Result<()> {
     value.validate().map_err(VoiceError::new)?;
     if family == VoiceFamily::Sv1 && (value.expression_x != 0.0 || value.expression_y != 0.0) {
-        return Err(VoiceError::new("原生一代歌声暂不支持二维演绎参数。"));
+        return Err(VoiceError::new("Native first-generation voices do not support two-dimensional expression."));
     }
     if family.is_standard() && value.mode == NoteMode::Rap {
-        return Err(VoiceError::new("标准版歌声暂不支持说唱合成。"));
+        return Err(VoiceError::new("R1 voices do not support rap synthesis yet."));
     }
     Ok(())
 }
@@ -237,7 +237,7 @@ pub(super) fn note_language(note: &NoteInput, inherited: Language) -> Result<Lan
         None => inherited,
         Some(Value::String(id)) if id.is_empty() => inherited,
         Some(Value::String(id)) => Language::parse(id)
-            .ok_or_else(|| VoiceError::new(format!("音符 {} 的语言无效：{id}", note.id)))?,
+            .ok_or_else(|| VoiceError::new(format!("Invalid language on note {}: {id}", note.id)))?,
         Some(_) => return unsupported(format!("note {} non-string language override", note.id)),
     };
     validate_phone_set(note.attributes.get("phoneset"), language)?;
@@ -249,7 +249,7 @@ fn validate_phone_set(value: Option<&Value>, language: Language) -> Result<()> {
         None => Ok(()),
         Some(Value::String(id)) if id.is_empty() || id == "system" || id == "xsampa" || id == language.phoneme_alphabet() => Ok(()),
         Some(value) => Err(VoiceError::new(format!(
-            "{}的音素集应为 {}，当前为 {value}",
+            "{} requires phoneme set {}, but the current value is {value}",
             language.label(),
             language.phoneme_alphabet()
         ))),

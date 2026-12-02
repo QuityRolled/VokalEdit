@@ -159,22 +159,22 @@ impl Editor {
             .max()
             .unwrap_or(0)
             .checked_add(1)
-            .ok_or("重录采样编号已用尽")?;
+            .ok_or("Retake IDs are exhausted")?;
         for (_, set) in &mut sets {
             set.append(id, component)?;
         }
         let label = match component {
-            RetakeComponent::All => "重录新的采样",
-            RetakeComponent::PitchAndTimbre => "重录音高和音色采样",
-            RetakeComponent::Duration => "重录时值采样",
-            RetakeComponent::Pitch => "重录音高采样",
-            RetakeComponent::Timbre => "重录音色采样",
+            RetakeComponent::All => "Generate a New Take",
+            RetakeComponent::PitchAndTimbre => "Retake Pitch and Timbre",
+            RetakeComponent::Duration => "Retake Duration",
+            RetakeComponent::Pitch => "Retake Pitch",
+            RetakeComponent::Timbre => "Retake Timbre",
         };
         Ok(self.write_take_sets(label, &group, sets))
     }
 
     pub fn select_retake(&mut self, id: u32) -> Result<usize, String> {
-        self.edit_retakes("切换重录采样", |set| set.select(id))
+        self.edit_retakes("Change Retake", |set| set.select(id))
     }
 
     pub fn select_note_retake(
@@ -184,7 +184,7 @@ impl Editor {
         id: u32,
     ) -> Result<usize, String> {
         let sets = self.note_take_set(group_id, note_id)?;
-        self.edit_take_sets("切换重录采样", sets, |set| set.select(id))
+        self.edit_take_sets("Change Retake", sets, |set| set.select(id))
     }
 
     pub fn step_retake(&mut self, direction: i32) -> Result<usize, String> {
@@ -197,7 +197,7 @@ impl Editor {
         if !selection.can_step(direction) {
             return Ok(0);
         }
-        self.edit_retakes("切换重录采样", |set| {
+        self.edit_retakes("Change Retake", |set| {
             if let Some(next_id) = set.adjacent_id(direction) {
                 set.select(next_id)?;
             }
@@ -240,7 +240,7 @@ impl Editor {
     }
 
     pub fn prune_retakes(&mut self) -> Result<usize, String> {
-        self.edit_retakes("裁剪保留使用采样", |set| {
+        self.edit_retakes("Trim to Active Takes", |set| {
             set.retain_current();
             Ok(())
         })
@@ -259,7 +259,7 @@ impl Editor {
         note_id: EntityId,
     ) -> Result<usize, String> {
         let sets = self.note_take_set(group_id, note_id)?;
-        self.edit_take_sets("裁剪保留使用采样", sets, |set| {
+        self.edit_take_sets("Trim to Active Takes", sets, |set| {
             set.retain_current();
             Ok(())
         })

@@ -14,11 +14,11 @@ pub(super) fn roaming_directory() -> Result<PathBuf, String> {
     let mut buffer = [0u16; 260];
 
     if unsafe { SHGetSpecialFolderPathW(ptr::null_mut(), buffer.as_mut_ptr(), 0x1a, 0) } == 0 {
-        return Err("无法定位当前用户的漫游配置目录。".into());
+        return Err("Could not locate the current user's roaming configuration directory.".into());
     }
     let end = buffer
         .iter()
         .position(|unit| *unit == 0)
-        .ok_or("当前用户的漫游配置目录路径无效。")?;
+        .ok_or("The current user's roaming configuration directory path is invalid.")?;
     Ok(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
 }

@@ -17,7 +17,7 @@ impl App {
             let selected=runtime.resolve_voice(editor.current_track(),reference)?;
             let family=selected.as_ref().and_then(|key|runtime.library.entry(key)).and_then(|entry|entry.family);
             if point&&family.is_some_and(|family|family!=VoiceFamily::Sv2) {
-                return Err(crate::i18n::t("当前声库暂不支持音高控制点，请使用手绘音高模式").into());
+                return Err(crate::i18n::t("Pitch control points are not supported for this voice; use freehand pitch instead").into());
             }
             if family.is_some_and(VoiceFamily::is_standard)&&has("toneShift") {
                 return Err(crate::i18n::t("Tone shift is unavailable for this voice").into());

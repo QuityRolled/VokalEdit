@@ -16,12 +16,12 @@ pub use instrumental::ExtractNotesPhase;
 fn blank_project(instrument: bool)->Project {
     let mut project=Project::default();
     let track = &mut project.tracks[0];
-    track.name = format!("{} 1", crate::i18n::t(if instrument { "乐器音轨" } else { "未命名音轨" }));
+    track.name = format!("{} 1", crate::i18n::t(if instrument { "Instrument Track" } else { "Unnamed Track" }));
     if instrument {
         track.instrument = Some(Default::default());
         track.disp_color = TrackColor::from_rgb(72, 156, 229);
     }
-    project.render_config.insert("filename".into(),crate::i18n::t("未命名").into());
+    project.render_config.insert("filename".into(),crate::i18n::t("untitled").into());
     project
 }
 
@@ -155,11 +155,11 @@ impl App {
             let mut status_ui = ui::child(ui, status.shrink2(vec2(8.0, 1.0)), "status");
             status_ui.horizontal(|ui| {
                 let hint = if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchAnchor {
-                    crate::i18n::t("双击创建控制点 · 拖动框选 / 移动 · 四边手柄缩放 · Delete 删除 · Esc 取消 · Ctrl+Z 撤销")
+                    crate::i18n::t("Double-click to create points · drag to select / move · edge handles to scale · Delete to remove · Esc to cancel · Ctrl+Z to undo")
                 } else if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchDraw {
-                    crate::i18n::t("左键拖动绘制音高 · 右键拖动擦除 · Esc 取消本次绘制 · Ctrl+Z 撤销 · 中键拖动视野")
+                    crate::i18n::t("Left-drag to draw pitch · right-drag to erase · Esc to cancel · Ctrl+Z to undo · middle-drag to pan")
                 } else if self.status.is_empty() {
-                    crate::i18n::t("双击创建音符 · 拖动框选 · 中键拖动视野 · Shift+滚轮水平移动 · Ctrl+滚轮缩放")
+                    crate::i18n::t("Double-click to create notes · drag to select · middle-drag to pan · Shift+wheel to scroll horizontally · Ctrl+wheel to zoom")
                 } else {
                     &self.status
                 };
@@ -198,8 +198,8 @@ impl App {
                     v.instrument_lanes.curve.id = new_id();
                     view = v;
                 }
-                Ok(_) => error = Some(crate::i18n::t("保存的工作区尺寸或结构无效，已重置布局").into()),
-                Err(e) => error = Some(crate::lformat!("无法读取工作区：{e}")),
+                Ok(_) => error = Some(crate::i18n::t("Saved workspace dimensions or structure are invalid; the layout has been reset").into()),
+                Err(e) => error = Some(crate::lformat!("Could not read workspace: {e}")),
             }
         }
         let preferences = match settings_path
@@ -410,7 +410,7 @@ impl App {
                 let mut extensions = vec![storage::ProjectFormat::Rvp.extension()];
                 extensions.extend_from_slice(rynthv::project_import::EXTENSIONS);
                 if let Some(path) = rfd::FileDialog::new()
-                    .add_filter(crate::i18n::t("歌声工程"), &extensions)
+                    .add_filter(crate::i18n::t("Vocal Project"), &extensions)
                     .pick_file()
                 {
                     self.open_path(path);
@@ -482,7 +482,7 @@ impl App {
         self.dropped_project_dialog(ctx);
         self.project_import_dialogs(ctx);
         if let Some(action) = self.pending.clone() {
-            let title=match &action {FileAction::New=>crate::i18n::t("新建..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("打开..."),FileAction::ImportMidi=>crate::i18n::t("导入..."),FileAction::Close=>crate::i18n::t("退出...")};
+            let title=match &action {FileAction::New=>crate::i18n::t("New..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("Open..."),FileAction::ImportMidi=>crate::i18n::t("Import..."),FileAction::Close=>crate::i18n::t("Quit...")};
             match ui::prompt::unsaved(ctx,title) {
                 Some(ui::prompt::Choice::Save) if self.save_project(false)=>{
                     self.pending=None;self.perform_file(action,ctx);
@@ -498,10 +498,10 @@ impl App {
         if self.about {
             Modal::new(Id::new("about")).show(ctx, |ui| {
                 ui.heading(format!("RynthV {}", env!("CARGO_PKG_VERSION")));
-                ui.label(crate::i18n::t("Rust + egui 歌声合成引擎"));
-                ui.label(crate::i18n::t("多音轨编辑、歌词与音高调整、MIDI 导入和 WAV 导出。"));
-                ui.label(crate::i18n::t("支持 Windows 和 Linux。"));
-                if ui.button(crate::i18n::t("关闭")).clicked() {
+                ui.label(crate::i18n::t("Rust + egui singing synthesis engine"));
+                ui.label(crate::i18n::t("Multitrack editing, lyrics and pitch editing, MIDI import, and WAV export."));
+                ui.label(crate::i18n::t("Supports Windows and Linux."));
+                if ui.button(crate::i18n::t("Off")).clicked() {
                     self.about = false;
                 }
             });
@@ -538,7 +538,7 @@ impl eframe::App for App {
             if dropped.len()!=1 {
                 self.error=Some(crate::i18n::t("Please drop one file at a time.").into());
             } else if self.project_import.is_some() || self.dropped_project.is_some() || self.midi_import.is_some() || self.audio_import.is_some() || self.pending.is_some() {
-                self.error=Some(crate::i18n::t("已有工程正在导入。").into());
+                self.error=Some(crate::i18n::t("A project import is already running.").into());
             } else if storage::ProjectFormat::from_path(path) == Some(storage::ProjectFormat::Rvp) {
                 self.request_file(FileAction::OpenPath(path.clone()), &ctx);
             } else if rynthv::project_import::supports(path) {
@@ -597,7 +597,7 @@ impl eframe::App for App {
                 .as_ref()
                 .and_then(|p| p.file_stem())
                 .and_then(|p| p.to_str())
-                .unwrap_or(crate::i18n::t("未命名")),
+                .unwrap_or(crate::i18n::t("untitled")),
             if self.editor.dirty() { " *" } else { "" }
         );
         if self.window_title != title {

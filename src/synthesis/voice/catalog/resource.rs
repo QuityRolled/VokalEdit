@@ -54,10 +54,10 @@ impl ModelPresence {
     pub(super) fn missing(&self, model_version: u8) -> Vec<&'static str> {
         let generation = usize::from(model_version - 1);
         [
-            (self.duration, "时长"),
-            (self.f0[generation], "音高"),
-            (self.timbre[generation], "音色"),
-            (self.vocoder, "声码器"),
+            (self.duration, "Duration"),
+            (self.f0[generation], "Pitch"),
+            (self.timbre[generation], "Timbre"),
+            (self.vocoder, "Vocoder"),
         ]
         .into_iter()
         .filter_map(|(present, role)| (!present).then_some(role))
@@ -78,7 +78,7 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
     });
     files.sort();
     if files.is_empty() {
-        return Err(VoiceError::new("该版本目录中没有 DNNI 模型文件"));
+        return Err(VoiceError::new("No DNNI model file exists in this revision directory"));
     }
     let mut configuration = None;
     let mut models = ModelPresence::default();
@@ -94,12 +94,12 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
         if metadata.portrait.is_some() {portrait=metadata.portrait;}
         if let Some(bytes) = metadata.configuration {
             if configuration.is_some() {
-                return Err(VoiceError::new("声库含有多个配置资源，需要明确模型路由"));
+                return Err(VoiceError::new("The voice contains multiple configuration resources; explicit model routing is required"));
             }
             configuration = Some(parse_configuration(&bytes)?);
         }
     }
-    let mut configuration = configuration.ok_or_else(|| VoiceError::new("声库缺少名称配置资源"))?;
+    let mut configuration = configuration.ok_or_else(|| VoiceError::new("The voice lacks a name configuration resource"))?;
     configuration.models = models;
     configuration.icon = icon;
     configuration.portrait = portrait;
@@ -107,29 +107,29 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
 }
 
 fn parse_configuration(bytes: &[u8]) -> Result<Configuration> {
-    let text = std::str::from_utf8(bytes).map_err(|_| VoiceError::new("声库配置不是 UTF-8"))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| VoiceError::new("The voice configuration is not UTF-8"))?;
     let mut fields = BTreeMap::new();
     for line in text.lines() {
         let (key, value) = line
             .split_once(' ')
             .filter(|(key, value)| !key.is_empty() && (!value.is_empty() || *key == "style_config"))
-            .ok_or_else(|| VoiceError::new("不支持的声库配置行格式"))?;
+            .ok_or_else(|| VoiceError::new("Unsupported voice configuration line format"))?;
         if fields.insert(key, value).is_some() {
-            return Err(VoiceError::new("声库配置包含重复字段"));
+            return Err(VoiceError::new("The voice configuration contains duplicate fields"));
         }
     }
     let required = |key| {
         fields
             .get(key)
             .map(|value| (*value).to_owned())
-            .ok_or_else(|| VoiceError::new(format!("声库配置缺少 {key}")))
+            .ok_or_else(|| VoiceError::new(format!("Voice configuration is missing {key}")))
     };
     Ok(Configuration {
         metadata: super::super::config::VoiceConfiguration::parse(bytes)?,
         model_version: match fields.get("model-version").copied() {
             None | Some("1") => 1,
             Some("2") => 2,
-            _ => return Err(VoiceError::new("不支持的声库模型代际")),
+            _ => return Err(VoiceError::new("Unsupported voice model generation")),
         },
         name: required("name")?,
         vendor: required("vendor")?,
@@ -162,7 +162,7 @@ fn read_metadata(
     let mut header = [0u8; HEADER_BYTES];
     file.read_exact(&mut header)?;
     if header[..8] != [0xff, 0, 0xca, 0x7f, 3, 0, 0, 0] {
-        return Err(VoiceError::new("不支持的 DNNI 容器格式"));
+        return Err(VoiceError::new("Unsupported DNNI container format"));
     }
     verify_signature(&header, context)?;
     let nonce: [u8; 12] = array(&header, 0x118)?;
@@ -182,9 +182,9 @@ fn read_metadata(
     let table_length = count
         .checked_mul(56)
         .filter(|length| *length <= MAX_INDEX_BYTES)
-        .ok_or_else(|| VoiceError::new("声库资源索引超过扫描大小限制"))?;
+        .ok_or_else(|| VoiceError::new("The voice resource index exceeds the scan size limit"))?;
     if (HEADER_BYTES + table_length) as u64 > file_length {
-        return Err(VoiceError::new("声库资源索引被截断"));
+        return Err(VoiceError::new("The voice resource index is truncated"));
     }
     let mut table = vec![0u8; table_length];
     file.read_exact(&mut table)?;
@@ -202,7 +202,7 @@ fn read_metadata(
     digest.update(&material);
     digest.update(&nonce);
     if digest.digest128().to_le_bytes() != header[8..24] {
-        return Err(VoiceError::new("声库资源索引校验失败"));
+        return Err(VoiceError::new("Voice resource index checksum failed"));
     }
     let table = stream::decode(&table, &context.constants, &material, &nonce, 4)?;
     let mut identities = HashSet::with_capacity(count);
@@ -213,7 +213,7 @@ fn read_metadata(
         let offset = u32_at(record, 48)? as u64;
         let length = u32_at(record, 52)? as u64;
         if flag > 1 || !identities.insert(id) || offset + length > file_length {
-            return Err(VoiceError::new("声库资源索引内容无效"));
+            return Err(VoiceError::new("Invalid voice resource index contents"));
         }
         if id == CONFIGURATION_ID.0 {
             metadata.configuration=Some(payload::read(&mut file,record,&material,context,MAX_CONFIGURATION_BYTES)?);
@@ -245,7 +245,7 @@ fn verify_signature(header: &[u8], context: &FormatContext) -> Result<()> {
     let count = decoded.len().min(low.len());
     low[..count].copy_from_slice(&decoded[..count]);
     if low != xxh3_128(&message).to_le_bytes() {
-        return Err(VoiceError::new("声库文件头校验失败"));
+        return Err(VoiceError::new("Voice file header checksum failed"));
     }
     Ok(())
 }

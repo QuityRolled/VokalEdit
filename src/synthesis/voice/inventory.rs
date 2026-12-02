@@ -228,7 +228,7 @@ impl VoiceInventory {
         if !nofs_files.is_empty() {
             if nofs_files.len() != 1 {
                 return Err(VoiceError::new(
-                    "SV1 目录包含多个声库文件，请从声库列表选择明确版本",
+                    "The SV1 directory contains multiple voices; select an exact revision from the voice list",
                 ));
             }
             let has_dnni = fs::read_dir(directory)?.try_fold(false, |found, entry| {
@@ -243,7 +243,7 @@ impl VoiceInventory {
             })?;
             if has_dnni {
                 return Err(VoiceError::new(
-                    "目录同时包含 SV1 与 SV2 模型，请选择明确的声库文件或版本目录",
+                    "The directory contains both SV1 and SV2 models; select an exact voice file or revision directory",
                 ));
             }
             return Self::load_source(&nofs_files[0]);
@@ -318,7 +318,7 @@ impl VoiceInventory {
                 .sum::<usize>();
         }
         inventory.display_name = inventory.configuration.as_ref().map_or_else(
-            || "未识别声库".to_owned(),
+            || "Unrecognized voice".to_owned(),
             |configuration| configuration.name.clone(),
         );
         Ok(inventory)

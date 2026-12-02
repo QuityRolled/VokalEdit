@@ -52,9 +52,9 @@ fn helper(action:&str,path:&Path,destination:Option<&Path>)->Result<serde_json::
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let output=command.output().map_err(|e|format!("无法启动本地工程转换器（需要 Node.js 20 或更新版本）：{e}"))?;
-    if !output.status.success(){return Err(format!("工程转换失败：{}",String::from_utf8_lossy(&output.stderr)));}
-    serde_json::from_slice(&output.stdout).map_err(|e|format!("转换器返回无效结果：{e}"))
+    let output=command.output().map_err(|e|format!("Could not start the local project converter (Node.js 20 or newer is required): {e}"))?;
+    if !output.status.success(){return Err(format!("Project conversion failed: {}",String::from_utf8_lossy(&output.stderr)));}
+    serde_json::from_slice(&output.stdout).map_err(|e|format!("The converter returned an invalid result: {e}"))
 }
 pub fn convert(path:&Path)->Result<Imported,String> {
     if !supports(path) {
@@ -78,7 +78,7 @@ pub fn convert(path:&Path)->Result<Imported,String> {
         let svp_version = loaded.needs_sv1_migration().then_some(loaded.source_version);
         (loaded.project, svp_version)
     };
-    let assets=serde_json::from_value(result["assets"].clone()).map_err(|e|format!("归档音频信息无效：{e}"))?;
+    let assets=serde_json::from_value(result["assets"].clone()).map_err(|e|format!("Invalid archived audio information: {e}"))?;
     Ok(Imported{project,assets,source:path.into(),svp_source_version})
 }
 impl Imported {
@@ -86,12 +86,12 @@ impl Imported {
         let result=helper("extract",&self.source,Some(destination))?;
         let files:Vec<Asset>=serde_json::from_value(result["files"].clone()).map_err(|e|e.to_string())?;
         for file in files {
-            let path=file.path.ok_or("归档音频缺少解压路径")?;
+            let path=file.path.ok_or("Archived audio lacks an extraction path")?;
             if let Some(group)=&file.existing_group {
 
                 let clip=self.project.tracks.iter_mut().find(|t|&t.main_ref.group_id==group)
                     .and_then(|t|t.instrumental.as_mut()).and_then(|t|t.clip.as_mut())
-                    .ok_or("归档音轨引用不存在")?;
+                    .ok_or("An archived track reference does not exist")?;
                 clip.path=path;
                 continue;
             }
@@ -106,6 +106,6 @@ impl Imported {
             if let Some(region)=file.region {track.extra.insert("vprSourceRegion".into(),region);}
         }
         self.assets.clear();
-        result["folder"].as_str().map(PathBuf::from).ok_or("归档音频缺少目标目录".into())
+        result["folder"].as_str().map(PathBuf::from).ok_or("Archived audio lacks a destination directory".into())
     }
 }

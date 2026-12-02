@@ -47,7 +47,7 @@ impl App {
                 self.editor.mark_saved();
                 self.preferences.remember_project(&path);
                 self.path = Some(path);
-                self.status = t("工程已保存").into();
+                self.status = t("Project saved").into();
                 true
             }
             Err(error) => {
@@ -59,8 +59,8 @@ impl App {
 
     fn pick_project_save_path(&self, formats: &[ProjectFormat]) -> Option<PathBuf> {
         let name = self.path.as_deref().and_then(Path::file_stem).and_then(|name| name.to_str())
-            .unwrap_or(t("未命名"));
-        let mut dialog = rfd::FileDialog::new().set_title(t("保存工程"));
+            .unwrap_or(t("untitled"));
+        let mut dialog = rfd::FileDialog::new().set_title(t("Save Project"));
         for format in formats {
             dialog = dialog.add_filter(format.label(), &[format.extension()]);
         }

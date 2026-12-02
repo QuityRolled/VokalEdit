@@ -26,12 +26,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         }
     }
     if settings.active(settings.growl) {
-        for (key,label) in [("growl_amplitude","嘶吼幅度"),("growl_frequency","嘶吼频率")] {
+        for (key,label) in [("growl_amplitude","Growl Amplitude"),("growl_frequency","Growl Frequency")] {
             extra.push(Parameter::Experimental {key:key.into(),label:label.into()});
         }
     }
     if settings.active(settings.component_curves) {
-        for name in &modes {for (key,label) in [("pitch","音高"),("timbre","音色"),("pronunciation","发音")] {
+        for name in &modes {for (key,label) in [("pitch","Pitch"),("timbre","Timbre"),("pronunciation","Pronun.")] {
             if key!="timbre" && app.voice_inventory().and_then(|v|v.configuration.as_ref()).is_some_and(|c|c.family!=crate::synthesis::voice::VoiceFamily::Sv2) {continue;}
             extra.push(Parameter::Experimental {key:format!("vocalModeComponent_{key}:{name}"),label:format!("{name} · {}",crate::i18n::t(label))});
         }}
@@ -39,7 +39,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
     if settings.active(settings.voice_blending) {
         if let Ok((_,controls))=app.editor.experiment_controls() {for target in controls.voices {
             let name=app.synthesis.library.entry(&target.voice).map_or_else(||target.voice.revision.to_string(),|e|format!("{} · {}",e.display_name,e.revision));
-            extra.push(Parameter::Experimental {key:format!("voiceBlend_{}:{}",target.voice.database_id,target.voice.revision),label:format!("{} · {name}",crate::i18n::t("歌声混合"))});
+            extra.push(Parameter::Experimental {key:format!("voiceBlend_{}:{}",target.voice.database_id,target.voice.revision),label:format!("{} · {name}",crate::i18n::t("Voice blend offset"))});
         }}
     }
     ui.spacing_mut().item_spacing.x = 0.0;
@@ -50,7 +50,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         selector(app, ui, &mut lane.foreground, &modes,&extra);
         if ui
             .add(
-                IconButton::new(Icon::Swap, crate::i18n::t("交换前景与背景参数"))
+                IconButton::new(Icon::Swap, crate::i18n::t("Swap foreground and background parameters"))
                     .size(vec2(24.0, 30.0))
                     .icon_size(14.0),
             )
@@ -63,9 +63,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         ui.add_enabled_ui(lane.foreground != Parameter::Rap && super::parameter_unavailable(app,&lane.foreground).is_none(), |ui| {
         ui.add_space(10.0);
         for (tool, tip) in [
-            (CurveTool::Point, crate::i18n::t("控制点工具")),
-            (CurveTool::Pencil, crate::i18n::t("铅笔工具")),
-            (CurveTool::Line, crate::i18n::t("直线工具")),
+            (CurveTool::Point, crate::i18n::t("Control Point Tool")),
+            (CurveTool::Pencil, crate::i18n::t("Pencil Tool")),
+            (CurveTool::Line, crate::i18n::t("Line Tool")),
         ] {
             if tool_button(ui, lane.tool == tool, tip, |ui, r, c| {
                 paint_tool(ui, r, c, tool)
@@ -83,9 +83,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
             .map_or("cubic", |c| c.mode.as_str())
             .to_owned();
         for (value, tip) in [
-            ("linear", crate::i18n::t("线性插值")),
-            ("cosine", crate::i18n::t("余弦插值")),
-            ("cubic", crate::i18n::t("三次样条插值")),
+            ("linear", crate::i18n::t("Linear interpolation")),
+            ("cosine", crate::i18n::t("Cosine interpolation")),
+            ("cubic", crate::i18n::t("Cubic spline interpolation")),
         ] {
             if ui
                 .add_enabled_ui(app.editor.reference.is_some(), |ui| {
@@ -96,7 +96,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
                 .inner
                 .clicked()
             {
-                app.editor.begin(crate::i18n::t("参数插值模式"));
+                app.editor.begin(crate::i18n::t("Parameter Interpolation"));
                 app.editor
                     .group_mut()
                     .unwrap()
@@ -106,7 +106,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
             }
         }
         ui.add_space(10.0);
-        ui.label(RichText::new(crate::i18n::t("缩放")).color(MUTED()));
+        ui.label(RichText::new(crate::i18n::t("Zoom")).color(MUTED()));
         ui.add(
             DragValue::new(&mut lane.zoom)
                 .range(50.0..=200.0)
@@ -127,7 +127,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
             .map(|p|crate::ui::parameter_label(p).into_owned())
             .chain(modes.iter().cloned())
             .chain(extra.iter().map(|p|crate::ui::parameter_label(p).into_owned()))
-            .chain([crate::i18n::t("基本参数"), crate::i18n::t("唱法")].map(str::to_owned))
+            .chain([crate::i18n::t("Base Parameters"), crate::i18n::t("Vocal Mode")].map(str::to_owned))
             .map(|label| {
                 ui.painter()
                     .layout_no_wrap(label.into(), font.clone(), TEXT())
@@ -140,7 +140,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.label(RichText::new(crate::i18n::t("基本参数")).color(MUTED()));
+                ui.label(RichText::new(crate::i18n::t("Base Parameters")).color(MUTED()));
                 for p in Parameter::ALL {
                     let label = crate::ui::parameter_label(&p).into_owned();
                     let reason=super::parameter_unavailable(app,&p);
@@ -149,7 +149,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
             });
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.label(RichText::new(crate::i18n::t("唱法")).color(MUTED()));
+                ui.label(RichText::new(crate::i18n::t("Vocal Mode")).color(MUTED()));
                 for name in modes {
                     parameter_option(
                         ui,
@@ -161,7 +161,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
                     );
                 }
                 if !extra.is_empty() {
-                    ui.separator();ui.label(RichText::new(crate::i18n::t("实验功能")).color(MUTED()));
+                    ui.separator();ui.label(RichText::new(crate::i18n::t("Experimental controls")).color(MUTED()));
                     for value in extra {parameter_option(ui,parameter,value.clone(),&crate::ui::parameter_label(value),width,super::parameter_unavailable(app,value));}
                 }
             });

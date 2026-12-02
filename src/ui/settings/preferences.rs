@@ -86,15 +86,15 @@ impl Preferences {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::default());
             }
-            Err(error) => return Err(crate::lformat!("无法读取界面设置：{error}")),
+            Err(error) => return Err(crate::lformat!("Could not read interface preferences: {error}")),
         };
         let value: Self =
-            serde_json::from_slice(&bytes).map_err(|e| crate::lformat!("无法读取界面设置：{e}"))?;
+            serde_json::from_slice(&bytes).map_err(|e| crate::lformat!("Could not read interface preferences: {e}"))?;
         if !value.zoom.is_finite() || !(0.25..=2.0).contains(&value.zoom) {
-            return Err(crate::i18n::t("界面缩放必须为 25% 至 200%").into());
+            return Err(crate::i18n::t("Interface scaling must be between 25% and 200%").into());
         }
         if !value.background_transparency.is_finite() || !(0.0..=1.0).contains(&value.background_transparency) {
-            return Err(crate::i18n::t("图像透明度必须为 0% 至 100%").into());
+            return Err(crate::i18n::t("Image transparency must be between 0% and 100%").into());
         }
         if !value.smart_quantization_simplicity.is_finite()
             || !(-5.0..=5.0).contains(&value.smart_quantization_simplicity)

@@ -57,7 +57,7 @@ impl AudioLibrary {
             let result = match rx.try_recv() {
                 Ok(result) => result,
                 Err(mpsc::TryRecvError::Empty) => continue,
-                Err(mpsc::TryRecvError::Disconnected) => Err("音频加载线程意外停止".into()),
+                Err(mpsc::TryRecvError::Disconnected) => Err("The audio loading thread stopped unexpectedly".into()),
             };
             *entry = match result {
                 Ok(asset) => Entry::Ready(asset),
@@ -107,7 +107,7 @@ impl AudioLibrary {
             path,
             match result {
                 Ok(_) => Entry::Loading(rx),
-                Err(error) => Entry::Failed(format!("无法加载音频：{error}")),
+                Err(error) => Entry::Failed(format!("Could not load audio: {error}")),
             },
         );
     }

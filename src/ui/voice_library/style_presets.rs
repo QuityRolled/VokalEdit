@@ -50,9 +50,9 @@ fn equivalent(a:&StylePreset,b:&StylePreset)->bool {
     canonical(a)==canonical(b)
 }
 pub(super) fn show(app:&mut App,ui:&mut Ui) {
-    let Some(voice)=app.voice_selection() else {crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("默认"),true,crate::i18n::t("先选择歌声"));return;};
+    let Some(voice)=app.voice_selection() else {crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("Default"),true,crate::i18n::t("Select a voice first"));return;};
     let bank=voice.database_id.to_string();let revision=voice.revision.to_string();
-    let Some(inventory)=app.voice_inventory() else {crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("默认"),true,crate::i18n::t("歌声正在加载，请稍候"));return;};
+    let Some(inventory)=app.voice_inventory() else {crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("Default"),true,crate::i18n::t("Voice loading; please wait"));return;};
     let names=inventory.configuration.as_ref().map(|c|c.vocal_mode_names().to_vec()).unwrap_or_default();
     let Ok((reference,name,current))=app.editor.voice_preset(&revision) else {return;};
     let mut state=std::mem::take(&mut app.preset_library);
@@ -61,7 +61,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         let selected=if name.is_empty() || store.get(&bank,&name).is_some(){name.as_str()}else{""};
         let program=defaults(&revision);let saved=store.get(&bank,selected).unwrap_or(&program);
         let modified=!equivalent(&current,saved);
-        let label=format!("{}{}",if selected.is_empty(){crate::i18n::t("默认")}else{selected},if modified{"*"}else{""});
+        let label=format!("{}{}",if selected.is_empty(){crate::i18n::t("Default")}else{selected},if modified{"*"}else{""});
         let mut action=None;
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y=28.0;
@@ -71,12 +71,12 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                 .width(ui.available_width()).selected_text(label)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui| {
                     ui.set_min_width(ui.available_width().max(180.0));
-                    for (id,label) in [(0,crate::i18n::t("重置")),(5,crate::i18n::t("复制歌声预设")),(1,crate::i18n::t("保存")),(2,crate::i18n::t("保存为新的预设"))] {
+                    for (id,label) in [(0,crate::i18n::t("Reset")),(5,crate::i18n::t("Copy Voice Preset")),(1,crate::i18n::t("Save")),(2,crate::i18n::t("Save to New Preset"))] {
                         if ui.add_enabled(!app.editor.is_editing(),Button::new(label).frame(false).min_size(vec2(ui.available_width(),28.0))).clicked(){action=Some((id,selected.to_owned()));ui.close();}
                         if id==5 {ui.separator();}
                     }
                     ui.separator();
-                    let default_label=format!("{}{}",crate::i18n::t("默认"),if selected.is_empty()&&modified{"*"}else{""});
+                    let default_label=format!("{}{}",crate::i18n::t("Default"),if selected.is_empty()&&modified{"*"}else{""});
                     if ui.add_enabled(!app.editor.is_editing(),Button::selectable(selected.is_empty(),default_label).min_size(vec2(ui.available_width(),28.0))).clicked(){action=Some((3,String::new()));ui.close();}
                     for (label,preset) in store.list(&bank).filter(|(label,_)|!label.is_empty()) {
                         let compatible=preset.validate_for(&revision,&names);
@@ -86,7 +86,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                             let response=ui.add_enabled(compatible.is_ok()&&!app.editor.is_editing(),Button::selectable(selected==label,row_label).min_size(vec2(width,28.0)));
                             if response.clicked(){action=Some((3,label.clone()));ui.close();}
                             if let Err(reason)=compatible {response.on_disabled_hover_text(crate::i18n::message(&reason));}
-                            if ui.add(IconButton::new(Icon::Close,crate::i18n::t("删除")).size(vec2(20.0,24.0)).icon_size(12.0)).clicked(){action=Some((4,label.clone()));}
+                            if ui.add(IconButton::new(Icon::Close,crate::i18n::t("Delete")).size(vec2(20.0,24.0)).icon_size(12.0)).clicked(){action=Some((4,label.clone()));}
                         });
                     }
                 });
@@ -107,7 +107,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     })();
     if let Err(error)=result {
         if state.library.as_ref().is_some_and(Result::is_err) {
-            crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("默认"),true,&error);
+            crate::ui::panels::controls::disabled_field(ui,crate::i18n::t("Default"),true,&error);
             if !state.load_error_shown {app.error=Some(error);state.load_error_shown=true;}
         }else {app.error=Some(error);}
     }
@@ -115,7 +115,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
 }
 fn save(app:&mut App,state:&mut PresetLibrary,bank:&str,revision:&str,reference:EntityId,name:&str,catalogue:&[String])->Result<(),String> {
     let (selected,_,preset)=app.editor.voice_preset(revision)?;
-    if reference!=selected {return Err(crate::i18n::t("选中的音符组已经改变").into());}
+    if reference!=selected {return Err(crate::i18n::t("The selected note group has changed").into());}
     let (path,store)=library(state)?;let mut next=store.clone();next.store(bank,name,preset.clone(),catalogue)?;next.save(path)?;*store=next;
     app.editor.apply_voice_preset(reference,catalogue,&preset,name)?;Ok(())
 }

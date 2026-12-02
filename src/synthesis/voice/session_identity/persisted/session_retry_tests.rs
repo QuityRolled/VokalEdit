@@ -59,10 +59,10 @@ fn io_length_schema_duplicate_absent_voice_never_request_a_key() {
     let original=String::from_utf8(payload()).unwrap();let record=original.lines().last().unwrap();
     let key=uuid::Uuid::new_v4().as_u128() as u64;
     for (text,message) in [
-        ("not a session".to_owned(),"格式无效"),
-        (original.replace(";K9=0",""),"格式无效"),
-        (original.replace("K3=Fixture Voice","K3=Other Voice"),"未列出声库"),
-        (format!("{original}\n{record}"),"重复的声库记录"),
+        ("not a session".to_owned(),"invalid file format"),
+        (original.replace(";K9=0",""),"invalid file format"),
+        (original.replace("K3=Fixture Voice","K3=Other Voice"),"does not list Fixture Voice"),
+        (format!("{original}\n{record}"),"duplicate voice records"),
     ] {
         for bytes in [text.as_bytes().to_vec(),encrypted(text.as_bytes(),0),encrypted(text.as_bytes(),key)] {
             let file=Fixture::new(&bytes);

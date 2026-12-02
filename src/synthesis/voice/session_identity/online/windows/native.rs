@@ -132,5 +132,5 @@ impl Drop for Handle {
 pub(super) fn api_error(operation: &str) -> VoiceError {
 
     let code = unsafe { GetLastError() };
-    VoiceError::new(format!("在线模型上下文导入：{operation} 失败（{code}）。"))
+    VoiceError::new(format!("Online model context import: {operation} failed ({code})."))
 }

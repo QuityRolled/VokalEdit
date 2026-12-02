@@ -77,7 +77,7 @@ impl Runtime {
             let _ = tx.send(work());
         }) {
             Ok(_) => self.context_import.task = Some(rx),
-            Err(error) => self.context_import_failed(format!("无法启动模型上下文任务：{error}")),
+            Err(error) => self.context_import_failed(format!("Could not start the model context task: {error}")),
         }
     }
 
@@ -98,7 +98,7 @@ impl Runtime {
             Ok(event) => event,
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
-                self.context_import_failed("模型上下文任务意外终止。".into());
+                self.context_import_failed("The model context task stopped unexpectedly.".into());
                 return;
             }
         };
@@ -152,7 +152,7 @@ impl Runtime {
                 }
                 self.aggregate_voices();
                 self.context_import.feedback =
-                    Some(Ok(format!("已导入 {voice_name} 的模型上下文。")));
+                    Some(Ok(format!("Imported model context for {voice_name}.")));
             }
         }
     }

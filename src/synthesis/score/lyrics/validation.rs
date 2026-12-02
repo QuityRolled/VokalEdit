@@ -15,7 +15,7 @@ impl LyricFrontend {
     ) -> Result<()> {
         if !self.dictionaries.contains_key(&language) {
             return Err(VoiceError::new(format!(
-                "当前声库不支持{}",
+                "The current voice does not support {}",
                 language.label()
             )));
         }
@@ -27,7 +27,7 @@ impl LyricFrontend {
             let resolved = self.resolve_token(language, &token, tree)?;
             if resolved.used_silence_fallback {
                 return Err(VoiceError::new(format!(
-                    "{}不支持音素：{token}",
+                    "{} does not support phoneme: {token}",
                     language.label()
                 )));
             }

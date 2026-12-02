@@ -51,7 +51,7 @@ pub(super) fn interaction(
             .automation(&lane.foreground)
             .cloned()
             .unwrap_or_default();
-        app.editor.begin(crate::i18n::t("绘制参数曲线"));
+        app.editor.begin(crate::i18n::t("Draw Parameter Curve"));
         app.gesture = Some(Gesture::Curve(Box::new(CurveGesture {
             lane: lane.id,
             reference,

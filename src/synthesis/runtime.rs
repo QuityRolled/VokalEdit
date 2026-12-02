@@ -148,7 +148,7 @@ impl Runtime {
                     self.export = None;
                 }
                 Err(TryRecvError::Disconnected) => {
-                    self.export_result = Some(Err("音频导出线程意外终止。".into()));
+                    self.export_result = Some(Err("The audio export thread stopped unexpectedly.".into()));
                     self.export = None;
                 }
                 Err(TryRecvError::Empty) => {}
@@ -287,33 +287,33 @@ impl Runtime {
         }else if !self.instruments.errors.is_empty(){
             "Instrument rendering failed"
         }else if self.recording_error.is_some() {
-            "伴奏混音失败 · 查看渲染面板"
+            "Instrumental mixing failed · see Render panel"
         } else if !self.recordings.pending.is_empty() {
-            "伴奏未就绪 · 查看伴奏轨"
+            "Instrumental audio not ready · see instrumental track"
         } else if self.library.is_scanning() {
-            "正在扫描声库目录"
+            "Scanning voice directories"
         } else if self.is_loading() {
-            "正在加载声库"
+            "Loading voice"
         } else if self.voices.values().any(|voice| voice.context_required) {
-            "歌声需要导入模型上下文"
+            "This voice requires imported model context"
         } else if self.desired_playing && self.playback.snapshot().buffering {
-            "正在准备播放位置的音频"
+            "Preparing audio near the playback position"
         } else if self.stats.running > 0 || self.stats.queued > 0 {
-            "正在合成歌声"
+            "Synthesizing voice"
         } else if self.error.is_some() || self.stats.failed > 0 {
-            "歌声合成失败 · 查看渲染面板"
+            "Voice synthesis failed · see Render panel"
         } else if self.has_audio() {
-            "音频已就绪"
+            "Audio ready"
         } else if self.voices.values().any(|v| v.ready) {
-            "等待音符"
+            "Waiting for notes"
         } else if self
             .voices
             .values()
             .any(|v| matches!(v.state, VoiceState::Loaded(_)))
         {
-            "正在准备合成环境"
+            "Preparing synthesis"
         } else {
-            "音轨尚未指定歌声"
+            "The track has no voice selected"
         }
     }
 }

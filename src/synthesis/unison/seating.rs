@@ -9,7 +9,7 @@ const ROWS: [[usize;3];17]=[
 pub(super) fn prepare(settings:&UnisonSettings,speakers:&[Speaker])->Result<SeatingPlan> {
     let cropped=settings.full_size>=settings.count && settings.full_size>0 && settings.center>=0;
     let size=if cropped {settings.full_size}else{settings.count};
-    if size==0||size>4096 {return Err(VoiceError::new("齐唱成员数量无效"))}
+    if size==0||size>4096 {return Err(VoiceError::new("Invalid unison member count"))}
 
     let part=speakers.iter().find(|s|s.part==settings.part).or_else(||speakers.first())
         .map_or_else(String::new,|s|s.part.clone());

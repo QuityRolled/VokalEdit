@@ -56,24 +56,24 @@ pub fn read(text: &str) -> Result<Content, String> {
     let header = text
         .strip_prefix(PREFIX)
         .or_else(|| text.strip_prefix("SVR2CLIP\r\n"))
-        .ok_or("剪贴板数据无效。")?;
-    let summary: Summary = serde_json::from_str(header).map_err(|_| "剪贴板数据无效。")?;
+        .ok_or("Invalid clipboard data.")?;
+    let summary: Summary = serde_json::from_str(header).map_err(|_| "Invalid clipboard data.")?;
     let content = Content::decode(&transport::read()?)?;
     if content.summary() != summary {
-        return Err("剪贴板数据已改变。".into());
+        return Err("Clipboard data has changed.".into());
     }
     Ok(content)
 }
 
 pub fn write(content: &Content) -> Result<String, String> {
     content.validate()?;
-    let bytes = serde_json::to_vec_pretty(content).map_err(|_| "剪贴板数据无效。")?;
+    let bytes = serde_json::to_vec_pretty(content).map_err(|_| "Invalid clipboard data.")?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("剪贴板数据过大。".into());
+        return Err("Clipboard data is too large.".into());
     }
     transport::write(&bytes)?;
     Ok(format!(
         "{PREFIX}{}",
-        serde_json::to_string(&content.summary()).map_err(|_| "剪贴板数据无效。")?
+        serde_json::to_string(&content.summary()).map_err(|_| "Invalid clipboard data.")?
     ))
 }

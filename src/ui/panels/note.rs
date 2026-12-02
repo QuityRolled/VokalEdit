@@ -21,14 +21,14 @@ struct PhonemeDraft {
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
-    section(ui, crate::i18n::t("模式"), |ui| performance::mode(app, ui));
+    section(ui, crate::i18n::t("Mode"), |ui| performance::mode(app, ui));
     if performance::spread::available(app) {
-        section(ui, crate::i18n::t("合唱扩散"), |ui| performance::spread::show(app,ui));
+        section(ui, crate::i18n::t("Choir Spread"), |ui| performance::spread::show(app,ui));
     }
-    section(ui, crate::i18n::t("演绎"), |ui| performance::expression(app, ui));
-    section(ui, crate::i18n::t("AI 重录"), |ui| retakes::show(app, ui));
+    section(ui, crate::i18n::t("Expression"), |ui| performance::expression(app, ui));
+    section(ui, crate::i18n::t("AI Retakes"), |ui| retakes::show(app, ui));
     if blend::available(app) {
-        section(ui,crate::i18n::t("局部歌声混合"),|ui|blend::show(app,ui));
+        section(ui,crate::i18n::t("Local voice blend (rendered only)"),|ui|blend::show(app,ui));
     }
     let notes: Vec<_> = app
         .editor
@@ -37,13 +37,13 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .filter(|n| app.editor.selected.contains(&n.id))
         .cloned()
         .collect();
-    section(ui, crate::i18n::t("语言"), |ui| {
+    section(ui, crate::i18n::t("Language"), |ui| {
         ui.add_enabled_ui(!notes.is_empty(), |ui| language(app, ui, &notes));
     });
-    section(ui, crate::i18n::t("音素"), |ui| {
+    section(ui, crate::i18n::t("Phonemes"), |ui| {
         ui.add_enabled_ui(!notes.is_empty(), |ui| phonemes(app, ui));
         if notes.is_empty() {
-            ui.weak(crate::i18n::t("在钢琴卷帘中选择音符"));
+            ui.weak(crate::i18n::t("Select notes in the piano roll"));
         }
     });
 }
@@ -78,11 +78,11 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
     let mixed = notes.iter().any(|n| override_value(n) != original);
     let mut selected = original.clone();
     let default_label = inherited.map_or_else(
-        || crate::i18n::t("继承歌声语言").into(),
-        |lang| crate::lformat!("{}（继承歌声）", crate::i18n::t(lang.label())),
+        || crate::i18n::t("Inherit Voice Language").into(),
+        |lang| crate::lformat!("{} (inherit voice)", crate::i18n::t(lang.label())),
     );
     let label = if mixed {
-        crate::i18n::t("多个值").into()
+        crate::i18n::t("Multiple Values").into()
     } else if selected.is_empty() {
         default_label.clone()
     } else {
@@ -172,10 +172,10 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
         };
     }
     let mixed = draft.source.windows(2).any(|pair| pair[0] != pair[1]);
-    ui.weak(crate::i18n::t("音素"));
+    ui.weak(crate::i18n::t("Phonemes"));
     let output = TextEdit::singleline(&mut draft.text)
             .id(id.with("input"))
-            .hint_text(if mixed { crate::i18n::t("多个值") } else { crate::i18n::t("自动") })
+            .hint_text(if mixed { crate::i18n::t("Multiple Values") } else { crate::i18n::t("Auto") })
             .vertical_align(Align::Center)
             .margin(vec2(7.0, 5.0))
             .background_color(crate::ui::theme::BORDER()).desired_width(ui.available_width()).show(ui);
@@ -210,7 +210,7 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     let mut use_xsampa=xsampa;
     let mixed_alphabet=notes.iter().any(|note|(!note.has_legacy_phonemes()
         && note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"))!=xsampa);
-    if ui.add_enabled(crate::ui::phoneme_candidates::xsampa_enabled(app),Checkbox::new(&mut use_xsampa,crate::i18n::t("使用 X-SAMPA 音素符号")).indeterminate(mixed_alphabet && crate::ui::phoneme_candidates::xsampa_enabled(app))).changed() {
+    if ui.add_enabled(crate::ui::phoneme_candidates::xsampa_enabled(app),Checkbox::new(&mut use_xsampa,crate::i18n::t("Use X-SAMPA phoneme symbols")).indeterminate(mixed_alphabet && crate::ui::phoneme_candidates::xsampa_enabled(app))).changed() {
         if let (Some(language),Ok(catalog))=(crate::ui::phoneme_candidates::inherited_language(app),crate::ui::phoneme_candidates::catalog(app,ui.ctx())) {
             app.commit_lyric();
             if let Err(error)=app.editor.set_note_phoneme_alphabet(use_xsampa,&catalog,language) {app.error=Some(error);}
@@ -225,7 +225,7 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     let mut value = notes.first().is_none_or(even);
     let mixed = notes.iter().any(|note| even(note) != value);
     if ui
-        .add(Checkbox::new(&mut value, crate::i18n::t("按音符时值均匀分配音节")).indeterminate(mixed))
+        .add(Checkbox::new(&mut value, crate::i18n::t("Distribute Syllables Evenly by Note Duration")).indeterminate(mixed))
         .changed()
     {
         app.commit_lyric();

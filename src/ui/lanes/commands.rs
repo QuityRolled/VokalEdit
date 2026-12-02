@@ -100,7 +100,7 @@ pub fn parameter_copy(app: &mut App, ctx: &Context) {
     match clipboard_text(app) {
         Ok(Some((text, count))) => {
             ctx.copy_text(text);
-            app.status = format!("已复制 {count} 个参数控制点");
+            app.status = format!("Copied {count} parameter points");
         }
         Ok(None) => {}
         Err(error) => app.error = Some(error),
@@ -118,9 +118,9 @@ pub fn parameter_cut(app: &mut App, ctx: &Context) {
     match clipboard_text(app) {
         Ok(Some((text, count))) => {
             ctx.copy_text(text);
-            if remove(app, &points, "剪切参数控制点") {
+            if remove(app, &points, "Cut parameter points") {
                 parameter_clear(app);
-                app.status = format!("已剪切 {count} 个参数控制点");
+                app.status = format!("Cut {count} parameter points");
             }
         }
         Ok(None) => {}
@@ -133,7 +133,7 @@ pub fn parameter_delete(app: &mut App) {
         return;
     }
     let points = selected(app);
-    if !points.is_empty() && remove(app, &points, "删除参数控制点") {
+    if !points.is_empty() && remove(app, &points, "Delete parameter points") {
         parameter_clear(app);
     }
 }
@@ -187,10 +187,10 @@ pub fn parameter_duplicate(app: &mut App) {
         return;
     };
     let Some(at) = last.checked_add(QUARTER) else {
-        app.status = "复制位置超出参数控制点的可用时间范围。".into();
+        app.status = "The duplicate position exceeds the parameter time range.".into();
         return;
     };
-    insert(app, points, at, "重复参数控制点");
+    insert(app, points, at, "Duplicate parameter points");
 }
 
 pub(super) fn shift_selected(app: &mut App, delta_time: i64, delta_value: f64) {
@@ -224,7 +224,7 @@ pub(super) fn shift_selected(app: &mut App, delta_time: i64, delta_value: f64) {
         let minimum = low - lowest;
         let maximum = high - highest;
         if minimum > maximum {
-            app.status = "所选参数控制点的取值跨度超出可编辑范围。".into();
+            app.status = "The selected parameter points exceed the editable value range.".into();
             return;
         }
         delta_value.clamp(minimum, maximum)
@@ -244,7 +244,7 @@ pub(super) fn shift_selected(app: &mut App, delta_time: i64, delta_value: f64) {
         .iter()
         .any(|point| !selected_times.contains(&point.0) && moved_times.contains(&point.0))
     {
-        app.status = "移动后会与未选中的参数控制点重合。".into();
+        app.status = "The moved points would overlap unselected parameter points.".into();
         return;
     }
     let mut replacement: BTreeMap<_, _> = original
@@ -252,7 +252,7 @@ pub(super) fn shift_selected(app: &mut App, delta_time: i64, delta_value: f64) {
         .filter(|point| !selected_times.contains(&point.0))
         .collect();
     replacement.extend(moved);
-    if replace(app, replacement.into_iter().collect(), "移动参数控制点") {
+    if replace(app, replacement.into_iter().collect(), "Move Parameter Control Points") {
         app.parameter_lane.selected = moved_times;
         app.parameter_lane.anchor = app.parameter_lane.selected.first().copied();
     }
@@ -280,8 +280,8 @@ fn clipboard_text(app: &App) -> Result<Option<(String, usize)>, String> {
     let target=&app.parameter_lane.owner.as_ref().unwrap().target;
     let points=selected(app);if points.is_empty(){return Ok(None);}
     let count=points.len();let mut curve=app.editor.automation(target).cloned().unwrap_or_default();curve.points=points;
-    let offset=app.editor.active_ref().ok_or("请先选择音符组。")?.blick_offset;
-    for (position,_) in &mut curve.points{*position=position.checked_add(offset).ok_or("粘贴位置超出可用范围。")?;}
+    let offset=app.editor.active_ref().ok_or("Select a note group first.")?.blick_offset;
+    for (position,_) in &mut curve.points{*position=position.checked_add(offset).ok_or("Paste position is out of range.")?;}
     let key=if matches!(target,crate::model::Parameter::VocalMode(_)){format!("vocalMode_{}",target.label())}else{target.key().to_owned()};
     let data=Content{parameters:BTreeMap::from([(key,curve)]),position_set:true,..Default::default()};
     clipboard::write(&data).map(|text|Some((text,count)))
@@ -331,11 +331,11 @@ fn insert(app: &mut App, source: Vec<(i64, f64)>, at: i64, label: &str) {
     for (time, value) in source {
         let shifted = i128::from(at) + i128::from(time) - i128::from(first);
         if shifted < i128::from(begin) || shifted > i128::from(end) {
-            app.status = "粘贴的参数控制点超出当前音符组的可编辑范围。".into();
+            app.status = "The pasted parameter points exceed this note group.".into();
             return;
         }
         if !value.is_finite() {
-            app.error = Some("参数控制点剪贴板包含无效的数值。".into());
+            app.error = Some("The parameter clipboard contains an invalid value.".into());
             return;
         }
         inserted.push((shifted as i64, if bounded{value.clamp(low,high)}else{value}));
@@ -352,7 +352,7 @@ fn insert(app: &mut App, source: Vec<(i64, f64)>, at: i64, label: &str) {
     if replace(app, replacement.into_iter().collect(), label) {
         app.parameter_lane.selected = times;
         app.parameter_lane.anchor = app.parameter_lane.selected.first().copied();
-        app.status = format!("已粘贴 {count} 个参数控制点");
+        app.status = format!("Pasted {count} parameter points");
     }
 }
 
@@ -388,7 +388,7 @@ pub fn simplify_selected(app: &mut App) {
     } else {
         app.editor.simplify_parameters(None, None)
     };
-    app.status = crate::lformat!("已简化 {count} 个参数控制点");
+    app.status = crate::lformat!("Simplified {count} parameter points");
 }
 
 fn replace(app: &mut App, points: Vec<(i64, f64)>, label: &str) -> bool {

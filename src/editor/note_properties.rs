@@ -20,7 +20,7 @@ impl Editor {
                     .and_then(serde_json::Value::as_str)
                     .filter(|value| !value.is_empty())
                     .map_or(Ok(inherited), |value| {
-                        Language::parse(value).ok_or_else(|| format!("不支持语言：{value}"))
+                        Language::parse(value).ok_or_else(|| format!("Unsupported language: {value}"))
                     })?;
                 let legacy = note.has_legacy_phonemes();
                 let original = if legacy {
@@ -55,7 +55,7 @@ impl Editor {
                 Ok((note.id, text))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        self.edit_selected_notes("切换音素符号", |note| {
+        self.edit_selected_notes("Change phoneme notation", |note| {
             if let Some((_, text)) = replacements.iter().find(|(id, _)| *id == note.id) {
                 note.phonemes.clone_from(text);
                 note.extra.remove("rynthvLegacyPhonemes");
@@ -71,7 +71,7 @@ impl Editor {
     }
     pub fn set_note_phonemes(&mut self, group_id: &str, notes: &[u64], phonemes: &str) {
         let value = phonemes.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.begin("编辑音素");
+        self.begin("Edit the phonemes");
         if let Some(group) = self.project.group_mut(group_id) {
             for note in &mut group.notes {
                 if notes.contains(&note.id)
@@ -90,7 +90,7 @@ impl Editor {
     }
 
     pub fn set_note_language(&mut self, language: Option<Language>) {
-        self.edit_selected_notes("切换音符语言", |note| {
+        self.edit_selected_notes("Change Note Language", |note| {
             let current_language = note.attributes.get("languageOverride").cloned();
             let current_alphabet = note.attributes.get("phoneset").cloned();
             if let Some(language) = language {
@@ -111,7 +111,7 @@ impl Editor {
     }
 
     pub fn set_even_syllables(&mut self, even: bool) {
-        self.edit_selected_notes("调整音节分配", |note| {
+        self.edit_selected_notes("Adjust Syllable Distribution", |note| {
             note.attributes
                 .insert("evenSyllableDuration".into(), even.into());
         });

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 impl Editor {
     pub fn add_instrument_track(&mut self){
-        self.begin("添加乐器音轨");let mut track=Track::new(self.project.tracks.len());
-        track.name=format!("{} {}",crate::i18n::t("乐器音轨"),self.project.tracks.iter().filter(|t|t.is_instrument()).count()+1);
+        self.begin("Add Instrument Track");let mut track=Track::new(self.project.tracks.len());
+        track.name=format!("{} {}",crate::i18n::t("Instrument Track"),self.project.tracks.iter().filter(|t|t.is_instrument()).count()+1);
         track.disp_color=crate::model::TrackColor::from_rgb(72,156,229);track.instrument=Some(Default::default());
         self.track=track.id;self.reference=None;self.selected.clear();self.selected_tracks=BTreeSet::from([track.id]);self.track_anchor=track.id;self.track_focus=false;
         self.project.tracks.push(track);self.finish();
@@ -13,7 +13,7 @@ impl Editor {
     pub fn select_instrument(&mut self,entry:&crate::synthesis::instruments::Entry){
         let id=self.track;
         if !self.current_track().is_instrument(){return}
-        self.begin("选择乐器");
+        self.begin("Select instrument");
         if let Some(track)=self.project.tracks.iter_mut().find(|t|t.id==id){
             let config=track.instrument.as_mut().unwrap();config.selection=Some(entry.selection.clone());
             track.main_ref.database=serde_json::json!({"id":entry.selection.database_id,"version":entry.selection.revision,"name":entry.name,"backendType":"W"});
@@ -83,7 +83,7 @@ impl Editor {
         for source in selected {
             let mut copy = source.clone();
             copy.id = new_id();
-            copy.name = format!("{} - {}", source.name, crate::i18n::t("复制"));
+            copy.name = format!("{} - {}", source.name, crate::i18n::t("Copy"));
             renew_group(&mut copy.main_group);
             copy.main_ref.renew_identity();
             copy.main_ref.group_id = copy.main_group.uuid.clone();
@@ -122,7 +122,7 @@ impl Editor {
         if self.selected_tracks.is_empty() {
             return;
         }
-        self.begin("删除音轨");
+        self.begin("Delete Track");
         let mut removed = Vec::new();
         self.project.tracks.retain(|track| {
             if self.selected_tracks.contains(&track.id) {
@@ -149,7 +149,7 @@ impl Editor {
         }
         if self.project.tracks.is_empty() {
             let mut track = Track::new(0);
-            track.name = format!("{} 1", crate::i18n::t("未命名音轨"));
+            track.name = format!("{} 1", crate::i18n::t("Unnamed Track"));
             self.project.tracks.push(track);
         }
         self.remove_unreferenced_groups(&affected);

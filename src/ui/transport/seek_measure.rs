@@ -80,10 +80,10 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(96.0, 32.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
                 submit |= prompt::action_button(ui, confirm, size, valid, accent).clicked();
                 cancel |= ui
-                    .add_sized(size, Button::new(crate::i18n::t("取消")))
+                    .add_sized(size, Button::new(crate::i18n::t("CANCEL")))
                     .clicked();
             });
         });

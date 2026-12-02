@@ -15,16 +15,16 @@ pub(super) fn show(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
 fn session_file(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
     text(
         ui,
-        crate::i18n::t("加载 session。"),
+        crate::i18n::t("Load a session."),
     );
     if let Some(path) = &dialog.session_path {
         super::super::paths::path_label(ui,Some(path));
     } else {
-        weak(ui, crate::i18n::t("尚未选择 session"));
+        weak(ui, crate::i18n::t("No session selected"));
     }
     let mut changed = false;
-    if ui.button(crate::i18n::t("加载 session…")).clicked() {
-        let mut picker = rfd::FileDialog::new().set_title(crate::i18n::t("加载 session"));
+    if ui.button(crate::i18n::t("Load session...")).clicked() {
+        let mut picker = rfd::FileDialog::new().set_title(crate::i18n::t("Load session"));
         if let Some(parent) = dialog.session_path.as_ref().and_then(|path| path.parent()) {
             picker = picker.set_directory(parent);
         }
@@ -36,9 +36,9 @@ fn session_file(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
         }
     }
     if dialog.session_key_required {
-        text(ui, crate::i18n::t("session 自动解密失败。请输入 session 解密密钥后重试。"));
+        text(ui, crate::i18n::t("Automatic session decryption failed. Enter the session decryption key to retry."));
         changed |= ui.add(TextEdit::singleline(&mut dialog.session_key)
-            .password(true).hint_text(crate::i18n::t("十进制整数或 0x 十六进制"))
+            .password(true).hint_text(crate::i18n::t("Decimal integer or 0x-prefixed hexadecimal"))
             .desired_width(f32::INFINITY)).changed();
     }
     changed
@@ -48,14 +48,14 @@ fn file(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
     if let Some(path) = &dialog.file_path {
         super::super::paths::path_label(ui,Some(path));
     } else {
-        weak(ui, crate::i18n::t("尚未选择文件"));
+        weak(ui, crate::i18n::t("No file selected"));
     }
-    if !ui.button(crate::i18n::t("选择上下文文件…")).clicked() {
+    if !ui.button(crate::i18n::t("Select Context File...")).clicked() {
         return false;
     }
     let mut picker = rfd::FileDialog::new()
-        .set_title(crate::i18n::t("选择模型上下文文件"))
-        .add_filter(crate::i18n::t("模型上下文 JSON"), &["json"]);
+        .set_title(crate::i18n::t("Select Model Context File"))
+        .add_filter(crate::i18n::t("Model Context JSON"), &["json"]);
     if let Some(parent) = dialog.file_path.as_ref().and_then(|path| path.parent()) {
         picker = picker.set_directory(parent);
     }
@@ -70,7 +70,7 @@ fn manual(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
     ui.add(
         TextEdit::singleline(&mut dialog.manual_identity)
             .desired_width(f32::INFINITY)
-            .hint_text(crate::i18n::t("十进制整数或 0x 十六进制"))
+            .hint_text(crate::i18n::t("Decimal integer or 0x-prefixed hexadecimal"))
             .password(true),
     )
     .changed()
@@ -80,12 +80,12 @@ fn online(ui: &mut Ui, dialog: &mut ContextImportDialog) -> bool {
     if dialog.phase == ContextImportPhase::Discovering {
         ui.horizontal(|ui| {
             ui.spinner();
-            text(ui, crate::i18n::t("正在查找已打开的编辑器…"));
+            text(ui, crate::i18n::t("Finding open editors..."));
         });
         return false;
     }
     if dialog.sources.is_empty() {
-        weak(ui, crate::i18n::t("未找到可用的编辑器进程。打开原编辑器后点击刷新。"));
+        weak(ui, crate::i18n::t("No supported editor process found. Open the original editor, then refresh."));
         return false;
     }
     let mut changed = false;

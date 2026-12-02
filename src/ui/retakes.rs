@@ -14,7 +14,7 @@ pub enum Target<'a> {
 
 pub fn label(id: u32) -> String {
     if id == 0 {
-        crate::i18n::t("默认采样").into()
+        crate::i18n::t("Default Take").into()
     } else {
         crate::lformat!("Take {id}")
     }
@@ -32,30 +32,30 @@ fn unavailable_at(
     if matches!(target, Target::Selection)
         && (app.editor.selected.is_empty() || app.editor.active_ref().is_none())
     {
-        return Some(crate::i18n::t("在钢琴卷帘中选择要重录的音符"));
+        return Some(crate::i18n::t("Select notes in the piano roll to generate retakes"));
     }
     if app.editor.is_editing() {
-        return Some(crate::i18n::t("请先结束当前编辑"));
+        return Some(crate::i18n::t("Finish the current edit first"));
     }
     if app.editor.current_track().is_instrument(){return (component==RetakeComponent::Duration).then(||crate::i18n::t("Unavailable"));}
     let reason = match voice_family(app, target) {
-        Some(VoiceFamily::R1Std | VoiceFamily::R2Std) => Some(crate::i18n::t("当前歌声不支持 AI 重录")),
+        Some(VoiceFamily::R1Std | VoiceFamily::R2Std) => Some(crate::i18n::t("This voice does not support AI retakes")),
         Some(VoiceFamily::Sv2) => None,
         Some(VoiceFamily::Sv2Compatible | VoiceFamily::Sv1)
             if component == RetakeComponent::Duration =>
         {
-            Some(crate::i18n::t("一代歌声支持音高和音色重录"))
+            Some(crate::i18n::t("First-generation voices support pitch and timbre retakes"))
         }
         Some(VoiceFamily::Sv2Compatible | VoiceFamily::Sv1) => None,
-        None => Some(crate::i18n::t("请先为当前音轨选择歌声")),
+        None => Some(crate::i18n::t("Select a voice for the current track first")),
     };
     reason.or_else(|| {
         let key = voice_selection(app, target)?;
         match app.synthesis.voice_state(&key) {
             VoiceState::Loaded(_) => None,
-            VoiceState::Loading => Some(crate::i18n::t("歌声正在加载，请稍候")),
-            VoiceState::Failed(_) => Some(crate::i18n::t("歌声加载失败，请在歌声面板重试")),
-            VoiceState::Unloaded => Some(crate::i18n::t("请先加载当前音轨的歌声")),
+            VoiceState::Loading => Some(crate::i18n::t("Voice loading; please wait")),
+            VoiceState::Failed(_) => Some(crate::i18n::t("Failed to load voice; retry in the Voice panel")),
+            VoiceState::Unloaded => Some(crate::i18n::t("Load the current track's voice first")),
         }
     })
 }
@@ -178,7 +178,7 @@ pub fn commands(app: &mut App, ui: &mut Ui) {
     let reason = unavailable(app, RetakeComponent::All);
     let response = ui.add_enabled(
         reason.is_none(),
-        Button::new(crate::i18n::t("重录新的采样")).shortcut_text(crate::ui::chrome::shortcut_text("Alt+T")),
+        Button::new(crate::i18n::t("Generate a New Take")).shortcut_text(crate::ui::chrome::shortcut_text("Alt+T")),
     );
     if response.clicked() {
         create(app, RetakeComponent::All);
@@ -238,7 +238,7 @@ pub fn choices(app: &mut App, ui: &mut Ui, selection: &RetakeSelection) {
 pub fn choices_at(app: &mut App, ui: &mut Ui, selection: &RetakeSelection, target: Target<'_>) {
     if matches!(target, Target::Note { .. }) {
         let reason = unavailable_at(app, RetakeComponent::All, target);
-        let response = ui.add_enabled(reason.is_none(), Button::new(crate::i18n::t("重录新的采样")));
+        let response = ui.add_enabled(reason.is_none(), Button::new(crate::i18n::t("Generate a New Take")));
         if response.clicked() {
             create_at(app, RetakeComponent::All, target);
             ui.close();
@@ -298,11 +298,11 @@ pub fn selector(app: &mut App, ui: &mut Ui, selection: &RetakeSelection) {
             .selected_text(
                 selection
                     .active_take_id
-                    .map_or_else(|| crate::i18n::t("多个采样").into(), label),
+                    .map_or_else(|| crate::i18n::t("Multiple Takes").into(), label),
             )
             .show_ui(ui, |ui| choices(app, ui, selection))
             .response
-            .on_hover_text(crate::lformat!("切换所选 {} 个音符的采样", selection.note_count));
+            .on_hover_text(crate::lformat!("Switch takes for {} selected notes", selection.note_count));
         if let Some(active_id) = selection.active_take_id {
             let liked = selection.active_liked().unwrap_or(false);
             let star = if liked { "★" } else { "☆" };
@@ -321,7 +321,7 @@ pub fn selector(app: &mut App, ui: &mut Ui, selection: &RetakeSelection) {
         } else {
             ui.add_enabled(false, Button::new("☆").min_size(vec2(22.0, 28.0)));
         }
-        for (direction, text, tip) in [(-1, "‹", crate::i18n::t("上一个采样")), (1, "›", crate::i18n::t("下一个采样"))]
+        for (direction, text, tip) in [(-1, "‹", crate::i18n::t("Previous Take")), (1, "›", crate::i18n::t("Next Take"))]
         {
             if ui
                 .add_enabled(

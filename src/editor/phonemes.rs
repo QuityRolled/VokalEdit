@@ -12,21 +12,21 @@ impl Editor {
         if !matches!(key, "leftOffset" | "strength" | "activity" | "position")
             || value.is_some_and(|v| !v.is_finite())
         {
-            return Err("无效音素属性".into());
+            return Err("Invalid phoneme attributes".into());
         }
         let note = self
             .project
             .group_mut(group_id)
             .and_then(|g| g.notes.iter_mut().find(|n| n.id == source.note_id))
-            .ok_or("音符已改变")?;
+            .ok_or("Notes changed")?;
         let rows = note
             .attributes
             .entry("phonemes".into())
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
-            .ok_or("音素属性必须为数组")?;
+            .ok_or("Phoneme attributes must be an array")?;
         if source.phone_index > 4096 {
-            return Err("音素序号无效".into());
+            return Err("Invalid phoneme index".into());
         }
         rows.resize_with(rows.len().max(source.phone_index + 1), || {
 
@@ -36,7 +36,7 @@ impl Editor {
         });
         let row = rows[source.phone_index]
             .as_object_mut()
-            .ok_or("音素属性必须为对象")?;
+            .ok_or("Phoneme attributes must be an object")?;
         if let Some(value) = value {
             row.insert(key.into(), Value::from(value));
         } else {

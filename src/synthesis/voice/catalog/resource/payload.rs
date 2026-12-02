@@ -4,7 +4,7 @@ use crate::synthesis::voice::{Result,VoiceError,array,u32_at,stream,format::Form
 
 pub(super) fn read(file:&mut File,record:&[u8],material:&[u8;32],context:&FormatContext,limit:usize) -> Result<Vec<u8>> {
     let length=u32_at(record,52)? as usize;
-    if length>limit {return Err(VoiceError::new("声库元数据资源超过读取限制"));}
+    if length>limit {return Err(VoiceError::new("Voice metadata resource exceeds the read limit"));}
     file.seek(SeekFrom::Start(u32_at(record,48)? as u64))?;
     let mut source=vec![0u8;length];file.read_exact(&mut source)?;
     let nonce:[u8;12]=array(record,36)?;
@@ -14,7 +14,7 @@ pub(super) fn read(file:&mut File,record:&[u8],material:&[u8;32],context:&Format
     digest.update(material);digest.update(&record[16..32]);digest.update(&flag.to_le_bytes());
     digest.update(&source);digest.update(material);digest.update(&nonce);
     if digest.digest128().to_le_bytes()!=record[..16] {
-        return Err(VoiceError::new("声库元数据资源校验失败"));
+        return Err(VoiceError::new("Voice metadata resource checksum failed"));
     }
     if flag==1 {source=stream::decode(&source,&context.constants,material,&nonce,0)?;}
     Ok(source)

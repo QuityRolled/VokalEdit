@@ -116,7 +116,7 @@ pub(super) fn path_label(ui: &mut Ui, path: Option<&Path>) {
             ui.add(Label::new(RichText::new(name).small().weak()).wrap())
                 .on_hover_text(path.display().to_string());
         },
-        None => weak(ui, crate::i18n::t("尚未指定")),
+        None => weak(ui, crate::i18n::t("Not specified")),
     }
 }
 

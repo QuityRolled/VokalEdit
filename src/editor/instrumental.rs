@@ -3,10 +3,10 @@ use crate::model::*;
 
 impl Editor {
     pub fn add_instrumental_track(&mut self) -> EntityId {
-        self.begin("创建伴奏轨");
+        self.begin("Create Instrumental Track");
         let mut track = Track::new(self.project.tracks.len());
         track.disp_color = self.project.next_track_color();
-        track.name = format!("{} {}",crate::i18n::t("伴奏"),self.project.tracks.iter().filter(|t|t.is_instrumental()).count()+1);
+        track.name = format!("{} {}",crate::i18n::t("Instrumental"),self.project.tracks.iter().filter(|t|t.is_instrumental()).count()+1);
         track.instrumental = Some(InstrumentalTrack::default());
         track
             .main_ref
@@ -23,9 +23,9 @@ impl Editor {
             return;
         }
         self.begin(if clip.is_some() {
-            "导入伴奏"
+            "Import Instrumental"
         } else {
-            "移除伴奏"
+            "Remove Instrumental Audio"
         });
         if let Some(track) = self.project.tracks.iter_mut().find(|t| t.id == id)
             && let Some(instrumental) = &mut track.instrumental

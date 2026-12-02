@@ -7,7 +7,7 @@ impl Editor {
         if !name.is_empty() && !self.project.dictionaries.contains_key(name) {
             return;
         }
-        self.begin("选择发音词典");
+        self.begin("Select Pronunciation Dictionary");
         self.assign_dictionary(name);
         self.finish();
     }
@@ -34,12 +34,12 @@ impl Editor {
     pub fn create_dictionary(&mut self, name: &str, language: Language) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
-            return Err("请输入词典名称".into());
+            return Err("Enter a dictionary name".into());
         }
         if self.project.dictionaries.contains_key(name) {
-            return Err("已有同名词典".into());
+            return Err("A dictionary with this name already exists".into());
         }
-        self.begin("新建发音词典");
+        self.begin("New Pronunciation Dictionary");
         self.project.dictionaries.insert(
             name.into(),
             PronunciationDictionary {
@@ -55,7 +55,7 @@ impl Editor {
     }
 
     pub fn remove_dictionary(&mut self, name: &str) {
-        self.begin("移除发音词典");
+        self.begin("Remove Pronunciation Dictionary");
         self.project.dictionaries.remove(name);
         for track in &mut self.project.tracks {
             for reference in std::iter::once(&mut track.main_ref).chain(&mut track.groups) {
@@ -81,16 +81,16 @@ impl Editor {
     ) -> Result<(), String> {
         let word = word.trim();
         if word.is_empty() {
-            return Err("请输入字词".into());
+            return Err("Enter a word".into());
         }
         let phones = phones.map(|value| value.split_whitespace().collect::<Vec<_>>().join(" "));
         if phones.as_ref().is_some_and(String::is_empty) {
-            return Err("请输入音素，以空格分隔".into());
+            return Err("Enter space-separated phonemes".into());
         }
         if !self.project.dictionaries.contains_key(name) {
-            return Err("请先新建或选择词典".into());
+            return Err("Create or select a dictionary first".into());
         }
-        self.begin("编辑发音词典");
+        self.begin("Edit Pronunciation Dictionary");
         let dictionary = self
             .project
             .dictionaries

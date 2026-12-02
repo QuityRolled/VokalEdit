@@ -42,8 +42,8 @@ pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Optio
         .frame(Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(4).inner_margin(24))
         .show(ctx,|ui|{
             ui.set_width(340.);ui.spacing_mut().item_spacing.y=12.;
-            ui.label(RichText::new(crate::i18n::t("保存为新的预设")).font(section_title_font()));
-            ui.label(crate::i18n::t("预设名称"));
+            ui.label(RichText::new(crate::i18n::t("Save to New Preset")).font(section_title_font()));
+            ui.label(crate::i18n::t("Preset Name"));
             let input=ui.add_sized(vec2(ui.available_width(),28.),TextEdit::singleline(text));
             if *focus {
                 input.request_focus();
@@ -57,9 +57,9 @@ pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Optio
             let valid=!text.trim().is_empty()&&!text.chars().any(char::is_control);
             ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS())).corner_radius(4);
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS())).corner_radius(4);
                 if action_button(ui, confirm, vec2(80., 28.), valid, accent).clicked(){answer=Some(true);}
-                if ui.add_sized(vec2(80.,28.),Button::new(crate::i18n::t("取消"))).clicked(){answer=Some(false);}
+                if ui.add_sized(vec2(80.,28.),Button::new(crate::i18n::t("CANCEL"))).clicked(){answer=Some(false);}
             });
             if valid&&ui.input(|i|i.key_pressed(Key::Enter)){answer=Some(true);}
         });
@@ -72,11 +72,11 @@ pub fn unsaved(ctx: &Context, title: &str) -> Option<Choice> {
         ctx,
         "unsaved",
         title,
-        crate::i18n::t("是否放弃未保存的更改？"),
+        crate::i18n::t("Discard unsaved changes?"),
         [
-            crate::i18n::t("取消"),
-            crate::i18n::t("放弃更改"),
-            crate::i18n::t("保存"),
+            crate::i18n::t("CANCEL"),
+            crate::i18n::t("Discard"),
+            crate::i18n::t("Save"),
         ],
         true,
     )
@@ -168,7 +168,7 @@ pub fn choices(
     choice
 }
 pub fn error(ctx: &Context, message: &str) -> bool {
-    notice(ctx, crate::i18n::t("操作未完成"), message)
+    notice(ctx, crate::i18n::t("Operation Failed"), message)
 }
 
 pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
@@ -218,7 +218,7 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
             let mut button = super::child(ui, rect, "error-acknowledgement");
             let fill = accent(&button);
             let action = Button::new(
-                RichText::new(crate::i18n::t("确定"))
+                RichText::new(crate::i18n::t("OK"))
                     .font(FontId::new(14.0, FontFamily::Name("SectionTitle".into())))
                     .color(CANVAS()),
             ).corner_radius(4);

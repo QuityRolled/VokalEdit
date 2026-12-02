@@ -60,17 +60,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         state.error = None;
     }
     padded(ui, |ui| {
-        ui.weak(crate::i18n::t("当前词典"));
+        ui.weak(crate::i18n::t("Current Dictionary"));
         let mut selected = original.clone();
         crate::ui::theme::dropdown("dictionary-select")
             .width(ui.available_width())
             .selected_text(if original.is_empty() {
-                crate::i18n::t("（继承音轨默认值）")
+                crate::i18n::t("(inherit track defaults)")
             } else {
                 &original
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut selected, String::new(), crate::i18n::t("（继承音轨默认值）"));
+                ui.selectable_value(&mut selected, String::new(), crate::i18n::t("(inherit track defaults)"));
                 for (name, dictionary) in &app.editor.project.dictionaries {
                     ui.selectable_value(&mut selected, name.clone(), name)
                         .on_hover_text(crate::i18n::t(dictionary.language.label()));
@@ -81,18 +81,18 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             app.editor.select_dictionary(&selected);
         }
         pair(ui, |ui, width| {
-            let create = ui.add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("新建…")));
+            let create = ui.add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("New...")));
             Popup::from_toggle_button_response(&create)
                 .width(240.0)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
                 .show(|ui| {
                     ui.spacing_mut().item_spacing.y = 10.0;
-                    ui.label(crate::i18n::t("新建发音词典"));
+                    ui.label(crate::i18n::t("New Pronunciation Dictionary"));
                     field(ui, &mut state.new_name);
                     let options: Vec<_> =
                         Language::ALL.into_iter().map(|l| (l, crate::i18n::t(l.label()))).collect();
                     combo(ui, "dictionary-language", &mut state.language, &options);
-                    if ui.button(crate::i18n::t("创建")).clicked() {
+                    if ui.button(crate::i18n::t("Create")).clicked() {
                         app.commit_lyric();
                         match app
                             .editor
@@ -113,7 +113,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             if ui
                 .add_enabled(
                     !name.is_empty(),
-                    Button::new(crate::i18n::t("移除")).min_size(vec2(width, 28.0)),
+                    Button::new(crate::i18n::t("Remove")).min_size(vec2(width, 28.0)),
                 )
                 .clicked()
             {
@@ -130,9 +130,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
     padded(ui, |ui| {
         let dictionary = app.editor.project.dictionaries.get(&name).cloned();
         ui.add_enabled_ui(dictionary.is_some(), |ui| {
-            ui.weak(crate::i18n::t("字词"));
+            ui.weak(crate::i18n::t("Word"));
             field(ui, &mut state.word);
-            ui.weak(crate::i18n::t("音素"));
+            ui.weak(crate::i18n::t("Phonemes"));
             let output = TextEdit::singleline(&mut state.phones)
                 .id(ui.id().with("dictionary-phonemes"))
                 .desired_width(ui.available_width()).show(ui);
@@ -158,7 +158,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                     .clicked()
                 {
                     app.commit_lyric();
-                    state.error = language.ok_or_else(|| "未设置音素语言".to_owned())
+                    state.error = language.ok_or_else(|| "No phoneme language selected".to_owned())
                         .and_then(|language| crate::ui::phoneme_candidates::validate_text(
                             app, ui.ctx(), language, &state.phones, state.xsampa))
                         .and_then(|()| app.editor.set_dictionary_entry(
@@ -168,7 +168,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                     .as_ref()
                     .is_some_and(|dict| dict.entries.contains_key(state.word.trim()));
                 if ui
-                    .add_enabled(exists, Button::new(crate::i18n::t("移除")).min_size(vec2(width, 28.0)))
+                    .add_enabled(exists, Button::new(crate::i18n::t("Remove")).min_size(vec2(width, 28.0)))
                     .clicked()
                 {
                     app.commit_lyric();
@@ -198,9 +198,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
                 ui.horizontal(|ui| {
                     ui.add_sized(
                         vec2(half, 24.0),
-                        Label::new(RichText::new(crate::i18n::t("字词")).color(MUTED())),
+                        Label::new(RichText::new(crate::i18n::t("Word")).color(MUTED())),
                     );
-                    ui.add_sized(vec2(phone_width,24.0),Label::new(crate::i18n::t("发音")));
+                    ui.add_sized(vec2(phone_width,24.0),Label::new(crate::i18n::t("Pronun.")));
                     ui.weak(crate::i18n::t("Phoneset"));
                 });
                 ScrollArea::vertical()

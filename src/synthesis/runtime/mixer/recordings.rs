@@ -40,7 +40,7 @@ pub(crate) fn recordings(
             let (left, right) = controls.gains(asset.audio.layout());
             let gains = [left as f32, right as f32];
             if gains.iter().any(|gain| !gain.is_finite()) {
-                return Err(format!("音轨 {} 的音量超出有效范围", track.name));
+                return Err(format!("Track {} volume is out of range", track.name));
             }
             mix.layers.push(AudioLayer {
                 track_id: track.id,

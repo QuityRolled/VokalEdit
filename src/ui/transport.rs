@@ -33,29 +33,29 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 } else {
                     Icon::Play
                 },
-                crate::i18n::t("播放 / 暂停（Space）"),
+                crate::i18n::t("Play / Pause (Space)"),
             ))
             .clicked()
         {
             transport.toggle();
         }
         if ui
-            .add(button(Icon::Stop, crate::i18n::t("停止（Ctrl+Space）")))
+            .add(button(Icon::Stop, crate::i18n::t("Stop (Ctrl+Space)")))
             .on_hover_text(crate::ui::chrome::shortcut_text("Ctrl+Space"))
             .clicked()
         {
             transport.stop();
         }
-        ui.add_enabled(false, button(Icon::Record, crate::i18n::t("录制（尚未接入）")));
-        if ui.add(button(Icon::Rewind, crate::i18n::t("跳到开头"))).clicked() {
+        ui.add_enabled(false, button(Icon::Record, crate::i18n::t("Record (not implemented)")));
+        if ui.add(button(Icon::Rewind, crate::i18n::t("Seek to the Beginning"))).clicked() {
             transport.position = 0;
         }
-        if ui.add(button(Icon::Forward, crate::i18n::t("跳到结尾"))).clicked() {
+        if ui.add(button(Icon::Forward, crate::i18n::t("Seek to the End"))).clicked() {
             transport.position = app.editor.project.end();
         }
         if ui
             .add(
-                button(Icon::Loop, crate::i18n::t("显示循环标记 / 循环播放"))
+                button(Icon::Loop, crate::i18n::t("Show Loop Markers / Loop Playback"))
                     .selected(transport.looping)
                     .background(BACKGROUND()),
             )
@@ -74,7 +74,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             &format!("{}/{}", meter.numerator, meter.denominator),
             46.0,
         )
-        .on_hover_text(crate::i18n::t("编辑当前拍号"))
+        .on_hover_text(crate::i18n::t("Edit Current Time Signature"))
         .clicked()
         {
             super::time_edit::open(app, super::time_edit::Target::Meter(meter_index));
@@ -87,7 +87,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             &format!("{:.2}", app.editor.project.time.bpm_at(position)),
             super::tempo_input::WIDTH,
         )
-        .on_hover_text(crate::i18n::t("编辑当前曲速"))
+        .on_hover_text(crate::i18n::t("Edit Current Tempo"))
         .clicked()
         {
             super::tempo_input::open(app, position, ui.ctx());
@@ -97,7 +97,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if toggle::show(
             ui,
             Icon::Metronome,
-            crate::i18n::t("节拍器"),
+            crate::i18n::t("Metronome"),
             metronome,
             38.0,
             21.0,
@@ -123,7 +123,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         if toggle::show(
             ui,
             Icon::Return,
-            crate::i18n::t("暂停播放时返回起播位置"),
+            crate::i18n::t("Return to Playback Start on Pause"),
             app.editor.transport.return_on_pause,
             34.0,
             20.0,

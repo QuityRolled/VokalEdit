@@ -15,21 +15,21 @@ fn path() -> Result<PathBuf, String> {
     let root: Option<PathBuf> = None;
     root.filter(|p| p.is_absolute())
         .map(|p| p.join("Dreamtonics/shared/clipboard"))
-        .ok_or_else(|| "剪贴板目录不可用。".into())
+        .ok_or_else(|| "Clipboard directory is unavailable.".into())
 }
 pub(super) fn read() -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    let file = fs::File::open(path()?).map_err(|_| "剪贴板数据不可用。")?;
+    let file = fs::File::open(path()?).map_err(|_| "Clipboard data is unavailable.")?;
     file.take(super::MAX_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "剪贴板数据不可用。")?;
+        .map_err(|_| "Clipboard data is unavailable.")?;
     if bytes.len() as u64 > super::MAX_BYTES {
-        return Err("剪贴板数据过大。".into());
+        return Err("Clipboard data is too large.".into());
     }
     Ok(bytes)
 }
 pub(super) fn write(bytes: &[u8]) -> Result<(), String> {
     let path = path()?;
-    fs::create_dir_all(path.parent().unwrap()).map_err(|_| "剪贴板目录不可用。")?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|_| "Clipboard directory is unavailable.")?;
     crate::storage::atomic_write(&path, bytes)
 }

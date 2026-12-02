@@ -58,7 +58,7 @@ pub(super) fn menu(
     state: &mut State,
     current: bool,
 ) {
-    crate::ui::resource_manager::more(ui, crate::i18n::t("更多声库操作"), |ui| {
+    crate::ui::resource_manager::more(ui, crate::i18n::t("More Voice Actions"), |ui| {
         crate::ui::resource_manager::details_action(ui, &mut state.expanded, &entry.database_id);
         if !matches!(
             app.synthesis.voice_state(&entry.selection()),
@@ -70,14 +70,14 @@ pub(super) fn menu(
                         app.synthesis.voice_state(&entry.selection()),
                         VoiceState::Loading
                     ),
-                    Button::new(crate::i18n::t("重新加载")),
+                    Button::new(crate::i18n::t("Reload")),
                 )
                 .clicked()
             {
                 app.synthesis.reload_voice(&entry.selection());
                 ui.close();
             }
-            if current && ui.button(crate::i18n::t("取消当前音轨歌声")).clicked() {
+            if current && ui.button(crate::i18n::t("Unload Current Track Voice")).clicked() {
                 app.unload_voice();
                 ui.close();
             }

@@ -70,7 +70,7 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             app.editor.selected_groups.clear();
         }
         response.context_menu(|ui| {
-            if ui.button(crate::i18n::t("插入新的音符组")).clicked() {
+            if ui.button(crate::i18n::t("Insert New Group")).clicked() {
                 let at = ui
                     .ctx()
                     .data(|d| d.get_temp::<i64>(context_id))
@@ -81,7 +81,7 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             }
             ui.separator();
             let enabled=rynthv::clipboard::can_paste_groups() && !app.editor.is_editing();
-            for (label,linked) in [("粘贴",false),("作为链接音符组粘贴",true)] {
+            for (label,linked) in [("Paste",false),("Paste as Linked Groups",true)] {
                 if ui.add_enabled(enabled,Button::new(crate::i18n::t(label))).clicked(){
                     let at=ui.ctx().data(|d|d.get_temp::<i64>(context_id)).unwrap_or(0);
                     super::chrome::edit::request_group_paste(app,ui.ctx(),track.id,at,linked);ui.close();
@@ -218,7 +218,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             Sense::click()
         },
     );
-    if missing {response.clone().on_hover_text(crate::i18n::t("未安装"));}
+    if missing {response.clone().on_hover_text(crate::i18n::t("NOT INSTALLED"));}
     let split_context_id = Id::new(("group-split-position", reference.id));
     if response.clicked() || response.secondary_clicked() {
         app.commit_lyric();

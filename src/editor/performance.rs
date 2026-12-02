@@ -82,7 +82,7 @@ impl Editor {
         if notes.is_empty() {
             return false;
         }
-        self.begin("切换音符模式");
+        self.begin("Change Note Mode");
         if let Some(group) = self.project.group_mut(&group) {
             for note in &mut group.notes {
                 if notes.contains(&note.id) {
@@ -113,13 +113,13 @@ impl Editor {
             return false;
         }
         self.begin(match parameter {
-            PerformanceParameter::Expression => "调整音符演绎",
-            PerformanceParameter::Vibrato => "调整颤音调制",
-            PerformanceParameter::RapTone => "调整说唱音调",
-            PerformanceParameter::RapIntonation => "调整说唱语调",
-            PerformanceParameter::ChoirOnset => "调整合唱音符开头扩散",
-            PerformanceParameter::ChoirTail => "调整合唱乐句结尾扩散",
-            PerformanceParameter::ChoirPitch => "调整合唱音高扩散",
+            PerformanceParameter::Expression => "Adjust Note Expression",
+            PerformanceParameter::Vibrato => "Adjust Vibrato Modulation",
+            PerformanceParameter::RapTone => "Adjust Rap Pitch",
+            PerformanceParameter::RapIntonation => "Adjust Rap Intonation",
+            PerformanceParameter::ChoirOnset => "Adjust Choir Note Onset Spread",
+            PerformanceParameter::ChoirTail => "Adjust Choir Phrase Tail Spread",
+            PerformanceParameter::ChoirPitch => "Adjust Choir Pitch Spread",
         });
         self.performance_edit = Some(PerformanceEdit {
             parameter,

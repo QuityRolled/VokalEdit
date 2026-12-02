@@ -26,46 +26,46 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         let is_track=reference==track.main_ref.id;
         if !is_track {
             let mut inherit=controls.growl.is_none();
-            if ui.checkbox(&mut inherit,crate::i18n::t("继承轨道嘶吼设置")).changed() {
+            if ui.checkbox(&mut inherit,crate::i18n::t("Inherit track growl settings")).changed() {
                 controls.growl=if inherit {None}else{Some(global)};
             }
         }
         let mut value=controls.growl.unwrap_or(global);
         let defaults=if is_track {crate::synthesis::experiments::GrowlControls::default()}else{global};
         ui.add_enabled_ui(is_track || controls.growl.is_some(),|ui| {
-            ui.label(crate::i18n::t("嘶吼幅度"));
+            ui.label(crate::i18n::t("Growl Amplitude"));
             let amplitude=slider::value(ui,"growl-amplitude",&mut value.amplitude,0.,1.,defaults.amplitude,0.01,"");
-            ui.label(crate::i18n::t("嘶吼频率"));
+            ui.label(crate::i18n::t("Growl Frequency"));
             let frequency=slider::value(ui,"growl-frequency",&mut value.frequency,30.,90.,defaults.frequency,0.1," Hz");
             if amplitude.changed() || frequency.changed() {controls.growl=Some(value);}
         });
         ui.separator();
     }
     if settings.random_styles && has_styles {
-        ui.checkbox(&mut controls.random_enabled,crate::i18n::t("随机唱法混合"));
+        ui.checkbox(&mut controls.random_enabled,crate::i18n::t("Random declared-mode blend"));
         if controls.random_enabled {
-            ui.label(crate::i18n::t("随机种子"));
+            ui.label(crate::i18n::t("Random blend seed"));
             ui.horizontal_wrapped(|ui| {
                 ui.add(DragValue::new(&mut controls.random_seed).range(0..=i32::MAX as u32));
-                if ui.button(crate::i18n::t("重新随机")).clicked() {controls.random_seed=(uuid::Uuid::new_v4().as_u128() as u32)&0x7fff_ffff;}
+                if ui.button(crate::i18n::t("Randomize")).clicked() {controls.random_seed=(uuid::Uuid::new_v4().as_u128() as u32)&0x7fff_ffff;}
             });
-            ui.label(crate::i18n::t("混合量"));
+            ui.label(crate::i18n::t("Random blend amount (%)"));
             slider::value(ui,"random-amount",&mut controls.random_amount,0.,300.,ExperimentControls::default().random_amount,1.,"%");
-            if settings.negative_styles {ui.checkbox(&mut controls.random_signed,crate::i18n::t("随机混合允许负唱法"));}
+            if settings.negative_styles {ui.checkbox(&mut controls.random_signed,crate::i18n::t("Random blend may use negative modes"));}
             ui.horizontal_wrapped(|ui| {
-                for (i,label) in ["音高","音色","发音"].into_iter().enumerate() {if modern || i==1 {ui.checkbox(&mut controls.random_lanes[i],crate::i18n::t(label));}}
+                for (i,label) in ["Pitch","Timbre","Pronun."].into_iter().enumerate() {if modern || i==1 {ui.checkbox(&mut controls.random_lanes[i],crate::i18n::t(label));}}
             });
         }
     }
     if settings.voice_blending {
         if settings.random_styles {ui.separator();}
-        ui.label(crate::i18n::t("多歌声混合"));
+        ui.label(crate::i18n::t("Voice blending"));
         if settings.random_voices {
             ui.checkbox(&mut controls.random_voice_enabled,crate::i18n::t("Random voice blend"));
             if controls.random_voice_enabled {
                 ui.horizontal(|ui| {
                     ui.add(DragValue::new(&mut controls.random_voice_seed).range(0..=i32::MAX as u32));
-                    if ui.button(crate::i18n::t("重新随机")).clicked() {controls.random_voice_seed=(uuid::Uuid::new_v4().as_u128() as u32)&0x7fff_ffff;}
+                    if ui.button(crate::i18n::t("Randomize")).clicked() {controls.random_voice_seed=(uuid::Uuid::new_v4().as_u128() as u32)&0x7fff_ffff;}
                 });
                 slider::value(ui,"random-voice-amount",&mut controls.random_voice_amount,0.,1.,ExperimentControls::default().random_voice_amount,0.01,"");
             }
@@ -74,9 +74,9 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         let has_vectors=app.voice_inventory().and_then(|v|v.configuration.as_ref()).is_some_and(|c|c.family!=crate::synthesis::voice::VoiceFamily::Sv2);
         let mut domain=if has_vectors && settings.dds_controls && controls.dds.speaker_vectors {2}else{controls.acoustic_blend as u8};
         let old_domain=domain;
-        crate::ui::theme::dropdown(("blend-domain",reference)).selected_text(crate::i18n::t(match domain {2=>"Speaker vectors",1=>"声学特征",_=>"渲染后的歌声"})).show_ui(ui,|ui| {
-            ui.selectable_value(&mut domain,0,crate::i18n::t("渲染后的歌声"));
-            ui.selectable_value(&mut domain,1,crate::i18n::t("声学特征"));
+        crate::ui::theme::dropdown(("blend-domain",reference)).selected_text(crate::i18n::t(match domain {2=>"Speaker vectors",1=>"Acoustic features (primary timing and pitch)",_=>"Rendered voices (independent timing and pitch)"})).show_ui(ui,|ui| {
+            ui.selectable_value(&mut domain,0,crate::i18n::t("Rendered voices (independent timing and pitch)"));
+            ui.selectable_value(&mut domain,1,crate::i18n::t("Acoustic features (primary timing and pitch)"));
             if has_vectors && settings.dds_controls {ui.selectable_value(&mut domain,2,crate::i18n::t("Speaker vectors"));}
         });
         if domain!=old_domain {controls.dds.speaker_vectors=domain==2;controls.acoustic_blend=domain!=0;}
@@ -93,17 +93,17 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                     if let Some((_,_,path))=catalog.iter().find(|(key,_,_)|key==&target.voice) {response.on_hover_text(path);}
                     if ui.small_button("×").clicked() {remove=Some(index);}
                 });
-                ui.label(crate::i18n::t("混合比例"));
+                ui.label(crate::i18n::t("Mix ratio"));
                 ui.add_enabled_ui(!(settings.random_voices && controls.random_voice_enabled),|ui| slider::value(ui,"blend-weight",&mut target.weight,0.,1.,0.,0.01,""));
                 if !controls.acoustic_blend {
-                    ui.label(crate::i18n::t("和声移调"));
-                    ui.add(DragValue::new(&mut target.transpose).range(-24..=24).suffix(crate::i18n::t("半音")));
+                    ui.label(crate::i18n::t("Harmony transposition (semitones; rendered blend)"));
+                    ui.add(DragValue::new(&mut target.transpose).range(-24..=24).suffix(crate::i18n::t("semitones")));
                 }
-                ui.checkbox(&mut target.inherit_modes,crate::i18n::t("应用同名唱法"));
+                ui.checkbox(&mut target.inherit_modes,crate::i18n::t("Apply primary mode names to target"));
                 if let Some(config)=app.synthesis.inventory(&target.voice).and_then(|v|v.configuration.as_ref()) {
                     if !config.speakers.is_empty() {
-                        crate::ui::theme::dropdown("blend-member").selected_text(target.speaker_id.and_then(|id|config.speakers.iter().find(|m|m.id==id as usize)).map_or(crate::i18n::t("默认合唱成员"),|m|m.name.as_str())).show_ui(ui,|ui| {
-                            ui.selectable_value(&mut target.speaker_id,None,crate::i18n::t("默认合唱成员"));
+                        crate::ui::theme::dropdown("blend-member").selected_text(target.speaker_id.and_then(|id|config.speakers.iter().find(|m|m.id==id as usize)).map_or(crate::i18n::t("Default choir member"),|m|m.name.as_str())).show_ui(ui,|ui| {
+                            ui.selectable_value(&mut target.speaker_id,None,crate::i18n::t("Default choir member"));
                             for member in &config.speakers {ui.selectable_value(&mut target.speaker_id,Some(member.id as i32),format!("{} · {}",member.name,member.part));}
                         });
                     }
@@ -112,7 +112,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         }
         if let Some(index)=remove {controls.voices.remove(index);}
         if controls.voices.len()<3 {
-            crate::ui::theme::dropdown(("add-blend",reference)).selected_text(crate::i18n::t("添加歌声…")).show_ui(ui,|ui| {
+            crate::ui::theme::dropdown(("add-blend",reference)).selected_text(crate::i18n::t("Add voice…")).show_ui(ui,|ui| {
                 for (voice,label,path) in &catalog {
                     if !controls.voices.iter().any(|t|&t.voice==voice) && ui.selectable_label(false,label).on_hover_text(path).clicked() {
                         controls.voices.push(BlendTarget{voice:voice.clone(),weight:0.0,transpose:0,inherit_modes:false,speaker_id:None});ui.close();
@@ -123,13 +123,13 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
     }
     if settings.component_effects {
         ui.separator();
-        ui.label(crate::i18n::t("谐波增益"));
+        ui.label(crate::i18n::t("Harmonic gain (dB)"));
         slider::value(ui,"harmonic-gain",&mut controls.harmonic_gain,-24.,24.,ExperimentControls::default().harmonic_gain,0.1," dB");
-        ui.label(crate::i18n::t("气声增益"));
+        ui.label(crate::i18n::t("Aspiration gain (dB)"));
         slider::value(ui,"aspiration-gain",&mut controls.aspiration_gain,-24.,24.,ExperimentControls::default().aspiration_gain,0.1," dB");
-        ui.label(crate::i18n::t("环形调制深度"));
+        ui.label(crate::i18n::t("Harmonic ring modulation depth"));
         slider::value(ui,"ring-depth",&mut controls.ring_depth,0.,1.,ExperimentControls::default().ring_depth,0.01,"");
-        ui.label(crate::i18n::t("环形调制频率"));
+        ui.label(crate::i18n::t("Harmonic ring modulation frequency (Hz)"));
         slider::value(ui,"ring-frequency",&mut controls.ring_frequency,20.,150.,ExperimentControls::default().ring_frequency,0.1," Hz");
     }
     if controls!=original {

@@ -62,11 +62,11 @@ pub fn parse_identity(text: &str) -> Result<u64> {
         })
     {
         return Err(VoiceError::new(
-            "模型 identity 必须是完整的无符号 64 位整数，支持十进制或 0x 开头的十六进制。",
+            "Model identity must be an exact unsigned 64-bit integer in decimal or 0x-prefixed hexadecimal.",
         ));
     }
     u64::from_str_radix(digits, radix)
-        .map_err(|_| VoiceError::new("模型 identity 超出无符号 64 位整数范围。"))
+        .map_err(|_| VoiceError::new("Model identity exceeds the unsigned 64-bit range."))
 }
 
 pub fn parse_session_key(text: &str) -> Result<u64> {
@@ -74,9 +74,9 @@ pub fn parse_session_key(text: &str) -> Result<u64> {
     let (digits, radix) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"))
         .map_or((text, 10), |digits| (digits, 16));
     if digits.is_empty() || !digits.bytes().all(|b| if radix == 16 {b.is_ascii_hexdigit()} else {b.is_ascii_digit()}) {
-        return Err(VoiceError::new("session 解密密钥必须是完整的无符号 64 位整数，支持十进制或 0x 十六进制。"));
+        return Err(VoiceError::new("The session decryption key must be an exact unsigned 64-bit integer in decimal or 0x-prefixed hexadecimal."));
     }
-    u64::from_str_radix(digits, radix).map_err(|_| VoiceError::new("session 解密密钥超出无符号 64 位整数范围。"))
+    u64::from_str_radix(digits, radix).map_err(|_| VoiceError::new("The session decryption key exceeds the unsigned 64-bit range."))
 }
 
 fn validate_voice_name(voice_name: &str) -> Result<()> {

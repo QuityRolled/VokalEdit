@@ -306,7 +306,7 @@ impl Track {
         let main_group = Group::new("main");
         Self {
             id: new_id(),
-            name: format!("{} {}", crate::i18n::t("未命名音轨"), index + 1),
+            name: format!("{} {}", crate::i18n::t("Unnamed Track"), index + 1),
             disp_color: TrackColor::default(),
             disp_order: index as i32,
             main_ref: GroupRef::new(&main_group, -1),
@@ -376,7 +376,7 @@ impl Default for Project {
             render_config: BTreeMap::from([
                 ("destination".into(), json!("./")),
                 ("audioFormat".into(), json!("wav")),
-                ("filename".into(), json!(crate::i18n::t("未命名"))),
+                ("filename".into(), json!(crate::i18n::t("untitled"))),
                 ("numChannels".into(), json!(1)),
                 ("aspirationFormat".into(), json!("noAspiration")),
                 ("bitDepth".into(), json!(16)),

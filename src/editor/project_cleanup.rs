@@ -161,7 +161,7 @@ impl Editor {
             return false;
         }
         let target_duration = next_onset - note.onset;
-        self.begin(crate::i18n::t("移除音符间停顿"));
+        self.begin(crate::i18n::t("Remove Pause Between Notes"));
         let mut updated = false;
         if let Some(group) = self.project.group_mut(&group_id)
             && let Some(note) = group.notes.iter_mut().find(|note| note.id == prev_note_id)

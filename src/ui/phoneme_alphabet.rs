@@ -28,7 +28,7 @@ pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
     let previous_legacy = source.extensions.get("rynthvLegacyPhonemes").and_then(serde_json::Value::as_str)==Some(source.phonemes.as_str());
     let previous=alphabet(&source.lyrics,&source.phonemes,&source.attributes,source_dictionary,language,previous_legacy);
     if previous==xsampa {return Ok(token.to_owned());}
-    let language=language.ok_or_else(||"未设置音素语言".to_owned())?;
+    let language=language.ok_or_else(||"No phoneme language selected".to_owned())?;
     let (path,format)=super::phoneme_candidates::resources(app)?;
     crate::model::PhonemeCatalog::cached(&path,format)?.convert(language,token,xsampa)
 }

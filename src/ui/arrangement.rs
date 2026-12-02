@@ -48,7 +48,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     } else {
                         Icon::ChevronDown
                     },
-                    crate::i18n::t("展开 / 折叠编排"),
+                    crate::i18n::t("Expand / Collapse Arrangement"),
                 )
                 .size(vec2(12.0, 24.0))
                 .icon_size(12.0),
@@ -57,17 +57,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         {
             app.view.arrangement_collapsed = !app.view.arrangement_collapsed;
         }
-        super::section_title(ui, crate::i18n::t("编排"), DragPayload::Arrangement);
+        super::section_title(ui, crate::i18n::t("Arrangement"), DragPayload::Arrangement);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let create = ui.add(
-                IconButton::new(Icon::Plus, crate::i18n::t("创建音轨"))
+                IconButton::new(Icon::Plus, crate::i18n::t("Create Track"))
                     .size(vec2(23.0, 24.0))
                     .icon_size(17.0),
             );
             Popup::menu(&create).show(|ui| super::instrumental::create_menu(app, ui));
             if ui
                 .add(
-                    IconButton::new(Icon::TempoTracks, crate::i18n::t("显示 / 隐藏曲速和拍号轨"))
+                    IconButton::new(Icon::TempoTracks, crate::i18n::t("Show / Hide Tempo and Time Signature Tracks"))
                         .size(vec2(24.0, 24.0))
                         .icon_size(17.0)
                         .selected(app.show_time_tracks)
@@ -182,7 +182,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     );
     if app.show_time_tracks {
         let time_rect = Rect::from_min_size(body.min, vec2(body.width(), time_height)).intersect(body);
-        for (index, text) in [crate::i18n::t("拍号"), crate::i18n::t("曲速")].into_iter().enumerate() {
+        for (index, text) in [crate::i18n::t("Signature"), crate::i18n::t("Tempo")].into_iter().enumerate() {
             let y = header.bottom() + index as f32 * 28.0;
             let row_band = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 28.0));
             // Layer-aware, so a popup over the row (e.g. a dropdown option) does not highlight it.

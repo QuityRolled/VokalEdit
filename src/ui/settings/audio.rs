@@ -56,7 +56,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             " dB",
         );
     });
-    section(ui, crate::i18n::t("音频输出"));
+    section(ui, crate::i18n::t("Audio Output"));
     host_row(ui, audio, &devices);
     device_row(ui, audio, &devices);
     rate_row(ui, audio, &devices);
@@ -78,7 +78,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         app.synthesis.configure_output(&app.preferences.audio);
     }
 
-    section(ui, crate::i18n::t("MIDI 输入"));
+    section(ui, crate::i18n::t("MIDI Input"));
     let midi_before = app.preferences.midi_input.clone();
     midi_row(ui, &mut app.preferences.midi_input, &devices);
     if app.preferences.midi_input != midi_before {
@@ -133,10 +133,10 @@ fn host_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
 }
 
 fn device_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
-    row(ui, crate::i18n::t("输出设备"), |ui| {
+    row(ui, crate::i18n::t("Output Device"), |ui| {
         let outputs = devices.outputs.as_deref().unwrap_or_default();
         let selected = if audio.device.is_empty() {
-            crate::i18n::t("系统默认输出设备").to_owned()
+            crate::i18n::t("System Default Output Device").to_owned()
         } else {
             outputs
                 .iter()
@@ -149,7 +149,7 @@ fn device_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
             .selected_text(selected)
             .truncate()
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut audio.device, String::new(), crate::i18n::t("系统默认输出设备"));
+                ui.selectable_value(&mut audio.device, String::new(), crate::i18n::t("System Default Output Device"));
                 for device in outputs {
                     ui.selectable_value(&mut audio.device, device.id.clone(), &device.name);
                 }
@@ -196,10 +196,10 @@ fn buffer_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
 }
 
 fn midi_row(ui: &mut Ui, input: &mut String, devices: &Devices) {
-    row(ui, crate::i18n::t("输入设备"), |ui| {
+    row(ui, crate::i18n::t("Input Device"), |ui| {
         let ports = devices.midi.as_deref().unwrap_or_default();
         let selected = if input.is_empty() {
-            crate::i18n::t("未启用").to_owned()
+            crate::i18n::t("Disabled").to_owned()
         } else if ports.contains(input) {
             input.clone()
         } else {
@@ -210,7 +210,7 @@ fn midi_row(ui: &mut Ui, input: &mut String, devices: &Devices) {
             .selected_text(selected)
             .truncate()
             .show_ui(ui, |ui| {
-                ui.selectable_value(input, String::new(), crate::i18n::t("未启用"));
+                ui.selectable_value(input, String::new(), crate::i18n::t("Disabled"));
                 for port in ports {
                     ui.selectable_value(input, port.clone(), port);
                 }

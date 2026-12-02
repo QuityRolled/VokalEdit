@@ -30,10 +30,10 @@ pub struct Content {
 impl Content {
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() as u64 > super::MAX_BYTES {
-            return Err("剪贴板数据过大。".into());
+            return Err("Clipboard data is too large.".into());
         }
         let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-        let value: Self = serde_json::from_slice(bytes).map_err(|_| "剪贴板数据无效。")?;
+        let value: Self = serde_json::from_slice(bytes).map_err(|_| "Invalid clipboard data.")?;
         value.validate()?;
         Ok(value)
     }
@@ -55,7 +55,7 @@ impl Content {
                 && self.parameters.values().all(|c| c.points.is_empty())
                 && self.pitch_controls.is_empty()
         {
-            return Err("剪贴板数据无效。".into());
+            return Err("Invalid clipboard data.".into());
         }
         for note in self
             .notes
@@ -66,7 +66,7 @@ impl Content {
                 || !(0..=127).contains(&note.pitch)
                 || note.onset.checked_add(note.duration).is_none()
             {
-                return Err("音符剪贴板包含无效的起始时间或时长。".into());
+                return Err("The note clipboard contains invalid onset or duration values.".into());
             }
             NotePerformance::from_note(note)?;
             TakeSet::from_extra(&note.extra)?;
@@ -86,7 +86,7 @@ impl Content {
             match control {
                 PitchControl::Point(p) if p.valid() => {}
                 PitchControl::Curve(c) if c.valid() => {}
-                _ => return Err("剪贴板音高控制点无效。".into()),
+                _ => return Err("Invalid clipboard pitch controls.".into()),
             }
         }
         // Clipboard groups and references are paired by position.

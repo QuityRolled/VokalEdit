@@ -50,11 +50,11 @@ impl Pending{
                     let count=if yes_no{3.}else if self.form.buttons=="Ok"{1.}else{2.};
                     let width=(ui.available_width()-8.*(count-1.))/count;
                     ui.spacing_mut().item_spacing.x=8.;
-                    let label=crate::i18n::t(if yes_no{"Yes"}else{"确定"});
+                    let label=crate::i18n::t(if yes_no{"Yes"}else{"OK"});
                     let confirm=Button::new(RichText::new(label).color(theme::CANVAS()));
                     if crate::ui::prompt::action_button(ui,confirm,vec2(width,32.),true,theme::accent(ui)).clicked(){choice=Some(if yes_no{"Yes"}else{"Ok"});}
                     if yes_no&&ui.add_sized(vec2(width,32.),Button::new(crate::i18n::t("No"))).clicked(){choice=Some("No");}
-                    if self.form.buttons!="Ok"&&ui.add_sized(vec2(width,32.),Button::new(crate::i18n::t("取消"))).clicked(){choice=Some("Cancel");}
+                    if self.form.buttons!="Ok"&&ui.add_sized(vec2(width,32.),Button::new(crate::i18n::t("CANCEL"))).clicked(){choice=Some("Cancel");}
                 });
             });
         if response.is_top_modal&&!response.any_popup_open&&choice.is_none(){

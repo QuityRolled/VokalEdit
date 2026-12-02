@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 const MAX_TOTAL_TRACKS: usize = 1024;
 const TRACK_LIMIT_ERROR: &str =
-    "导入后最多支持 1024 条音轨（含重叠音符拆分的声部），请减少所选音轨或拆分 MIDI 文件";
+    "Importing would exceed 1024 tracks, including parts split from overlapping notes. Select fewer tracks or split the MIDI file.";
 
 pub(super) struct ImportPlan {
     pub lanes: Vec<Lane>,
@@ -38,7 +38,7 @@ impl ImportPlan {
         project: &Project,
     ) -> Result<Self, String> {
         if selected.is_empty() {
-            return Err("请选择至少一条包含音符的 MIDI 音轨".into());
+            return Err("Select at least one MIDI track containing notes".into());
         }
         if kinds.len() != midi.tracks.len() {
             return Err("MIDI track types do not match the imported tracks".into());
@@ -57,7 +57,7 @@ impl ImportPlan {
             let track = midi
                 .tracks
                 .get(index)
-                .ok_or("所选 MIDI 音轨不存在，请重新打开导入窗口")?;
+                .ok_or("The selected MIDI track no longer exists; reopen the import window")?;
             if track.notes.is_empty() {
                 continue;
             }
@@ -92,13 +92,13 @@ impl ImportPlan {
             summary.split_tracks += lanes.len() - 1;
             let polyphonic = lanes.len() > 1;
             let name = if track.name.trim().is_empty() {
-                crate::lformat!("MIDI 音轨 {}", track.source_index + 1)
+                crate::lformat!("MIDI Track {}", track.source_index + 1)
             } else {
                 track.name.trim().to_owned()
             };
             for (index, mut lane) in lanes.into_iter().enumerate() {
                 let name = if polyphonic {
-                    crate::lformat!("{name} · 声部 {}", index + 1)
+                    crate::lformat!("{name} · Part {}", index + 1)
                 } else {
                     name.clone()
                 };
@@ -107,7 +107,7 @@ impl ImportPlan {
             }
         }
         if planned.is_empty() {
-            return Err("所选 MIDI 音轨没有可导入的音符".into());
+            return Err("The selected MIDI tracks contain no notes to import".into());
         }
         summary.tracks = planned.len();
 
@@ -122,7 +122,7 @@ fn validate(note: &MidiNote) -> Result<i64, String> {
     note.onset
         .checked_add(note.duration)
         .filter(|_| note.onset >= 0 && note.duration > 0 && (0..=127).contains(&note.pitch))
-        .ok_or_else(|| "MIDI 音符的时间或音高超出支持范围".into())
+        .ok_or_else(|| "MIDI note timing or pitch is out of range".into())
 }
 
 fn partition(notes: &[MidiNote], budget: usize) -> Result<Vec<PlannedLane<'_>>, String> {

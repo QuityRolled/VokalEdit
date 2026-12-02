@@ -29,7 +29,7 @@ pub fn show(app: &mut App, ui: &mut Ui, track: &Track) {
         }
     }
     ui.separator();
-    if ui.button(crate::i18n::t("重命名音轨…")).clicked() {
+    if ui.button(crate::i18n::t("Rename Track...")).clicked() {
         app.rename = Some(ui::rename::Rename::track(track.id, &track.name));
         ui.close();
     }
@@ -39,8 +39,8 @@ pub fn show(app: &mut App, ui: &mut Ui, track: &Track) {
         return;
     };
     for (enabled, direction, label) in [
-        (index > 0, -1, "上移音轨"),
-        (index + 1 < app.editor.project.tracks.len(), 1, "下移音轨"),
+        (index > 0, -1, "Move Track Up"),
+        (index + 1 < app.editor.project.tracks.len(), 1, "Move Track Down"),
     ] {
         if ui.add_enabled(enabled, Button::new(crate::i18n::t(label))).clicked() {
             app.editor.reorder_track(track.id, direction);
@@ -48,7 +48,7 @@ pub fn show(app: &mut App, ui: &mut Ui, track: &Track) {
         }
     }
     ui.separator();
-    if ui.add_enabled(!app.editor.selected_tracks.is_empty(), Button::new(crate::i18n::t("删除音轨"))).clicked() {
+    if ui.add_enabled(!app.editor.selected_tracks.is_empty(), Button::new(crate::i18n::t("Delete Track"))).clicked() {
         app.commit_lyric();
         app.editor.delete_tracks();
         ui.close();

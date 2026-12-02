@@ -30,40 +30,40 @@ impl PastePlan {
     ) -> Result<Self, String> {
         clipboard.validate()?;
         if at < 0 {
-            return Err("粘贴位置不能早于项目起点。".into());
+            return Err("The paste position cannot precede the project start.".into());
         }
         let track = editor.current_track();
         if track.is_instrumental() {
-            return Err("请先选择歌声音轨再粘贴音符。".into());
+            return Err("Select a vocal track before pasting notes.".into());
         }
         let reference = Self::target_reference(editor, at, duplicate);
         let offset = reference
             .map(|reference| reference.blick_offset)
             .unwrap_or(at);
         let mut notes = clipboard.notes.clone();
-        let origin = clipboard.origin().ok_or("剪贴板数据无效。")?;
+        let origin = clipboard.origin().ok_or("Invalid clipboard data.")?;
         let delta = at
             .checked_sub(offset)
             .and_then(|v| v.checked_sub(origin))
-            .ok_or("粘贴位置超出可用范围。")?;
+            .ok_or("Paste position is out of range.")?;
         let mut end = at;
         for note in &mut notes {
             let global = at
                 .checked_add(
                     note.onset
                         .checked_sub(origin)
-                        .ok_or("粘贴位置超出可用范围。")?,
+                        .ok_or("Paste position is out of range.")?,
                 )
-                .ok_or("粘贴后的音符时间超出可用范围。")?;
+                .ok_or("Pasted note time is out of range.")?;
             let global_end = global
                 .checked_add(note.duration)
-                .ok_or("粘贴后的音符结束时间超出可用范围。")?;
+                .ok_or("Pasted note end time is out of range.")?;
             note.onset = global
                 .checked_sub(offset)
-                .ok_or("粘贴后的组内时间超出可用范围。")?;
+                .ok_or("Pasted group-relative time is out of range.")?;
             note.onset
                 .checked_add(note.duration)
-                .ok_or("粘贴后的组内结束时间超出可用范围。")?;
+                .ok_or("Pasted group-relative end time is out of range.")?;
             note.renew_identity();
             end = end.max(global_end);
         }
@@ -71,7 +71,7 @@ impl PastePlan {
             editor
                 .project
                 .group(&reference.group_id)
-                .ok_or("目标音符组不存在，无法粘贴。")?;
+                .ok_or("The destination note group does not exist; cannot paste.")?;
             Target::Existing {
                 reference: reference.id,
                 group: reference.group_id.clone(),
@@ -91,7 +91,7 @@ impl PastePlan {
             Target::Existing { group, .. } => editor.project.group(group).unwrap().clone(),
             Target::New(value) => value.0.clone(),
         };
-        let minimum = offset.checked_neg().ok_or("粘贴位置超出可用范围。")?;
+        let minimum = offset.checked_neg().ok_or("Paste position is out of range.")?;
         curves::paste(&mut overlay, clipboard, delta, minimum)?;
         Ok(Self {
             track: track.id,

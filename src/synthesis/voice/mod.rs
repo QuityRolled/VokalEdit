@@ -70,7 +70,7 @@ impl VoiceError {
     }
 
     pub(crate) fn decryption_exhausted() -> Self {
-        Self { message: "无法解密所选 session：自动解密方式均未成功。".into(), session_decryption_exhausted: true }
+        Self { message: "Could not decrypt the selected session: all automatic decryption methods failed.".into(), session_decryption_exhausted: true }
     }
 
     pub(crate) fn with_context(mut self, context: &str) -> Self {

@@ -13,11 +13,11 @@ pub(super) fn status(
         VoiceState::Loading => {
             ui.horizontal(|ui| {
                 ui.spinner();
-                weak(ui, crate::i18n::t("正在准备歌声，请稍候…"));
+                weak(ui, crate::i18n::t("Preparing voice; please wait..."));
             });
         }
         VoiceState::Loaded(_) if app.synthesis.voice_error(selection).is_none() => {
-            text(ui, RichText::new(crate::i18n::t("已加载")).color(crate::ui::theme::accent(ui)));
+            text(ui, RichText::new(crate::i18n::t("Loaded")).color(crate::ui::theme::accent(ui)));
         }
         _ => {}
     }
@@ -26,25 +26,25 @@ pub(super) fn status(
         error_label(
             ui,
             if matches!(app.synthesis.voice_state(selection), VoiceState::Failed(_)) {
-                crate::i18n::t("歌声加载失败")
+                crate::i18n::t("Failed to load voice")
             } else {
-                crate::i18n::t("合成环境准备失败")
+                crate::i18n::t("Failed to prepare synthesis")
             },
         );
-        ui.collapsing(crate::i18n::t("查看错误详情"), |ui| {
+        ui.collapsing(crate::i18n::t("Show Error Details"), |ui| {
             error_label(ui, &error)
         });
     }
 }
 
 pub(super) fn diagnostics(app: &App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
-    ui.label(crate::i18n::t("声库目录"))
+    ui.label(crate::i18n::t("Voice Directory"))
         .on_hover_text(entry.directory.display().to_string());
     if let Some(voice) = app.synthesis.inventory(&entry.selection()) {
         weak(
             ui,
             crate::lformat!(
-                "{} 个文件 · {} 个资源 · {} 棵模块树 · {} 个张量",
+                "{} files · {} resources · {} module trees · {} tensors",
                 voice.files.len(),
                 voice.resource_count,
                 voice.graph_count,
@@ -63,14 +63,14 @@ pub(super) fn diagnostics(app: &App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             weak(
                 ui,
                 crate::lformat!(
-                    "已装配 {affine} 个线性层、{unary} 个逐元素模块；{other} 个模块由阶段执行器处理或尚未装配"
+                    "Prepared {affine} linear layers and {unary} elementwise modules; {other} modules use stage executors or are not prepared"
                 ),
             );
         }
         if let Some(elapsed) = app.synthesis.load_elapsed(&entry.selection()) {
             weak(
                 ui,
-                crate::lformat!("加载耗时 {:.2} 秒", elapsed.as_secs_f64()),
+                crate::lformat!("Loaded in {:.2} seconds", elapsed.as_secs_f64()),
             );
         }
     }
@@ -87,7 +87,7 @@ pub(super) fn scan_notices(app: &App, ui: &mut Ui) {
         && !catalog.warnings.is_empty()
     {
         ui.collapsing(
-            crate::lformat!("扫描提示（{}）", catalog.warnings.len()),
+            crate::lformat!("Scan Notices ({})", catalog.warnings.len()),
             |ui| {
                 for warning in &catalog.warnings {
                     weak(ui, warning);

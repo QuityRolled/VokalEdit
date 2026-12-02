@@ -17,10 +17,10 @@ pub(super) fn from_owner(input:&OwnerInput)->Result<BTreeMap<PhoneSource,PhoneCo
     let mut result=BTreeMap::new();
     for note in &input.notes {
         let Some(value)=note.attributes.get("phonemes") else{continue};
-        let rows=value.as_array().ok_or_else(||VoiceError::new("音素属性必须为数组"))?;
+        let rows=value.as_array().ok_or_else(||VoiceError::new("Phoneme attributes must be an array"))?;
         let origin=input.tempo.seconds_at(GlobalBlick(note.onset.0+input.content_offset.0));
         for (phone_index,row) in rows.iter().enumerate() {
-            let object=row.as_object().ok_or_else(||VoiceError::new("音素属性必须为对象"))?;
+            let object=row.as_object().ok_or_else(||VoiceError::new("Phoneme attributes must be an object"))?;
             if let Some(key)=object.keys().find(|k|!matches!(k.as_str(),"leftOffset"|"position"|"activity"|"strength") && !(k.as_str()=="alt" && object[*k].as_i64()==Some(0))) {
                 return Err(VoiceError::new(format!("Unknown phoneme attribute {key}")));
             }

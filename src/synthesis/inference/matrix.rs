@@ -33,7 +33,7 @@ impl fmt::Display for MatrixError {
                 f.write_str("Integer matrix scale must be finite and nonnegative")
             }
             Self::Parallel(message) => f.write_str(message),
-            Self::Cancelled => f.write_str("合成任务已由更新的编辑替代。"),
+            Self::Cancelled => f.write_str("A newer edit superseded this synthesis task."),
         }
     }
 }

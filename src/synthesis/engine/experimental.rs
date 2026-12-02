@@ -69,12 +69,12 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
         for target in &controls.voices {
             if !target.active(&input.automation,input.notes.iter().map(|n|&n.extensions))? {continue;}
             let source=input.experiments.sources.iter().find(|s|s.voice==target.voice)
-                .ok_or_else(||VoiceError::new("混合歌声尚未加载；请检查所选声库版本及其合成上下文。"))?;
-            if source.prepared.family!=voice.family {return Err(VoiceError::new("请在同一代歌声之间混合。"));}
+                .ok_or_else(||VoiceError::new("The blend voice is not loaded; check the selected voicebank revision and its synthesis context."))?;
+            if source.prepared.family!=voice.family {return Err(VoiceError::new("Blend voices from the same generation."));}
             let member_id=target.speaker_id.or_else(||source.prepared.speakers.first().map(|s|s.id as i32));
             let selected=if let Some(id)=member_id {
                 Some(source.prepared.member(source.prepared.speakers.iter().find(|s|s.id==id as usize)
-                    .ok_or_else(||VoiceError::new("找不到所选合唱成员。"))?)?)
+                    .ok_or_else(||VoiceError::new("The selected choir member was not found."))?)?)
             }else{None};
             sources.push((target,source,selected));
         }
@@ -168,7 +168,7 @@ fn mix_rendered(primary:&mut RenderResult,phrase:&PreparedPhrase,input:&OwnerInp
     let first=streams.iter().map(|(p,_)|(p.start_seconds*rate).round() as i64).min().unwrap();
     let end=streams.iter().map(|(p,_)|(p.start_seconds*rate).round() as i64+p.primary.len() as i64).max().unwrap();
     let count=usize::try_from(end-first).map_err(|_|VoiceError::new("Blend timeline overflow"))?;
-    if count>90_000*SAMPLE_RATE as usize/200 {return Err(VoiceError::new("混合片段过长。"));}
+    if count>90_000*SAMPLE_RATE as usize/200 {return Err(VoiceError::new("The blend segment is too long."));}
     let mut result=[vec![0.0;count],vec![0.0;count]];
     for i in 0..count {
         if i%4096==0 {crate::synthesis::execution::checkpoint()?;}

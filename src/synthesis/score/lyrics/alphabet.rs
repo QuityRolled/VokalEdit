@@ -35,7 +35,7 @@ impl LyricFrontend {
         }
         if self.conversion.is_some() {
             self.catalog.system(language, token).ok_or_else(|| {
-                VoiceError::new(format!("{}不支持音素：{token}", language.label()))
+                VoiceError::new(format!("{} does not support phoneme: {token}", language.label()))
             })?;
             return Ok(token.into());
         }
@@ -45,11 +45,11 @@ impl LyricFrontend {
         let entry = self
             .catalog
             .system(language, token)
-            .ok_or_else(|| VoiceError::new(format!("{}不支持音素：{token}", language.label())))?;
+            .ok_or_else(|| VoiceError::new(format!("{} does not support phoneme: {token}", language.label())))?;
         if entry.language.is_none() {
             let resolved = tree.resolve_phone(language.id(), token)?;
             if resolved.used_silence_fallback {
-                return Err(VoiceError::new(format!("{}不支持音素：{token}", language.label())));
+                return Err(VoiceError::new(format!("{} does not support phoneme: {token}", language.label())));
             }
             return Ok(token.to_owned());
         }
@@ -76,7 +76,7 @@ impl LyricFrontend {
                 return Ok(format!("xsampa:{token}"));
             }
             return Err(VoiceError::new(format!(
-                "{}不支持音素：{token}",
+                "{} does not support phoneme: {token}",
                 language.label()
             )));
         }
@@ -108,7 +108,7 @@ impl LyricFrontend {
         }
         if self.conversion.is_some() && !crate::synthesis::voice::is_converted_phone(token) {
             let entry = self.catalog.system(language, token).ok_or_else(|| {
-                VoiceError::new(format!("{}不支持音素：{token}", language.label()))
+                VoiceError::new(format!("{} does not support phoneme: {token}", language.label()))
             })?;
             return Ok(if self.xsampa(xsampa) {
                 entry.xsampa.clone()

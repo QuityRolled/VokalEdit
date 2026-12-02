@@ -37,12 +37,12 @@ impl Editor {
 
     pub fn split_unison_tracks(&mut self, per_track: usize, unload: bool) -> Result<usize, String> {
         if self.is_editing() {
-            return Err("请先完成当前编辑".into());
+            return Err("Finish the current edit first".into());
         }
         let targets = self.unison_split_targets();
         let maximum = self.unison_split_count()?;
         if per_track == 0 || per_track >= maximum || maximum > 16 {
-            return Err("齐唱参数超出范围".into());
+            return Err("Unison parameter is out of range".into());
         }
         let source = self.current_track().clone();
         let mut selected = Vec::new();
@@ -57,7 +57,7 @@ impl Editor {
                 let mut group = self
                     .project
                     .group(&reference.group_id)
-                    .ok_or("选中的音符组已经改变")?
+                    .ok_or("The selected note group has changed")?
                     .clone();
                 super::tracks::renew_group(&mut group);
                 groups.insert(reference.group_id.clone(), group);
@@ -109,7 +109,7 @@ impl Editor {
                         .entry("voice".into())
                         .or_insert_with(|| json!({}))
                         .as_object_mut()
-                        .ok_or("voice 字段必须是对象")?;
+                        .ok_or("voice must be an object")?;
                     voice.insert("choirNumStems".into(), json!(members));
                     voice.insert("choirSeatingFullSize".into(), json!(seating.speakers.len()));
                     voice.insert(
@@ -126,7 +126,7 @@ impl Editor {
             .tracks
             .iter()
             .position(|t| t.id == source.id)
-            .ok_or("选中的音符组已经改变")?;
+            .ok_or("The selected note group has changed")?;
         self.begin("Split Unison into Tracks");
         let source_track = &mut self.project.tracks[source_index];
         for reference in

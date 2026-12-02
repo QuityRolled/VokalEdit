@@ -69,7 +69,7 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
         } else if let Some(rank) = f0_dds_rank(&key) {
             let header = archive.prefix(index, 28)?;
             if embedded::root_type(&header)? != types::F0_WRAPPER_TYPE_ID {
-                return Err(VoiceError::new("不支持的 SV1 模型类型"));
+                return Err(VoiceError::new("Unsupported SV1 model type"));
             }
             if rank == best_f0_rank {
                 return Err(VoiceError::new(
@@ -87,7 +87,7 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
                 types::F0_WRAPPER_TYPE_ID => "f0",
                 types::TIMBRE_TYPE_ID => "timbre",
                 types::VOCODER_TYPE_ID => "vocoder",
-                _ => return Err(VoiceError::new("不支持的 SV1 模型类型")),
+                _ => return Err(VoiceError::new("Unsupported SV1 model type")),
             };
             if role == "f0" || models.insert(role, index).is_some() {
                 return Err(VoiceError::new(
@@ -102,7 +102,7 @@ pub(super) fn describe(archive: &mut NofsArchive) -> Result<Description> {
         .collect::<Vec<_>>();
     if !missing.is_empty() {
         return Err(VoiceError::new(format!(
-            "SV1 声库缺少受支持的本地模型：{}",
+            "SV1 voice lacks a supported local model: {}",
             missing.join("、")
         )));
     }

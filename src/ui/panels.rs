@@ -52,7 +52,7 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
                 && matches!(column, Column::Note | Column::Voice | Column::Dictionary)
             {
                 controls::padded(ui, |ui| {
-                    ui.weak(crate::i18n::t("当前选择的是伴奏轨，请选择歌声音轨以编辑此项。"));
+                    ui.weak(crate::i18n::t("An instrumental track is selected. Select a vocal track to edit this setting."));
                 });
                 return;
             }

@@ -22,7 +22,7 @@ impl Editor {
         Some(id)
     }
     pub fn delete_selected(&mut self) {
-        self.begin("删除音符");
+        self.begin("Delete Note");
         let selected = self.selected.clone();
         if let Some(group) = self.group_mut() {
             group.notes.retain(|n| !selected.contains(&n.id));
@@ -31,7 +31,7 @@ impl Editor {
         self.finish();
     }
     pub fn transpose(&mut self, amount: i32) {
-        self.begin("移调");
+        self.begin("Transpose");
         let selected = self.selected.clone();
         if let Some(group) = self.group_mut() {
             for n in &mut group.notes {
@@ -53,7 +53,7 @@ impl Editor {
         any
     }
     pub fn mute_selected(&mut self) {
-        self.begin("静音音符");
+        self.begin("Mute Note");
         let selected = self.selected.clone();
         let mute = self
             .notes()
@@ -70,9 +70,9 @@ impl Editor {
         self.finish();
     }
     pub fn add_track(&mut self) {
-        self.begin("创建音轨");
+        self.begin("Create Track");
         let mut t = Track::new(self.project.tracks.len());
-        t.name = format!("{} {}",crate::i18n::t("未命名音轨"),self.project.tracks.iter().filter(|t|!t.is_instrument()&&!t.is_instrumental()).count()+1);
+        t.name = format!("{} {}",crate::i18n::t("Unnamed Track"),self.project.tracks.iter().filter(|t|!t.is_instrument()&&!t.is_instrumental()).count()+1);
         t.disp_color = self.project.next_track_color();
         self.track = t.id;
         self.reference = None;
@@ -90,12 +90,12 @@ impl Editor {
         if self.project.tracks[index].disp_color == color {
             return;
         }
-        self.begin("修改音轨颜色");
+        self.begin("Change Track Color");
         self.project.tracks[index].disp_color = color;
         self.finish();
     }
     pub fn set_lyric(&mut self, id: EntityId, lyric: String) {
-        self.begin("填入歌词");
+        self.begin("Insert Lyrics");
         if let Some(n) = self
             .group_mut()
             .and_then(|g| g.notes.iter_mut().find(|n| n.id == id))
@@ -109,7 +109,7 @@ impl Editor {
         self.finish();
     }
     pub fn set_phonemes(&mut self, id: EntityId, phonemes: String) {
-        self.begin("编辑音素");
+        self.begin("Edit the phonemes");
         if let Some(note)=self.group_mut().and_then(|g|g.notes.iter_mut().find(|n|n.id==id)) {
             if note.phonemes!=phonemes || note.has_legacy_phonemes() {
                 if note.has_legacy_phonemes() {

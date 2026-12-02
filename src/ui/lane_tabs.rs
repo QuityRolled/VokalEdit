@@ -24,7 +24,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                if tab(ui, Icon::Phonemes, crate::i18n::t("音素时值"), app.view.phonemes, None)
+                if tab(ui, Icon::Phonemes, crate::i18n::t("Phoneme Timing"), app.view.phonemes, None)
                     .0
                     .clicked()
                 {
@@ -62,7 +62,7 @@ fn close_lane(app: &mut App, ui: &Ui, id: u64) {
         ui.ctx().request_repaint();
 }
 fn add_button(ui:&mut Ui,enabled:bool)->Response {
-    ui.add_enabled(enabled,IconButton::new(Icon::Plus,crate::i18n::t("新增参数区域")).size(vec2(30.0,26.0)).icon_size(14.0))
+    ui.add_enabled(enabled,IconButton::new(Icon::Plus,crate::i18n::t("Add Parameter Panel")).size(vec2(30.0,26.0)).icon_size(14.0))
 }
 
 pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Option<u64>) -> (Response, bool) {
@@ -98,7 +98,7 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
             .shrink2(vec2(2.0, 3.0));
 
         let close = ui.interact(close_rect, id.with("close"), Sense::click());
-        close.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, crate::lformat!("关闭{text}")));
+        close.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, crate::lformat!("Close {text}")));
         if close.hovered() {
             ui.painter().rect_filled(close_rect, 3, BUTTON_HOVER());
         }
@@ -110,7 +110,7 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
         closed = close.clicked();
         close
             .on_hover_cursor(CursorIcon::Default)
-            .on_hover_text(crate::i18n::t("关闭参数区域"));
+            .on_hover_text(crate::i18n::t("Close Parameter Panel"));
     }
     ui.painter().vline(
         rect.right(),

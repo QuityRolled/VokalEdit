@@ -5,10 +5,10 @@ use rynthv::style_presets::StylePreset;
 impl Editor {
     pub fn voice_preset(&self, revision: &str) -> Result<(EntityId, String, StylePreset), String> {
         let track = self.current_track();
-        if track.is_instrumental() { return Err("伴奏轨不能设置歌声预设".into()); }
+        if track.is_instrumental() { return Err("Instrumental tracks cannot use voice presets".into()); }
         let reference = self.active_ref().unwrap_or(&track.main_ref);
         let mut voice = reference.extra.get("voice").cloned().unwrap_or_else(||serde_json::json!({}))
-            .as_object().cloned().ok_or("voice 字段必须为对象")?;
+            .as_object().cloned().ok_or("voice must be an object")?;
         let modes: PublicModeMap = serde_json::from_value(voice.remove("vocalModeParams")
             .unwrap_or_else(||serde_json::json!({}))).map_err(|e|e.to_string())?;
         let name = reference.extra.get("voicePresetName").and_then(|v|v.as_str()).unwrap_or("").to_owned();
@@ -17,9 +17,9 @@ impl Editor {
     }
 
     pub fn apply_voice_preset(&mut self, reference: EntityId, catalogue: &[String], preset: &StylePreset, name: &str) -> Result<bool,String> {
-        if self.is_editing() { return Err("请先完成当前编辑".into()); }
+        if self.is_editing() { return Err("Finish the current edit first".into()); }
         let (selected,_,_) = self.voice_preset(&preset.revision)?;
-        if selected != reference { return Err("选中的音符组已经改变".into()); }
+        if selected != reference { return Err("The selected note group has changed".into()); }
         preset.validate_for(&preset.revision,catalogue)?;
         let target = self.active_ref().unwrap_or(&self.current_track().main_ref);
         let mut extra = target.extra.clone();
@@ -36,7 +36,7 @@ impl Editor {
             extra.insert("rynthvExperiments".into(),serde_json::to_value(controls).map_err(|e|e.to_string())?);
         }
         if extra == target.extra { return Ok(false); }
-        self.begin("应用歌声预设");
+        self.begin("Apply Voice Preset");
         let track = self.project.tracks.iter_mut().find(|t|t.id==self.track).expect("validated track");
         std::iter::once(&mut track.main_ref).chain(&mut track.groups).find(|r|r.id==reference).expect("validated reference").extra=extra;
         self.finish();

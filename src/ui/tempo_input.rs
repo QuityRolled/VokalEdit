@@ -26,13 +26,13 @@ impl BpmEdit {
             .iter()
             .any(|t| t.position == self.position)
         {
-            return Err(crate::i18n::t("所编辑的曲速事件已不存在").into());
+            return Err(crate::i18n::t("The tempo event being edited no longer exists").into());
         }
         let bpm = self
             .text
             .trim()
             .parse::<f64>()
-            .map_err(|_| crate::i18n::t("请输入有效的 BPM 数值"))?;
+            .map_err(|_| crate::i18n::t("Enter a valid BPM value"))?;
         editor.set_tempo(self.position, bpm)
     }
 }

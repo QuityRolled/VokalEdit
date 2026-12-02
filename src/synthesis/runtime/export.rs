@@ -21,7 +21,7 @@ impl ExportRequest {
         )?;
         for track in &project.tracks {
             crate::synthesis::mixing_options::validate_track_mixer(track)
-                .map_err(|error| format!("音轨 {}：{error}", track.name))?;
+                .map_err(|error| format!("Track {}: {error}", track.name))?;
         }
         let text = |key: &str| {
             config
@@ -37,7 +37,7 @@ impl ExportRequest {
         };
         let directory = export_directory(text("destination"), project_path)?;
         if !directory.is_dir() {
-            return Err("请选择有效的目标文件夹".into());
+            return Err("Select a valid destination folder".into());
         }
         let name = text("filename").trim();
         if name.is_empty()
@@ -46,34 +46,34 @@ impl ExportRequest {
                 .chars()
                 .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
         {
-            return Err("文件名称为空或含有无效字符".into());
+            return Err("The file name is empty or contains invalid characters".into());
         }
         let file_format = AudioFileFormat::from_id(config.get("audioFormat").and_then(serde_json::Value::as_str).unwrap_or("wav"))?;
         let stem = name.rsplit_once('.').filter(|(_, extension)| {
             AudioFileFormat::ALL.iter().any(|format| extension.eq_ignore_ascii_case(format.id())) || extension.eq_ignore_ascii_case("aif")
         }).map_or(name, |(stem, _)| stem);
         if stem.is_empty() || reserved_name(stem) {
-            return Err("请使用有效的文件名称".into());
+            return Err("Use a valid file name".into());
         }
         let sample_rate = number("sampleRate");
         let bit_depth = number("bitDepth");
         if ![44100, 48000, 96000].contains(&sample_rate) || ![16, 24, 32].contains(&bit_depth) {
-            return Err("请选择有效的采样率和位深度".into());
+            return Err("Select a valid sample rate and bit depth".into());
         }
         if file_format == AudioFileFormat::Flac && bit_depth == 32 {
-            return Err("FLAC 请选择 16 位或 24 位".into());
+            return Err("Select 16-bit or 24-bit for FLAC".into());
         }
         if (file_format == AudioFileFormat::Opus && sample_rate != 48000)
             || (file_format == AudioFileFormat::Mp3 && sample_rate > 48000) {
-            return Err("请选择此文件格式支持的采样率".into());
+            return Err("Select a sample rate supported by this file format".into());
         }
         let layout = match number("numChannels") {
             1 => ChannelLayout::Mono,
             2 => ChannelLayout::Stereo,
-            _ => return Err("请选择有效的声道数".into()),
+            _ => return Err("Select a valid channel count".into()),
         };
         if text("aspirationFormat") != "noAspiration" {
-            return Err("暂不支持单独导出气声".into());
+            return Err("Separate aspiration export is unsupported".into());
         }
         let mut outputs = Vec::new();
         if config
@@ -114,7 +114,7 @@ impl ExportRequest {
             ));
         }
         if outputs.is_empty() {
-            return Err("请勾选混音导出或至少一条音轨".into());
+            return Err("Select mixdown export or at least one track".into());
         }
         Ok(Self {
             outputs,
@@ -132,9 +132,9 @@ impl ExportRequest {
 pub fn export_directory(destination: &str, project_path: Option<&Path>) -> Result<PathBuf, String> {
     let destination = Path::new(if destination.is_empty() { "." } else { destination });
     if destination.is_absolute() { return Ok(destination.to_owned()); }
-    let project = project_path.ok_or("请先保存工程，或选择绝对路径作为导出文件夹")?;
+    let project = project_path.ok_or("Save the project first, or choose an absolute export folder path.")?;
     let project = std::path::absolute(project).map_err(|e| e.to_string())?;
-    let parent = project.parent().ok_or("无法确定工程文件夹")?;
+    let parent = project.parent().ok_or("Cannot determine the project folder")?;
     Ok(parent.join(destination))
 }
 
@@ -166,7 +166,7 @@ impl Runtime {
 
     pub fn export_project(&mut self, request: ExportRequest, revision: u64) {
         if !self.export_ready(revision) {
-            self.export_result = Some(Err("请等待当前工程合成完成后再导出".into()));
+            self.export_result = Some(Err("Wait for the current project synthesis to finish before exporting".into()));
             return;
         }
         let owners = self.export_owners.clone();
@@ -203,7 +203,7 @@ impl Runtime {
                         };
                         let audio = audio.ok_or_else(|| {
                             format!(
-                                "{} 没有可导出的音频，请检查音轨是否为空、静音或被独奏排除",
+                                "{} has no audio to export; check whether the track is empty, muted, or excluded by solo",
                                 path.display()
                             )
                         })?;
@@ -212,7 +212,7 @@ impl Runtime {
                     let mut written = Vec::new();
                     for (path, audio) in sources {
                         request.file_format.save(&path, &audio, request.format, request.converter.as_deref())
-                            .map_err(|e| format!("{e}（此前已完成 {} 个文件）", written.len()))?;
+                            .map_err(|e| format!("{e} ({} files completed earlier)", written.len()))?;
                         written.push(path);
                     }
                     Ok(written)
@@ -220,7 +220,7 @@ impl Runtime {
                 let _ = sender.send(result);
             }) {
             Ok(_) => self.export = Some(rx),
-            Err(error) => self.export_result = Some(Err(format!("无法启动音频导出：{error}"))),
+            Err(error) => self.export_result = Some(Err(format!("Could not start audio export: {error}"))),
         }
     }
 }

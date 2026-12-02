@@ -11,19 +11,19 @@ pub struct ParameterSpec {
 }
 
 pub const VOICE_CONTROLS:[ParameterSpec;5]=[
-    ParameterSpec{key:"paramLoudness",label:"响度",limit:12.0,step:0.1,unit:"dB"},
-    ParameterSpec{key:"paramTension",label:"张力",limit:1.0,step:0.005,unit:""},
-    ParameterSpec{key:"paramBreathiness",label:"气声",limit:1.0,step:0.005,unit:""},
-    ParameterSpec{key:"paramGender",label:"性别",limit:1.0,step:0.005,unit:""},
-    ParameterSpec{key:"paramToneShift",label:"声区转换",limit:400.0,step:1.0,unit:"cents"},
+    ParameterSpec{key:"paramLoudness",label:"Loudness",limit:12.0,step:0.1,unit:"dB"},
+    ParameterSpec{key:"paramTension",label:"Tension",limit:1.0,step:0.005,unit:""},
+    ParameterSpec{key:"paramBreathiness",label:"Breathiness",limit:1.0,step:0.005,unit:""},
+    ParameterSpec{key:"paramGender",label:"Gender",limit:1.0,step:0.005,unit:""},
+    ParameterSpec{key:"paramToneShift",label:"Tone Shift",limit:400.0,step:1.0,unit:"cents"},
 ];
 pub const TUNING_CONTROLS:[ParameterSpec;2]=[
-    ParameterSpec{key:"transposeCents",label:"音高转换",limit:50.0,step:0.1,unit:"cents"},
-    ParameterSpec{key:"transposeSemitones",label:"调性转换",limit:12.0,step:1.0,unit:"半音"},
+    ParameterSpec{key:"transposeCents",label:"Pitch Shift",limit:50.0,step:0.1,unit:"cents"},
+    ParameterSpec{key:"transposeSemitones",label:"Key Shift",limit:12.0,step:1.0,unit:"semitones"},
 ];
 pub const CONSONANT_CONTROLS:[ParameterSpec;2]=[
-    ParameterSpec{key:"consonantStrength",label:"力度",limit:0.5,step:0.0,unit:""},
-    ParameterSpec{key:"consonantDuration",label:"时长",limit:0.9,step:0.0,unit:""},
+    ParameterSpec{key:"consonantStrength",label:"Strength",limit:0.5,step:0.0,unit:""},
+    ParameterSpec{key:"consonantDuration",label:"Duration",limit:0.9,step:0.0,unit:""},
 ];
 
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
@@ -103,7 +103,7 @@ pub fn sample_sv1(p: VoiceParameters, curves: Option<&crate::synthesis::score::P
 pub fn local_loudness(options: &Extra) -> Result<f32> {
     let Some(value) = options.get("voice").and_then(|voice| voice.get("paramLoudness")) else { return Ok(0.0); };
     let value = value.as_f64().filter(|v| v.is_finite() && (-12.0..=12.0).contains(v))
-        .ok_or_else(|| VoiceError::new("响度必须在 -12..12 dB 范围内"))?;
+        .ok_or_else(|| VoiceError::new("Loudness must be between -12 and 12 dB"))?;
     Ok(value as f32)
 }
 

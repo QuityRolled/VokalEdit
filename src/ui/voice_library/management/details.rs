@@ -11,9 +11,9 @@ use eframe::egui::*;
 pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
     ui.spacing_mut().item_spacing.y = 10.0;
     let selection = entry.selection();
-    text(ui, crate::lformat!("声库类型：{}", family_name(entry)));
+    text(ui, crate::lformat!("Voice type: {}", family_name(entry)));
     if let Some(range) = &entry.pitch_range {
-        weak(ui, crate::lformat!("推荐音域  {range}"));
+        weak(ui, crate::lformat!("Recommended range  {range}"));
     }
     if let Some(config) = app
         .synthesis
@@ -23,7 +23,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
         text(
             ui,
             crate::lformat!(
-                "支持语言：{}",
+                "Supported languages: {}",
                 config
                     .supported_languages
                     .iter()
@@ -33,19 +33,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             ),
         );
         if !config.styles.is_empty() {
-            text(ui, crate::lformat!("唱法：{}", config.styles.join(" · ")));
+            text(ui, crate::lformat!("Vocal Mode: {}", config.styles.join(" · ")));
         }
         if !config.speakers.is_empty() {
             text(
                 ui,
-                crate::lformat!("合唱：{} 位成员", config.speakers.len()),
+                crate::lformat!("Choir: {} members", config.speakers.len()),
             );
         }
     } else if !entry.languages.is_empty() {
         text(
             ui,
             crate::lformat!(
-                "语言：{}",
+                "Language: {}",
                 entry
                     .languages
                     .iter()
@@ -60,9 +60,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             .and_then(|inventory| inventory.preparation())
     {
         let status = if prepared.uses_independent_timing() {
-            "使用备用时长模型"
+            "Using fallback duration model"
         } else {
-            "使用共享时长 DNNI"
+            "Using shared duration DNNI"
         };
         weak(ui, crate::i18n::t(status));
     }

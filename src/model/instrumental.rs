@@ -40,7 +40,7 @@ impl AudioClip {
         self.path
             .file_stem()
             .and_then(|s| s.to_str())
-            .unwrap_or_else(|| crate::i18n::t("伴奏"))
+            .unwrap_or_else(|| crate::i18n::t("Instrumental"))
     }
 
     pub fn valid(&self) -> bool {

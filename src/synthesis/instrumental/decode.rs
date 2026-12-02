@@ -11,7 +11,7 @@ use symphonia::core::{
 };
 
 pub(crate) fn load(path: &Path) -> Result<AudioAsset, String> {
-    let file = File::open(path).map_err(|e| format!("无法打开音频文件：{e}"))?;
+    let file = File::open(path).map_err(|e| format!("Could not open audio file: {e}"))?;
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(extension) = path.extension().and_then(|s| s.to_str()) {
@@ -22,13 +22,13 @@ pub(crate) fn load(path: &Path) -> Result<AudioAsset, String> {
         .map_err(|e| e.to_string())?;
     let track = format
         .default_track(TrackType::Audio)
-        .ok_or("文件不包含可解码的音频")?;
+        .ok_or("The file contains no decodable audio")?;
     let id = track.id;
     let params = track
         .codec_params
         .as_ref()
         .and_then(|p| p.audio())
-        .ok_or("音频编码信息缺失")?;
+        .ok_or("Audio codec information is missing")?;
     let mut decoder = symphonia::default::get_codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(|e| e.to_string())?;
@@ -40,15 +40,15 @@ pub(crate) fn load(path: &Path) -> Result<AudioAsset, String> {
         }
         let audio = decoder
             .decode(&packet)
-            .map_err(|e| format!("解码失败：{e}"))?;
+            .map_err(|e| format!("Decoding failed: {e}"))?;
         if audio.samples_interleaved() == 0 {
             continue;
         }
         if spec.as_ref().is_some_and(|s| s != audio.spec()) {
-            return Err("不支持采样率或声道数在文件中途变化的音频".into());
+            return Err("Audio that changes sample rate or channel count mid-file is unsupported".into());
         }
         if !(1..=2).contains(&audio.spec().channels().count()) {
-            return Err("目前支持单声道和立体声音频".into());
+            return Err("Only mono and stereo audio are currently supported".into());
         }
         spec = Some(audio.spec().clone());
         let count = audio.samples_interleaved();
@@ -56,14 +56,14 @@ pub(crate) fn load(path: &Path) -> Result<AudioAsset, String> {
         let end = start
             .checked_add(count)
             .filter(|n| *n <= 512 * 1024 * 1024)
-            .ok_or("音频解码后超过 2 GiB，请拆分文件后导入")?;
+            .ok_or("Decoded audio exceeds 2 GiB; split the file before importing")?;
         samples
             .try_reserve(count)
-            .map_err(|e| format!("音频内存不足：{e}"))?;
+            .map_err(|e| format!("Insufficient audio memory: {e}"))?;
         samples.resize(end, 0.0);
         audio.copy_to_slice_interleaved(&mut samples[start..]);
     }
-    let spec = spec.ok_or("音频文件为空")?;
+    let spec = spec.ok_or("The audio file is empty")?;
     let layout = if spec.channels().count() == 1 {
         ChannelLayout::Mono
     } else {

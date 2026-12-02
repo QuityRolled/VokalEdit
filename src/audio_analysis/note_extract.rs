@@ -33,12 +33,12 @@ impl ExtractLanguage {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Auto => "自动",
-            Self::Japanese => "日语",
-            Self::Mandarin => "汉语普通话",
-            Self::English => "英语",
-            Self::Cantonese => "汉语广东话",
-            Self::Spanish => "西班牙语",
+            Self::Auto => "Auto",
+            Self::Japanese => "Japanese",
+            Self::Mandarin => "Mandarin Chinese",
+            Self::English => "English",
+            Self::Cantonese => "Cantonese Chinese",
+            Self::Spanish => "Spanish",
         }
     }
 
@@ -133,7 +133,7 @@ pub fn extract_notes_from_audio(
         audio.samples().to_vec()
     } else {
         conversion::convert(audio, ANALYSIS_RATE, ChannelLayout::Mono)
-            .map_err(|e| format!("重采样到 48 kHz 失败: {e}"))?
+            .map_err(|e| format!("Resampling to 48 kHz failed: {e}"))?
             .samples()
             .to_vec()
     };
@@ -141,7 +141,7 @@ pub fn extract_notes_from_audio(
     let hop = model.stft_hop_size.max(1);
     let win = model.stft_window_weights()?;
     if mono_48k.len() < model.stft_fft_size.max(hop * 4) {
-        return Err("音频过短，无法提取音符".into());
+        return Err("Audio is too short to extract notes".into());
     }
 
     // Global full-audio peak normalization (0.1 / (peak + 0.005)).
@@ -149,7 +149,7 @@ pub fn extract_notes_from_audio(
 
     let total_5ms = mono_48k.len() / hop;
     if total_5ms < 4 {
-        return Err("音频有效帧数不足".into());
+        return Err("Not enough valid audio frames".into());
     }
 
     let (full_f0_midi, full_voiced_flag) = estimate_f0_pyin_5ms(&mono_48k, total_5ms);
@@ -216,7 +216,7 @@ pub fn extract_notes_from_audio(
         voicing_thresh,
     );
     if segments.is_empty() {
-        return Err("未能从音频中检测到人声音符".into());
+        return Err("No vocal notes were detected in the audio".into());
     }
 
     refine_segment_pitches(
@@ -310,7 +310,7 @@ pub fn extract_notes_from_audio(
     }
 
     if notes.is_empty() {
-        return Err("未能从音频中提取有效音符".into());
+        return Err("No valid notes could be extracted from the audio".into());
     }
 
     let pitch_curve_cents = if options.transfer_pitch {
@@ -842,7 +842,7 @@ fn refine_segment_pitches(
     for f in 0..n5 {
         let fn_v = norm
             .normalize_scalar(2, f0_midi_5ms[f])
-            .map_err(|e| format!("F0 归一化失败: {e}"))?;
+            .map_err(|e| format!("F0 normalization failed: {e}"))?;
         f0_norm_5ms[f] = fn_v;
         if voiced_flag[f] {
             global_sum += fn_v as f64;
@@ -871,7 +871,7 @@ fn refine_segment_pitches(
         ];
         let mut norm_ctx = [0.0_f32; 4];
         norm.normalize(&raw_ctx, &mut norm_ctx)
-            .map_err(|e| format!("音符特征归一化失败: {e}"))?;
+            .map_err(|e| format!("Note feature normalization failed: {e}"))?;
 
         let mut feat10 = vec![0.0_f32; len5 * 10];
         let mut feat2 = vec![0.0_f32; len5 * 2];
@@ -916,7 +916,7 @@ fn refine_segment_pitches(
         };
         seg.midi_pitch = norm
             .denormalize_scalar(2, est_norm as f32)
-            .map_err(|e| format!("音高反归一化失败: {e}"))? as f64;
+            .map_err(|e| format!("Pitch denormalization failed: {e}"))? as f64;
     }
     Ok(())
 }

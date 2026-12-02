@@ -176,7 +176,7 @@ pub fn encode_project(project: &Project) -> Result<Vec<u8>, String> {
     }
     let mut bytes = Vec::new();
     smf.write_std(&mut bytes)
-        .map_err(|error| format!("导出 MIDI 失败：{error}"))?;
+        .map_err(|error| format!("Failed to export MIDI: {error}"))?;
     Ok(bytes)
 }
 

@@ -9,7 +9,7 @@ use eframe::egui::*;
 pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
     let row = ui.interact(body, Id::new(("audio-row", track.id)), Sense::click());
     row.context_menu(|ui| {
-        if ui.button(crate::i18n::t("导入 / 替换音频…")).clicked() {
+        if ui.button(crate::i18n::t("Import / Replace Audio...")).clicked() {
             ui.close();
             app.import_audio(Some(track.id), ui.ctx());
         }
@@ -24,9 +24,9 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
             body.left_center() + vec2(12.0, 0.0),
             Align2::LEFT_CENTER,
             if loading {
-                crate::i18n::t("正在导入音频…")
+                crate::i18n::t("Importing audio...")
             } else {
-                crate::i18n::t("双击导入伴奏音频…")
+                crate::i18n::t("Double-click to import instrumental audio...")
             },
             FontId::proportional(12.0),
             MUTED(),
@@ -35,7 +35,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
             app.import_audio(Some(track.id), ui.ctx());
         }
         response.context_menu(|ui| {
-            if ui.button(crate::i18n::t("导入音频…")).clicked() {
+            if ui.button(crate::i18n::t("Import Audio...")).clicked() {
                 ui.close();
                 app.import_audio(Some(track.id), ui.ctx());
             }
@@ -67,9 +67,9 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
     let error = app.synthesis.instrumentals.error(&clip.path);
     let asset = app.synthesis.instrumentals.asset(&clip.path);
     let title = if error.is_some() {
-        crate::lformat!("{} · 加载失败", clip.name())
+        crate::lformat!("{} · failed to load", clip.name())
     } else if asset.is_none() {
-        crate::lformat!("{} · 加载中…", clip.name())
+        crate::lformat!("{} · loading...", clip.name())
     } else {
         clip.name().to_owned()
     };
@@ -111,7 +111,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
     let hover = error.map_or_else(
         || {
             crate::lformat!(
-                "{}\n{:.2} 秒 · 拖动调整位置，双击替换音频",
+                "{}\n{:.2} seconds · Drag to reposition; double-click to replace audio",
                 clip.path.display(),
                 clip.duration_seconds
             )
@@ -137,7 +137,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         && let Some(pointer) = ui.input(|i| i.pointer.press_origin())
     {
         app.commit_lyric();
-        app.editor.begin(crate::i18n::t("移动伴奏"));
+        app.editor.begin(crate::i18n::t("Move Instrumental Audio"));
         app.audio_drag = Some(AudioDrag {
             track: track.id,
             pointer_x: pointer.x,
@@ -146,21 +146,21 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         });
     }
     response.context_menu(|ui| {
-        if ui.button(crate::i18n::t("替换音频…")).clicked() {
+        if ui.button(crate::i18n::t("Replace Audio...")).clicked() {
             ui.close();
             app.import_audio(Some(track.id), ui.ctx());
         }
-        if ui.button(crate::i18n::t("重新加载音频")).clicked() {
+        if ui.button(crate::i18n::t("Reload Audio")).clicked() {
             app.reload_audio(track.id, ui.ctx());
             ui.close();
         }
-        if ui.button(crate::i18n::t("移到工程开头")).clicked() {
-            app.editor.begin(crate::i18n::t("移动伴奏"));
+        if ui.button(crate::i18n::t("Go to Project Start")).clicked() {
+            app.editor.begin(crate::i18n::t("Move Instrumental Audio"));
             app.editor.move_audio_clip(track.id, 0.0);
             app.editor.finish();
             ui.close();
         }
-        if ui.button(crate::i18n::t("移除音频")).clicked() {
+        if ui.button(crate::i18n::t("Remove Audio")).clicked() {
             app.editor.set_audio_clip(track.id, None);
             ui.close();
         }
@@ -168,7 +168,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         if ui
             .add_enabled(
                 !app.editor.is_editing(),
-                Button::new(crate::i18n::t("从音频提取音符…")),
+                Button::new(crate::i18n::t("Extract Notes from Audio...")),
             )
             .clicked()
         {
@@ -178,7 +178,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         if ui
             .add_enabled(
                 !app.editor.is_editing(),
-                Button::new(crate::i18n::t("检测曲速")),
+                Button::new(crate::i18n::t("Detect Tempo")),
             )
             .clicked()
         {
@@ -188,7 +188,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         if !clip.alternative_bpms.is_empty() {
             ui.separator();
             ui.label(
-                eframe::egui::RichText::new(crate::i18n::t("检测到的曲速"))
+                eframe::egui::RichText::new(crate::i18n::t("Detected Tempo"))
                     .small()
                     .weak(),
             );
@@ -211,7 +211,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
                         !app.editor.is_editing(),
                         eframe::egui::Button::new(format!(
                             "{} ({:.2} BPM)",
-                            crate::i18n::t("应用到工程曲速"),
+                            crate::i18n::t("Apply to Project Tempo"),
                             clip.bpm
                         )),
                     )

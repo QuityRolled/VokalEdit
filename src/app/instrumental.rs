@@ -29,8 +29,8 @@ pub struct TempoDetection {
 impl App {
     pub fn import_audio(&mut self, target: Option<EntityId>, ctx: &Context) {
         let Some(path) = rfd::FileDialog::new()
-            .set_title(crate::i18n::t("导入伴奏"))
-            .add_filter(crate::i18n::t("音频文件"), EXTENSIONS)
+            .set_title(crate::i18n::t("Import Instrumental"))
+            .add_filter(crate::i18n::t("Audio File"), EXTENSIONS)
             .pick_file()
         else {
             return;
@@ -74,7 +74,7 @@ impl App {
             .map_or(0.0, |c| c.onset_seconds);
         self.synthesis.instrumentals.begin_import(path.clone(), ctx);
         self.audio_import = Some(AudioImport { track, path, onset });
-        self.status = crate::i18n::t("正在导入伴奏…").into();
+        self.status = crate::i18n::t("Importing instrumental audio...").into();
     }
 
     pub(super) fn poll_audio_import(&mut self, ctx: &Context) {
@@ -97,7 +97,7 @@ impl App {
             self.error = Some(error.to_owned());
             self.audio_import = None;
             self.synthesis.instrumentals.finish_import();
-            self.status = crate::i18n::t("伴奏导入失败").into();
+            self.status = crate::i18n::t("Failed to import instrumental audio").into();
             return;
         }
         let Some(asset) = self.synthesis.instrumentals.asset(&import.path) else {
@@ -124,7 +124,7 @@ impl App {
             }),
         );
         self.synthesis.instrumentals.finish_import();
-        self.status = crate::i18n::t("伴奏已导入，可拖动片段调整位置").into();
+        self.status = crate::i18n::t("Instrumental audio imported; drag the clip to move it").into();
         if self.preferences.auto_detect_tempo {
             self.detect_track_tempo(track_id, ctx);
         }
@@ -170,7 +170,7 @@ impl App {
         };
         let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) else {
             self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
-            self.status = crate::i18n::t("音频仍在加载中，请稍候重试").into();
+            self.status = crate::i18n::t("Audio is still loading, please try again shortly.").into();
             return;
         };
         let audio = asset.audio.clone();
@@ -190,7 +190,7 @@ impl App {
             source_range,
             rx,
         });
-        self.status = crate::i18n::t("正在检测曲速…").into();
+        self.status = crate::i18n::t("Detecting Tempo...").into();
     }
 
     pub fn poll_tempo_detection(&mut self) {
@@ -220,7 +220,7 @@ impl App {
             self.error = Some(error);
             return;
         }
-        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已检测到曲速"), bpm);
+        self.status = format!("{}: {:.2} BPM", crate::i18n::t("Detected tempo"), bpm);
     }
 
     pub fn select_detected_tempo(&mut self, track_id: EntityId, bpm_hint: f64) {
@@ -249,7 +249,7 @@ impl App {
             } else {
                 (bpm_hint, clip.beat_locations)
             };
-        self.editor.begin(crate::i18n::t("选择曲速"));
+        self.editor.begin(crate::i18n::t("Select Tempo"));
         if let Some(target_clip) = self
             .editor
             .project
@@ -263,13 +263,13 @@ impl App {
             target_clip.beat_locations = beat_locations;
         }
         self.editor.finish();
-        self.status = format!("{}: {:.2} BPM", crate::i18n::t("已选择曲速"), refined_bpm);
+        self.status = format!("{}: {:.2} BPM", crate::i18n::t("Selected tempo"), refined_bpm);
     }
 
     pub fn apply_tempo_to_project(&mut self, bpm: f64) {
         match self.editor.set_tempo(0, bpm) {
             Ok(()) => {
-                self.status = format!("{}: {:.2} BPM", crate::i18n::t("已应用到工程曲速"), bpm);
+                self.status = format!("{}: {:.2} BPM", crate::i18n::t("Applied tempo to project"), bpm);
             }
             Err(error) => {
                 self.error = Some(error);
@@ -318,7 +318,7 @@ impl App {
         };
         let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) else {
             self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
-            state.error = Some("音频仍在加载中，请稍候重试".into());
+            state.error = Some("Audio is still loading, please try again shortly.".into());
             self.extract_notes = Some(state);
             return;
         };
@@ -343,7 +343,7 @@ impl App {
         state.error = None;
         state.phase = ExtractNotesPhase::Running(rx);
         self.extract_notes = Some(state);
-        self.status = crate::i18n::t("正在从音频提取音符…").into();
+        self.status = crate::i18n::t("Extracting notes from audio...").into();
     }
 
     pub fn poll_extract_notes(&mut self) {
@@ -362,7 +362,7 @@ impl App {
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 state.phase = ExtractNotesPhase::Ready;
-                state.error = Some("音符提取线程意外中止".into());
+                state.error = Some("Note extraction thread stopped unexpectedly".into());
                 self.extract_notes = Some(state);
                 return;
             }
@@ -379,9 +379,9 @@ impl App {
                     return;
                 }
                 let count = score.notes.len();
-                self.editor.begin(crate::i18n::t("从音频提取音符"));
+                self.editor.begin(crate::i18n::t("Extract Notes from Audio"));
                 let mut track = crate::model::Track::new(self.editor.project.tracks.len());
-                track.name = crate::i18n::t("从音频提取").into();
+                track.name = crate::i18n::t("Extracted From Audio").into();
                 track.disp_color = self.editor.project.next_track_color();
                 if let Some(obj) = track.main_ref.database.as_object_mut() {
                     let lang = score.detected_language.to_project_language();
@@ -429,7 +429,7 @@ impl App {
                 self.editor.track_anchor = track.id;
                 self.editor.project.tracks.push(track);
                 self.editor.finish();
-                self.status = crate::lformat!("已提取 {} 个音符", count);
+                self.status = crate::lformat!("Extracted {} notes", count);
             }
         }
     }

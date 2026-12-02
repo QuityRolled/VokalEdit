@@ -27,7 +27,7 @@ impl App {
         };
         let project = self.project_for_save();
         match rynthv::midi::export::export_project(&path, &project) {
-            Ok(()) => self.status = crate::lformat!("已导出 MIDI：{}", path.display()),
+            Ok(()) => self.status = crate::lformat!("Exported MIDI: {}", path.display()),
             Err(error) => self.error = Some(error),
         }
     }
@@ -42,7 +42,7 @@ impl App {
         self.commit_lyric();
         self.editor.finish();
         let Some(reference) = self.editor.exportable_group_ref().cloned() else {
-            self.error = Some(crate::i18n::t("当前音符组没有可导出的音符").into());
+            self.error = Some(crate::i18n::t("No exportable notes in current group").into());
             return;
         };
         let default_name = self
@@ -76,7 +76,7 @@ impl App {
             track,
             &reference,
         ) {
-            Ok(()) => self.status = crate::lformat!("已导出 UST：{}", path.display()),
+            Ok(()) => self.status = crate::lformat!("Exported UST: {}", path.display()),
             Err(error) => self.error = Some(error),
         }
     }
@@ -88,6 +88,6 @@ impl App {
             .and_then(|s| s.to_str())
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
-            .unwrap_or_else(|| crate::i18n::t("未命名").to_owned())
+            .unwrap_or_else(|| crate::i18n::t("untitled").to_owned())
     }
 }

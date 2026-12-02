@@ -138,7 +138,7 @@ impl Worker {
                     dispatch,
                 );
             })
-            .map_err(|error| format!("无法启动合成线程：{error}"))?;
+            .map_err(|error| format!("Could not start the synthesis thread: {error}"))?;
         Ok(Self {
             tx,
             rx,

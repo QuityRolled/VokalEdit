@@ -79,7 +79,7 @@ pub fn load(path: &Path) -> Result<Project, String> {
 
 pub fn load_with_meta(path: &Path) -> Result<LoadedProject, String> {
     if fs::metadata(path).map_err(|e| e.to_string())?.len() > 64 * 1024 * 1024 {
-        return Err("工程超过 64 MiB 读取上限".into());
+        return Err("The project exceeds the 64 MiB read limit".into());
     }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let format = ProjectFormat::from_path(path).ok_or("PROJECT_UNSUPPORTED_FORMAT")?;
@@ -101,12 +101,12 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
     };
     let mut project: Project = if matches!(format,ProjectFormat::Tlp|ProjectFormat::Tlpx) {tunelab::decode(bytes,format==ProjectFormat::Tlpx)?}
     else if format==ProjectFormat::Ixp {instrument::decode(bytes)?}else{
-        serde_json::from_slice(bytes).map_err(|e| format!("工程解析失败：{e}"))?
+        serde_json::from_slice(bytes).map_err(|e| format!("Project parsing failed: {e}"))?
     };
     match format {
         ProjectFormat::Rvp if project.version != RVP_VERSION => return Err("RVP_UNSUPPORTED_VERSION".into()),
         ProjectFormat::Svp if !(113..=SVP_VERSION).contains(&project.version) => {
-            return Err(crate::lformat!("支持的 SVP 版本为 113 至 {}；文件版本为 {}。", SVP_VERSION, project.version));
+            return Err(crate::lformat!("Supported SVP versions: 113–{}. File version: {}.", SVP_VERSION, project.version));
         }
         ProjectFormat::Svp => {
             if project.version < 203 { phoneme_migration::mark(&mut project); }
@@ -182,7 +182,7 @@ pub fn save(path: &Path, project: &Project) -> Result<(), String> {
         serde_json::to_vec_pretty(&ordered).map_err(|e| e.to_string())?
     };
     if bytes.len() > 64 * 1024 * 1024 {
-        return Err("工程超过 64 MiB 读取上限".into());
+        return Err("The project exceeds the 64 MiB read limit".into());
     }
     atomic_write(path, &bytes)
 }
@@ -202,34 +202,34 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }
-    result.map_err(|e| format!("写入 {} 失败：{e}", path.display()))
+    result.map_err(|e| format!("Failed to write {}: {e}", path.display()))
 }
 
 pub(crate) fn validate(p: &Project) -> Result<(), String> {
-    let bad = |s: &str| Err(format!("工程校验失败：{s}"));
+    let bad = |s: &str| Err(format!("Project validation failed: {s}"));
     identity::validate(p)?;
     if p.tracks.is_empty() {
-        return bad("至少需要一条音轨");
+        return bad("At least one track is required");
     }
     for (name, dictionary) in &p.dictionaries {
         if dictionary.xsampa_entries.iter().chain(&dictionary.legacy_entries).any(|word|!dictionary.entries.contains_key(word)) {
-            return bad("发音词典的字词或音素无效");
+            return bad("Invalid dictionary word or phonemes");
         }
         if name.trim().is_empty() || name != name.trim() {
-            return bad("发音词典名称不能为空或包含首尾空白");
+            return bad("Pronunciation dictionary names cannot be empty or have leading or trailing whitespace");
         }
         if dictionary.entries.iter().any(|(word, phones)| {
             word.trim().is_empty()
                 || word != word.trim()
                 || phones.split_whitespace().next().is_none()
         }) {
-            return bad("发音词典的字词或音素无效");
+            return bad("Invalid dictionary word or phonemes");
         }
     }
     if p.time.tempo.first().is_none_or(|t| t.position != 0)
         || p.time.meter.first().is_none_or(|m| m.index != 0)
     {
-        return bad("时间轴必须从 0 开始");
+        return bad("The timeline must start at 0");
     }
     if !p.time.start_time_seconds.is_finite()
         || p.time
@@ -241,7 +241,7 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
             .windows(2)
             .any(|a| a[0].position >= a[1].position)
     {
-        return bad("曲速必须为正数，标记按时间严格递增");
+        return bad("Tempo must be positive and markers must strictly increase in time");
     }
     if p.time.meter.iter().any(|m| {
         m.index < 0
@@ -251,7 +251,7 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
             || m.denominator > 64
     }) || p.time.meter.windows(2).any(|a| a[0].index >= a[1].index)
     {
-        return bad("拍号或拍号位置无效");
+        return bad("Invalid time signature or time-signature position");
     }
     let mut ids = HashSet::new();
     for g in p
@@ -260,32 +260,32 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
         .chain(p.tracks.iter().map(|t| &t.main_group))
     {
         if g.uuid.is_empty() || !ids.insert(g.uuid.as_str()) {
-            return bad("音符组 UUID 缺失或重复");
+            return bad("Note group UUID is missing or duplicated");
         }
         if g.notes.iter().any(|n| {
             n.duration <= 0
                 || n.onset.checked_add(n.duration).is_none()
                 || !(0..=127).contains(&n.pitch)
         }) {
-            return bad("音符时间或 MIDI 音高无效");
+            return bad("Invalid note timing or MIDI pitch");
         }
         for note in &g.notes {
             NotePerformance::from_note(note)
-                .map_err(|error| format!("工程校验失败：音符 {}：{error}", note.lyrics))?;
+                .map_err(|error| format!("Project validation failed: note {}: {error}", note.lyrics))?;
             TakeSet::from_extra(&note.extra)
-                .map_err(|error| format!("工程校验失败：音符 {}：{error}", note.lyrics))?;
+                .map_err(|error| format!("Project validation failed: note {}: {error}", note.lyrics))?;
         }
         for (name,curve) in g.parameters.iter().chain(&g.vocal_modes) {
-            if name.trim().is_empty() {return bad("参数名称不能为空");}
-            curve.validate().map_err(|e|format!("工程校验失败：参数 {name}：{e}"))?;
+            if name.trim().is_empty() {return bad("Parameter name cannot be empty");}
+            curve.validate().map_err(|e|format!("Project validation failed for parameter {name}: {e}"))?;
         }
         for control in &g.pitch_controls {
             match control {
                 PitchControl::Point(point) if !point.valid() => {
-                    return bad("音高控制点的音高或标识无效");
+                    return bad("Invalid pitch-control-point pitch or identifier");
                 }
                 PitchControl::Curve(curve) if !curve.valid() => {
-                    return bad("手绘音高曲线必须包含至少两个按时间递增的有效控制点");
+                    return bad("A freehand pitch curve must contain at least two valid control points in ascending time order");
                 }
                 _ => {}
             }
@@ -299,33 +299,33 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
             return bad("Invalid Rocoflex preset");
         }
         if track.audio_clip().is_some_and(|c| !c.valid()) {
-            return bad("伴奏文件路径或时间范围无效");
+            return bad("Invalid instrumental file path or time range");
         }
         if track.is_instrumental()
             && (!track.groups.is_empty() || !track.main_group.notes.is_empty())
         {
-            return bad("伴奏轨不能包含音符组");
+            return bad("Instrumental tracks cannot contain note groups");
         }
         if track.main_ref.group_id != track.main_group.uuid {
-            return bad("主组引用不匹配");
+            return bad("Main group reference does not match");
         }
         for r in track.references() {
             TakeSet::from_extra(&r.extra)
-                .map_err(|error| format!("工程校验失败：音轨 {}：{error}", track.name))?;
+                .map_err(|error| format!("Project validation failed: track {}: {error}", track.name))?;
             let Some(group) = p.group(&r.group_id) else {
-                return bad("存在悬空音符组引用");
+                return bad("A note group reference has no matching group");
             };
 
             if r.blick_absolute_end < -1
                 || (r.blick_absolute_end != -1 && r.blick_absolute_end < r.blick_absolute_begin)
             {
-                return bad("片段可见范围无效");
+                return bad("Invalid visible clip range");
             }
             if group.notes.iter().any(|n| {
                 n.onset.checked_add(r.blick_offset).is_none()
                     || (n.onset + n.duration).checked_add(r.blick_offset).is_none()
             }) {
-                return bad("实例时间溢出");
+                return bad("Instance time overflow");
             }
             if let Some(curve) = &r.system_pitch_delta {
                 curve.validate()?;
@@ -337,7 +337,7 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
                     .any(|(time, _)| time.checked_add(r.blick_offset).is_none()),
                 PitchControl::Unsupported(_) => false,
             }) {
-                return bad("实例音高控制时间溢出");
+                return bad("Instance pitch-control time overflow");
             }
         }
     }

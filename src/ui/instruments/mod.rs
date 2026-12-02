@@ -63,7 +63,7 @@ fn unavailable_versions(
         if failure.selection.database_id == database_id
             && instruments.entry(&failure.selection).is_none()
         {
-            let label = format!("{} · {}", failure.selection.revision, crate::i18n::t("加载失败"));
+            let label = format!("{} · {}", failure.selection.revision, crate::i18n::t("Failed to load"));
             ui.add_enabled(false, eframe::egui::Button::selectable(false, label))
                 .on_disabled_hover_text(failure.errors.join("\n"));
         }

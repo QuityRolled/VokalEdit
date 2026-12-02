@@ -50,14 +50,14 @@ impl Page {
     fn label(self) -> &'static str {
         match self {
             Self::Resources=>crate::i18n::t("Manage Resources"),
-            Self::General => crate::i18n::t("常规"),
+            Self::General => crate::i18n::t("General"),
             Self::Appearance => crate::i18n::t("Appearance"),
-            Self::Audio => crate::i18n::t("音频与 MIDI"),
-            Self::Editing => crate::i18n::t("编辑器"),
-            Self::Recording => crate::i18n::t("录制"),
+            Self::Audio => crate::i18n::t("Audio & MIDI"),
+            Self::Editing => crate::i18n::t("Editor"),
+            Self::Recording => crate::i18n::t("Record"),
             Self::Rendering => crate::i18n::t("Rendering"),
             Self::Experiments => crate::i18n::t("Experimental"),
-            Self::Shortcuts => crate::i18n::t("快捷键"),
+            Self::Shortcuts => crate::i18n::t("Shortcuts"),
         }
     }
 }
@@ -86,11 +86,11 @@ pub fn show(app: &mut App, ctx: &Context) {
             title.horizontal(|ui| {
                 let (icon, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
                 Icon::Settings.paint(ui, icon, MUTED());
-                ui.label(RichText::new(crate::i18n::t("设置")).font(section_title_font()));
+                ui.label(RichText::new(crate::i18n::t("Settings")).font(section_title_font()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     close = ui
                         .add(
-                            IconButton::new(Icon::Close, crate::i18n::t("关闭设置"))
+                            IconButton::new(Icon::Close, crate::i18n::t("Close Settings"))
                                 .size(Vec2::splat(24.0))
                                 .icon_size(13.0),
                         )
@@ -147,7 +147,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     match page {
                         Page::Resources=>{
                             ui.horizontal(|ui|{
-                                if ui.button(crate::i18n::t("管理歌声")).clicked(){app.voice_manager=true;app.settings=false;}
+                                if ui.button(crate::i18n::t("Manage Voices")).clicked(){app.voice_manager=true;app.settings=false;}
                                 if ui.button(crate::i18n::t("Manage Instruments")).clicked(){app.instrument_manager=true;app.settings=false;}
                             });
                             crate::ui::voice_library::settings(app,ui);ui.separator();crate::ui::instruments::settings(app,ui);

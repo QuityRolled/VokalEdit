@@ -32,12 +32,12 @@ pub enum VoiceArtwork {
 impl VoiceArtwork {
     pub(super) fn embedded(bytes:Vec<u8>) -> super::Result<Self> {
         if bytes.len()<24 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(super::super::VoiceError::new("声库图像不是 PNG"));
+            return Err(super::super::VoiceError::new("The voice image is not a PNG"));
         }
         let width=u32::from_be_bytes(bytes[16..20].try_into().unwrap());
         let height=u32::from_be_bytes(bytes[20..24].try_into().unwrap());
         if width==0 || height==0 || width>8192 || height>16384 || u64::from(width)*u64::from(height)>32_000_000 {
-            return Err(super::super::VoiceError::new("声库图像尺寸无效或超过限制"));
+            return Err(super::super::VoiceError::new("The voice image dimensions are invalid or exceed the limit"));
         }
         let uri=format!("bytes://voice-artwork/{:032x}.png",xxhash_rust::xxh3::xxh3_128(&bytes));
         Ok(Self::Embedded {uri,bytes:bytes.into()})

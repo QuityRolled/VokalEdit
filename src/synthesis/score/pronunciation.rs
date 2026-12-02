@@ -26,7 +26,7 @@ fn automatic(note: &NoteInput, language: Language, frontend: &LyricFrontend, eur
         return Ok(vec![vec!["sil".into()]]);
     }
     frontend.resolve_for_model(language, special::spelling(&note.lyrics), european,tree).map_err(|error| {
-            VoiceError::new(format!("音符 {} · {}：{error}", note.id, language.label()))
+            VoiceError::new(format!("Note {} · {}: {error}", note.id, language.label()))
         })
 }
 

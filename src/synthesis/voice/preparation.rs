@@ -264,10 +264,10 @@ impl PreparedVoice {
             .filter(|model| model.role == role);
         let model = models
             .next()
-            .ok_or_else(|| VoiceError::new(format!("声库缺少本地 {role} 模型")))?;
+            .ok_or_else(|| VoiceError::new(format!("The voice lacks a local {role} model")))?;
         if models.next().is_some() {
             return Err(VoiceError::new(format!(
-                "声库包含多个 {role} 模型，无法确定执行目标"
+                "The voice contains multiple {role} models; the execution target is ambiguous"
             )));
         }
         Ok(model)

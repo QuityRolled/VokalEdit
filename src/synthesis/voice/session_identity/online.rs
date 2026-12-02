@@ -49,5 +49,5 @@ pub fn import_online_context(
 
 #[cfg(not(all(windows, target_arch = "x86_64")))]
 fn unsupported_platform() -> VoiceError {
-    VoiceError::new("在线模型上下文导入目前仅支持 Windows x64。")
+    VoiceError::new("Online model context import currently requires Windows x64.")
 }

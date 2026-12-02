@@ -172,7 +172,7 @@ fn pick(
             if app.synthesis.instruments.is_scanning() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(crate::i18n::t("正在加载…"));
+                    ui.label(crate::i18n::t("Loading..."));
                 });
             }
             if let Some(error) = &app.synthesis.instruments.scan_error {

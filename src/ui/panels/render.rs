@@ -29,7 +29,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let original_tracks = tracks.clone();
     let mut export_clicked = false;
     padded(ui, |ui| {
-        ui.weak(crate::i18n::t("目标文件夹"));
+        ui.weak(crate::i18n::t("Destination Folder"));
         let mut directory = string(&config, "destination");
         ui.horizontal(|ui| {
             let width = (ui.available_width() - 34.0).max(20.0);
@@ -41,7 +41,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                     .background_color(BORDER()),
             );
             if folder_button(ui).clicked() {
-                let mut picker = rfd::FileDialog::new().set_title(crate::i18n::t("选择导出文件夹"));
+                let mut picker = rfd::FileDialog::new().set_title(crate::i18n::t("Select Export Folder"));
                 if let Ok(path) = export_directory(&directory, app.path.as_deref()) {
                     picker = picker.set_directory(path);
                 }
@@ -51,7 +51,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             }
         });
         config.insert("destination".into(), directory.into());
-        ui.weak(crate::i18n::t("文件名称"));
+        ui.weak(crate::i18n::t("File Name"));
         let mut name = string(&config, "filename");
         field(ui, &mut name);
         config.insert("filename".into(), name.into());
@@ -60,19 +60,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         export_clicked = ui
             .add_enabled(
                 ready,
-                Button::new(crate::i18n::t("导出为文件")).min_size(vec2(ui.available_width(), 28.0)),
+                Button::new(crate::i18n::t("Export to Files")).min_size(vec2(ui.available_width(), 28.0)),
             )
             .clicked();
         if app.synthesis.is_exporting() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(crate::i18n::t("正在导出…"));
+                ui.label(crate::i18n::t("Exporting..."));
             });
         }
         if let Some(result) = &app.synthesis.export_result {
             match result {
                 Ok(paths) => {
-                    ui.label(crate::lformat!("已导出 {} 个文件", paths.len()))
+                    ui.label(crate::lformat!("Exported {} files", paths.len()))
                         .on_hover_text(
                             paths
                                 .iter()
@@ -85,7 +85,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             }
         }
     });
-    section(ui, crate::i18n::t("音轨"), |ui| {
+    section(ui, crate::i18n::t("Tracks"), |ui| {
         let mut mix = config
             .get("exportMixDown")
             .and_then(serde_json::Value::as_bool)
@@ -97,7 +97,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 ui.set_min_height(190.0);
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 3.0;
-                track_row(ui, &mut mix, crate::i18n::t("混音导出"), TEXT());
+                track_row(ui, &mut mix, crate::i18n::t("Export Mixdown"), TEXT());
                 for (_, name, enabled, color) in &mut tracks {
                     track_row(ui, enabled, name, *color);
                 }
@@ -105,7 +105,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         config.insert("exportMixDown".into(), mix.into());
         pair(ui, |ui, width| {
             if ui
-                .add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("全选")))
+                .add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("Select All")))
                 .clicked()
             {
                 config.insert("exportMixDown".into(), true.into());
@@ -114,7 +114,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 }
             }
             if ui
-                .add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("取消全选")))
+                .add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("Unselect All")))
                 .clicked()
             {
                 config.insert("exportMixDown".into(), false.into());
@@ -124,8 +124,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             }
         });
     });
-    section(ui, crate::i18n::t("格式"), |ui| {
-        ui.weak(crate::i18n::t("文件格式"));
+    section(ui, crate::i18n::t("Format"), |ui| {
+        ui.weak(crate::i18n::t("File format"));
         let mut file_format = config.get("audioFormat").and_then(serde_json::Value::as_str).unwrap_or("wav").to_owned();
         let formats: Vec<_> = AudioFileFormat::ALL.iter().map(|format| (format.id().to_owned(), format.label())).collect();
         combo(ui, "audio-file-format", &mut file_format, &formats);
@@ -144,31 +144,31 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             ui,
             &mut config,
             "numChannels",
-            crate::i18n::t("声道"),
-            &[(1, crate::i18n::t("单声道")), (2, crate::i18n::t("立体声"))],
+            crate::i18n::t("Channels"),
+            &[(1, crate::i18n::t("Mono")), (2, crate::i18n::t("Stereo"))],
         );
-        ui.weak(crate::i18n::t("气声输出"));
+        ui.weak(crate::i18n::t("Aspiration Output"));
         let mut aspiration = string(&config, "aspirationFormat");
         combo(
             ui,
             "aspiration-format",
             &mut aspiration,
-            &[("noAspiration".to_owned(), crate::i18n::t("无"))],
+            &[("noAspiration".to_owned(), crate::i18n::t("None"))],
         );
         config.insert("aspirationFormat".into(), aspiration.into());
-        let depths = [(16, crate::i18n::t("16 位")), (24, crate::i18n::t("24 位")), (32, crate::i18n::t("32 位浮点"))];
+        let depths = [(16, crate::i18n::t("16-bit")), (24, crate::i18n::t("24-bit")), (32, crate::i18n::t("32-bit float"))];
         numeric(
             ui,
             &mut config,
             "bitDepth",
-            crate::i18n::t("位深度"),
+            crate::i18n::t("Bit Depth"),
             if flac { &depths[..2] } else { &depths },
         );
         numeric(
             ui,
             &mut config,
             "sampleRate",
-            crate::i18n::t("采样率"),
+            crate::i18n::t("Sample Rate"),
             if opus { &[(48000, "48000 Hz")] }
             else if mp3 { &[(44100, "44100 Hz"), (48000, "48000 Hz")] }
             else { &[
@@ -179,7 +179,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         );
     });
     if config != app.editor.project.render_config || tracks != original_tracks {
-        app.editor.begin(crate::i18n::t("渲染设置"));
+        app.editor.begin(crate::i18n::t("Render Settings"));
         app.editor.project.render_config = config;
         for (id, _, enabled, _) in tracks {
             if let Some(track) = app.editor.project.tracks.iter_mut().find(|t| t.id == id) {
@@ -191,7 +191,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if export_clicked {
         start_export(app);
     }
-    section(ui, crate::i18n::t("合成状态"), |ui| {
+    section(ui, crate::i18n::t("Synthesis Status"), |ui| {
         super::super::synthesis::render_status(app, ui)
     });
 }
@@ -212,9 +212,9 @@ fn start_export(app: &mut App) {
         .collect();
     if !existing.is_empty()
         && rfd::MessageDialog::new()
-            .set_title(crate::i18n::t("覆盖音频文件"))
+            .set_title(crate::i18n::t("Overwrite Audio Files"))
             .set_description(crate::lformat!(
-                "以下文件已存在，是否覆盖？\n{}",
+                "These files already exist. Overwrite them?\n{}",
                 existing.join("\n")
             ))
             .set_buttons(rfd::MessageButtons::YesNo)
@@ -290,5 +290,5 @@ fn folder_button(ui: &mut Ui) -> Response {
         points.into_iter().map(|(x, y)| c + vec2(x, y)).collect(),
         Stroke::new(1.1, MUTED()),
     ));
-    response.on_hover_text(crate::i18n::t("选择目标文件夹"))
+    response.on_hover_text(crate::i18n::t("Select Destination Folder"))
 }

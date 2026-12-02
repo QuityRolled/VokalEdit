@@ -39,7 +39,7 @@ impl TimeEdit {
                     .value
                     .trim()
                     .parse::<f64>()
-                    .map_err(|_| crate::i18n::t("请输入有效的 BPM 数值"))?;
+                    .map_err(|_| crate::i18n::t("Enter a valid BPM value"))?;
                 editor.set_tempo(position, bpm)
             }
             Target::Meter(index) => {
@@ -47,7 +47,7 @@ impl TimeEdit {
                     .value
                     .trim()
                     .parse::<u32>()
-                    .map_err(|_| crate::i18n::t("拍号分子须为 1–64 的整数"))?;
+                    .map_err(|_| crate::i18n::t("The time-signature numerator must be an integer between 1 and 64"))?;
                 editor.set_meter(index, numerator, self.denominator)
             }
         }
@@ -80,8 +80,8 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.set_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 8.0;
             let (title, label) = match edit.target {
-                Target::Meter(_) => (crate::i18n::t("编辑拍号"), crate::i18n::t("分子")),
-                Target::Tempo(_) => (crate::i18n::t("编辑曲速标记"), crate::i18n::t("每分钟节拍数 (BPM)")),
+                Target::Meter(_) => (crate::i18n::t("Edit Time Signature"), crate::i18n::t("Numerator")),
+                Target::Tempo(_) => (crate::i18n::t("Edit Tempo Marker"), crate::i18n::t("Beats per minute")),
             };
             ui.label(
                 RichText::new(title)
@@ -109,7 +109,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             }
             if matches!(edit.target, Target::Meter(_)) {
                 ui.add_space(4.0);
-                ui.label(RichText::new(crate::i18n::t("分母")).color(MUTED()));
+                ui.label(RichText::new(crate::i18n::t("Denominator")).color(MUTED()));
                 crate::ui::theme::dropdown("time-event-denominator")
                     .width(WIDTH)
                     .selected_text(edit.denominator.to_string())
@@ -126,9 +126,9 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let size = vec2((WIDTH - 8.0) / 2.0, 32.0);
-                cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
+                cancel = ui.add_sized(size, Button::new(crate::i18n::t("CANCEL"))).clicked();
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
                 submit |= super::prompt::action_button(ui, confirm, size, true, accent).clicked();
             });
         });

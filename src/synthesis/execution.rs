@@ -78,7 +78,7 @@ pub fn checkpoint() -> Result<()> {
             .is_some_and(Cancellation::is_cancelled)
     });
     if cancelled {
-        Err(VoiceError::new("合成任务已由更新的编辑替代。"))
+        Err(VoiceError::new("A newer edit superseded this synthesis task."))
     } else {
         Ok(())
     }

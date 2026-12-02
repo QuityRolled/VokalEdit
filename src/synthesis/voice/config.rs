@@ -309,7 +309,7 @@ impl VoiceConfiguration {
         let kind = take(&mut fields, ".type")?;
         if !matches!(kind.as_str(), "mu" | "dds") {
             return Err(VoiceError::new(
-                "暂不支持该 SV1 声库类型，仅支持 DDS AI 声库",
+                "This SV1 voice type is unsupported; only DDS AI voices are supported",
             ));
         }
         let f0_configs = Sv1F0ModelConfig::parse(fields.remove("f0model-configs").as_deref())?;

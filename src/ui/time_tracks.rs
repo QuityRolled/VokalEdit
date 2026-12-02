@@ -174,8 +174,8 @@ fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool, hover: Option<Po
 
 fn event_menu(app: &mut App, ui: &mut Ui, target: Target) {
     let (edit_label, delete_label, can_delete) = match target {
-        Target::Meter(index) => (crate::i18n::t("编辑拍号…"), crate::i18n::t("删除拍号标记"), index > 0),
-        Target::Tempo(position) => (crate::i18n::t("编辑曲速…"), crate::i18n::t("删除曲速标记"), position > 0),
+        Target::Meter(index) => (crate::i18n::t("Edit Time Signature..."), crate::i18n::t("Delete Time Signature Marker"), index > 0),
+        Target::Tempo(position) => (crate::i18n::t("Edit Tempo..."), crate::i18n::t("Delete Tempo Marker"), position > 0),
     };
     if ui.button(edit_label).clicked() {
         time_edit::open(app, target);
@@ -184,7 +184,7 @@ fn event_menu(app: &mut App, ui: &mut Ui, target: Target) {
     ui.separator();
     if ui
         .add_enabled(can_delete, Button::new(delete_label))
-        .on_disabled_hover_text(crate::i18n::t("初始拍号和曲速必须保留，可通过编辑修改其数值"))
+        .on_disabled_hover_text(crate::i18n::t("The initial time signature and tempo must be retained; edit their values instead"))
         .clicked()
     {
         super::tempo_input::finish(app);

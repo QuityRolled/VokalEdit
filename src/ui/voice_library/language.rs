@@ -11,13 +11,13 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .voice_inventory()
         .and_then(|voice| voice.configuration.as_ref())
     else {
-        crate::ui::panels::controls::disabled_field(ui, crate::i18n::t("未加载歌声"), true, crate::i18n::t("加载声库后可选择其支持的语言"));
+        crate::ui::panels::controls::disabled_field(ui, crate::i18n::t("No voice loaded"), true, crate::i18n::t("Load a voice to select one of its supported languages"));
         return;
     };
     let Some(native) = Language::parse(&config.default_language) else {
         error_label(
             ui,
-            crate::lformat!("无法识别声库默认语言：{}", config.default_language),
+            crate::lformat!("Unrecognized default voice language: {}", config.default_language),
         );
         return;
     };
@@ -51,8 +51,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
     let default = inherited.and_then(|inherited| database_language(&default_database, inherited));
     let default_label = match &default {
-        Ok(language) => crate::lformat!("{} (默认)", crate::i18n::t(language.label())),
-        Err(_) => crate::i18n::t("默认语言不可用").into(),
+        Ok(language) => crate::lformat!("{} (default)", crate::i18n::t(language.label())),
+        Err(_) => crate::i18n::t("Default language unavailable").into(),
     };
     let effective = Language::parse(&selected).or_else(|| default.as_ref().ok().copied());
     let selected_label = if selected.is_empty() {
@@ -90,8 +90,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
 
     let pronunciation = match effective {
-        Some(Language::English) => Some(("relaxedPronunciation", crate::i18n::t("使用松弛辅音"), true)),
-        Some(Language::Spanish) => Some(("europeanPronunciation", crate::i18n::t("使用欧式发音"), false)),
+        Some(Language::English) => Some(("relaxedPronunciation", crate::i18n::t("Use relaxed consonants"), true)),
+        Some(Language::Spanish) => Some(("europeanPronunciation", crate::i18n::t("Use European pronunciation"), false)),
         _ => None,
     };
     if pronunciation_supported && let Some((key,label,default)) = pronunciation {
@@ -109,7 +109,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         }
     }
     ui.add_space(12.0);
-    ui.label(RichText::new(crate::i18n::t("辅音")).color(TEXT()));
+    ui.label(RichText::new(crate::i18n::t("Consonants")).color(TEXT()));
     ui.spacing_mut().item_spacing.y=0.0;
     for spec in crate::synthesis::parameters::CONSONANT_CONTROLS {
         super::parameters::control(app,ui,spec);

@@ -29,9 +29,9 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
     let count = usize::from(!state.language.is_empty()) + usize::from(!state.vendor.is_empty());
     let filter = ui.add(
         Button::new(if count == 0 {
-            crate::i18n::t("筛选").into()
+            crate::i18n::t("Filter").into()
         } else {
-            crate::lformat!("筛选 · {count}")
+            crate::lformat!("Filter · {count}")
         })
         .min_size(vec2(76.0, 36.0))
         .corner_radius(4),
@@ -53,15 +53,15 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
                     }
                 }
                 ui.label(
-                    RichText::new(crate::i18n::t("筛选歌声"))
+                    RichText::new(crate::i18n::t("Filter Voices"))
                         .strong()
                         .color(INK),
                 );
-                ui.weak(crate::i18n::t("声库语言"));
+                ui.weak(crate::i18n::t("Voice Language"));
                 crate::ui::theme::dropdown("manager-language-filter")
                     .width(ui.available_width())
                     .selected_text(if state.language.is_empty() {
-                        crate::i18n::t("全部语言")
+                        crate::i18n::t("All Languages")
                     } else {
                         language_name(&state.language)
                     })
@@ -69,18 +69,18 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
                         ui.selectable_value(
                             &mut state.language,
                             String::new(),
-                            crate::i18n::t("全部语言"),
+                            crate::i18n::t("All Languages"),
                         );
                         for language in languages {
                             let label = language_name(&language).to_owned();
                             ui.selectable_value(&mut state.language, language, label);
                         }
                     });
-                ui.weak(crate::i18n::t("厂商"));
+                ui.weak(crate::i18n::t("Vendor"));
                 crate::ui::theme::dropdown("manager-vendor-filter")
                     .width(ui.available_width())
                     .selected_text(if state.vendor.is_empty() {
-                        crate::i18n::t("全部厂商")
+                        crate::i18n::t("All Vendors")
                     } else {
                         &state.vendor
                     })
@@ -88,13 +88,13 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
                         ui.selectable_value(
                             &mut state.vendor,
                             String::new(),
-                            crate::i18n::t("全部厂商"),
+                            crate::i18n::t("All Vendors"),
                         );
                         for vendor in vendors {
                             ui.selectable_value(&mut state.vendor, vendor.clone(), vendor);
                         }
                     });
-                if ui.button(crate::i18n::t("清除筛选")).clicked() {
+                if ui.button(crate::i18n::t("Clear Filters")).clicked() {
                     state.language.clear();
                     state.vendor.clear();
                 }
@@ -102,7 +102,7 @@ fn filters(app: &App, ui: &mut Ui, state: &mut State) {
         });
     if count > 0 {
         filter
-            .on_hover_text(crate::i18n::t("已启用筛选"))
+            .on_hover_text(crate::i18n::t("Filters enabled"))
             .highlight();
     }
 }
@@ -126,7 +126,7 @@ fn refresh(app: &mut App, ui: &mut Ui) {
     if ui
         .add_enabled(
             !app.synthesis.library.is_scanning() && app.synthesis.library.settings.has_databases(),
-            Button::new(crate::i18n::t("刷新")).min_size(vec2(52.0, 36.0)),
+            Button::new(crate::i18n::t("Refresh")).min_size(vec2(52.0, 36.0)),
         )
         .clicked()
     {

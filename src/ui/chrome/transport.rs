@@ -12,13 +12,13 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui) {
     if item(ui, crate::i18n::t("Pause"), "Space", playing) {
         app.editor.transport.pause();
     }
-    if item(ui, crate::i18n::t("停止"), "Ctrl+Space", true) {
+    if item(ui, crate::i18n::t("Stop"), "Ctrl+Space", true) {
         app.editor.transport.stop();
     }
     if checkbox_item(
         ui,
         &mut app.editor.transport.looping,
-        crate::i18n::t("循环播放"),
+        crate::i18n::t("Loop Playback"),
         "Alt+L",
         true,
     ) {
@@ -46,10 +46,10 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui) {
 
     ui.separator();
     section_header(ui, "Position");
-    if item(ui, crate::i18n::t("跳到开头"), "", true) {
+    if item(ui, crate::i18n::t("Seek to the Beginning"), "", true) {
         app.editor.transport.position = 0;
     }
-    if item(ui, crate::i18n::t("跳到结尾"), "Ctrl+End", true) {
+    if item(ui, crate::i18n::t("Seek to the End"), "Ctrl+End", true) {
         app.editor.transport.position = app.editor.project.end();
     }
     if item(ui, crate::i18n::t("Seek to Measure..."), "", true) {

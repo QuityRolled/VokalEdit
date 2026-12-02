@@ -65,7 +65,7 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
                     snapshot.phonemes == note.phonemes && snapshot.lyrics == note.lyrics
                 })
         {
-            app.editor.begin(crate::i18n::t("重置音素力度"));
+            app.editor.begin(crate::i18n::t("Reset Phoneme Strength"));
             let result = ["strength", "activity", "position"]
                 .into_iter()
                 .try_for_each(|key| {
@@ -131,9 +131,9 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
             activity: cell.phone.has_activity,
         });
         app.editor.begin(if body.is_some() {
-            crate::i18n::t("调整音素力度")
+            crate::i18n::t("Change phoneme strength")
         } else {
-            crate::i18n::t("调整音素时值")
+            crate::i18n::t("Adjust Phoneme Timing")
         });
         app.gesture = Some(Gesture::Phoneme(Box::new(PhonemeGesture {
             reference,

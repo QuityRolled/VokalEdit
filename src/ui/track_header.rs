@@ -62,7 +62,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
     for (field, label, center, min, max, reset) in [
         (
             "gainDecibel",
-            crate::i18n::t("音量"),
+            crate::i18n::t("Volume"),
             pos2(rect.right() - 79.0, rect.top() + 23.0),
             -48.0,
             12.0,
@@ -70,7 +70,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
         ),
         (
             "pan",
-            crate::i18n::t("声像"),
+            crate::i18n::t("Pan"),
             pos2(rect.right() - 49.0, rect.top() + 23.0),
             -1.0,
             1.0,
@@ -84,7 +84,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             .unwrap_or(reset);
         let (value, response) = knob::show(ui, (track.id, field), center, old, min, max, reset, label);
         if response.drag_started() || response.double_clicked() {
-            app.editor.begin(crate::i18n::t("调整混音"));
+            app.editor.begin(crate::i18n::t("Adjust Mix"));
         }
         if value != old {
             app.editor
@@ -144,13 +144,13 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
         );
         if response
             .on_hover_text(if field == "mute" {
-                crate::i18n::t("音轨静音")
+                crate::i18n::t("Mute Track")
             } else {
-                crate::i18n::t("音轨独奏")
+                crate::i18n::t("Solo Track")
             })
             .clicked()
         {
-            app.editor.begin(crate::i18n::t("音轨混音"));
+            app.editor.begin(crate::i18n::t("Track Mix"));
             app.editor
                 .project
                 .tracks

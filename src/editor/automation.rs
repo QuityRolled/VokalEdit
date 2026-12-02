@@ -15,7 +15,7 @@ impl Editor {
             || matches!(target, Parameter::Rap)
             || matches!(target,Parameter::VocalMode(name) if name.trim().is_empty())
         {
-            return Err("请先选择可编辑参数".into());
+            return Err("Select an editable parameter first".into());
         }
         let mut candidate = self.automation(target).cloned().unwrap_or_default();
         if candidate.points == points {
@@ -25,7 +25,7 @@ impl Editor {
         candidate.validate()?;
         *self
             .group_mut()
-            .ok_or("请先选择音符组")?
+            .ok_or("Select a note group first")?
             .automation_mut(target) = candidate;
         Ok(true)
     }

@@ -25,9 +25,9 @@ pub struct IntervalTrie {
 
 impl IntervalTrie {
     pub fn load(path: &Path) -> Result<Self, String> {
-        let data = fs::read(path).map_err(|e| format!("读取 audio2score-b.bin 失败: {e}"))?;
+        let data = fs::read(path).map_err(|e| format!("Failed to read audio2score-b.bin: {e}"))?;
         if data.is_empty() {
-            return Err("audio2score-b.bin 为空".into());
+            return Err("audio2score-b.bin is empty".into());
         }
         Ok(Self { data })
     }
@@ -190,9 +190,9 @@ impl Audio2ScoreModel {
     pub fn load_default() -> Result<Self, String> {
         let (dnni_path, bin_path) = locate_assets()?;
         let bytes = fs::read(&dnni_path)
-            .map_err(|e| format!("无法读取 {}: {e}", dnni_path.display()))?;
+            .map_err(|e| format!("Cannot read {}: {e}", dnni_path.display()))?;
         let tree = PreparedTree::prepare_embedded(&bytes)
-            .map_err(|e| format!("解析 audio2score.dnni 失败: {e}"))?;
+            .map_err(|e| format!("Failed to parse audio2score.dnni: {e}"))?;
         let trie = IntervalTrie::load(&bin_path)?;
         Self::from_tree(tree, trie)
     }
@@ -205,7 +205,7 @@ impl Audio2ScoreModel {
             .clone();
         if root_children.len() != ROOT_AUDIO2SCORE_CHILDREN {
             return Err(format!(
-                "audio2score.dnni 根节点子节点数量异常: {}",
+                "Unexpected number of audio2score.dnni root children: {}",
                 root_children.len()
             ));
         }
@@ -231,7 +231,7 @@ impl Audio2ScoreModel {
             0.005
         };
         if frontend_children.len() < 6 {
-            return Err("audio2score.dnni 前端配置节点缺少子模块".into());
+            return Err("audio2score.dnni frontend configuration is missing a submodule".into());
         }
         let language_phone_sets = tree
             .node(frontend_children[0])
@@ -263,7 +263,7 @@ impl Audio2ScoreModel {
             .children
             .clone();
         if pitch_children.len() < 3 {
-            return Err("audio2score.dnni 音高修正模块缺少子节点".into());
+            return Err("audio2score.dnni pitch correction module is missing a child node".into());
         }
         let norm_children = tree
             .node(pitch_children[0])
@@ -271,7 +271,7 @@ impl Audio2ScoreModel {
             .children
             .clone();
         if norm_children.is_empty() {
-            return Err("audio2score.dnni 音高归一化节点缺少子模块".into());
+            return Err("audio2score.dnni pitch normalization node is missing a submodule".into());
         }
 
         Ok(Self {
@@ -314,7 +314,7 @@ impl Audio2ScoreModel {
             .affine(self.mel_projection)
             .map_err(voice_err)?
             .execute_batch(mag_513, out_72, 1)
-            .map_err(|e| format!("Mel 投影失败: {e}"))
+            .map_err(|e| format!("Mel projection failed: {e}"))
     }
 
     /// Returns periodic Hann window weights from the model asset or computed cosine formula.
@@ -352,7 +352,7 @@ impl Audio2ScoreModel {
     pub fn multiphone_set(&self) -> Result<&PhoneSet, String> {
         match &self.tree.node(self.multiphone_set).map_err(voice_err)?.module {
             PreparedModule::PhoneSet(ps) => Ok(ps),
-            _ => Err("multiphone 节点类型无效".into()),
+            _ => Err("Invalid multiphone node type".into()),
         }
     }
 
@@ -370,7 +370,7 @@ impl Audio2ScoreModel {
         let norm = self.acoustic_normalizer()?;
         let mut normalized = vec![0.0_f32; raw_features_72.len()];
         norm.normalize(raw_features_72, &mut normalized, true)
-            .map_err(|e| format!("声学特征归一化失败: {e}"))?;
+            .map_err(|e| format!("Acoustic feature normalization failed: {e}"))?;
         let mean_mel_5ms: Vec<f32> = normalized
             .chunks_exact(72)
             .map(|row| row[..70].iter().sum::<f32>() / 70.0_f32)
@@ -438,16 +438,16 @@ impl Audio2ScoreModel {
         let mut voicing_prob = vec![0.0_f32; voicing_raw.values.len()];
         UnaryOperator::Sigmoid
             .execute(&onset_raw.values, &mut onset_prob)
-            .map_err(|e| format!("Sigmoid 失败: {e}"))?;
+            .map_err(|e| format!("Sigmoid failed: {e}"))?;
         UnaryOperator::Sigmoid
             .execute(&slur_raw.values, &mut slur_prob)
-            .map_err(|e| format!("Sigmoid 失败: {e}"))?;
+            .map_err(|e| format!("Sigmoid failed: {e}"))?;
         UnaryOperator::Sigmoid
             .execute(&voicing_raw.values, &mut voicing_prob)
-            .map_err(|e| format!("Sigmoid 失败: {e}"))?;
+            .map_err(|e| format!("Sigmoid failed: {e}"))?;
 
         for frame_langs in lang_out.values.chunks_exact_mut(5) {
-            softmax::execute(frame_langs).map_err(|e| format!("语言 Softmax 失败: {e}"))?;
+            softmax::execute(frame_langs).map_err(|e| format!("Language softmax failed: {e}"))?;
         }
 
         Ok(AcousticOutputs {
@@ -511,7 +511,7 @@ impl Audio2ScoreModel {
         let mut lang_vec = vec![0.0_f32; l_dim];
         lang_emb
             .execute(&[lang_index as f32], &mut lang_vec)
-            .map_err(|e| format!("语言嵌入失败: {e}"))?;
+            .map_err(|e| format!("Language embedding failed: {e}"))?;
 
         let masks = build_phone_masks(multiphone, lang_set);
         let to_local = build_local_symbol_map(lang_set);
@@ -585,14 +585,14 @@ impl Audio2ScoreModel {
     fn embedding(&self, idx: usize) -> Result<&Embedding, String> {
         match &self.tree.node(idx).map_err(voice_err)?.module {
             PreparedModule::Embedding(emb) => Ok(emb),
-            _ => Err("预期为 Embedding 节点".into()),
+            _ => Err("Expected an Embedding node".into()),
         }
     }
 
     fn gru(&self, idx: usize) -> Result<&Gru, String> {
         match &self.tree.node(idx).map_err(voice_err)?.module {
             PreparedModule::Gru(gru) => Ok(gru),
-            _ => Err("预期为 GRU 节点".into()),
+            _ => Err("Expected a GRU node".into()),
         }
     }
 }
@@ -769,25 +769,25 @@ fn step_phoneme_beam(
 
     ctx.phone_emb
         .execute(&[chosen_id as f32], &mut scratch.phone_vec)
-        .map_err(|e| format!("音素嵌入失败: {e}"))?;
+        .map_err(|e| format!("Phoneme embedding failed: {e}"))?;
     scratch.concat_in[..scratch.p_dim].copy_from_slice(&scratch.phone_vec);
     scratch.concat_in[scratch.p_dim..].copy_from_slice(ctx.lang_vec);
     ctx.ctx_proj
         .execute_batch(&scratch.concat_in, &mut scratch.emb_512, 1)
-        .map_err(|e| format!("音素投影失败: {e}"))?;
+        .map_err(|e| format!("Phoneme projection failed: {e}"))?;
     for i in 0..256 {
         scratch.emb_512[i] += h_start[i];
         scratch.emb_512[256 + i] += h_end[i];
     }
     ctx.gru
         .step(&scratch.emb_512, &mut beam.gru_state)
-        .map_err(|e| format!("音素 GRU 步进失败: {e}"))?;
+        .map_err(|e| format!("Phoneme GRU step failed: {e}"))?;
 
     let head_in = Sequence::new(1, 512, beam.gru_state.hidden().to_vec()).map_err(voice_err)?;
     let head_out = rt.execute(phone_head, &head_in, false).map_err(voice_err)?;
     let n_probs = scratch.probs.len();
     scratch.probs.copy_from_slice(&head_out.values[..n_probs]);
-    softmax::execute(&mut scratch.probs).map_err(|e| format!("Softmax 失败: {e}"))?;
+    softmax::execute(&mut scratch.probs).map_err(|e| format!("Softmax failed: {e}"))?;
 
     let first_in_rest = !is_voiced && chosen_id == PHONEME_BLANK_ID;
     let mut sum_p = 0.0_f32;
@@ -845,7 +845,7 @@ fn locate_assets() -> Result<(PathBuf, PathBuf), String> {
             return Ok((dnni, bin));
         }
     }
-    Err("未找到 Synthesizer V Studio 2 的 audio2score.dnni / audio2score-b.bin 模型文件".into())
+    Err("R3 audio2score.dnni / audio2score-b.bin model files were not found".into())
 }
 
 fn voice_err(e: VoiceError) -> String {

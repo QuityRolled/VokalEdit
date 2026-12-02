@@ -37,7 +37,7 @@ fn locate_ornamentation_dnni() -> Result<PathBuf, String> {
             return Ok(path);
         }
     }
-    Err("未找到 ornamentation.dnni 模型文件".into())
+    Err("ornamentation.dnni model file was not found".into())
 }
 
 use crate::{

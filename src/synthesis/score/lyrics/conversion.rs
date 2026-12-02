@@ -51,7 +51,7 @@ impl LyricFrontend {
             && !token.starts_with("xsampa:")
         {
             let entry = self.catalog.system(language, token).ok_or_else(|| {
-                VoiceError::new(format!("{}不支持音素：{token}", language.label()))
+                VoiceError::new(format!("{} does not support phoneme: {token}", language.label()))
             })?;
             return Ok(Some(entry.category.as_str()));
         }

@@ -65,7 +65,7 @@ pub(super) fn run(
             .configuration
             .as_ref()
             .map(|config| (config.name.clone(), config.version.clone()))
-            .ok_or_else(|| VoiceError::new("声库缺少合成配置。"))?;
+            .ok_or_else(|| VoiceError::new("The voice lacks synthesis configuration."))?;
         Ok((inventory, prepared, name, version))
     });
     if !alive.load(Ordering::Acquire) {
@@ -85,7 +85,7 @@ pub(super) fn run(
     let frontend = inventory
         .configuration
         .as_ref()
-        .ok_or_else(|| VoiceError::new("声库缺少语言配置"))
+        .ok_or_else(|| VoiceError::new("The voice lacks language configuration"))
         .and_then(|config| {
             let frontend = LyricFrontend::for_voice_with_conversion(
                 &dictionaries, config, phone_conversion.as_deref())?;
@@ -122,7 +122,7 @@ pub(super) fn run(
     let (lexicon, identity, network) = match context {
         Ok(context) => context,
         Err(error) => {
-            let error = format!("合成环境准备失败：{error}");
+            let error = format!("Failed to prepare synthesis: {error}");
             let event = Event::Error {
                     revision: None,
                     error,
@@ -239,7 +239,7 @@ fn advance<'network, 'tree>(
                 checkpoint(state, commands, events, owner, stage)
             }),
             None if session.prepared.is_complete() => Ok(Vec::new()),
-            None => Err(VoiceError::new("未完成的音符组没有可执行的音频区间")),
+            None => Err(VoiceError::new("An unfinished note group has no executable audio range")),
         }
     });
 
@@ -301,7 +301,7 @@ fn finish(
     if let Completion::Failed(error) = state.cache.finish(job, rendered) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),
-            error: format!("音符组合成失败：{error}"),
+            error: format!("Note group synthesis failed: {error}"),
         });
     }
 }
@@ -310,7 +310,7 @@ fn finish_error(state: &mut WorkState<'_, '_>, events: &Events, job: &RenderJob,
     if let Completion::Failed(error) = state.cache.finish(job, Err(error)) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),
-            error: format!("音符组合成失败：{error}"),
+            error: format!("Note group synthesis failed: {error}"),
         });
     }
 }

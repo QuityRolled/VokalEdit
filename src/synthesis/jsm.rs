@@ -48,7 +48,7 @@ impl JsmModel {
     /// Loads and parses a binary joint-sequence model from `path`.
     pub(crate) fn load(path: &Path) -> Result<Self> {
         let bytes = fs::read(path).map_err(|error| {
-            VoiceError::new(format!("无法读取发音模型 {}：{error}", path.display()))
+            VoiceError::new(format!("Cannot read pronunciation model {}: {error}", path.display()))
         })?;
         Self::parse(&bytes)
     }
@@ -56,14 +56,14 @@ impl JsmModel {
     /// Parses an uncompressed binary joint-sequence table into emission and bigram tables.
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self> {
         if bytes.is_empty() || bytes.len() > MAX_JSM_FILE_BYTES {
-            return Err(VoiceError::new("发音模型文件大小无效"));
+            return Err(VoiceError::new("Invalid pronunciation model file size"));
         }
         let mut cursor = 0usize;
         let delimiter = if bytes.get(..4) == Some(&EXTENDED_HEADER_MAGIC) {
             cursor = 4;
             let byte = read_u8(bytes, &mut cursor)?;
             if byte == 0 || !byte.is_ascii() {
-                return Err(VoiceError::new("发音模型分隔符无效"));
+                return Err(VoiceError::new("Invalid pronunciation model separator"));
             }
             char::from(byte)
         } else {
@@ -79,7 +79,7 @@ impl JsmModel {
         let raw_emissions = read_table(bytes, &mut cursor, emission_items)?;
         let raw_transitions = read_table(bytes, &mut cursor, transition_items)?;
         if cursor != bytes.len() {
-            return Err(VoiceError::new("发音模型尾部存在未解析数据"));
+            return Err(VoiceError::new("Pronunciation model contains unparsed trailing data"));
         }
 
         let mut token_ids = HashMap::with_capacity(raw_transitions.len() * 2 + 1);
@@ -373,7 +373,7 @@ fn read_table(
         entries.push((key, values));
     }
     if seen != total_items {
-        return Err(VoiceError::new("发音模型条目计数不匹配"));
+        return Err(VoiceError::new("Pronunciation model entry count does not match"));
     }
     Ok(entries)
 }
@@ -381,7 +381,7 @@ fn read_table(
 fn read_u8(bytes: &[u8], cursor: &mut usize) -> Result<u8> {
     let value = *bytes
         .get(*cursor)
-        .ok_or_else(|| VoiceError::new("发音模型文件意外结束"))?;
+        .ok_or_else(|| VoiceError::new("Pronunciation model file ended unexpectedly"))?;
     *cursor += 1;
     Ok(value)
 }
@@ -389,7 +389,7 @@ fn read_u8(bytes: &[u8], cursor: &mut usize) -> Result<u8> {
 fn read_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16> {
     let slice = bytes
         .get(*cursor..*cursor + 2)
-        .ok_or_else(|| VoiceError::new("发音模型文件意外结束"))?;
+        .ok_or_else(|| VoiceError::new("Pronunciation model file ended unexpectedly"))?;
     *cursor += 2;
     Ok(u16::from_le_bytes([slice[0], slice[1]]))
 }
@@ -397,7 +397,7 @@ fn read_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16> {
 fn read_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32> {
     let slice = bytes
         .get(*cursor..*cursor + 4)
-        .ok_or_else(|| VoiceError::new("发音模型文件意外结束"))?;
+        .ok_or_else(|| VoiceError::new("Pronunciation model file ended unexpectedly"))?;
     *cursor += 4;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
@@ -405,11 +405,11 @@ fn read_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32> {
 fn read_f32(bytes: &[u8], cursor: &mut usize) -> Result<f32> {
     let slice = bytes
         .get(*cursor..*cursor + 4)
-        .ok_or_else(|| VoiceError::new("发音模型文件意外结束"))?;
+        .ok_or_else(|| VoiceError::new("Pronunciation model file ended unexpectedly"))?;
     *cursor += 4;
     let value = f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]);
     if !value.is_finite() {
-        return Err(VoiceError::new("发音模型存在非法概率值"));
+        return Err(VoiceError::new("Pronunciation model contains an invalid probability"));
     }
     Ok(value)
 }
@@ -418,9 +418,9 @@ fn read_cstr(bytes: &[u8], cursor: &mut usize) -> Result<String> {
     let rel_end = bytes[*cursor..]
         .iter()
         .position(|&b| b == 0)
-        .ok_or_else(|| VoiceError::new("发音模型字符串缺少终止符"))?;
+        .ok_or_else(|| VoiceError::new("Pronunciation model string is missing its terminator"))?;
     let text = std::str::from_utf8(&bytes[*cursor..*cursor + rel_end])
-        .map_err(|_| VoiceError::new("发音模型包含非 UTF-8 字符串"))?;
+        .map_err(|_| VoiceError::new("Pronunciation model contains a non-UTF-8 string"))?;
     *cursor += rel_end + 1;
     Ok(text.to_owned())
 }

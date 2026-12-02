@@ -125,7 +125,7 @@ pub(super) fn mute_label(app: &App) -> &'static str {
     {
         "Unmute Selection"
     } else {
-        "静音音符"
+        "Mute Note"
     }
 }
 
@@ -268,7 +268,7 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
     match app.editor.copy(app.preferences.sync_note_parameters) {
         Ok(Some(text)) => {
             ctx.copy_text(text);
-            app.status = crate::i18n::t(if app.editor.group_focus { "复制" } else { "已复制音符" }).into();
+            app.status = crate::i18n::t(if app.editor.group_focus { "Copy" } else { "Notes copied" }).into();
             true
         }
         Ok(None) => false,
@@ -347,7 +347,7 @@ pub(super) fn duplicate(app: &mut App) {
 fn report_paste(app: &mut App, result: Result<usize, String>) {
     match result {
         Ok(0) => {}
-        Ok(_) => app.status = crate::i18n::t("粘贴").into(),
+        Ok(_) => app.status = crate::i18n::t("Paste").into(),
         Err(error) => app.status = error,
     }
 }

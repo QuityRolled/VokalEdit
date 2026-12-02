@@ -8,16 +8,16 @@ pub(super) fn settings(app: &mut App, ui: &mut Ui) {
         .unwrap_or((settings.duration_key_override_enabled, settings.duration_key_override_value.to_string()));
     ui.add_space(12.0);
     ui.label(RichText::new(crate::i18n::t("DURATION_MODEL_KEY_R3")).strong());
-    ui.checkbox(&mut draft.0, crate::i18n::t("覆盖 DUR key"));
+    ui.checkbox(&mut draft.0, crate::i18n::t("Override DUR Key"));
     ui.add_enabled_ui(draft.0, |ui| {
-        ui.label(crate::i18n::t("DUR key（无符号 64 位整数）"));
+        ui.label(crate::i18n::t("DUR key (unsigned 64-bit integer)"));
         ui.add(TextEdit::singleline(&mut draft.1).desired_width(ui.available_width()));
     });
     let parsed = session_identity::parse_identity(&draft.1);
     if draft.0 && parsed.is_err() {
-        ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::t("请输入 0 到 18446744073709551615 之间的整数。"));
+        ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::t("Enter an integer between 0 and 18446744073709551615."));
     }
-    if ui.add_enabled(!draft.0 || parsed.is_ok(), Button::new(crate::i18n::t("应用 DUR key 设置"))).clicked() {
+    if ui.add_enabled(!draft.0 || parsed.is_ok(), Button::new(crate::i18n::t("Apply DUR Key Settings"))).clicked() {
         let value = parsed.unwrap_or(app.synthesis.library.settings.duration_key_override_value);
         app.synthesis.set_duration_key_override(draft.0, value);
     }
@@ -33,17 +33,17 @@ pub(super) fn voice_settings(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEnt
     let mut draft = ui.ctx().data_mut(|data| data.get_temp::<(bool, String)>(id))
         .unwrap_or((initial.0, initial.1.to_string()));
     ui.separator();
-    ui.label(RichText::new(crate::lformat!("时长模型键值 · {}", entry.revision)).strong());
-    ui.checkbox(&mut draft.0, crate::i18n::t("覆盖此版本 DUR key"));
+    ui.label(RichText::new(crate::lformat!("Duration Model Key · {}", entry.revision)).strong());
+    ui.checkbox(&mut draft.0, crate::i18n::t("Override This Revision's DUR Key"));
     ui.add_enabled_ui(draft.0, |ui| {
-        ui.label(crate::i18n::t("DUR key（无符号 64 位整数）"));
+        ui.label(crate::i18n::t("DUR key (unsigned 64-bit integer)"));
         ui.add(TextEdit::singleline(&mut draft.1).desired_width(ui.available_width()));
     });
     let parsed = session_identity::parse_identity(&draft.1);
     if draft.0 && parsed.is_err() {
-        ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::t("请输入 0 到 18446744073709551615 之间的整数。"));
+        ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::t("Enter an integer between 0 and 18446744073709551615."));
     }
-    if ui.add_enabled(!draft.0 || parsed.is_ok(), Button::new(crate::i18n::t("应用此版本 DUR key 设置"))).clicked() {
+    if ui.add_enabled(!draft.0 || parsed.is_ok(), Button::new(crate::i18n::t("Apply This Revision's DUR Key Settings"))).clicked() {
         app.synthesis.set_voice_duration_key_override(selection, draft.0, parsed.unwrap_or(initial.1));
     }
     ui.ctx().data_mut(|data| data.insert_temp(id, draft));

@@ -7,7 +7,7 @@ impl Editor {
     pub fn mark_imported(&mut self) {self.history.mark_unsaved();}
 
     pub fn import_project_tracks(&mut self,mut project:Project) {
-        self.finish();self.begin("导入工程音轨");
+        self.finish();self.begin("Import Project Tracks");
 
         for (name,dictionary) in std::mem::take(&mut project.dictionaries) {
             let mut target=name.clone();let mut suffix=2;

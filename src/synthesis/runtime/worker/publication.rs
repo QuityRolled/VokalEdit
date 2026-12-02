@@ -63,7 +63,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                     self.live = None;
                     let _ = events.send(Event::Error {
                         revision: Some(self.revision),
-                        error: format!("预览混音准备失败：{error}"),
+                        error: format!("Failed to prepare preview mix: {error}"),
                     });
                 }
             }
@@ -86,7 +86,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                 if let Err(error) = live.complete(owner.owner, Arc::clone(&owner.audio)) {
                     let _ = events.send(Event::Error {
                         revision: Some(self.revision),
-                        error: format!("预览混音失败：{error}"),
+                        error: format!("Preview mixing failed: {error}"),
                     });
                 }
             }
@@ -110,7 +110,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                     Err(error) => {
                         let _ = events.send(Event::Error {
                             revision: Some(self.revision),
-                            error: format!("音轨混音失败：{error}"),
+                            error: format!("Track mixing failed: {error}"),
                         });
                         None
                     }

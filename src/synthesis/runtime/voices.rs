@@ -101,9 +101,9 @@ impl Runtime {
                         v.worker = None;
                         v.waiting = false;
                         if matches!(v.state, VoiceState::Loading) {
-                            v.state = VoiceState::Failed("声库加载线程意外终止。".into());
+                            v.state = VoiceState::Failed("The voice loading thread stopped unexpectedly.".into());
                         } else if v.error.is_none() && !matches!(v.state, VoiceState::Failed(_)) {
-                            v.error = Some("合成线程意外终止。".into());
+                            v.error = Some("The synthesis thread stopped unexpectedly.".into());
                         }
                         v.stats.queued = 0;
                         v.stats.running = 0;
@@ -157,7 +157,7 @@ impl Runtime {
                 owner,
                 stage,
             } if revision == v.revision => {
-                v.progress = Some(format!("音符组 {} · {stage}", owner.0));
+                v.progress = Some(format!("Note group {} · {stage}", owner.0));
                 updates.status = true;
             }
             worker::Event::Publication {

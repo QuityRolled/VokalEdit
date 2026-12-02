@@ -47,7 +47,7 @@ impl Target {
         Self::read(app,self.kind).is_ok_and(|v|v.track==self.track&&v.reference==self.reference&&v.scope==self.scope&&v.signature==self.signature)
     }
     pub fn apply(&self,app:&mut App,value:Value,name:&str)->Result<(),String> {
-        if app.editor.is_editing()||!self.valid(app){return Err(crate::i18n::t("选中的音符组已经改变").into());}
+        if app.editor.is_editing()||!self.valid(app){return Err(crate::i18n::t("The selected note group has changed").into());}
         if !value.is_object(){return Err("Preset parameters must be an object".into());}
         if self.kind==Kind::Effects{crate::synthesis::effects::Configuration::read(&value)?;}
         if self.kind==Kind::Microphones{crate::synthesis::instruments::microphones::Configuration::parse(&value)?;}

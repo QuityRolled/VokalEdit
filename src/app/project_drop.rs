@@ -9,12 +9,12 @@ impl App {
         let choice = crate::ui::prompt::choices(
             ctx,
             "dropped-project",
-            crate::i18n::t("打开或导入工程"),
+            crate::i18n::t("Open or Import Project"),
             &path.file_name().unwrap_or_default().to_string_lossy(),
             [
-                crate::i18n::t("取消"),
-                crate::i18n::t("导入当前工程"),
-                crate::i18n::t("在新工程中打开"),
+                crate::i18n::t("CANCEL"),
+                crate::i18n::t("Import into Current Project"),
+                crate::i18n::t("Open as New Project"),
             ],
             false,
         );

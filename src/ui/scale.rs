@@ -126,18 +126,18 @@ impl Scale {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Major => crate::i18n::t("大调音阶"),
-            Self::NaturalMinor => crate::i18n::t("自然小调"),
-            Self::HarmonicMinor => crate::i18n::t("和声小调"),
-            Self::MelodicMinor => crate::i18n::t("旋律小调（上行）"),
-            Self::Dorian => crate::i18n::t("多利亚调式"),
-            Self::Phrygian => crate::i18n::t("弗里几亚调式"),
-            Self::Lydian => crate::i18n::t("利底亚调式"),
-            Self::Mixolydian => crate::i18n::t("混合利底亚调式"),
-            Self::Locrian => crate::i18n::t("洛克里亚调式"),
-            Self::MajorPentatonic => crate::i18n::t("大调五声音阶"),
-            Self::MinorPentatonic => crate::i18n::t("小调五声音阶"),
-            Self::Blues => crate::i18n::t("布鲁斯音阶"),
+            Self::Major => crate::i18n::t("Major"),
+            Self::NaturalMinor => crate::i18n::t("Natural Minor"),
+            Self::HarmonicMinor => crate::i18n::t("Harmonic Minor"),
+            Self::MelodicMinor => crate::i18n::t("Melodic Minor (ascending)"),
+            Self::Dorian => crate::i18n::t("Dorian"),
+            Self::Phrygian => crate::i18n::t("Phrygian"),
+            Self::Lydian => crate::i18n::t("Lydian"),
+            Self::Mixolydian => crate::i18n::t("Mixolydian"),
+            Self::Locrian => crate::i18n::t("Locrian"),
+            Self::MajorPentatonic => crate::i18n::t("Maj. Pentatonic"),
+            Self::MinorPentatonic => crate::i18n::t("Min. Pentatonic"),
+            Self::Blues => crate::i18n::t("Blues Scale"),
         }
     }
 
