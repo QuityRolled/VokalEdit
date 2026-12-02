@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod crash_log;
 mod editor;
 pub use rynthv::{i18n,lformat};
 mod ui;
@@ -8,6 +9,7 @@ mod ui;
 use rynthv::{midi, model, storage, synthesis};
 
 fn main() -> eframe::Result {
+    crash_log::install();
     let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let mut gpu = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     #[cfg(windows)]
