@@ -8,7 +8,7 @@ pub enum ConversionAction {
     ApplyChanges,
 }
 
-/// Renders the Synthesizer V Studio 1 "Project Conversion" dialog.
+/// Renders the R2 "Project Conversion" dialog.
 pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<ConversionAction> {
     let mut action = None;
     let modal = Modal::new(Id::new("sv1-project-conversion"))

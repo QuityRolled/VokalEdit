@@ -1,4 +1,4 @@
-//! Synthesizer V Studio 2 voice and instrument models: `<id>/<revision>/*.dnni`.
+//! R3 voice and instrument models: `<id>/<revision>/*.dnni`.
 //!
 //! A model file does not record which voice or instrument it belongs to; that comes only from
 //! the `<id>/<revision>` folders it sits in. Files outside that layout are refused rather than

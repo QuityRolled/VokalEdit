@@ -417,7 +417,7 @@ impl<'a> Sv1F0Stage<'a> {
     }
 }
 
-/// Applies SV1 weighted pitch centering (`FUN_1401d8550`) for active non-sustained notes
+/// Applies R2 weighted pitch centering (`FUN_1401d8550`) for active non-sustained notes
 /// longer than 0.3 seconds whose interior weighted mean drifts beyond 0.2 semitones.
 fn center_native_pitch(pitch: &mut [f32], notes: &[FrontendNote], frame_seconds: f64) -> Result<()> {
     if pitch.is_empty() || frame_seconds <= 0.0 || !frame_seconds.is_finite() {

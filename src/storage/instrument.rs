@@ -6,7 +6,7 @@ mod write;
 pub(super) use write::encode;
 
 pub(super) const VERSION: i32 = 200;
-// The official Instrument X sample project (Der Musikant) uses version 200.
+// The official Inst sample project (Der Musikant) uses version 200.
 const MIN_VERSION: i64 = 200;
 const MAX_VERSION: i64 = 204;
 

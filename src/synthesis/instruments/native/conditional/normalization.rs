@@ -1,4 +1,4 @@
-//! RMS normalization used by Instrument X 1.1.0b1, standalone RVA 0x62c860.
+//! Row-wise RMS normalization with deterministic floating-point rounding.
 
 pub(super) fn normalize(row: &mut [f32], weights: &[f32], epsilon: f32) {
     assert!(!row.is_empty());

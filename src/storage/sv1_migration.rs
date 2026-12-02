@@ -5,10 +5,10 @@ use crate::model::{
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// Maximum `.svp` project format version created by Synthesizer V Studio 1 (`< 180`).
+/// Maximum `.svp` project format version created by R2 (`< 180`).
 pub const SV1_VERSION_MAX: i32 = 179;
 
-/// Options shown in the Synthesizer V Studio 1 "Project Conversion" dialog.
+/// Options shown in the R2 "Project Conversion" dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sv1MigrationOptions {
     pub convert_manual_mode: bool,
@@ -32,7 +32,7 @@ impl Default for Sv1MigrationOptions {
     }
 }
 
-/// Applies the selected Synthesizer V Studio 1 -> R3 migration transforms across `project`.
+/// Applies the selected R2 -> R3 migration transforms across `project`.
 /// Does nothing when all flags are `false` ("Import Without Changes"), preserving all R2 properties.
 pub fn apply_sv1_migration(
     project: &mut Project,

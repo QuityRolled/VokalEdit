@@ -499,7 +499,7 @@ static void llsm_analyze_noise_envelope(llsm_aoptions *options,
     FP_TYPE fmax = c == options->nchannel - 1 ? fs / 2.0 : options->chanfreq[c];
     // Always use the residual (harmonic-subtracted) signal for noise envelope
     // extraction. The original libllsm2 code used the original waveform for
-    // bands above 6 kHz ("trick" for smeared residuals), but SynthV-compatible
+    // bands above 6 kHz ("trick" for smeared residuals), but R1-compatible
     // databases expect the noise model to represent true noise only. Using the
     // original contaminates high-frequency bands with harmonic energy, causing
     // ~3x energy inversion in Band 3 (12 kHz+) vs official databases.

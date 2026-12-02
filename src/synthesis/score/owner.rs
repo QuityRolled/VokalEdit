@@ -44,7 +44,7 @@ fn prepare_owner_with_features(
         super::sv1::inherit_voice_properties(&mut clean.voice);
     }
     if family == VoiceFamily::Sv2 {
-        // Native R3 import constructs a new performance; SV1's generated cache
+        // Native R3 import constructs a new performance; R2's generated cache
         // is not a hand-drawn control curve and must not override R3 inference.
         clean.system_pitch_delta = None;
         for note in &mut clean.notes {

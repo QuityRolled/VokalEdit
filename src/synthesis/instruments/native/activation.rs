@@ -1,4 +1,4 @@
-//! Gated activation arithmetic recovered from Instrument X 1.1.0b1 RVAs 0x62c0c0 and 0x62c510.
+//! Gated activation functions with deterministic floating-point rounding.
 //! Keep the reciprocal refinements and FMA order: they affect rounding.
 
 const SIGMOID_DENOMINATOR: [f32; 5] = [
@@ -41,7 +41,7 @@ pub(super) fn gated(filter: &[f32], gate: &[f32], output: &mut [f32], normalized
     }
 }
 
-/// Instrument X 1.1.0b1 RVA 0x6444f0 applies the GRU gates to already projected inputs.
+/// Applies the GRU gates to projected inputs.
 pub(super) fn gru_step(projected: &[f32], recurrent: &[f32], hidden: &mut [f32]) {
     let width = hidden.len();
     assert_eq!(projected.len(), 3 * width);

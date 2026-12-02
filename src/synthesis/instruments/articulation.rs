@@ -1,7 +1,7 @@
-/// One model vocabulary row: (feature channel, Synth V articulation id, feature value).
+/// One model vocabulary row: (feature channel, R3 articulation id, feature value).
 pub type Row = (usize, u32, f32);
 
-/// Articulation vocabularies of an Instrument X model.
+/// Articulation vocabularies of an Inst model.
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Vocabularies {
     /// 21-channel vocabulary without timbre-only techniques (bow position, mutes): pitch encoder input.
@@ -16,7 +16,7 @@ impl Vocabularies {
     pub const MAIN_CHANNELS: usize = 21;
     pub const AUXILIARY_CHANNELS: usize = 16;
 
-    /// Synth V articulation names any of the model inputs accepts.
+    /// R3 articulation names any of the model inputs accepts.
     pub fn supported(&self) -> Vec<String> {
         let rows: Vec<_> = self.pitch.iter().chain(&self.latent).chain(&self.auxiliary).collect();
         NAMES.iter().filter(|(_, ids)| rows.iter().any(|(_, id, _)| ids.contains(id)))
@@ -24,7 +24,7 @@ impl Vocabularies {
     }
 }
 
-/// Synth V note articulation names, as stored in SVP `articulations`, and their model ids.
+/// R3 note articulation names, as stored in SVP `articulations`, and their model ids.
 /// Dropdown defaults (Open, Senza Sordino, Center) carry no model id.
 const NAMES: [(&str, &[u32]); 26] = [
     ("Slur", &[0]), ("Accent", &[2]), ("Staccato", &[4]), ("Tenuto", &[5]), ("Fall", &[6]),
@@ -50,7 +50,7 @@ pub fn validate(names: &[String]) -> Result<(), String> {
 }
 
 /// Encodes note articulations into `channels` feature columns through a model vocabulary.
-/// Articulations the vocabulary lacks contribute nothing, as in Synth V.
+/// Articulations the vocabulary lacks contribute nothing, as in R3.
 pub fn features(names: &[String], vocabulary: &[Row], channels: usize) -> Result<Vec<f32>, String> {
     let mut result = vec![0.0; channels];
     for name in names {

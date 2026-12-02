@@ -161,7 +161,7 @@ fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
         "tNoteOffset" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::R1Std) =>
             value.is_null() || value.as_f64().is_some_and(|v| (v as f32).is_finite()),
         // R3 imports strength as phoneme offsets in imported_expression;
-        // manual vibrato and duration/alternate arrays remain SV1 controls.
+        // manual vibrato and duration/alternate arrays remain R2 controls.
         "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "pF0Vbr" | "fF0Vbr"
         | "dur" | "leftOffset" | "strength" | "alt"
             if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,

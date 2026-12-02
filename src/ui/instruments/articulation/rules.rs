@@ -1,8 +1,8 @@
-//! Synth V note articulation layout and interaction rules.
+//! R3 note articulation layout and interaction rules.
 use crate::ui::icons::Icon;
 use std::collections::HashSet;
 
-/// Toggle buttons in Synth V toolbar order: (name, icon, description).
+/// Toggle buttons in R3 toolbar order: (name, icon, description).
 pub const TOGGLES: [(&str, Icon, &str); 13] = [
     ("Staccato", Icon::Staccato, "Short, detached"),
     ("Tenuto", Icon::Tenuto, "Held full length"),
@@ -26,7 +26,7 @@ pub struct Group {
     pub items: &'static [(&'static str, &'static str)],
 }
 
-/// Dropdown groups in Synth V order, items in Synth V order: (name, description).
+/// Dropdown groups in R3 order, items in R3 order: (name, description).
 pub const GROUPS: [Group; 4] = [
     Group { label: "Technique_Style", default: "Arco", items: &[
         ("Arco", "Bowed in the ordinary way"),

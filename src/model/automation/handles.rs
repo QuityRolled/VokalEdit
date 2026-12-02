@@ -1,4 +1,4 @@
-//! Instrument X 1.1 curve handles: `curveHandles` is a flat `[blick, ratio, offset, ...]` array that bends
+//! Inst 1.1 curve handles: `curveHandles` is a flat `[blick, ratio, offset, ...]` array that bends
 //! the non-cubic segment starting at the point with that blick (exe FUN_fd2100 / FUN_fd1a20).
 use super::Automation;
 use serde_json::Value;

@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// Synthesizer V Studio 2 voices: `<voice id>/<revision>/*.dnni`.
+    /// R3 voices: `<voice id>/<revision>/*.dnni`.
     R3Voice,
-    /// Synthesizer V Studio 1 AI voices from `.sfpk` packages: `<voice name>/info.nofs`.
+    /// R2 AI voices from `.sfpk` packages: `<voice name>/info.nofs`.
     R2Voice,
     /// R2 AI Flat voices from `.sfpk` packages: `<voice name>/info.nofs`.
     R2FlatVoice,
