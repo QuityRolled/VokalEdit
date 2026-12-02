@@ -259,6 +259,10 @@ impl App {
         };
         app.restore_transport_choices();
         app.synthesis.set_metronome(app.preferences.metronome);
+        app.synthesis.configure_output(&app.preferences.audio);
+        if let Err(error) = app.synthesis.set_midi_input(&app.preferences.midi_input) {
+            app.error = Some(crate::lformat!("MIDI input: {error}"));
+        }
         if let Some(path) = path {
             app.open_path(path);
         }

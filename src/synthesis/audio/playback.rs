@@ -3,9 +3,9 @@ mod controls;
 mod looping;
 mod sampler;
 
-use super::{AudioError, LiveAudio, PianoControl, PlaybackSource, RenderedAudio};
+use super::{AudioError, LiveAudio, PianoControl, PlaybackSource, RenderedAudio, output::{self, OutputSettings}};
 use controls::{Controls, DeviceState};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::StreamTrait;
 pub(crate) use looping::LoopControl;
 use std::sync::{
     Arc, Mutex,
@@ -89,44 +89,26 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new_default() -> Result<Self, AudioError> {
-        Self::new_default_with_piano(PianoControl::default())
-    }
-
-    pub fn new_default_with_piano(piano: PianoControl) -> Result<Self, AudioError> {
-        Self::new_default_with_controls(piano, LoopControl::default())
-    }
-
-    pub(crate) fn new_default_with_controls(
+    pub(crate) fn new(
+        settings: &OutputSettings,
         piano: PianoControl,
         looping: LoopControl,
     ) -> Result<Self, AudioError> {
-        let device = cpal::default_host()
-            .default_output_device()
-            .ok_or_else(|| AudioError::Device("No default output device is available".into()))?;
-        let supported = device.default_output_config().map_err(|error| {
-            AudioError::Device(format!("Cannot query output configuration: {error}"))
-        })?;
+        let device = output::device(settings)?;
+        let supported = output::stream_config(&device, settings)?;
         let sample_format = supported.sample_format();
+        // If the requested buffer size is refused, retry with the driver's own.
         let fallback_config = supported.config();
         let mut config = fallback_config;
-        if let cpal::SupportedBufferSize::Range { min, max } = *supported.buffer_size() {
-            let preferred = 1024.clamp(min, max);
-            if preferred > min {
-                config.buffer_size = cpal::BufferSize::Fixed(preferred);
-            }
-        }
-        if !matches!(
-            sample_format,
-            cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16
-        ) {
+        config.buffer_size = output::buffer_size(supported.buffer_size(), settings);
+        if !output::supported_format(sample_format) {
             return Err(AudioError::Device(format!(
                 "Unsupported output format {sample_format}"
             )));
         }
         if config.channels == 0 || !(1..=384_000).contains(&config.sample_rate) {
             return Err(AudioError::Device(
-                "Invalid default output configuration".into(),
+                "Invalid output configuration".into(),
             ));
         }
         let (drop_tx, drop_rx) = mpsc::sync_channel(128);
@@ -142,7 +124,7 @@ impl Player {
             config,
             fallback_config,
             sample_format,
-            gain: 1.0,
+            gain: settings.linear_gain(),
         })
     }
 
@@ -264,7 +246,7 @@ impl Player {
                 self.piano.clone(),
                 self.drop_tx.clone(),
             ),
-            _ => unreachable!("new_default validates sample formats"),
+            _ => unreachable!("Player::new validates sample formats"),
         }
     }
 

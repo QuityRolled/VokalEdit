@@ -1,4 +1,5 @@
 pub mod appearance;
+mod audio;
 mod pages;
 mod experiments;
 mod override_controls;
@@ -153,7 +154,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         },
                         Page::General => pages::general(app, ui),
                         Page::Appearance => appearance::show(app, ui),
-                        Page::Audio => pages::audio(app, ui),
+                        Page::Audio => audio::show(app, ui),
                         Page::Editing => pages::editing(app, ui),
                         Page::Recording => pages::recording(ui),
                         Page::Rendering => pages::rendering(app, ui),

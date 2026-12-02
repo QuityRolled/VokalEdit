@@ -28,6 +28,9 @@ pub struct Preferences {
     pub short_silence_threshold_index: usize,
     pub trace_pitch_sensitivity: f32,
     pub rocoflex: crate::synthesis::rocoflex::Settings,
+    pub audio: crate::synthesis::audio::output::OutputSettings,
+    /// MIDI input port name; empty when MIDI input is off.
+    pub midi_input: String,
     pub recent_projects: Vec<std::path::PathBuf>,
 }
 
@@ -56,6 +59,8 @@ impl Default for Preferences {
             short_silence_threshold_index: crate::editor::DEFAULT_SILENCE_THRESHOLD_INDEX,
             trace_pitch_sensitivity: 0.5,
             rocoflex: Default::default(),
+            audio: Default::default(),
+            midi_input: String::new(),
             recent_projects: Vec::new(),
         }
     }

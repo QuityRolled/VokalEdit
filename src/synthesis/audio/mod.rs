@@ -2,6 +2,7 @@ pub(crate) mod conversion;
 mod export;
 pub mod live;
 pub mod metronome;
+pub mod output;
 mod piano;
 mod playback;
 mod source;

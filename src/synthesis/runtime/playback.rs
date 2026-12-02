@@ -1,6 +1,7 @@
+pub mod midi;
 mod worker;
 
-use crate::synthesis::audio::{LoopControl, PianoControl, PlaybackControl, PlaybackSource};
+use crate::synthesis::audio::{LoopControl, PianoControl, PlaybackControl, PlaybackSource, output::OutputSettings};
 use std::{
     sync::{
         Arc, Mutex,
@@ -25,6 +26,7 @@ pub(super) struct Snapshot {
 enum Command {
     Transport(u64, Transport),
     UpdateSource(Arc<PlaybackSource>),
+    Configure(OutputSettings),
     Audition,
     Quit,
 }
@@ -42,6 +44,7 @@ pub(super) struct Playback {
     has_session: std::sync::atomic::AtomicBool,
     piano: PianoControl,
     looping: LoopControl,
+    midi: Option<midi::Connection>,
 }
 
 impl Playback {
@@ -78,7 +81,40 @@ impl Playback {
             has_session: std::sync::atomic::AtomicBool::new(false),
             piano,
             looping,
+            midi: None,
         }
+    }
+
+    /// Applies output settings. When `reopens`, the stream is rebuilt and the
+    /// caller must reload the project into it.
+    pub fn configure(&self, settings: OutputSettings, reopens: bool) {
+        if reopens {
+            self.has_session.store(false, Ordering::Release);
+            if let Ok(mut state) = self.state.lock() {
+                if let Some(control) = &state.control {
+                    control.pause();
+                }
+                state.ready = false;
+                state.control = None;
+            }
+        }
+        if self.tx.send(Command::Configure(settings)).is_err() {
+            self.thread_stopped();
+        }
+    }
+
+    /// Connects the named MIDI input, or disconnects when `name` is empty.
+    pub fn set_midi_input(&mut self, name: &str) -> Result<(), String> {
+        if self.midi.as_ref().is_some_and(|c| c.name == name) {
+            return Ok(());
+        }
+        self.midi = None;
+        self.piano.set_note(None);
+        if name.is_empty() {
+            return Ok(());
+        }
+        self.midi = Some(midi::connect(name, self.piano.clone(), self.tx.clone())?);
+        Ok(())
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -202,6 +238,7 @@ impl Playback {
 
 impl Drop for Playback {
     fn drop(&mut self) {
+        self.midi = None;
         self.piano.set_note(None);
         self.latest.fetch_add(1, Ordering::AcqRel);
         if let Ok(state) = self.state.lock()

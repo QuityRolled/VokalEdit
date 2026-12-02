@@ -72,27 +72,6 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
     }
 }
 
-pub(super) fn audio(app: &mut App, ui: &mut Ui) {
-    section(ui, crate::i18n::t("音频输出"));
-    fixed(
-        ui,
-        crate::i18n::t("输出设备"),
-        crate::i18n::t("系统默认输出设备"),
-        crate::i18n::t("当前跟随系统默认设备，设备切换尚未接入"),
-    );
-    fixed(
-        ui,
-        crate::i18n::t("播放格式"),
-        crate::i18n::t("设备默认格式"),
-        crate::i18n::t("预览音频自动适配输出设备的采样率和声道"),
-    );
-    if let Some(error) = app.synthesis.playback_error() {
-        ui.colored_label(Color32::from_rgb(218, 142, 126), crate::i18n::message(&error));
-    }
-    section(ui, crate::i18n::t("MIDI 输入"));
-    fixed(ui, crate::i18n::t("输入设备"), crate::i18n::t("未启用"), crate::i18n::t("MIDI 输入尚未接入"));
-}
-
 pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("钢琴卷帘"));
     row(ui, crate::i18n::t("半音行高"), |ui| {

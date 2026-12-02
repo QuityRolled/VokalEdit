@@ -6,6 +6,7 @@ mod export;
 mod library;
 mod metronome;
 mod mixer;
+mod output;
 mod playback;
 mod recordings;
 mod routing;
@@ -65,6 +66,7 @@ pub struct Runtime {
     last_audio_generation: u64,
     metronome: metronome::MetronomeState,
     playback: playback::Playback,
+    output: Option<super::audio::output::OutputSettings>,
     export_owners: Vec<PublishedOwner>,
     visuals: BTreeMap<OwnerId, VisualTimeline>,
     phonemes: BTreeMap<OwnerId, crate::synthesis::rendered::PhonemeSnapshot>,
@@ -110,6 +112,7 @@ impl Runtime {
             last_audio_generation: 0,
             metronome: metronome::MetronomeState::default(),
             playback: playback::Playback::new(repaint.clone()),
+            output: None,
             export_owners: Vec::new(),
             visuals: BTreeMap::new(),
             phonemes: BTreeMap::new(),
@@ -129,7 +132,8 @@ impl Runtime {
     }
 
     pub fn poll(&mut self) {
-        if self.instruments.poll(&self.repaint){self.instruments_changed=true;}
+        let playhead = self.playback_clock(self.desired_playing).unwrap_or(self.desired_seconds);
+        if self.instruments.poll(&self.repaint, (playhead * 48000.) as i64){self.instruments_changed=true;}
         self.render_wake.begin_poll();
         self.instrumentals.poll();
         self.poll_library();

@@ -1,5 +1,5 @@
 use super::{Command, Snapshot, Transport};
-use crate::synthesis::audio::{LoopControl, PianoControl, Player};
+use crate::synthesis::audio::{LoopControl, PianoControl, Player, output::OutputSettings};
 use std::{
     sync::{
         Arc, Mutex,
@@ -17,13 +17,32 @@ pub(super) fn run(
     looping: LoopControl,
     repaint: eframe::egui::Context,
 ) {
-    let mut player = None;
+    let mut player: Option<Player> = None;
     let mut command_error = None;
+    let mut settings = OutputSettings::default();
     loop {
         match rx.recv_timeout(Duration::from_millis(10)) {
             Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Command::Configure(next)) => {
+                if settings.reopens(&next) {
+                    // The runtime reloads the project after this, on the new stream.
+                    player = None;
+                    command_error = None;
+                    if let Ok(mut status) = published.lock() {
+                        status.error = None;
+                        status.audition_error = None;
+                        status.control = None;
+                        status.ready = false;
+                    }
+                } else if let Some(player) = &mut player
+                    && let Err(error) = player.set_gain(next.linear_gain())
+                {
+                    command_error = Some(error.to_string());
+                }
+                settings = next;
+            }
             Ok(Command::Audition) => {
-                let result = ensure_player(&mut player, &piano, &looping)
+                let result = ensure_player(&mut player, &settings, &piano, &looping)
                     .and_then(|player| player.start_output().map_err(|error| error.to_string()));
                 if let Ok(mut status) = published.lock() {
                     status.audition_error =
@@ -55,7 +74,7 @@ pub(super) fn run(
             }
             Ok(Command::Transport(serial, command)) => {
                 let resets_error = !matches!(&command, Transport::Control { .. });
-                let result = apply(command, &mut player, serial, &pending, &piano, &looping);
+                let result = apply(command, &mut player, &settings, serial, &pending, &piano, &looping);
                 match result {
                     Err(error) => command_error = Some(error),
                     Ok(())
@@ -100,12 +119,13 @@ pub(super) fn run(
 
 fn ensure_player<'a>(
     player: &'a mut Option<Player>,
+    settings: &OutputSettings,
     piano: &PianoControl,
     looping: &LoopControl,
 ) -> Result<&'a mut Player, String> {
     if player.is_none() {
         *player = Some(
-            Player::new_default_with_controls(piano.clone(), looping.clone())
+            Player::new(settings, piano.clone(), looping.clone())
                 .map_err(|error| error.to_string())?,
         );
     }
@@ -115,6 +135,7 @@ fn ensure_player<'a>(
 fn apply(
     command: Transport,
     player: &mut Option<Player>,
+    settings: &OutputSettings,
     serial: u64,
     latest: &AtomicU64,
     piano: &PianoControl,
@@ -122,7 +143,7 @@ fn apply(
 ) -> Result<(), String> {
     match command {
         Transport::Load(audio, seconds, playing) => {
-            let player = ensure_player(player, piano, looping)?;
+            let player = ensure_player(player, settings, piano, looping)?;
             player.pause();
             if let Err(error) = player.load_project(audio) {
                 player.clear();
