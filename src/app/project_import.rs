@@ -437,6 +437,7 @@ impl App {
     ) {
         match mode {
             MidiImportMode::NewProject => {
+                self.stop_midi_recording(false);
                 self.scripts.stop();
                 self.synthesis.reset_project();
                 self.rocoflex.clear();

@@ -37,16 +37,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ))
             .clicked()
         {
-            transport.toggle();
+            app.stop_midi_recording(true);
+            app.editor.transport.toggle();
         }
         if ui
             .add(button(Icon::Stop, crate::i18n::t("Stop (Ctrl+Space)")))
             .on_hover_text(crate::ui::chrome::shortcut_text("Ctrl+Space"))
             .clicked()
         {
-            transport.stop();
+            app.stop_midi_recording(true);
+            app.editor.transport.stop();
         }
-        ui.add_enabled(false, button(Icon::Record, crate::i18n::t("Record (not implemented)")));
+        let recording = app.recording.active();
+        if ui.add_enabled(
+            !app.recording.has_dialog() && (recording || !app.editor.current_track().is_instrumental()),
+            button(Icon::Record, crate::i18n::t("Record MIDI (R)")).selected(recording),
+        ).clicked() {
+            app.toggle_midi_recording();
+        }
+        let transport = &mut app.editor.transport;
         if ui.add(button(Icon::Rewind, crate::i18n::t("Seek to the Beginning"))).clicked() {
             transport.position = 0;
         }

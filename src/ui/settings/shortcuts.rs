@@ -41,6 +41,7 @@ pub(super) fn show(ui: &mut Ui) {
             crate::i18n::t("Transport"),
             &[
                 (crate::i18n::t("Play / Pause"), "Space"),
+                (crate::i18n::t("Record MIDI"), "R"),
                 (crate::i18n::t("Stop"), "Ctrl+Space"),
                 (crate::i18n::t("Seek to the End"), "Ctrl+End"),
                 (crate::i18n::t("Move Playhead by Grid"), "← / →"),

@@ -13,6 +13,7 @@ mod loop_region;
 mod lyrics;
 pub mod missing_voices;
 mod midi;
+mod recording;
 mod navigation;
 mod project_cleanup;
 mod project_import;

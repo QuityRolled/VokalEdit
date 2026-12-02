@@ -8,6 +8,7 @@ enum Action {
     End,
     ToggleLoop,
     ToggleMetronome,
+    Record,
 }
 
 fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
@@ -17,12 +18,14 @@ fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
         Key::End if modifiers.matches_exact(Modifiers::COMMAND) => Some(Action::End),
         Key::L if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleLoop),
         Key::M if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleMetronome),
+        Key::R if modifiers.matches_exact(Modifiers::NONE) => Some(Action::Record),
         _ => None,
     }
 }
 
 pub fn shortcuts(app: &mut App, ctx: &Context) {
     if !ctx.input(|input| input.focused)
+        || app.recording.has_dialog()
         || ctx.text_edit_focused() || app.lyric.is_some() || app.rocoflex.text_edit_focused(ctx)
     {
         return;
@@ -49,8 +52,21 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     });
     for action in actions {
         match action {
-            Action::Toggle => app.editor.transport.toggle(),
-            Action::Stop => app.editor.transport.stop(),
+            Action::Toggle => {
+                app.stop_midi_recording(true);
+                app.editor.transport.toggle();
+            }
+            Action::Stop => {
+                app.stop_midi_recording(true);
+                app.editor.transport.stop();
+            }
+            Action::Record => {
+                if !app.settings && !app.about && !app.voice_manager && !app.instrument_manager
+                    && app.pending.is_none() && app.error.is_none() && !eframe::egui::Popup::is_any_open(ctx)
+                {
+                    app.toggle_midi_recording();
+                }
+            }
             Action::End => app.editor.transport.position = app.editor.project.end(),
             Action::ToggleLoop => {
                 app.editor.transport.looping = !app.editor.transport.looping;

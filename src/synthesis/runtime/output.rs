@@ -24,4 +24,16 @@ impl Runtime {
     pub fn midi_inputs() -> Result<Vec<String>, String> {
         midi::ports()
     }
+
+    pub fn start_midi_recording(&mut self) -> Result<(), String> {
+        self.playback.start_midi_recording()
+    }
+
+    pub fn stop_midi_recording(&self) {
+        self.playback.stop_midi_recording();
+    }
+
+    pub fn take_midi_events(&mut self) -> Vec<crate::midi::recording::Event> {
+        self.playback.take_midi_events()
+    }
 }

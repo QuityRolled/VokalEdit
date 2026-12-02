@@ -1,5 +1,6 @@
 pub mod cleanup;
 pub mod export;
+pub mod recording;
 mod instruments;
 mod time;
 mod track;

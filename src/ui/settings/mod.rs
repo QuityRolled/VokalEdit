@@ -6,6 +6,7 @@ mod override_controls;
 mod vocoder;
 mod waveform;
 mod preferences;
+mod recording;
 mod shortcuts;
 mod widgets;
 
@@ -54,7 +55,7 @@ impl Page {
             Self::Appearance => crate::i18n::t("Appearance"),
             Self::Audio => crate::i18n::t("Audio & MIDI"),
             Self::Editing => crate::i18n::t("Editor"),
-            Self::Recording => crate::i18n::t("Record"),
+            Self::Recording => crate::i18n::t("Recording"),
             Self::Rendering => crate::i18n::t("Rendering"),
             Self::Experiments => crate::i18n::t("Experimental"),
             Self::Shortcuts => crate::i18n::t("Shortcuts"),
@@ -159,7 +160,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         Page::Appearance => appearance::show(app, ui),
                         Page::Audio => audio::show(app, ui),
                         Page::Editing => pages::editing(app, ui),
-                        Page::Recording => pages::recording(ui),
+                        Page::Recording => recording::show(app, ui),
                         Page::Rendering => pages::rendering(app, ui),
         Page::Experiments => experiments::show(app,ui),
                         Page::Shortcuts => shortcuts::show(ui),

@@ -3,10 +3,7 @@
 use super::widgets::*;
 use crate::{
     app::App,
-    synthesis::{
-        audio::output::{self, Capabilities, DeviceEntry, OutputSettings},
-        runtime::Runtime,
-    },
+    synthesis::audio::output::{self, Capabilities, DeviceEntry, OutputSettings},
 };
 use eframe::egui::*;
 use std::sync::Arc;
@@ -19,14 +16,11 @@ struct Devices {
     hosts: Vec<&'static str>,
     outputs: Result<Vec<DeviceEntry>, String>,
     capabilities: Result<Capabilities, String>,
-    midi: Result<Vec<String>, String>,
 }
-
 #[derive(Clone, Default)]
 struct PageState {
     devices: Option<Arc<Devices>>,
     last_frame: u64,
-    midi_error: Option<String>,
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
@@ -79,25 +73,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
 
     section(ui, crate::i18n::t("MIDI Input"));
-    let midi_before = app.preferences.midi_input.clone();
-    midi_row(ui, &mut app.preferences.midi_input, &devices);
-    if app.preferences.midi_input != midi_before {
-        state.midi_error = app.synthesis.set_midi_input(&app.preferences.midi_input).err();
-    }
-    if let Err(error) = &devices.midi {
-        ui.colored_label(ERROR, crate::lformat!("MIDI input: {error}"));
-    }
-    if let Some(error) = &state.midi_error {
-        ui.colored_label(ERROR, crate::lformat!("MIDI input: {error}"));
-    }
+    super::recording::midi_input(app, ui);
     ui.ctx().data_mut(|d| d.insert_temp(id, state));
 }
 
 fn scan(settings: &OutputSettings, full: bool, previous: Option<&Devices>) -> Devices {
-    let (hosts, midi) = match previous.filter(|_| !full) {
-        Some(previous) => (previous.hosts.clone(), previous.midi.clone()),
-        None => (output::hosts(), Runtime::midi_inputs()),
-    };
+    let hosts = previous.filter(|_| !full).map_or_else(output::hosts, |previous| previous.hosts.clone());
     let outputs = match previous.filter(|p| !full && p.scanned_for.0 == settings.host) {
         Some(previous) => previous.outputs.clone(),
         None => output::output_devices(&settings.host).map_err(|e| e.to_string()),
@@ -107,7 +88,6 @@ fn scan(settings: &OutputSettings, full: bool, previous: Option<&Devices>) -> De
         hosts,
         outputs,
         capabilities: output::capabilities(settings).map_err(|e| e.to_string()),
-        midi,
     }
 }
 
@@ -190,29 +170,6 @@ fn buffer_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
                     if range.is_none_or(|(min, max)| (min..=max).contains(&size)) {
                         ui.selectable_value(&mut audio.buffer_frames, size, size.to_string());
                     }
-                }
-            });
-    });
-}
-
-fn midi_row(ui: &mut Ui, input: &mut String, devices: &Devices) {
-    row(ui, crate::i18n::t("Input Device"), |ui| {
-        let ports = devices.midi.as_deref().unwrap_or_default();
-        let selected = if input.is_empty() {
-            crate::i18n::t("Disabled").to_owned()
-        } else if ports.contains(input) {
-            input.clone()
-        } else {
-            crate::lformat!("{input} (not connected)")
-        };
-        crate::ui::theme::dropdown("settings-midi-input")
-            .width(ui.available_width())
-            .selected_text(selected)
-            .truncate()
-            .show_ui(ui, |ui| {
-                ui.selectable_value(input, String::new(), crate::i18n::t("Disabled"));
-                for port in ports {
-                    ui.selectable_value(input, port.clone(), port);
                 }
             });
     });

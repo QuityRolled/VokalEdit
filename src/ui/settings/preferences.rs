@@ -33,6 +33,8 @@ pub struct Preferences {
     pub audio: crate::synthesis::audio::output::OutputSettings,
     /// MIDI input port name; empty when MIDI input is off.
     pub midi_input: String,
+    pub recording_quantization: crate::midi::recording::Quantization,
+    pub recording_overwrite: bool,
     pub recent_projects: Vec<std::path::PathBuf>,
 }
 
@@ -65,6 +67,8 @@ impl Default for Preferences {
             rocoflex: Default::default(),
             audio: Default::default(),
             midi_input: String::new(),
+            recording_quantization: Default::default(),
+            recording_overwrite: false,
             recent_projects: Vec::new(),
         }
     }

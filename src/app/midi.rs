@@ -188,6 +188,7 @@ impl App {
         self.editor.finish();
         let summary: crate::editor::ImportSummary = match import.mode {
             MidiImportMode::NewProject => {
+                self.stop_midi_recording(false);
                 self.scripts.stop();
 
                 let (editor, summary) = Editor::from_midi(file, &indices, kinds, handling)?;

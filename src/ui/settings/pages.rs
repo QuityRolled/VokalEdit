@@ -114,12 +114,6 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     });
 }
 
-pub(super) fn recording(ui: &mut Ui) {
-    fixed(ui, crate::i18n::t("Recording Input Device"), crate::i18n::t("Disabled"), crate::i18n::t("Recording is not implemented"));
-    fixed(ui, crate::i18n::t("Recording Channels"), crate::i18n::t("Disabled"), crate::i18n::t("Recording is not implemented"));
-    section(ui, crate::i18n::t("Record"));
-}
-
 pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Audio Export"));
     row(ui, crate::i18n::t("Audio converter (FFmpeg)"), |ui| {

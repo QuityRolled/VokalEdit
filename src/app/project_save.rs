@@ -10,6 +10,7 @@ impl App {
     }
 
     pub fn save_project(&mut self, save_as: bool) -> bool {
+        self.stop_midi_recording(false);
         if save_as && !self.can_save_project_as() {
             return false;
         }

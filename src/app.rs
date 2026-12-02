@@ -3,6 +3,7 @@ mod instrumental;
 mod library_install;
 mod clipboard;
 mod midi;
+mod recording;
 mod missing_voices;
 mod project_import;
 mod project_drop;
@@ -12,6 +13,7 @@ mod transport_preferences;
 mod voice;
 pub use midi::{MidiImport, MidiImportMode, MidiImportPhase};
 pub use instrumental::ExtractNotesPhase;
+pub use recording::Recording;
 
 fn blank_project(instrument: bool)->Project {
     let mut project=Project::default();
@@ -46,6 +48,7 @@ pub enum FileAction {
     OpenPath(PathBuf),
 }
 pub struct App {
+    pub recording: Recording,
     pub editor: Editor,
     pub synthesis: synthesis::runtime::Runtime,
     pub view: ViewState,
@@ -115,7 +118,8 @@ impl App {
             self.error = Some(e);
         }
         if let Some(call) = self.bridge.next() {
-            let busy = self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
+            let busy = self.recording.active() || self.recording.has_dialog()
+                || self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
                 || self.pending.is_some() || self.lyric.is_some() || self.fill_lyrics.is_some()
                 || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
                 || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
@@ -222,6 +226,7 @@ impl App {
         let last_preferences =
             serde_json::to_string_pretty(&preferences).expect("valid interface preferences");
         let mut app = Self {
+            recording: Recording::default(),
             editor: Editor::new(blank_project(preferences.default_instrument_track)),
             synthesis: synthesis::runtime::Runtime::new(cc.egui_ctx.clone()),
             view,
@@ -296,6 +301,7 @@ impl App {
         app
     }
     pub fn open_path(&mut self, path: PathBuf) {
+        self.stop_midi_recording(false);
         self.project_import=None;
         if storage::ProjectFormat::from_path(&path).is_none() {
             let ctx = self.context.clone();
@@ -362,6 +368,7 @@ impl App {
         }
     }
     pub fn request_file(&mut self, action: FileAction, ctx: &Context) {
+        self.stop_midi_recording(false);
         ui::piano::cancel_audition(self);
         ui::tempo_input::finish(self);
         self.time_edit = None;
@@ -556,10 +563,12 @@ impl eframe::App for App {
         let audio_seconds = self.synthesis.playback_clock(self.editor.transport.playing);
         let looped = self.editor.transport.update(
             &self.editor.project.time,
-            self.editor.project.end().max(32 * QUARTER),
+            if self.recording.active() { i64::MAX } else { self.editor.project.end().max(32 * QUARTER) },
             audio_seconds,
         );
+        self.poll_midi_recording();
         let transport_position = self.editor.transport.position;
+        let was_recording = self.recording.active();
         ui::scripts::poll(self,&ctx);
         if self.editor.transport.playing {
             ctx.request_repaint_after(Duration::from_millis(16));
@@ -586,6 +595,7 @@ impl eframe::App for App {
             && !self.control_presets.is_naming()
             && !self.scripts.has_dialog()
             && self.midi_import.is_none()
+            && !self.recording.has_dialog()
             && !self.project_import_has_dialog()
             && !Popup::is_any_open(&ctx)
         {
@@ -613,6 +623,7 @@ impl eframe::App for App {
             ui::group_edit::finish(self);
         }
         self.dialogs(&ctx);
+        ui::recording::dialog(self, &ctx);
         ui::rename::show(self, &ctx);
         if self.pending.is_none() && self.error.is_none() {
             ui::scripts::dialog(self,&ctx);
@@ -632,6 +643,11 @@ impl eframe::App for App {
         ui::phonemes::end_frame(self,&ctx);
         ui::panels::end_performance_frame(self, &ctx);
         ui::rocoflex::show(self, &ctx);
+        if was_recording && self.recording.active()
+            && (!self.editor.transport.playing || self.editor.transport.position != transport_position)
+        {
+            self.stop_midi_recording(true);
+        }
         self.synthesis.sync_mixer(&self.editor.project);
         if !self.editor.is_editing() {
             self.synthesis
@@ -660,6 +676,7 @@ impl eframe::App for App {
         self.poll_recovery();
     }
     fn on_exit(&mut self) {
+        self.stop_midi_recording(false);
         ui::piano::cancel_audition(self);
         self.recovery.clear();
         self.persist_layout();

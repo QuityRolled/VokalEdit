@@ -8,11 +8,15 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui) {
     if item(ui, crate::i18n::t("Play"), "Space", !playing) {
         app.editor.transport.play();
     }
-    item(ui, crate::i18n::t("Record"), "*", false);
+    if item(ui, crate::i18n::t("Record"), "R", !app.recording.has_dialog() && (app.recording.active() || !app.editor.current_track().is_instrumental())) {
+        app.toggle_midi_recording();
+    }
     if item(ui, crate::i18n::t("Pause"), "Space", playing) {
+        app.stop_midi_recording(true);
         app.editor.transport.pause();
     }
     if item(ui, crate::i18n::t("Stop"), "Ctrl+Space", true) {
+        app.stop_midi_recording(true);
         app.editor.transport.stop();
     }
     if checkbox_item(

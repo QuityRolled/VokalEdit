@@ -45,11 +45,15 @@ pub(super) struct Playback {
     piano: PianoControl,
     looping: LoopControl,
     midi: Option<midi::Connection>,
+    midi_recording: Arc<Mutex<bool>>,
+    midi_tx: Sender<crate::midi::recording::Event>,
+    midi_rx: mpsc::Receiver<crate::midi::recording::Event>,
 }
 
 impl Playback {
     pub fn new(repaint: eframe::egui::Context) -> Self {
         let (tx, rx) = mpsc::channel();
+        let (midi_tx, midi_rx) = mpsc::channel();
         let state = Arc::new(Mutex::new(Snapshot::default()));
         let latest = Arc::new(AtomicU64::new(0));
         let piano = PianoControl::default();
@@ -82,6 +86,9 @@ impl Playback {
             piano,
             looping,
             midi: None,
+            midi_recording: Arc::default(),
+            midi_tx,
+            midi_rx,
         }
     }
 
@@ -113,8 +120,34 @@ impl Playback {
         if name.is_empty() {
             return Ok(());
         }
-        self.midi = Some(midi::connect(name, self.piano.clone(), self.tx.clone())?);
+        self.midi = Some(midi::connect(
+            name,
+            self.piano.clone(),
+            self.tx.clone(),
+            self.state.clone(),
+            self.midi_recording.clone(),
+            self.midi_tx.clone(),
+        )?);
         Ok(())
+    }
+
+    pub fn start_midi_recording(&mut self) -> Result<(), String> {
+        if self.midi.is_none() {
+            return Err("Select a connected MIDI input device in Recording settings first.".into());
+        }
+        self.midi_rx.try_iter().for_each(drop);
+        *self.midi_recording.lock().map_err(|_| "MIDI capture state is unavailable")? = true;
+        Ok(())
+    }
+
+    pub fn stop_midi_recording(&self) {
+        if let Ok(mut recording) = self.midi_recording.lock() {
+            *recording = false;
+        }
+    }
+
+    pub fn take_midi_events(&mut self) -> Vec<crate::midi::recording::Event> {
+        self.midi_rx.try_iter().collect()
     }
 
     pub fn snapshot(&self) -> Snapshot {
