@@ -7,6 +7,7 @@ mod library;
 mod metronome;
 mod mixer;
 mod output;
+mod rendering_status;
 mod playback;
 mod recordings;
 mod routing;

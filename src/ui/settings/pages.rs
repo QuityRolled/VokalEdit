@@ -93,6 +93,9 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Display"));
     toggle(ui, crate::i18n::t("Show Pitch Curve"), &mut app.show_pitch);
     toggle(ui, crate::i18n::t("Show Waveform"), &mut app.show_waveform);
+    toggle_hint(ui, crate::i18n::t("Show Animated Rendering Status"),
+        Some(crate::i18n::t("Show pending audio ranges on note groups while rendering.")),
+        &mut app.preferences.show_rendering_animation);
     toggle(ui, crate::i18n::t("Arrangement Above Piano Roll"), &mut app.view.arrangement_first);
     toggle(ui, crate::i18n::t("Show Tempo and Time Signature Tracks"), &mut app.show_time_tracks);
     toggle_hint(

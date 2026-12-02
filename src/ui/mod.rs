@@ -19,6 +19,7 @@ pub mod modify_dialogs;
 pub mod unison_split;
 pub mod panels;
 pub mod piano;
+mod render_progress;
 pub mod phonemes;
 mod phoneme_candidates;
 mod phoneme_alphabet;

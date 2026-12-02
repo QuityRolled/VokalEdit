@@ -163,6 +163,9 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
         if !r.intersects(canvas) {
             continue;
         }
+        if !g.reference.mute {
+            crate::ui::render_progress::paint(app, ui, track, g.reference.id, r, canvas, &app.view.piano);
+        }
         painter.rect_stroke(r, 2, Stroke::new(1.0, color), StrokeKind::Inside);
         let name = app
             .editor

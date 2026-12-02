@@ -208,6 +208,9 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
         let name=db.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
         content.text(center+vec2(9.0,0.0),Align2::LEFT_CENTER,name,FontId::proportional(11.0),TEXT());
     }
+    if !missing && !reference.mute {
+        super::render_progress::paint(app, ui, track.id, reference.id, region, body, &app.view.arrangement);
+    }
     let editable = reference.blick_absolute_end >= 0;
     let response = ui.interact(
         clip,
