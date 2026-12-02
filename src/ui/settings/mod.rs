@@ -129,8 +129,11 @@ pub fn show(app: &mut App, ctx: &Context) {
                 rect.max - vec2(20.0, 18.0),
             );
             let mut content = child(ui, content_rect, ("settings-content", page));
+            content.style_mut().override_font_id = Some(FontId::proportional(15.0));
             content.spacing_mut().item_spacing.y = 8.0;
             content.spacing_mut().interact_size.y = 30.0;
+            content.spacing_mut().icon_width = 16.5;
+            content.spacing_mut().icon_width_inner = 11.5;
             content.visuals_mut().widgets.inactive.bg_fill = BUTTON_HOVER();
             content.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON_HOVER();
             crate::ui::theme::set_widget_corner_radius(&mut content, 4);
