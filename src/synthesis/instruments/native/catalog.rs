@@ -257,3 +257,4 @@ fn directories(p: &Path) -> Result<Vec<std::path::PathBuf>> {
     a.sort();
     Ok(a)
 }
+

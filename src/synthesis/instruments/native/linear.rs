@@ -61,11 +61,23 @@ impl Linear {
     /// Convolution rows refer directly to their source frames. An absent frame
     /// skips its filter tap, matching native zero-padding rather than copying zeros.
     pub fn run_patches(&self, input: &[f32], channels: usize, positions: &[usize]) -> Vec<f32> {
+        let mut output = Vec::new();
+        self.run_patches_into(input, channels, positions, &mut output);
+        output
+    }
+
+    pub fn run_patches_into(
+        &self,
+        input: &[f32],
+        channels: usize,
+        positions: &[usize],
+        output: &mut Vec<f32>,
+    ) {
         let taps = self.input / channels;
         assert_eq!(self.input % channels, 0);
         assert_eq!(positions.len() % taps, 0);
         let rows = positions.len() / taps;
-        let mut output = vec![0.; rows * self.output];
+        output.resize(rows * self.output, 0.);
         let compute = |(block, output): (usize, &mut [f32])| {
             let rows = output.len() / self.output;
             let start = block * 6 * taps;
@@ -77,7 +89,6 @@ impl Linear {
         } else {
             output.chunks_mut(6 * self.output).enumerate().for_each(compute);
         }
-        output
     }
 
     fn compute_patches(&self, input: &[f32], channels: usize, positions: &[usize], rows: usize, output: &mut [f32]) {
@@ -205,16 +216,35 @@ mod avx {
                 let mut high = [bias_high; ROWS];
                 let weights = model.weights.as_ptr().add(channel * model.input);
                 for tap in 0..taps {
-                    for index in 0..channels {
-                        let offset = (tap * channels + index) * 16;
-                        let weight_low = _mm256_loadu_ps(weights.add(offset));
-                        let weight_high = _mm256_loadu_ps(weights.add(offset + 8));
-                        for row in 0..ROWS {
-                            let position = positions[row * taps + tap];
-                            if position == usize::MAX { continue; }
-                            let value = _mm256_set1_ps(input[position + index]);
-                            low[row] = _mm256_fmadd_ps(weight_low, value, low[row]);
-                            high[row] = _mm256_fmadd_ps(weight_high, value, high[row]);
+                    let pos: [usize; ROWS] = std::array::from_fn(|row| positions[row * taps + tap]);
+                    let w_base = weights.add(tap * channels * 16);
+                    if pos.iter().all(|&p| p != usize::MAX) {
+                        let ptrs: [*const f32; ROWS] =
+                            std::array::from_fn(|row| input.as_ptr().add(pos[row]));
+                        for index in 0..channels {
+                            let offset = index * 16;
+                            let weight_low = _mm256_loadu_ps(w_base.add(offset));
+                            let weight_high = _mm256_loadu_ps(w_base.add(offset + 8));
+                            for row in 0..ROWS {
+                                let value = _mm256_set1_ps(*ptrs[row].add(index));
+                                low[row] = _mm256_fmadd_ps(weight_low, value, low[row]);
+                                high[row] = _mm256_fmadd_ps(weight_high, value, high[row]);
+                            }
+                        }
+                    } else {
+                        for index in 0..channels {
+                            let offset = index * 16;
+                            let weight_low = _mm256_loadu_ps(w_base.add(offset));
+                            let weight_high = _mm256_loadu_ps(w_base.add(offset + 8));
+                            for row in 0..ROWS {
+                                let position = pos[row];
+                                if position == usize::MAX {
+                                    continue;
+                                }
+                                let value = _mm256_set1_ps(input[position + index]);
+                                low[row] = _mm256_fmadd_ps(weight_low, value, low[row]);
+                                high[row] = _mm256_fmadd_ps(weight_high, value, high[row]);
+                            }
                         }
                     }
                 }

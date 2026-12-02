@@ -5,10 +5,10 @@ pub(crate) struct Key {
     pub weights: [u8; 16],
     pub bias: Option<[u8; 16]>,
     pub dtype: u8,
-    shape: [usize; 3],
-    stride: usize,
-    dilation: usize,
-    groups: usize,
+    pub(super) shape: [usize; 3],
+    pub(super) stride: usize,
+    pub(super) dilation: usize,
+    pub(super) groups: usize,
 }
 
 impl Key {
@@ -38,6 +38,17 @@ impl Key {
         }
         Ok(key)
     }
+
+    pub(super) fn validate(&self, weights: &[f32], bias: Option<&[f32]>) -> Result<()> {
+        let [taps, output, input] = self.shape;
+        let channels = input / self.groups;
+        if weights.len() != taps * output * channels
+            || bias.is_some_and(|values| values.len() != output)
+        {
+            return Err("Instrument convolution weights or bias dimensions".into());
+        }
+        Ok(())
+    }
 }
 
 /// The 1.1.0b1 float convolution leaf (RVA 0x86df90) starts at the bias and
@@ -49,14 +60,10 @@ pub(crate) struct Forward {
 
 impl Forward {
     pub fn new(key: Key, weights: &[f32], bias: Option<&[f32]>) -> Result<Self> {
+        key.validate(weights, bias)?;
         let [taps, output, input] = key.shape;
         let channels = input / key.groups;
         let per_group = output / key.groups;
-        if weights.len() != taps * output * channels
-            || bias.is_some_and(|values| values.len() != output)
-        {
-            return Err("Instrument convolution weights or bias dimensions".into());
-        }
         let mut projections = Vec::with_capacity(key.groups);
         for group in 0..key.groups {
             let mut ordered = Vec::with_capacity(per_group * taps * channels);
@@ -76,11 +83,15 @@ impl Forward {
     }
 
     pub fn run(&self, input: &Tensor) -> Result<Tensor> {
+        self.run_slice(&input.real_slice(), &input.shape)
+    }
+
+    pub fn run_slice(&self, values: &[f32], shape: &[usize]) -> Result<Tensor> {
         let [taps, output, width] = self.key.shape;
-        if input.shape.len() != 3 || input.shape[2] != width {
+        if shape.len() != 3 || shape[2] != width || values.len() != shape.iter().product::<usize>() {
             return Err("Instrument convolution input dimensions".into());
         }
-        let (batch, source_frames) = (input.shape[0], input.shape[1]);
+        let (batch, source_frames) = (shape[0], shape[1]);
         let kernel_frames = (taps - 1) * self.key.dilation + 1;
         if source_frames < kernel_frames {
             return Err("Instrument convolution source is shorter than its kernel".into());
@@ -89,7 +100,6 @@ impl Forward {
         let rows = batch * frames;
         let channels = width / self.key.groups;
         let per_group = output / self.key.groups;
-        let values = input.real_slice();
         let mut positions = Vec::with_capacity(rows * taps);
         for batch_index in 0..batch {
             for frame in 0..frames {
@@ -103,24 +113,24 @@ impl Forward {
                 }
             }
         }
-        let shape = vec![batch, frames, output];
+        let out_shape = vec![batch, frames, output];
         if self.key.groups == 1 {
             return Ok(Tensor::new(
-                shape,
-                self.projections[0].run_patches(&values, channels, &positions),
+                out_shape,
+                self.projections[0].run_patches(values, channels, &positions),
             ));
         }
         let mut result = vec![0.; rows * output];
         for (group, projection) in self.projections.iter().enumerate() {
-            let values = projection.run_patches(&values, channels, &positions);
-            for (row, values) in values.chunks_exact(per_group).enumerate() {
+            let group_values = projection.run_patches(values, channels, &positions);
+            for (row, chunk) in group_values.chunks_exact(per_group).enumerate() {
                 let first = row * output + group * per_group;
-                result[first..first + per_group].copy_from_slice(values);
+                result[first..first + per_group].copy_from_slice(chunk);
             }
             for position in &mut positions {
                 *position += channels;
             }
         }
-        Ok(Tensor::new(shape, result))
+        Ok(Tensor::new(out_shape, result))
     }
 }

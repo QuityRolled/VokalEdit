@@ -1,6 +1,8 @@
 //! Gated activation functions with deterministic floating-point rounding.
 //! Keep the reciprocal refinements and FMA order: they affect rounding.
 
+use rayon::prelude::*;
+
 const SIGMOID_DENOMINATOR: [f32; 5] = [
     f32::from_bits(0x492ff500),
     f32::from_bits(0x4de6f190),
@@ -57,6 +59,43 @@ pub(super) fn gru_step(projected: &[f32], recurrent: &[f32], hidden: &mut [f32])
         let candidate =
             tanh(recurrent[2 * width + index].mul_add(reset, projected[2 * width + index]));
         hidden[index] = (hidden[index] - candidate).mul_add(update, candidate);
+    }
+}
+
+pub(super) fn apply(opcode: u16, input: &[f32], output: &mut [f32]) {
+    assert_eq!(input.len(), output.len());
+    let run = |(src, dst): (&[f32], &mut [f32])| {
+        let mut completed = 0;
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx") && std::is_x86_feature_detected!("fma") {
+            completed = unsafe { avx::apply_slice(opcode, src, dst) };
+        }
+        match opcode {
+            0x600 => {
+                for (d, &v) in dst[completed..].iter_mut().zip(&src[completed..]) {
+                    *d = sigmoid(v, false);
+                }
+            }
+            0x601 => {
+                for (d, &v) in dst[completed..].iter_mut().zip(&src[completed..]) {
+                    *d = tanh(v);
+                }
+            }
+            0x602 => {
+                for (d, &v) in dst[completed..].iter_mut().zip(&src[completed..]) {
+                    *d = v * sigmoid(v, true);
+                }
+            }
+            _ => unreachable!("Unsupported unary activation"),
+        }
+    };
+    if input.len() >= super::tensor::PARALLEL {
+        input
+            .par_chunks(4096)
+            .zip(output.par_chunks_mut(4096))
+            .for_each(run);
+    } else {
+        run((input, output));
     }
 }
 
@@ -245,6 +284,36 @@ mod avx {
                 let previous = _mm256_loadu_ps(hidden.as_ptr().add(index));
                 let next = _mm256_fmadd_ps(_mm256_sub_ps(previous, candidate), update, candidate);
                 _mm256_storeu_ps(hidden.as_mut_ptr().add(index), next);
+            }
+        }
+        completed
+    }
+
+    #[target_feature(enable = "avx,fma")]
+    pub(super) unsafe fn apply_slice(opcode: u16, src: &[f32], dst: &mut [f32]) -> usize {
+        let completed = dst.len() / 8 * 8;
+        unsafe {
+            match opcode {
+                0x600 => {
+                    for index in (0..completed).step_by(8) {
+                        let v = _mm256_loadu_ps(src.as_ptr().add(index));
+                        _mm256_storeu_ps(dst.as_mut_ptr().add(index), sigmoid(v, false));
+                    }
+                }
+                0x601 => {
+                    for index in (0..completed).step_by(8) {
+                        let v = _mm256_loadu_ps(src.as_ptr().add(index));
+                        _mm256_storeu_ps(dst.as_mut_ptr().add(index), tanh(v));
+                    }
+                }
+                0x602 => {
+                    for index in (0..completed).step_by(8) {
+                        let v = _mm256_loadu_ps(src.as_ptr().add(index));
+                        let out = _mm256_mul_ps(v, sigmoid(v, true));
+                        _mm256_storeu_ps(dst.as_mut_ptr().add(index), out);
+                    }
+                }
+                _ => unreachable!("Unsupported AVX activation"),
             }
         }
         completed

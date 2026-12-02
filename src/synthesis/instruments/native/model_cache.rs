@@ -11,4 +11,5 @@ pub(super) struct ModelCache {
     pub conditional: Mutex<HashMap<([u8; 16], u8, u16, bool), Arc<Conditional>>>,
     pub gru: Mutex<HashMap<([u8; 16], bool), Arc<Gru>>>,
     pub forward_convolution: Mutex<HashMap<convolution::Key, Arc<convolution::Forward>>>,
+    pub transpose_convolution: Mutex<HashMap<convolution::Key, Arc<convolution::Transpose>>>,
 }

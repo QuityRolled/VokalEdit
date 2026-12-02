@@ -13,7 +13,6 @@ use super::{
 };
 use convolution::{Convolution, Parameters};
 use rayon::prelude::*;
-use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 struct Reader<'a> {
     b: &'a [u8],
@@ -186,7 +185,7 @@ impl Conditional {
             .as_ref()
             .map_or_else(|| vec![0.; rows * self.h], |p| p.run(&cd, rows));
         let mut state = x.dense();
-        let mut scratch = Vec::new();
+        let mut scratch = Scratch::default();
         for layer in &self.layers {
             if cancel.load(Ordering::Relaxed) {
                 return fail("Instrument render cancelled");
@@ -194,88 +193,98 @@ impl Conditional {
             if state.len() != rows * layer.input {
                 return fail("Conditional layer width");
             }
-            let original = state;
-            let x = if let Some(w) = &layer.norm {
-                let mut x = original.clone();
-                rows_mut(&mut x, layer.input, |_, row| {
+            let normalized = if let Some(w) = &layer.norm {
+                scratch.normalized.clear();
+                scratch.normalized.extend_from_slice(&state);
+                rows_mut(&mut scratch.normalized, layer.input, |_, row| {
                     normalization::normalize(row, w, layer.epsilon);
                 });
-                Cow::Owned(x)
+                scratch.normalized.as_slice()
             } else {
-                Cow::Borrowed(original.as_slice())
+                state.as_slice()
             };
-            let mut gate = layer
-                .convolution
-                .run(&x, batch, 0..frames, 0..frames, frames)?;
-            drop(x);
+            layer.convolution.run_into(
+                normalized,
+                batch,
+                0..frames,
+                0..frames,
+                frames,
+                &mut scratch.positions,
+                &mut scratch.gate,
+            )?;
             if let Some(p) = &layer.condition {
-                p.run_into(&cd, rows, &mut scratch);
-                accumulate(&mut gate, &scratch);
+                p.run_into(&cd, rows, &mut scratch.proj);
+                accumulate(&mut scratch.gate, &scratch.proj);
             }
-            let (skip, residual) = self.finish_layer(layer, original, &cd, rows, gate);
-            accumulate(&mut y, &skip);
-            state = residual;
+            self.finish_layer_into(layer, &state, &cd, rows, &mut scratch);
+            accumulate(&mut y, &scratch.skip);
+            std::mem::swap(&mut state, &mut scratch.residual);
         }
         Ok(Tensor::new(vec![batch, frames, self.h], y))
     }
-    fn finish_layer(
+
+    fn finish_layer_into(
         &self,
         layer: &Layer,
-        original: Vec<f32>,
+        original: &[f32],
         cd: &[f32],
         rows: usize,
-        mut gate: Vec<f32>,
-    ) -> (Vec<f32>, Vec<f32>) {
-        let mut g = vec![0.; rows * self.o];
+        scratch: &mut Scratch,
+    ) {
+        scratch.g.resize(rows * self.o, 0.);
         let activate = |(dest, row): (&mut [f32], &[f32])| {
             super::activation::gated(&row[..self.o], &row[self.o..], dest, self.normalized);
         };
-        if g.len() >= PARALLEL {
-            g.par_chunks_exact_mut(self.o)
-                .zip(gate.par_chunks_exact(2 * self.o))
+        if scratch.g.len() >= PARALLEL {
+            scratch
+                .g
+                .par_chunks_exact_mut(self.o)
+                .zip(scratch.gate.par_chunks_exact(2 * self.o))
                 .for_each(activate);
         } else {
-            g.chunks_exact_mut(self.o)
-                .zip(gate.chunks_exact(2 * self.o))
+            scratch
+                .g
+                .chunks_exact_mut(self.o)
+                .zip(scratch.gate.chunks_exact(2 * self.o))
                 .for_each(activate);
         }
         if let Some(p) = &layer.pruned {
             let width = self.o & !1;
-            let mut trimmed = vec![0.; rows * width];
-            rows_mut(&mut trimmed, width, |row, out| {
-                out.copy_from_slice(&g[row * self.o..row * self.o + width]);
+            scratch.pruned_trimmed.resize(rows * width, 0.);
+            rows_mut(&mut scratch.pruned_trimmed, width, |row, out| {
+                out.copy_from_slice(&scratch.g[row * self.o..row * self.o + width]);
             });
-            let (re, im) = fourier::forward_rows(&trimmed, width);
+            let (re, im) = fourier::forward_rows(&scratch.pruned_trimmed, width);
             let bins = width / 2 + 1;
-            let mut packed = vec![0.; rows * (width + 2 + self.c)];
-            rows_mut(&mut packed, width + 2 + self.c, |row, out| {
+            scratch.pruned_packed.resize(rows * (width + 2 + self.c), 0.);
+            rows_mut(&mut scratch.pruned_packed, width + 2 + self.c, |row, out| {
                 for j in 0..bins {
                     out[2 * j] = re[row * bins + j];
                     out[2 * j + 1] = im[row * bins + j];
                 }
                 out[2 * bins..].copy_from_slice(&cd[row * self.c..(row + 1) * self.c]);
             });
-            let coefficients = p.run(&packed, rows);
-            let mut product_re = vec![0.; re.len()];
-            rows_mut(&mut product_re, bins, |row, out| {
+            p.run_into(&scratch.pruned_packed, rows, &mut scratch.pruned_coeff);
+            scratch.pruned_re.resize(re.len(), 0.);
+            rows_mut(&mut scratch.pruned_re, bins, |row, out| {
                 for (j, v) in out.iter_mut().enumerate() {
                     let i = row * bins + j;
-                    let a = coefficients[row * (width + 2) + 2 * j];
-                    let b = coefficients[row * (width + 2) + 2 * j + 1];
+                    let a = scratch.pruned_coeff[row * (width + 2) + 2 * j];
+                    let b = scratch.pruned_coeff[row * (width + 2) + 2 * j + 1];
                     *v = re[i] * a - im[i] * b;
                 }
             });
-            let mut product_im = vec![0.; re.len()];
-            rows_mut(&mut product_im, bins, |row, out| {
+            scratch.pruned_im.resize(re.len(), 0.);
+            rows_mut(&mut scratch.pruned_im, bins, |row, out| {
                 for (j, v) in out.iter_mut().enumerate() {
                     let i = row * bins + j;
-                    let a = coefficients[row * (width + 2) + 2 * j];
-                    let b = coefficients[row * (width + 2) + 2 * j + 1];
+                    let a = scratch.pruned_coeff[row * (width + 2) + 2 * j];
+                    let b = scratch.pruned_coeff[row * (width + 2) + 2 * j + 1];
                     *v = re[i] * b + im[i] * a;
                 }
             });
-            let correction = fourier::inverse_rows(&product_re, &product_im, width);
-            rows_mut(&mut g, self.o, |row, out| {
+            let correction = fourier::inverse_rows(&scratch.pruned_re, &scratch.pruned_im, width);
+            rows_mut(&mut scratch.g, self.o, |row, out| {
                 for (v, c) in out[..width]
                     .iter_mut()
                     .zip(&correction[row * width..(row + 1) * width])
@@ -284,14 +293,29 @@ impl Conditional {
                 }
             });
         }
-        layer.skip.run_into(&g, rows, &mut gate);
-        let residual = if let Some(projection) = &layer.residual {
-            let mut residual = projection.run(&original, rows);
-            accumulate(&mut residual, &g);
-            residual
+        layer.skip.run_into(&scratch.g, rows, &mut scratch.skip);
+        if let Some(projection) = &layer.residual {
+            projection.run_into(original, rows, &mut scratch.residual);
+            accumulate(&mut scratch.residual, &scratch.g);
         } else {
-            g
-        };
-        (gate, residual)
+            std::mem::swap(&mut scratch.residual, &mut scratch.g);
+        }
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Scratch {
+    normalized: Vec<f32>,
+    condition: Vec<f32>,
+    gate: Vec<f32>,
+    proj: Vec<f32>,
+    g: Vec<f32>,
+    skip: Vec<f32>,
+    residual: Vec<f32>,
+    positions: Vec<usize>,
+    pruned_trimmed: Vec<f32>,
+    pruned_packed: Vec<f32>,
+    pruned_coeff: Vec<f32>,
+    pruned_re: Vec<f32>,
+    pruned_im: Vec<f32>,
 }

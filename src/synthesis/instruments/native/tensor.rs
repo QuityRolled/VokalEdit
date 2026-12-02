@@ -29,6 +29,9 @@ impl Tensor {
     pub fn len(&self) -> usize {
         self.shape.iter().product()
     }
+    pub(super) fn is_full_contiguous(&self) -> bool {
+        self.contiguous && self.offset == 0 && self.len() == self.data.len()
+    }
     pub fn at(&self, coords: &[usize]) -> usize {
         (self.offset
             + coords
@@ -81,14 +84,30 @@ impl Tensor {
             }
         })
     }
-    pub fn finite(&self)->bool {
+    pub fn finite(&self) -> bool {
+        let slice_finite = |s: &[f32]| -> bool {
+            let check_chunk = |chunk: &[f32]| -> bool {
+                let mut bad = 0u32;
+                for &v in chunk {
+                    bad |= u32::from((v.to_bits() & 0x7f80_0000) == 0x7f80_0000);
+                }
+                bad == 0
+            };
+            if s.len() >= PARALLEL {
+                s.par_chunks(4096).all(check_chunk)
+            } else {
+                check_chunk(s)
+            }
+        };
         if self.contiguous {
-            let range=self.offset as usize..self.offset as usize+self.len();
-            self.data[range.clone()].iter().all(|v|v.is_finite())&&self.imag.as_ref().is_none_or(|im|im[range].iter().all(|v|v.is_finite()))
+            let range = self.offset as usize..self.offset as usize + self.len();
+            slice_finite(&self.data[range.clone()])
+                && self.imag.as_ref().is_none_or(|im| slice_finite(&im[range]))
         } else {
             let mut finite = true;
             walk(&self.shape, [&self.strides], [self.offset], |[i]| {
-                finite &= self.data[i].is_finite() && self.imag.as_ref().is_none_or(|im| im[i].is_finite());
+                finite &= self.data[i].is_finite()
+                    && self.imag.as_ref().is_none_or(|im| im[i].is_finite());
             });
             finite
         }

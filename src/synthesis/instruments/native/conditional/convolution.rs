@@ -34,19 +34,23 @@ impl Convolution {
         }
     }
 
-    pub fn run(
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_into(
         &self,
         input: &[f32],
         batch: usize,
         source: Range<usize>,
         target: Range<usize>,
         total: usize,
-    ) -> Result<Vec<f32>> {
+        positions: &mut Vec<usize>,
+        output: &mut Vec<f32>,
+    ) -> Result<()> {
         let parameters = &self.parameters;
         if total == 0 || input.len() != batch * source.len() * parameters.input {
             return Err("Invalid conditional convolution source".into());
         }
-        let mut positions = Vec::with_capacity(batch * target.len() * parameters.taps);
+        positions.clear();
+        positions.reserve(batch * target.len() * parameters.taps);
         for batch_index in 0..batch {
             for row in target.clone() {
                 for tap in 0..parameters.taps {
@@ -66,8 +70,8 @@ impl Convolution {
                 }
             }
         }
-        Ok(self
-            .projection
-            .run_patches(input, parameters.input, &positions))
+        self.projection
+            .run_patches_into(input, parameters.input, positions, output);
+        Ok(())
     }
 }

@@ -243,35 +243,32 @@ pub struct Program {
     cancel: Arc<AtomicBool>,
     gru_weights: HashMap<([u8; 16], bool), Arc<kernels::Gru>>,
     forward_convolution: HashMap<usize, Arc<super::convolution::Forward>>,
+    transpose_convolution: HashMap<usize, Arc<super::convolution::Transpose>>,
 }
 impl Program {
-    pub(super) fn advance_gru(
-        &mut self,
-        module: &Node,
-        input: &Tensor,
-        state: &mut Vec<f32>,
-    ) -> Result<Tensor> {
-        let id = *module.resources.get(&1).ok_or("GRU weights")?;
+    pub(super) fn gru(&mut self, id: [u8; 16]) -> Result<Arc<kernels::Gru>> {
         let zero = crate::synthesis::execution::zero_gru_weights();
-        if !self.gru_weights.contains_key(&(id, zero)) {
-            let mut cache = self
-                .archive
-                .model_cache
-                .gru
-                .lock()
-                .map_err(|_| "Instrument GRU cache unavailable")?;
-            let weights = match cache.entry((id, zero)) {
-                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut().clone(),
-                std::collections::hash_map::Entry::Vacant(entry) => entry
-                    .insert(Arc::new(kernels::Gru::parse(
-                        &self.archive.read(&id)?,
-                        zero,
-                    )?))
-                    .clone(),
-            };
-            self.gru_weights.insert((id, zero), weights);
+        if let Some(gru) = self.gru_weights.get(&(id, zero)) {
+            return Ok(gru.clone());
         }
-        self.gru_weights[&(id, zero)].advance(input, state, &self.cancel)
+        let mut cache = self
+            .archive
+            .model_cache
+            .gru
+            .lock()
+            .map_err(|_| "Instrument GRU cache unavailable")?;
+        let weights = match cache.entry((id, zero)) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut().clone(),
+            std::collections::hash_map::Entry::Vacant(entry) => entry
+                .insert(Arc::new(kernels::Gru::parse(
+                    &self.archive.read(&id)?,
+                    zero,
+                )?))
+                .clone(),
+        };
+        drop(cache);
+        self.gru_weights.insert((id, zero), weights.clone());
+        Ok(weights)
     }
     pub(super) fn set_cancel(&mut self, cancel: Arc<AtomicBool>) {
         self.cancel = cancel;
@@ -294,6 +291,7 @@ impl Program {
             cancel,
             gru_weights: HashMap::new(),
             forward_convolution: HashMap::new(),
+            transpose_convolution: HashMap::new(),
         })
     }
     pub(super) fn conditional(
@@ -358,27 +356,13 @@ impl Program {
         }
         Ok(out)
     }
-    pub(super) fn tensor(&mut self, id: [u8; 16], dtype: u8) -> Result<Tensor> {
-        if let Some(t) = self.tensors.get(&(id, dtype)) {
-            return Ok(t.clone());
-        }
-        let mut cache = self
-            .archive
-            .model_cache
-            .tensors
-            .lock()
-            .map_err(|_| "Instrument tensor cache unavailable")?;
-        if let Some(value) = cache.get(&(id, dtype)) {
-            self.tensors.insert((id, dtype), value.clone());
-            return Ok(value.clone());
-        }
+    pub(super) fn decode_tensor_data(&self, id: [u8; 16], dtype: u8) -> Result<Vec<f32>> {
         let b = self.archive.read(&id)?;
         let size = if dtype == 1 { 2 } else { 4 };
         if ![1, 2, 242].contains(&dtype) || b.len() % size != 0 {
             return fail("Instrument tensor format");
         }
-        let data: Vec<f32> = b
-            .chunks_exact(size)
+        Ok(b.chunks_exact(size)
             .map(|v| {
                 if dtype == 1 {
                     half::f16::from_bits(u16at(v, 0)).to_f32()
@@ -386,11 +370,37 @@ impl Program {
                     f32::from_bits(u32at(v, 0))
                 }
             })
-            .collect();
+            .collect())
+    }
+    pub(super) fn tensor(&mut self, id: [u8; 16], dtype: u8) -> Result<Tensor> {
+        if let Some(t) = self.tensors.get(&(id, dtype)) {
+            return Ok(t.clone());
+        }
+        if let Some(value) = self
+            .archive
+            .model_cache
+            .tensors
+            .lock()
+            .map_err(|_| "Instrument tensor cache unavailable")?
+            .get(&(id, dtype))
+            .cloned()
+        {
+            self.tensors.insert((id, dtype), value.clone());
+            return Ok(value);
+        }
+        let data = self.decode_tensor_data(id, dtype)?;
         let t = Tensor::new(vec![data.len()], data);
-        cache.insert((id, dtype), t.clone());
-        self.tensors.insert((id, dtype), t.clone());
-        Ok(t)
+        let stored = self
+            .archive
+            .model_cache
+            .tensors
+            .lock()
+            .map_err(|_| "Instrument tensor cache unavailable")?
+            .entry((id, dtype))
+            .or_insert_with(|| t.clone())
+            .clone();
+        self.tensors.insert((id, dtype), stored.clone());
+        Ok(stored)
     }
     fn eval(&mut self, index: usize) -> Result<Tensor> {
         if self.cancel.load(Ordering::Relaxed) {
@@ -487,25 +497,9 @@ impl Program {
                 self.forward_convolution(index, &module)?.run(&args[0])?
             }
             0x801 => {
-                let (_, m) = module.ok_or("Convolution module")?;
-                let weights =
-                    self.tensor(*m.resources.get(&1).ok_or("Convolution weights")?, m.dtype)?;
-                let bias = m
-                    .resources
-                    .get(&2)
-                    .map(|id| self.tensor(*id, 2))
-                    .transpose()?;
-                kernels::transpose(
-                    &args[0],
-                    &weights.real_slice(),
-                    bias.as_ref().map(Tensor::real_slice).as_deref(),
-                    &m.shape,
-                    m.p(0),
-                    m.p(1),
-                    m.p(2),
-                    n.p(0),
-                    n.p(1),
-                )?
+                let (index, module) = module.ok_or("Convolution module")?;
+                self.transpose_convolution(index, &module)?
+                    .run(&args[0], n.p(0), n.p(1))?
             }
             0x804..=0x806 => {
                 let (mi, m) = module.ok_or("Conditional module")?;
@@ -515,14 +509,7 @@ impl Program {
             0x807 => {
                 let (_, m) = module.ok_or("GRU module")?;
                 let id = *m.resources.get(&1).ok_or("GRU weights")?;
-                let zero = crate::synthesis::execution::zero_gru_weights();
-                let gru = match self.gru_weights.entry((id, zero)) {
-                    std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(entry) => entry.insert(Arc::new(
-                        kernels::Gru::parse(&self.archive.read(&id)?, zero)?,
-                    )),
-                };
-                gru.run(&args[0], &self.cancel)?
+                self.gru(id)?.run(&args[0], &self.cancel)?
             }
             _ => kernels::execute(&n, &args)?,
         })

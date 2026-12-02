@@ -6,7 +6,6 @@ use super::{
     u32at,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-pub use super::convolution::transpose;
 pub(super) struct Gru {
     hidden: usize,
     input: usize,
@@ -62,24 +61,34 @@ impl Gru {
     }
 
     pub(super) fn advance(&self, x: &Tensor, state: &mut Vec<f32>, cancel: &AtomicBool) -> Result<Tensor> {
+        self.advance_slice(&x.real_slice(), &x.shape, state, cancel)
+    }
+
+    pub(super) fn advance_slice(
+        &self,
+        values: &[f32],
+        shape: &[usize],
+        state: &mut Vec<f32>,
+        cancel: &AtomicBool,
+    ) -> Result<Tensor> {
         let (h, input) = (self.hidden, self.input);
-        if x.shape.len() != 3 || x.shape[2] != input {
+        if shape.len() != 3 || shape[2] != input || values.len() != shape.iter().product::<usize>() {
             return fail("Instrument GRU input dimensions");
         }
         let projected = self.weights.as_ref().map(|weights| {
-            weights.input.run(&x.real_slice(), x.shape[0] * x.shape[1])
+            weights.input.run(values, shape[0] * shape[1])
         });
         let mut recurrent_values = Vec::with_capacity(3 * h);
-        let mut out = vec![0.; x.shape[0] * x.shape[1] * h];
-        if state.is_empty() { state.resize(x.shape[0] * h, 0.); }
-        if state.len() != x.shape[0] * h { return fail("Instrument GRU state dimensions"); }
-        for batch in 0..x.shape[0] {
+        let mut out = vec![0.; shape[0] * shape[1] * h];
+        if state.is_empty() { state.resize(shape[0] * h, 0.); }
+        if state.len() != shape[0] * h { return fail("Instrument GRU state dimensions"); }
+        for batch in 0..shape[0] {
             let hidden = &mut state[batch * h..(batch + 1) * h];
-            for t in 0..x.shape[1] {
+            for t in 0..shape[1] {
                 if t % 64 == 0 && cancel.load(Ordering::Relaxed) {
                     return fail("Instrument render cancelled");
                 }
-                let off = (batch * x.shape[1] + t) * 3 * h;
+                let off = (batch * shape[1] + t) * 3 * h;
                 let q = projected.as_ref().map_or(self.input_bias.as_slice(), |v| &v[off..off + 3 * h]);
                 let r = if let Some(weights) = &self.weights {
                     weights.recurrent.run_into(hidden, 1, &mut recurrent_values);
@@ -88,11 +97,11 @@ impl Gru {
                     &self.recurrent_bias
                 };
                 super::activation::gru_step(q, r, hidden);
-                out[(batch * x.shape[1] + t) * h..(batch * x.shape[1] + t + 1) * h]
+                out[(batch * shape[1] + t) * h..(batch * shape[1] + t + 1) * h]
                     .copy_from_slice(&hidden);
             }
         }
-        Ok(Tensor::new(vec![x.shape[0], x.shape[1], h], out))
+        Ok(Tensor::new(vec![shape[0], shape[1], h], out))
     }
 }
 pub fn execute(n: &Node, a: &[Tensor]) -> Result<Tensor> {
@@ -131,9 +140,12 @@ pub fn execute(n: &Node, a: &[Tensor]) -> Result<Tensor> {
         0x501 => binary(f32::min)?,
         0x502 => binary(f32::max)?,
         0x503 => Tensor::binary(&Tensor::binary(x, &a[1], f32::max)?, &a[2], f32::min)?,
-        0x600 => x.map(|v| 1. / (1. + (-v).exp())),
-        0x601 => x.map(f32::tanh),
-        0x602 => x.map(|v| v / (1. + (-v).exp())),
+        0x600..=0x602 => {
+            let src = x.real_slice();
+            let mut data = vec![0.; src.len()];
+            super::activation::apply(n.opcode, &src, &mut data);
+            Tensor::new(x.shape.clone(), data)
+        }
         0x701 => {
             let axis = n.p(0);
             if axis >= x.shape.len() {
