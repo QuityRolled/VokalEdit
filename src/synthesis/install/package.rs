@@ -1,4 +1,4 @@
-//! `.sfpk` voice packages (and their unpacked folders): `config.json`, `info.nofs`, `models/`, ...
+//! Voice packages: native `.svpk` archives and `.sfpk` archives or unpacked folders.
 //! Installed as `<voice name>/` in the R2 AI or R2 AI Flat library folder.
 
 use super::{Installed, Kind, folders, place, staged, zip::Archive};
@@ -7,9 +7,12 @@ use std::path::Path;
 
 pub(super) fn install_archive(path: &Path) -> Result<Installed, String> {
     let mut archive = Archive::open(path)?;
-    let config = archive.read("config.json")?;
+    let config_name = if archive.entries.iter().any(|entry| entry.name == "package-config") {
+        "package-config"
+    } else { "config.json" };
+    let config = archive.read(config_name)?;
     let name = voice_name(&config, path)?;
-    if !archive.entries.iter().any(|entry| entry.name == "info.nofs") {
+    if !archive.entries.iter().any(|entry| matches!(entry.name.as_str(), "info.nofs" | "voice.nofs")) {
         return Err(crate::lformat!("{} is not a voice package RynthV can install.", super::file_name(path)));
     }
     staged(|staging| {
@@ -20,7 +23,8 @@ pub(super) fn install_archive(path: &Path) -> Result<Installed, String> {
 }
 
 pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
-    let name = match std::fs::read(path.join("config.json")) {
+    let config = if path.join("package-config").is_file() { "package-config" } else { "config.json" };
+    let name = match std::fs::read(path.join(config)) {
         Ok(config) => voice_name(&config, path)?,
         Err(_) => folder_name(&super::file_name(path))?,
     };
@@ -47,7 +51,7 @@ fn settle(voice: &Path, name: &str) -> Result<Installed, String> {
 fn voice_name(config: &[u8], path: &Path) -> Result<String, String> {
     let config: serde_json::Value = serde_json::from_slice(config)
         .map_err(|_| crate::lformat!("{} is not a voice package RynthV can install.", super::file_name(path)))?;
-    folder_name(config["name"].as_str().unwrap_or_default())
+    folder_name(config.get("name").or_else(|| config.get("productName")).and_then(serde_json::Value::as_str).unwrap_or_default())
 }
 
 /// The voice name made safe as a folder name.

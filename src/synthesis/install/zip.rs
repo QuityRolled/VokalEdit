@@ -1,4 +1,4 @@
-//! Minimal ZIP reader for `.sfpk` voice packages: stored and deflated entries, read from the
+//! ZIP reader for voice packages: stored and deflated entries, read from the
 //! central directory (packages write sizes in trailing data descriptors).
 
 use flate2::{Crc, read::DeflateDecoder};
@@ -52,8 +52,12 @@ impl Archive {
         if count == u16::MAX || directory_size == u32::MAX || directory_offset == u32::MAX {
             return Err(format!("{} uses ZIP64, which is not supported", path.display()));
         }
+        // SVPK prepends an envelope to a regular ZIP; its ZIP offsets omit that prefix.
+        let end_offset = length - tail_length + end as u64;
+        let prefix = end_offset.checked_sub(u64::from(directory_size))
+            .and_then(|start| start.checked_sub(u64::from(directory_offset))).ok_or_else(invalid)?;
         let mut directory = vec![0; directory_size as usize];
-        file.seek(SeekFrom::Start(directory_offset.into())).map_err(|e| e.to_string())?;
+        file.seek(SeekFrom::Start(prefix + u64::from(directory_offset))).map_err(|e| e.to_string())?;
         file.read_exact(&mut directory).map_err(|_| invalid())?;
         let mut entries = Vec::with_capacity(count.into());
         let mut at = 0;
@@ -77,7 +81,7 @@ impl Archive {
                 crc: u32_at(&directory, at + 16),
                 compressed: u32_at(&directory, at + 20).into(),
                 size: u32_at(&directory, at + 24).into(),
-                local_offset: u32_at(&directory, at + 42).into(),
+                local_offset: prefix + u64::from(u32_at(&directory, at + 42)),
             });
             at += 46 + name_length + extra_length + comment_length;
         }

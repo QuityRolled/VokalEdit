@@ -22,14 +22,14 @@ pub fn install(path: &Path) -> Result<Installed, String> {
         .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
     match extension.as_deref() {
         _ if path.is_dir() => install_folder(path),
-        Some("sfpk") => package::install_archive(path),
+        Some("sfpk" | "svpk") => package::install_archive(path),
         Some("dnni") => models::install_file(path),
         _ => Err(crate::lformat!("{} is not a voice package or model RynthV can install.", file_name(path))),
     }
 }
 
 fn install_folder(path: &Path) -> Result<Installed, String> {
-    if path.join("info.nofs").is_file() {
+    if path.join("info.nofs").is_file() || path.join("voice.nofs").is_file() {
         return package::install_folder(path);
     }
     models::install_folder(path)
