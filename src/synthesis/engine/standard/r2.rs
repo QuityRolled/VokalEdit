@@ -65,7 +65,7 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
                 1=>crate::synthesis::engine::RenderStage::Pitch,2=>crate::synthesis::engine::RenderStage::Timbre,_=>crate::synthesis::engine::RenderStage::Vocoder}),
             P::Prepared{origin,hop,phones,failures}=>E::Prepared {origin:origin+offset,rate:44100,hop,
                 phones:phones.iter().map(|p|NativePhone {note_id:p.note_index.and_then(|i|identities.get(i).copied()),
-                    token_index:p.token_index.unwrap_or(0),symbol:p.symbol.clone(),start:p.start_seconds+offset,end:p.end_seconds+offset}).collect(),
+                    token_index:p.token_index.unwrap_or(0),symbol:p.symbol.clone(),start:p.start_seconds+offset,end:p.end_seconds+offset,strength:1.0}).collect(),
                 errors:failures.iter().filter_map(|e|identities.get(e.note_index).copied().map(|id|(id,e.message.clone()))).collect(),pitch:Vec::new()},
             P::Pcm{origin,samples,pitch_origin,hop,pitch}=>{
                 let points=pitch.iter().enumerate().filter_map(|(i,&hz)|(hz.is_finite()&&hz>0.0).then(||
@@ -84,7 +84,7 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
     }).collect();
     let phones=result.phones.into_iter().map(|p|NativePhone{
         note_id:p.note_index.and_then(|i|identities.get(i).copied()),token_index:p.token_index.unwrap_or(0),symbol:p.symbol,
-        start:p.start_seconds+offset,end:p.end_seconds+offset}).collect();
+        start:p.start_seconds+offset,end:p.end_seconds+offset,strength:1.0}).collect();
     let note_errors=result.note_failures.into_iter().filter_map(|error|identities.get(error.note_index).copied().map(|id|(id,error.message))).collect();
     Ok(NativeAudio{samples:result.samples,rate:result.sample_rate,origin:result.origin_seconds+offset,
         pitch_origin:result.pitch_origin_seconds+offset,pitch_hop:result.pitch_hop_seconds,pitch,phones,note_errors})

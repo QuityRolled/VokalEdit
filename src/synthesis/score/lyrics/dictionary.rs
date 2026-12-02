@@ -7,10 +7,10 @@ use crate::{
 };
 use std::{collections::HashMap, fs, path::Path};
 
-pub(super) type Phones = Vec<String>;
+pub(in crate::synthesis) type Phones = Vec<String>;
 
 #[derive(Default)]
-pub(super) struct PhoneTable {
+pub(in crate::synthesis) struct PhoneTable {
     entries: HashMap<String, Readings>,
     max_key_bytes: usize,
 }
@@ -22,7 +22,7 @@ struct Readings {
 }
 
 impl PhoneTable {
-    pub(super) fn load(path: &Path, english: bool) -> Result<Self> {
+    pub(in crate::synthesis) fn load(path: &Path, english: bool) -> Result<Self> {
         let source = read(path)?;
         let mut table = Self::default();
         for line in source
@@ -66,11 +66,11 @@ impl PhoneTable {
         Ok(table)
     }
 
-    pub(super) fn contains(&self, key: &str) -> bool {
+    pub(in crate::synthesis) fn contains(&self, key: &str) -> bool {
         self.entries.contains_key(key)
     }
 
-    pub(super) fn include_literal(&mut self, phone: &str) {
+    pub(in crate::synthesis) fn include_literal(&mut self, phone: &str) {
         let key = phone.to_lowercase();
         self.max_key_bytes = self.max_key_bytes.max(key.len());
         self.entries
@@ -78,7 +78,7 @@ impl PhoneTable {
             .or_insert_with(|| Readings {alternatives:vec![vec![phone.to_owned()]],last:0});
     }
 
-    pub(super) fn get(&self, key: &str) -> Result<Phones> {
+    pub(in crate::synthesis) fn get(&self, key: &str) -> Result<Phones> {
         self.first(key)
     }
 
@@ -88,12 +88,12 @@ impl PhoneTable {
             .ok_or_else(|| unknown(key))
     }
 
-    pub(super) fn last(&self,key:&str)->Result<Phones> {
+    pub(in crate::synthesis) fn last(&self,key:&str)->Result<Phones> {
         self.entries.get(key).and_then(|readings|readings.alternatives.get(readings.last)).cloned()
             .ok_or_else(||unknown(key))
     }
 
-    pub(super) fn segment(&self, token: &str) -> Result<Vec<Phones>> {
+    pub(in crate::synthesis) fn segment(&self, token: &str) -> Result<Vec<Phones>> {
         let mut rest = token;
         let mut output = Vec::new();
         while !rest.is_empty() {
@@ -115,7 +115,7 @@ impl PhoneTable {
     }
 }
 
-pub(super) struct Dictionary {
+pub(in crate::synthesis) struct Dictionary {
     language: Language,
     phones: PhoneTable,
     words: WordReadings,
@@ -124,7 +124,7 @@ pub(super) struct Dictionary {
 }
 
 impl Dictionary {
-    pub(super) fn load(directory: &Path, language: Language, catalog:&crate::model::PhonemeCatalog, legacy:bool) -> Result<Self> {
+    pub(in crate::synthesis) fn load(directory: &Path, language: Language, catalog:&crate::model::PhonemeCatalog, legacy:bool) -> Result<Self> {
         let english = language == Language::English;
         let name = if english {
             if legacy && directory.join("english-arpabet-dict.txt").is_file() {"english-arpabet-dict.txt"}else{"cmudict-07b.txt"}.into()
@@ -171,7 +171,7 @@ impl Dictionary {
         Ok(None)
     }
 
-    pub(super) fn resolve_with_coda(&self, lyrics: &str, coda_l:bool) -> Result<Vec<Phones>> {
+    pub(in crate::synthesis) fn resolve_with_coda(&self, lyrics: &str, coda_l:bool) -> Result<Vec<Phones>> {
         let mut result = Vec::new();
         for token in lyrics.split_whitespace() {
             if self.language == Language::Cantonese && !token.is_ascii() {

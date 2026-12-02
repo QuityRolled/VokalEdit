@@ -39,7 +39,7 @@ pub(super) fn phone_track(phones:Vec<super::NativePhone>,errors:std::collections
     let mut phones=phones.into_iter().filter(|phone|phone.note_id.is_none_or(|id|!errors.contains_key(&id))).map(|phone|RenderedPhone {
         token:phone.symbol,language:String::new(),start_seconds:phone.start,end_seconds:phone.end,predicted_start_seconds:phone.start,predicted_end_seconds:phone.end,
         source:phone.note_id.map(|note_id|PhoneSource {note_id,phone_index:phone.token_index}),boundary_strength:0.0,boundary_position:0.0,
-        has_activity:false,strength:1.0,error:None,predicted_activity:None,predicted_position:0.0,
+        has_activity:false,strength:phone.strength,error:None,predicted_activity:None,predicted_position:0.0,
     }).collect::<Vec<_>>();
     for (note_id,message) in errors {
         if let Some(note)=input.notes.iter().find(|note|note.id==note_id) {

@@ -47,8 +47,6 @@ pub(super) fn parameter_unavailable(app: &App, parameter: &Parameter) -> Option<
     match (selected_family(app), parameter) {
         (Some(VoiceFamily::R1Std | VoiceFamily::R2Std), Parameter::ToneShift) =>
             Some("Tone shift is unavailable for this voice"),
-        (Some(VoiceFamily::R1Std), Parameter::Voicing) =>
-            Some("Voicing is unavailable for this voice"),
         _ => None,
     }
 }

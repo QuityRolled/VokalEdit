@@ -36,10 +36,24 @@ pub(super) fn resolve(bank:&Discovered)->Result<StdResources> {
     let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
     if bank.family==VoiceFamily::R1Std {
         let directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R1Std).map_err(VoiceError::new)?;
-        for name in ["japanese-romaji-dict.txt","japanese-hira2romaji-dict.txt",
-            "japanese-kata2romaji-dict.txt","japanese-sute2romaji-dict.txt","edict.txt"] {file(&directory.join(name))?;}
-        let table=if directory.join("japanese-romaji.txt").is_file(){"japanese-romaji.txt"}else{"japanese-romaji-phones.txt"};
+        let lang = crate::synthesis::r1_std::pipeline::bank::r1_language_from_id(&bank.language)
+            .ok_or_else(|| VoiceError::new(format!("Unsupported R1 bank language: {}", bank.language)))?;
+        let table = crate::synthesis::r1_std::pipeline::bank::r1_phone_table_file(&directory, lang)
+            .ok_or_else(|| VoiceError::new(format!(
+                "STD resource missing phone table for {} in {}",
+                bank.language,
+                directory.display()
+            )))?;
         phones(&directory.join(table),None)?;
+        for group in crate::synthesis::r1_std::pipeline::bank::r1_required_dicts(lang) {
+            if !group.iter().any(|name| directory.join(name).is_file()) {
+                return Err(VoiceError::new(format!(
+                    "STD resource missing: {} in {}",
+                    group.join(" or "),
+                    directory.display()
+                )));
+            }
+        }
         let renderer=file(&root.join(format!("r1/{}r1_llsm2{}",std::env::consts::DLL_PREFIX,std::env::consts::DLL_SUFFIX)))?;
         let mut input=File::open(&renderer)?;let mut magic=[0;RENDERER_MAGIC.len()];input.read_exact(&mut magic)?;
         require(magic==RENDERER_MAGIC,"Invalid R1 renderer library in std-resources")?;

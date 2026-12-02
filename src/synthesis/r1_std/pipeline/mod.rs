@@ -1,6 +1,6 @@
 mod reader;
 mod models;
-mod bank;
+pub(crate) mod bank;
 mod data;
 mod language;
 mod renderer;
@@ -34,8 +34,19 @@ pub(super) fn cancel(flag:&AtomicBool)->Result<()> {if flag.load(Ordering::Relax
 
 #[derive(Clone,Debug)]
 pub(crate) struct StdBankPaths {pub metadata:PathBuf,pub data:PathBuf,pub language_dir:PathBuf,pub renderer_library:PathBuf}
-#[derive(Clone,Debug)]
-pub(crate) struct StdNote {pub start_seconds:f64,pub end_seconds:f64,pub midi:u8,pub lyric:String}
+#[derive(Clone,Debug,Default)]
+pub(crate) struct StdNote {
+ pub start_seconds:f64,
+ pub end_seconds:f64,
+ pub midi:u8,
+ pub lyric:String,
+ pub even_syllable_duration:bool,
+ pub t_note_offset:f64,
+ pub dur_scales:Vec<f32>,
+ pub strengths:Vec<f32>,
+ pub alts:Vec<u32>,
+ pub left_offsets:Vec<Option<f32>>,
+}
 #[derive(Clone,Debug,Default)]
 pub(crate) struct StdCurve {pub points:Vec<(f64,f64)>}
 impl StdCurve {
@@ -66,7 +77,11 @@ pub(crate) struct StdControls {
  pub absolute_pitch:StdCurve,
  pub pitch_deviation:StdCurve,
  pub generated_pitch_shift:f64,
- pub tension:StdCurve,pub breathiness:StdCurve,pub gender:StdCurve
+ pub loudness:StdCurve,
+ pub voicing:StdCurve,
+ pub tension:StdCurve,pub breathiness:StdCurve,pub gender:StdCurve,
+ pub relaxed_pronunciation:Option<bool>,
+ pub european_pronunciation:bool,
 }
 #[derive(Clone,Debug)]
 pub(crate) struct StdPhoneme {pub symbol:String,pub start_seconds:f64,pub duration_seconds:f64,pub note_index:usize,pub leading:bool}

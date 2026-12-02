@@ -1,5 +1,5 @@
 use super::LyricFrontend;
-mod relaxed;
+pub(in crate::synthesis) mod relaxed;
 mod hyphens;
 mod incremental;
 mod codas;

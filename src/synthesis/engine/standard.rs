@@ -10,7 +10,7 @@ use std::{path::Path,sync::{Arc,atomic::AtomicBool}};
 use crate::synthesis::{voice::{Result,standard::{StdVoice,StdResources}},plan::OwnerInput,rendered::RenderedClip,execution,score};
 
 #[derive(Clone)]
-struct NativePhone {note_id:Option<u64>,token_index:usize,symbol:String,start:f64,end:f64}
+struct NativePhone {note_id:Option<u64>,token_index:usize,symbol:String,start:f64,end:f64,strength:f32}
 struct NativeAudio {samples:Vec<f32>,rate:u32,origin:f64,pitch_origin:f64,pitch_hop:f64,pitch:Vec<(f64,f64)>,phones:Vec<NativePhone>,note_errors:std::collections::BTreeMap<u64,String>}
 enum Backend {R1(crate::synthesis::r1_std::pipeline::StdBank),R2(crate::synthesis::r2_std::NativeRenderer)}
 
@@ -37,7 +37,8 @@ impl StandardRenderer {
             if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std && note.pitch.saturating_add(input.pitch_offset)==0 {
                 errors.insert(note.id,"音符音高超出范围".into());
             }
-            if note.attributes.get("phonemes").is_some_and(|value|value.as_array().is_none_or(|rows|!rows.is_empty())) {
+            if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std &&
+                note.attributes.get("phonemes").is_some_and(|value|value.as_array().is_none_or(|rows|!rows.is_empty())) {
                 errors.insert(note.id,"This voice does not support manual phoneme timing".into());
             }
             let start=note.onset.0.saturating_add(input.content_offset.0);

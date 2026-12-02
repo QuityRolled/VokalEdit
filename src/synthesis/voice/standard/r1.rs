@@ -74,7 +74,10 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         .map_err(|_|VoiceError::new("Unsupported R1 bank revision in settings.xml"))?;
     let data=folder.join(format!("{library}.s5d"));
     let validation=(||->Result<()> {
-        require(language=="japanese"&&phoneset=="romaji","Only Japanese romaji R1 banks are supported")?;
+        require(
+            crate::synthesis::r1_std::pipeline::bank::r1_language_for(&language, &phoneset).is_some(),
+            "Unsupported R1 bank language/phone set",
+        )?;
         for (key,expected) in [("language",language.as_str()),("phoneset",phoneset.as_str())] {
             require(fields.get(key).is_none_or(|s|s==expected),"R1 settings disagree with bank language/phone set")?;
         }
@@ -93,4 +96,64 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
     })();
     Ok(Some(Discovered {path:metadata.canonicalize()?,data:Some(data),name:display,vendor:String::new(),revision,version,
         language,family:VoiceFamily::R1Std,unsupported:validation.err().map(|e|e.to_string()),warnings:Vec::new()}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    fn write_r1_pair(dir: &Path, lang: &str, phoneset: &str, contexts: u32) {
+        let mut s5l = Vec::new();
+        s5l.extend_from_slice(b"s5l ");
+        s5l.extend_from_slice(&3u32.to_le_bytes());
+        s5l.extend_from_slice(&[0u8; 24]);
+        s5l.extend_from_slice(&1u32.to_le_bytes());
+        s5l.extend_from_slice(&contexts.to_le_bytes());
+        s5l.extend_from_slice(lang.as_bytes());
+        s5l.push(0);
+        s5l.extend_from_slice(phoneset.as_bytes());
+        s5l.push(0);
+        s5l.extend_from_slice(&[0u8; 4]);
+        fs::write(dir.join("master.s5l"), s5l).unwrap();
+
+        let mut s5d = vec![0u8; 100];
+        s5d[..4].copy_from_slice(b"s5d ");
+        s5d[4..8].copy_from_slice(&1u32.to_le_bytes());
+        s5d[32..36].copy_from_slice(&1u32.to_le_bytes());
+        s5d[72..76].copy_from_slice(&0.005f32.to_le_bytes());
+        s5d[76..80].copy_from_slice(&256u32.to_le_bytes());
+        s5d[80..84].copy_from_slice(&16u32.to_le_bytes());
+        s5d[84..88].copy_from_slice(&64u32.to_le_bytes());
+        s5d[88..92].copy_from_slice(&22050.0f32.to_le_bytes());
+        s5d[92..96].copy_from_slice(&44100.0f32.to_le_bytes());
+        s5d[96..100].copy_from_slice(&4u32.to_le_bytes());
+        fs::write(dir.join("master.s5d"), s5d).unwrap();
+    }
+
+    #[test]
+    fn r1_inspect_accepts_all_sv1_languages_and_rejects_linked_contexts() {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        for (lang, phoneset) in [
+            ("japanese", "romaji"),
+            ("mandarin", "xsampa"),
+            ("cantonese", "xsampa"),
+            ("english", "arpabet"),
+            ("spanish", "xsampa"),
+        ] {
+            let dir = std::env::temp_dir().join(format!("rynthv_r1_inspect_{lang}_{nanos}"));
+            fs::create_dir_all(&dir).unwrap();
+            write_r1_pair(&dir, lang, phoneset, 0);
+            let info = inspect(&dir).unwrap().unwrap();
+            assert_eq!(info.language, lang);
+            assert_eq!(info.unsupported, None);
+            fs::remove_dir_all(&dir).unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("rynthv_r1_ctx_{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        write_r1_pair(&dir, "english", "arpabet", 1);
+        let info = inspect(&dir).unwrap().unwrap();
+        assert!(info.unsupported.is_some());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

@@ -22,9 +22,6 @@ impl App {
             if family.is_some_and(VoiceFamily::is_standard)&&has("toneShift") {
                 return Err(crate::i18n::t("Tone shift is unavailable for this voice").into());
             }
-            if family==Some(VoiceFamily::R1Std)&&has("voicing") {
-                return Err(crate::i18n::t("Voicing is unavailable for this voice").into());
-            }
             Ok(())
         })
     }

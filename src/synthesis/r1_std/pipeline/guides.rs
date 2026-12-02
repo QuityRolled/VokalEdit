@@ -2,7 +2,7 @@ use super::{StdBank,Result,ensure,selection::Pair,score::Score};
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub(super) enum Window {Full,Mid,Left,Right,SemiLeft}
 #[derive(Clone)]
-pub(super) struct Guide {pub pair:Pair,pub start:f32,pub source_start:f32,pub source_boundary:f32,pub source_end:f32,pub first:f32,pub second:f32,pub silence_a:bool,pub silence_b:bool,pub window:Window,pub width:f32,pub onset:bool,pub phone_index:usize}
+pub(super) struct Guide {pub pair:Pair,pub start:f32,pub source_start:f32,pub source_boundary:f32,pub source_end:f32,pub first:f32,pub second:f32,pub silence_a:bool,pub silence_b:bool,pub window:Window,pub width:f32,pub onset:bool,pub phone_index:usize,pub strength:f32}
 pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<Guide>,f32)>{
  let n=selected.len();ensure(n==score.phones.len(),"Incomplete R1 selected path")?;let mut groups:Vec<(f32,Vec<usize>)>=Vec::new();let mut onset=vec![false;n];let mut begin=0;
  for record in &score.records{let mut nucleus=record.phones.iter().position(|p|matches!(bank.category(*p),"vowel"|"diphthong"));
@@ -13,13 +13,27 @@ pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<G
  let duration=|a|{let s=bank.syllable(a);s.end[a.phone]-s.start[a.phone]};let mut baseline=vec![0.;n];
  for i in 0..n{let a=&selected[i];let current=duration(a.first);let prior=if i==0{current}else{duration(selected[i-1].second)};
   let target=score.phone(i);let first=bank.phone(a.first)==target;let previous=i>0&&bank.phone(selected[i-1].second)==target;
-  baseline[i]=if i>0&&!previous&&first{current}else if i>0&&previous&&!first{prior}else if matches!(bank.category(target),"stop"|"affricate"){current}else{(current+prior)/2.};}
+  baseline[i]=(if i>0&&!previous&&first{current}else if i>0&&previous&&!first{prior}else if matches!(bank.category(target),"stop"|"affricate"){current}else{(current+prior)/2.})*score.duration_scale(i).max(0.);}
  let flagged=|i:usize|matches!(bank.category(score.phone(i)),"vowel"|"diphthong"|"coda"|"silence");let mut durations=vec![0.;n];
- for(total,indices)in groups{let(mut vowel,mut other)=(0.,0.);for i in &indices{if flagged(*i){vowel+=baseline[*i];}else{other+=baseline[*i];}}
-  let budget=(total-other).max(0.3*total);let other_budget=if vowel==0.{total}else{total-budget};
-  for i in indices{let (weight,denominator)=if flagged(i){(budget,vowel)}else{(other_budget,other)};ensure(denominator>0.,"R1 duration allocation has an empty populated class")?;durations[i]=baseline[i]*weight/denominator;}}
+ for(total,indices)in groups{let(mut vowel,mut other,mut v_count,mut o_count)=(0.,0.,0usize,0usize);for i in &indices{if flagged(*i){vowel+=baseline[*i];v_count+=1;}else{other+=baseline[*i];o_count+=1;}}
+  let budget=(total-other).max(0.3*total);
+  let other_budget=if vowel==0.&&v_count>0{total*0.7}else if vowel==0.{total}else{total-budget};
+  let v_budget=if o_count==0{total}else if vowel==0.{total-other_budget}else{budget};
+  for i in indices{let (weight,denominator,count)=if flagged(i){(v_budget,vowel,v_count)}else{(other_budget,other,o_count)};
+   durations[i]=if denominator>0.{baseline[i]*weight/denominator}else if count>0{weight/count as f32}else{0.};}}
  for i in 0..n.saturating_sub(1){let pair=&selected[i];let s=bank.syllable(pair.first);let delta=s.end[pair.first.phone]-s.onset_end[pair.first.phone];if delta>0.{let denominator=duration(pair.second);ensure(denominator>0.,"R1 seam has a zero successor span")?;
   let transfer=(delta/denominator*durations[i+1]).min(delta);durations[i]+=transfer;durations[i+1]-=transfer;}}
+ let offset=score.note_start-score.origin-1.;
+ let min_span=0.005_f32;
+ if n>1{let mut prefix=f64::from(durations[0]);
+  for i in 1..n{
+   let mut delta=0.;
+   if let Some((left_offset,owner_start))=score.left_offset(i){
+    delta=apply_left_offset(&mut durations,i,(prefix+offset)as f32,(owner_start+f64::from(left_offset)-score.origin)as f32,min_span);
+   }
+   prefix+=f64::from(delta)+f64::from(durations[i]);
+  }
+ }
  let mut guides:Vec<Guide>=Vec::with_capacity(n);let mut cursor=0.;
  for i in 0..n{let pair=selected[i].clone();let(sa,sb)=(bank.syllable(pair.first),bank.syllable(pair.second));let(a,b)=(bank.category(bank.phone(pair.first)),bank.category(bank.phone(pair.second)));
   let(mut d1,mut d2)=(durations[i],durations.get(i+1).copied().unwrap_or(0.));let(mut t0,t1,mut t2)=(sa.start[pair.first.phone],sb.start[pair.second.phone],sb.end[pair.second.phone]);let mut start=cursor;
@@ -39,11 +53,36 @@ pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<G
   if i>0&&!matches!(a,"stop"|"semivowel"){let prior=bank.phone(guides[i-1].pair.second);if prior!=bank.phone(pair.first){width=0.15_f32.min(d1*0.5);window=if score.phone(i)==prior{Window::Right}else{Window::Left};}}
   if window==Window::Full&&d1>0.2{width=0.1_f32.min((d1-0.2)/2.);window=Window::Mid;}
   ensure([start,t0,t1,t2,d1,d2,width].iter().all(|v|v.is_finite()&&*v>=0.),"R1 guide left its finite nonnegative domain")?;
+  let s_a=score.strength(i);let s_b=if i+1<n{score.strength(i+1)}else{s_a};
   guides.push(Guide{pair,start,source_start:t0,source_boundary:t1,source_end:t2,first:d1,second:d2,
-   silence_a:score.phone(i)==bank.silence,silence_b:i+1==n||score.phone(i+1)==bank.silence,window,width,onset:onset[i],phone_index:i});cursor+=durations[i];}
+   silence_a:score.phone(i)==bank.silence,silence_b:i+1==n||score.phone(i+1)==bank.silence,window,width,onset:onset[i],phone_index:i,strength:s_a.min(s_b)});cursor+=durations[i];}
  let duration=guides.last().map(|r|r.start+r.first).unwrap_or(0.);ensure(duration>=1.,"R1 guide sequence lacks body duration")?;
  let first=score.records.iter().take(2).map(|s|s.phones.len()).sum::<usize>()-1;
- let offset=score.note_start-score.origin-1.;
  let mut retained=guides.into_iter().skip(first).collect::<Vec<_>>();for row in &mut retained{row.start=(row.start as f64+offset)as f32;}
  Ok((retained,(duration as f64+offset)as f32))
+}
+
+fn apply_left_offset(durations:&mut [f32],i:usize,current_local:f32,desired_local:f32,min_span:f32)->f32{
+ let max_earlier=(durations[i-1]-min_span).max(0.);
+ let max_later=(durations[i]-min_span).max(0.);
+ let delta=(desired_local-current_local).clamp(-max_earlier,max_later);
+ durations[i-1]+=delta;durations[i]-=delta;
+ delta
+}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+
+ #[test]
+ fn left_offset_adjusts_adjacent_durations_and_preserves_min_span() {
+  let mut durations=vec![0.5,0.4,0.6];
+  let delta=apply_left_offset(&mut durations,2,0.9,0.8,0.005);
+  assert!((delta-(-0.1)).abs()<1e-6);
+  assert!((durations[1]-0.3).abs()<1e-6);
+  assert!((durations[2]-0.7).abs()<1e-6);
+  let clamped=apply_left_offset(&mut durations,2,0.8,0.0,0.005);
+  assert!((clamped-(-0.295)).abs()<1e-6);
+  assert!((durations[1]-0.005).abs()<1e-6);
+ }
 }

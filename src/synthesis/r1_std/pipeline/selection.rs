@@ -9,7 +9,12 @@ fn context_encoding(bank:&StdBank,context:[usize;3],cache:&mut HashMap<[usize;3]
  let value=Arc::new(bank.qsa.encode(context)?);if cache.len()<16384{cache.insert(context,Arc::clone(&value));}Ok(value)
 }
 fn encoding(bank:&StdBank,a:Address,cache:&mut HashMap<[usize;3],Arc<Encoding>>)->Result<Arc<Encoding>>{
- if bank.syllable(a).encodings.is_some(){return Err(StdError::Unsupported("R1 stored-context encoding arrays require a separate decoder".into()));}
+ if let Some(encodings)=&bank.syllable(a).encodings
+  && let Some(raw)=encodings.get(a.phone)
+  && !raw.is_empty()
+ {
+  return Ok(Arc::new(bank.qsa.decode_encoding(raw,bank.phone(a))?));
+ }
  context_encoding(bank,bank.context(a),cache)
 }
 fn category_id(category:&str)->u16{match category{"vowel"=>1,"diphthong"=>2,"coda"=>3,"stop"=>4,"fricative"=>5,"affricate"=>6,"aspirate"=>7,"nasal"=>8,"liquid"=>9,"semivowel"=>10,"silence"=>11,_=>0}}
@@ -52,7 +57,11 @@ pub(super) fn select(bank:&StdBank,score:&Score,cancel:&AtomicBool)->Result<Vec<
    let a=cost(bank,first,target,&x,&mut cache)?;let b=cost(bank,second,forward,&y,&mut cache)?;let rank=mean(&[a[1],b[1]],2.);
    let syllable_duration=|a:Address|{let s=bank.syllable(a);s.end[s.end.len()-1]-s.start[0]};
    let ratio=|a:f32,b:f32|->Result<f32>{ensure(a>0.&&b>0.,"Nonpositive R1 duration operand")?;Ok((a.max(b)/a.min(b)).ln())};
-   let mut local=if i==0{a[1]}else{0.};if bank.category(target[1])!="silence"{local+=0.1*mean(&[ratio(syllable_duration(first),score.duration(i))?,ratio(syllable_duration(second),score.duration((i+1).min(score.phones.len()-1)))?],2.);}
+   let mut local=if i==0{a[1]}else{0.};if bank.category(target[1])!="silence"{
+    let d0=(score.duration(i)*score.duration_scale(i)).max(0.01);
+    let next_i=(i+1).min(score.phones.len()-1);
+    let d1=(score.duration(next_i)*score.duration_scale(next_i)).max(0.01);
+    local+=0.1*mean(&[ratio(syllable_duration(first),d0)?,ratio(syllable_duration(second),d1)?],2.);}
    ensure(rank.is_finite()&&local.is_finite(),"Nonfinite R1 ranking cost")?;layer.push(Pair{first,second,a,b,rank,local});}
   sort(&mut layer);layer.truncate(20);total+=layer.len();ensure(total<=32768,"R1 candidate graph capacity exceeded")?;layers.push(layer);}
  let mut scores=layers.iter().map(|l|vec![0.;l.len()]).collect::<Vec<_>>();let mut back=layers.iter().map(|l|vec![0usize;l.len()]).collect::<Vec<_>>();for(n,node)in layers[0].iter().enumerate(){scores[0][n]=node.local*node.local;}
@@ -61,5 +70,38 @@ pub(super) fn select(bank:&StdBank,score:&Score,cancel:&AtomicBool)->Result<Vec<
    scores[i][j]=if bank.category(score.phone(i))=="silence"{layers[i][j].local*layers[i][j].local}else{best};back[i][j]=predecessor;}}
  let last=scores.last().unwrap();let(mut selected,_)=last.iter().enumerate().min_by(|a,b|a.1.total_cmp(b.1)).ok_or_else(||StdError::Invalid("Empty R1 selected path".into()))?;
  let mut indices=vec![0;layers.len()];for i in(0..layers.len()).rev(){indices[i]=selected;if i>0{selected=back[i][selected];}}
+ let base=indices.clone();
+ for i in 0..layers.len(){
+  let alt=score.alt(i) as usize;
+  if alt==0||layers[i].len()<=1||bank.category(score.phone(i))=="silence"{continue;}
+  let mut costs=Vec::with_capacity(layers[i].len());
+  for cand in &layers[i]{
+   let prev_cost=if i==0{0.}else{transition(bank,&layers[i-1][base[i-1]],cand,score.phone(i),&mut cache)?};
+   let next_cost=if i+1<layers.len(){transition(bank,cand,&layers[i+1][base[i+1]],score.phone(i+1),&mut cache)?}else{0.};
+   costs.push(prev_cost+cand.local+next_cost);
+  }
+  indices[i]=pick_ranked_candidate(&costs,alt,indices[i]);
+ }
  Ok(layers.into_iter().zip(indices).map(|(layer,index)|layer[index].clone()).collect())
+}
+
+fn pick_ranked_candidate(costs:&[f32],alt:usize,fallback:usize)->usize{
+ if alt==0||alt>=costs.len(){return fallback;}
+ let mut ranked=costs.iter().copied().enumerate().collect::<Vec<_>>();
+ ranked.sort_by(|a,b|a.1.total_cmp(&b.1));
+ ranked[alt].0
+}
+
+#[cfg(test)]
+mod tests {
+ use super::*;
+
+ #[test]
+ fn alt_candidate_selection_ranks_costs_and_falls_back_out_of_range() {
+  let costs=[0.9_f32,0.2,0.5];
+  assert_eq!(pick_ranked_candidate(&costs,0,1),1);
+  assert_eq!(pick_ranked_candidate(&costs,1,1),2);
+  assert_eq!(pick_ranked_candidate(&costs,2,1),0);
+  assert_eq!(pick_ranked_candidate(&costs,5,1),1);
+ }
 }

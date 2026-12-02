@@ -1,9 +1,9 @@
-mod dictionary;
+pub(in crate::synthesis) mod dictionary;
 pub(super) mod english;
 mod japanese;
 mod korean;
-mod mandarin;
-mod spanish;
+pub(in crate::synthesis) mod mandarin;
+pub(in crate::synthesis) mod spanish;
 mod alphabet;
 mod cache;
 mod conversion;

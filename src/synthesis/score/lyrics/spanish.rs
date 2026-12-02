@@ -1,13 +1,13 @@
 use super::dictionary::{split_nuclei};
 use crate::synthesis::voice::Result;
 
-pub(super) struct Spanish {nuclei: Vec<String>}
+pub(in crate::synthesis) struct Spanish {nuclei: Vec<String>}
 impl Spanish {
-    pub(super) fn load(catalog:&crate::model::PhonemeCatalog) -> Result<Self> {
+    pub(in crate::synthesis) fn load(catalog:&crate::model::PhonemeCatalog) -> Result<Self> {
         let nuclei=catalog.for_language(crate::model::Language::Spanish).filter(|e|matches!(e.category.as_str(),"vowel"|"diphthong")).map(|e|e.symbol.clone()).collect();
         Ok(Self {nuclei})
     }
-    pub(super) fn resolve(&self, lyrics: &str, european: bool) -> Result<Vec<Vec<String>>> {
+    pub(in crate::synthesis) fn resolve(&self, lyrics: &str, european: bool) -> Result<Vec<Vec<String>>> {
         let mut result=Vec::new();
         for word in lyrics.split_whitespace() {
             let phones=transduce(&word.to_lowercase()).into_iter().map(|phone|
@@ -17,6 +17,10 @@ impl Spanish {
             result.extend(split_nuclei(phones,&self.nuclei));
         }
         Ok(result)
+    }
+
+    pub(in crate::synthesis) fn split(&self, phones: Vec<String>) -> Vec<Vec<String>> {
+        split_nuclei(phones, &self.nuclei)
     }
 }
 

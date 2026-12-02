@@ -50,7 +50,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let active = app.editor.reference == Some(reference.id);
         let standard=app.synthesis.resolve_voice(app.editor.current_track(),reference).ok().flatten()
             .and_then(|key|app.synthesis.library.entry(&key)).and_then(|entry|entry.family)
-            .is_some_and(|family|family.is_standard());
+            .is_some_and(|family|family==crate::synthesis::voice::VoiceFamily::R2Std);
         for snapshot in app.synthesis.phonemes(OwnerId::new(reference.id)) {
             let input = &snapshot.input;
             let (begin,limit)=input.publication_bounds();

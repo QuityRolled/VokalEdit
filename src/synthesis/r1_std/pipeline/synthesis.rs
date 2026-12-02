@@ -4,9 +4,9 @@ use std::{collections::HashMap,sync::atomic::AtomicBool};
 pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancellation:&AtomicBool,emit:&mut dyn FnMut(super::RenderProgress<'_>)->Result<()>)->Result<StdAudio>{
  cancel(cancellation)?;controls.absolute_pitch.validate_missing(true)?;
  ensure(controls.generated_pitch_shift.is_finite()&&controls.generated_pitch_shift.abs()<=48.,"R1 generated pitch shift exceeds -48 to 48 semitones")?;
- for curve in [&controls.pitch_deviation,&controls.tension,&controls.breathiness,&controls.gender]{curve.validate()?;}
+ for curve in [&controls.pitch_deviation,&controls.loudness,&controls.voicing,&controls.tension,&controls.breathiness,&controls.gender]{curve.validate()?;}
  emit(super::RenderProgress::Stage(0))?;
- let score=Score::prepare(bank,notes,controls.request_origin_seconds)?;
+ let score=Score::prepare(bank,notes,controls)?;
  if score.inputs.iter().skip(2).all(|input|input.silence){
   let config=&bank.data.config;let duration=notes.last().unwrap().end_seconds-score.origin;
   ensure(duration.is_finite()&&duration>0.&&duration/config.hop as f64<=8192.,"R1 silent phrase exceeds the bounded frame renderer; split the part at a rest")?;
@@ -57,7 +57,7 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
  Ok(StdAudio{sample_rate:(config.nyquist*2.)as u32,start_seconds:score.origin,mono,pitch:published_pitch,phonemes,note_failures:score.note_failures})
 }
 fn control_pitch(score:&Score,pitch:&Pitch,controls:&StdControls,hop:f32,count:usize,cancellation:&AtomicBool)->Result<Vec<(f64,f64)>> {
- let mut result=Vec::new();let mut input=2;let mut begin=score.note_start;
+ let mut result=Vec::new();let mut input=2;let mut begin=score.body_start();
  if input>=score.inputs.len(){return Ok(result);}
  let mut end=begin+score.inputs[input].duration;
  for i in 0..count {

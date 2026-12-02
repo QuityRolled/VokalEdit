@@ -34,8 +34,10 @@ impl PhonemeCatalog {
         let mut paths=vec![directory.join("phoneme-table.tsv")];
         if format==PhonemeFormat::Original || (format==PhonemeFormat::Auto && !paths[0].is_file()) {
             paths.clear();
-            paths.extend(Language::ALL.into_iter().map(|language|directory.join(format!("{}-phones.txt",language.phone_set()))));
-            paths.push(directory.join("japanese-romaji.txt"));
+            for language in Language::ALL {
+                paths.push(directory.join(format!("{}-phones.txt", language.phone_set())));
+                paths.push(directory.join(format!("{}.txt", language.phone_set())));
+            }
         }
         paths.into_iter().filter(|path|path.is_file()).map(|path| {
             let metadata=std::fs::metadata(&path).map_err(|error|error.to_string())?;
@@ -87,7 +89,10 @@ impl PhonemeCatalog {
         let mut entries=Vec::new();
         for language in Language::ALL {
             let mut path=directory.join(format!("{}-phones.txt",language.phone_set()));
-            if language==Language::Japanese && directory.join("japanese-romaji.txt").is_file(){path=directory.join("japanese-romaji.txt");}
+            if !path.is_file() {
+                let fallback = directory.join(format!("{}.txt", language.phone_set()));
+                if fallback.is_file() { path = fallback; }
+            }
             if !path.is_file(){continue;}
             let source=std::fs::read_to_string(&path).map_err(|e|format!("{}: {e}",path.display()))?;
             for line in source.lines().filter(|line|!line.trim().is_empty()) {

@@ -27,7 +27,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .filter_map(|id| Language::parse(id))
         .collect();
     let native_sv1 = config.family == crate::synthesis::voice::VoiceFamily::Sv1;
-    let pronunciation_supported = native_sv1 || config.family == crate::synthesis::voice::VoiceFamily::Sv2;
+    let pronunciation_supported = native_sv1
+        || matches!(
+            config.family,
+            crate::synthesis::voice::VoiceFamily::Sv2 | crate::synthesis::voice::VoiceFamily::R1Std
+        );
     let track = &app.editor.current_track().main_ref;
     let target = app.editor.active_ref().unwrap_or(track);
     let original = target

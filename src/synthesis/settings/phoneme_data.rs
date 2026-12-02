@@ -97,7 +97,7 @@ fn has_phoneme_files(version: PhonemeVersion, directory: &Path) -> bool {
         .any(|name| directory.join(name).is_file());
     }
     if version == PhonemeVersion::R1Std {
-        return ["japanese-romaji.txt", "japanese-romaji-phones.txt"]
+        return crate::synthesis::r1_std::pipeline::bank::R1_PHONE_TABLES
             .iter()
             .any(|name| directory.join(name).is_file());
     }
