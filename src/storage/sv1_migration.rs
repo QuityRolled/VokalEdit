@@ -8,9 +8,6 @@ use std::collections::BTreeMap;
 /// Maximum `.svp` project format version created by Synthesizer V Studio 1 (`< 180`).
 pub const SV1_VERSION_MAX: i32 = 179;
 
-pub const SV1_MIGRATION_GUIDE_URL: &str =
-    "https://svdocs.dreamtonics.com/synthv/upgrade/migration-guide";
-
 /// Options shown in the Synthesizer V Studio 1 "Project Conversion" dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sv1MigrationOptions {

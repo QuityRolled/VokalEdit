@@ -30,7 +30,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let count = library::builtins().len() + app.appearance.custom.len();
     let selected = app.preferences.theme_preset.clone();
     let mut action = None;
-    ScrollArea::vertical()
+    let scroll = ScrollArea::vertical()
         .id_salt("theme-presets")
         .max_height(max_card_height * VISIBLE_ROWS + GAP * 2.0)
         .show(ui, |ui| {
@@ -83,6 +83,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 });
             }
         });
+    // At the grid's top or bottom edge the leftover wheel delta would scroll the settings page.
+    if ui.rect_contains_pointer(scroll.inner_rect) {
+        ui.input_mut(|input| input.smooth_scroll_delta.y = 0.0);
+    }
     match action {
         Some(Action::Apply { name, palette, custom }) => super::apply_preset(app, &name, palette, custom),
         Some(Action::Export(path)) => super::export_theme(app, &path),

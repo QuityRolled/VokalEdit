@@ -1,45 +1,6 @@
 use crate::ui::theme::*;
 use eframe::egui::*;
 
-#[derive(Clone)]
-struct DragState {
-    raw_value: f64,
-    fine: bool,
-}
-
-impl DragState {
-    fn update(
-        &mut self,
-        value: f64,
-        movement: f32,
-        elapsed: f32,
-        shift: bool,
-        min: f64,
-        max: f64,
-        baseline: f64,
-    ) -> f64 {
-        let speed = movement.abs() / elapsed.max(0.001);
-        let fine = shift || speed < 80.0;
-        if fine && !self.fine {
-            self.raw_value = value;
-        }
-        self.fine = fine;
-        let sensitivity = (max - min) / 160.0;
-        let previous = self.raw_value;
-        self.raw_value = (self.raw_value
-            - f64::from(movement) * sensitivity * if shift { 0.1 } else { 1.0 })
-        .clamp(min, max);
-        let crossed = (previous < baseline && self.raw_value >= baseline)
-            || (previous > baseline && self.raw_value <= baseline);
-        // A two-pixel detent, with raw movement retained so it never gets stuck.
-        if !fine && (crossed || (self.raw_value - baseline).abs() <= sensitivity * 2.0) {
-            baseline
-        } else {
-            self.raw_value
-        }
-    }
-}
-
 pub(super) fn show(
     ui: &mut Ui,
     id: (u64, &str),
@@ -52,31 +13,14 @@ pub(super) fn show(
 ) -> (f64, Response) {
     let rect = Rect::from_center_size(center, vec2(21.0, 25.0));
     let response = ui.interact(rect, Id::new(id), Sense::click_and_drag());
-    let state_id = response.id.with("drag");
     let next = if response.double_clicked() {
         baseline
     } else if response.dragged() {
-        let mut state = ui
-            .ctx()
-            .data(|data| data.get_temp::<DragState>(state_id))
-            .unwrap_or(DragState {
-                raw_value: value,
-                fine: false,
-            });
-        let (elapsed, shift) = ui.input(|input| (input.unstable_dt, input.modifiers.shift));
-        let next = state.update(
-            value,
-            response.drag_delta().y,
-            elapsed,
-            shift,
-            min,
-            max,
-            baseline,
-        );
-        ui.ctx().data_mut(|data| data.insert_temp(state_id, state));
-        next
+        let fine = ui.input(|input| input.modifiers.shift);
+        let sensitivity = (max - min) / 160.0;
+        (value - f64::from(response.drag_delta().y) * sensitivity * if fine { 0.1 } else { 1.0 })
+            .clamp(min, max)
     } else {
-        ui.ctx().data_mut(|data| data.remove::<DragState>(state_id));
         value
     };
     let painter = ui.painter();

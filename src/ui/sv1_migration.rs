@@ -1,5 +1,5 @@
 use eframe::egui::*;
-use rynthv::storage::sv1_migration::{SV1_MIGRATION_GUIDE_URL, Sv1MigrationOptions};
+use rynthv::storage::sv1_migration::Sv1MigrationOptions;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ConversionAction {
@@ -54,10 +54,6 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
                 ui.checkbox(flag, crate::i18n::t(label));
             }
 
-            ui.hyperlink_to(
-                crate::i18n::t("See best practices for migrating to version 2."),
-                SV1_MIGRATION_GUIDE_URL,
-            );
             ui.add_space(6.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);

@@ -88,7 +88,13 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
                 }
             }
         });
-        let has_main_notes = !app.editor.project.tracks[index].main_group.notes.is_empty();
+        // The header or context menu above may have deleted or moved this track this frame.
+        let Some(has_main_notes) = app.editor.project.tracks.iter()
+            .find(|t| t.id == track.id)
+            .map(|t| !t.main_group.notes.is_empty())
+        else {
+            continue;
+        };
         let mut references: Vec<_> = std::iter::once(&track.main_ref)
             .filter(|_| has_main_notes)
             .chain(&track.groups)
