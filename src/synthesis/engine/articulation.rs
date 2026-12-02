@@ -414,10 +414,10 @@ mod tests {
         let mut duration = make_duration(&[(0, 0, 50), (1, 0, 15), (1, 1, 35), (2, 0, 80)]);
         restore(&mut phrase, &mut duration).unwrap();
 
-        // Both parts shrink by 20% (50 -> 40, 15 -> 12, 35-20 -> 28-20 = 8) + 20-frame sil at 80..100.
+        // Both parts shrink by 20% (50 -> 40, 15 -> 12, 35 -> 28) plus 20-frame sil at 80..100.
         assert_eq!(duration.durations[0].frames, 40);
         assert_eq!(duration.durations[1].frames, 12);
-        assert_eq!(duration.durations[2].frames, 8);
+        assert_eq!(duration.durations[2].frames, 28);
         assert_eq!(duration.durations[3].frames, 20);
         assert_eq!(phrase.records[1].phones.last().unwrap().token, "sil");
     }

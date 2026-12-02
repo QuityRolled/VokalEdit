@@ -157,7 +157,7 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
         });
     let pointer_in_popup = ui.input(|i| {
         i.pointer.interact_pos().or(i.pointer.hover_pos()).is_some_and(|p| area.response.rect.contains(p))
-            && (i.pointer.any_down() || i.pointer.any_released() || i.raw_scroll_delta != Vec2::ZERO)
+            && (i.pointer.any_down() || i.pointer.any_released() || i.smooth_scroll_delta != Vec2::ZERO)
     });
     if pointer_in_popup {
         result.handled = true;

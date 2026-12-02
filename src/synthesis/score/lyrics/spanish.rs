@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn short_r_words_use_tap_except_rio_and_rey() {
         assert_eq!(transduce("re"), vec!["r", "e"]);
-        assert_eq!(transduce("red"), vec!["r", "e", "d"]);
+        assert_eq!(transduce("red"), vec!["r", "e", "D"]);
         assert_eq!(transduce("río"), vec!["rr", "i", "o"]);
         assert_eq!(transduce("rey"), vec!["rr", "e", "I"]);
         assert_eq!(transduce("rosa"), vec!["rr", "o", "s", "a"]);

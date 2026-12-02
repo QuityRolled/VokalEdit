@@ -197,24 +197,26 @@ impl Phonetics {
                 && self.direct.get("n").is_some_and(|row| !row.is_empty()) {
                 next[start] = Some(start+1); continue;
             }
-            let direct_end = (1..=maximum.min(word.len()-start)).rev().find_map(|length| {
+            let direct_end = (2..=maximum.min(word.len()-start)).rev().find_map(|length| {
                 let end = start+length;
                 (next[end].is_some() && self.direct.get(&word[start..end])
                     .is_some_and(|row| !row.is_empty())).then_some(end)
             });
+            let b = word.as_bytes();
             if let Some(end) = direct_end {
                 next[start] = Some(end);
-            } else {
-                let b = word.as_bytes();
-                if start + 2 < word.len()
-                    && b[start].is_ascii_alphabetic()
-                    && b[start] == b[start + 1]
-                    && !matches!(b[start], b'a' | b'e' | b'i' | b'o' | b'u' | b'n')
-                    && next[start + 1].is_some()
-                {
-                    next[start] = next[start + 1];
-                    sokuon[start] = true;
-                }
+            } else if start + 2 < word.len()
+                && b[start].is_ascii_alphabetic()
+                && b[start] == b[start + 1]
+                && !matches!(b[start], b'a' | b'e' | b'i' | b'o' | b'u' | b'n')
+                && next[start + 1].is_some()
+            {
+                next[start] = next[start + 1];
+                sokuon[start] = true;
+            } else if next[start + 1].is_some()
+                && self.direct.get(&word[start..start + 1]).is_some_and(|row| !row.is_empty())
+            {
+                next[start] = Some(start + 1);
             }
         }
         if next[0].is_none() { return Err(missing()); }
