@@ -1,5 +1,6 @@
 use super::{Result, program::Node};
 
+/// Remaining consumers of every node in a complete graph evaluation.
 pub fn counts(nodes:&[Node],outputs:&[(usize,u32)],bound:&[u32])->Result<Vec<usize>> {
     let mut uses=vec![0;nodes.len()];
     let mut visit:Vec<_>=outputs.iter().map(|(i,_)|*i).collect();

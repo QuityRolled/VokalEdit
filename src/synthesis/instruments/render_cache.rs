@@ -1,9 +1,10 @@
 //! Finished instrument renders, reused when a note group's render inputs match a previous one:
 //! in memory for undo/redo and toggling settings back, on disk across sessions.
 //!
-//! Keys cover every render input except per-session note ids, plus the identity of this
-//! executable and of the performance controller module, so a hit is always exactly the audio
-//! this build would render again.
+//! Keys cover every render input except per-session note ids, plus [`RENDER_VERSION`] and the
+//! identity of the performance controller module, so a hit is always exactly the audio this
+//! build would render again. Rebuilding RynthV keeps the cache; changing what a render sounds
+//! like must bump [`RENDER_VERSION`].
 
 use super::{EffectiveNote, mixing::Source};
 use std::{
@@ -20,6 +21,8 @@ use std::{
 const MEMORY_BYTES: usize = 512 << 20;
 const DISK_BYTES: u64 = 4 << 30;
 const MAGIC: &[u8; 4] = b"RVI1";
+/// Bump whenever instrument rendering changes its output, so older cached renders stop matching.
+const RENDER_VERSION: u32 = 3;
 
 #[derive(Clone)]
 pub(super) struct Rendered {
@@ -107,12 +110,10 @@ fn file_identity(path: &Path) -> Option<(u64, Option<u128>)> {
     Some((metadata.len(), modified))
 }
 
-/// Disk location for `key`, or `None` when the cache folder or build identity is unavailable.
+/// Disk location for `key`, or `None` when the cache folder is unavailable.
 pub(super) fn disk_path(key: u64) -> Option<PathBuf> {
-    static BUILD: OnceLock<Option<(u64, Option<u128>)>> = OnceLock::new();
-    let build = (*BUILD.get_or_init(|| std::env::current_exe().ok().as_deref().and_then(file_identity)))?;
     let controller = super::controller::path().ok().as_deref().and_then(file_identity);
-    let name = xxhash_rust::xxh3::xxh3_64(&serde_json::to_vec(&(key, build, controller)).ok()?);
+    let name = xxhash_rust::xxh3::xxh3_64(&serde_json::to_vec(&(key, RENDER_VERSION, controller)).ok()?);
     let folder = crate::platform::config_directory().ok()?.join("cache").join("instruments");
     Some(folder.join(format!("{name:016x}.bin")))
 }

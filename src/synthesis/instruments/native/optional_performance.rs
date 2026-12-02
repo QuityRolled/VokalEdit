@@ -1,6 +1,6 @@
+use super::super::Entry;
 use super::{
     Result,
-    archive::Archive,
     score::{Note, Record},
     tensor::Tensor,
 };
@@ -45,14 +45,14 @@ struct Response {
 }
 
 pub(super) fn prepare(
-    main: &Archive,
+    entry: &Entry,
     notes: &mut [Note],
     records: &[Record],
     explicit_vibrato: bool,
     cancel: &AtomicBool,
 ) -> Result<Tensor> {
     let supported = if notes.iter().any(|note| note.automatic_articulations) {
-        super::rewrite::supported_articulations(main)?
+        entry.articulations.supported().into_iter().collect()
     } else {
         HashSet::new()
     };

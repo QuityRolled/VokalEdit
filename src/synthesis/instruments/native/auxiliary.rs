@@ -21,7 +21,7 @@ pub fn execute(archive:&Arc<Archive>, program:&str, inputs:Vec<(u32,Tensor)>, ou
 pub fn embedding(settings:&InstrumentSettings,entry:&Entry,aux:&Arc<Archive>,
     notes:&[Note],records:&[Record],cancel:Arc<AtomicBool>)->Result<Tensor> {
     let key=settings.key(&entry.selection);
-    let basic=score::basic(records,8,notes);
+    let basic=score::basic(records,8,notes,&[])?;
     let mut input=vec![0.;records.len()*72];
     for row in 0..records.len() {
         for bit in 0..64 {input[row*72+bit]=((key>>(63-bit))&1)as f32;}
@@ -39,11 +39,13 @@ pub fn embedding(settings:&InstrumentSettings,entry:&Entry,aux:&Arc<Archive>,
     Ok(Tensor::new(vec![1,records.len(),512],data))
 }
 
-pub fn timing_input(notes:&[Note],records:&[Record],embedded:&Tensor)->Result<Tensor> {
+pub fn timing_input(entry:&Entry,notes:&[Note],records:&[Record],embedded:&Tensor)->Result<Tensor> {
+    let channels=super::super::articulation::Vocabularies::AUXILIARY_CHANNELS;
     let mut data=vec![0.;records.len()*528];
     for (row,record) in records.iter().enumerate() {
         if let Some(note)=record.note {
-            data[row*528..row*528+16].copy_from_slice(&super::super::articulation::features(&notes[note].articulations)?);
+            data[row*528..row*528+channels].copy_from_slice(&super::super::articulation::features(
+                &notes[note].articulations,&entry.articulations.auxiliary,channels)?);
             data[row*528+16..(row+1)*528].copy_from_slice(&embedded.data[row*512..(row+1)*512]);
         }
     }

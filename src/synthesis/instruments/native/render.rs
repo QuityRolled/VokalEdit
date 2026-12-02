@@ -55,7 +55,7 @@ pub(super) fn prepare_member(
             .map_err(|e| format!("Instrument stage {i}: {e}"))
     };
     let mut timing = super::performance::prepare(
-        settings, entry, main, aux, &mut notes, &recs, protocol.explicit_vibrato(), cancel.clone(),
+        settings, entry, aux, &mut notes, &recs, protocol.explicit_vibrato(), cancel.clone(),
     )?;
     let timing_width = if protocol.explicit_vibrato() { 5 } else { 2 };
     if timing.shape!=[1,recs.len(),timing_width]{return fail("Instrument timing output shape");}
@@ -91,9 +91,11 @@ pub(super) fn prepare_member(
             }
         }
     }
-    let basic = score::basic(&recs, 29, &notes);
-    let pitch_encoded = take(stage(2, main, vec![(100, basic.clone())], &[])?, 110)?;
-    let latent_encoded = take(stage(3, main, vec![(300, basic)], &[])?, 310)?;
+    let width = 8 + super::super::articulation::Vocabularies::MAIN_CHANNELS;
+    let pitch_basic = score::basic(&recs, width, &notes, &entry.articulations.pitch)?;
+    let latent_basic = score::basic(&recs, width, &notes, &entry.articulations.latent)?;
+    let pitch_encoded = take(stage(2, main, vec![(100, pitch_basic)], &[])?, 110)?;
+    let latent_encoded = take(stage(3, main, vec![(300, latent_basic)], &[])?, 310)?;
     let (pf, ps) = if protocol.explicit_vibrato() {
         super::features::pitch(&notes, &recs, &pitch_encoded, &timing, settings.trill_vibrato, players)
     } else {
@@ -101,42 +103,12 @@ pub(super) fn prepare_member(
     };
     let raw = take(stage(4, main, vec![(200, pf), (201, ps)], &[])?, 210)?;
     let pitch = score::assemble(&raw, &notes, frames);
-    let (lf, ls, mut controls) =
-        score::latent_features(&notes, &recs, &latent_encoded, &timing, &pitch, frames, players);
-    if protocol.explicit_vibrato() {
-        controls = Tensor::concat(&[&controls, &Tensor::new(vec![1, frames / 4, 1], vec![0.; frames / 4])], 2)?;
-    }
-    let mut latent = stage(
-        5,
-        main,
-        vec![(400, lf), (411, ls), (410, controls)],
-        &[410],
+    let waveform_seeds = score::wave_seeds(&notes, frames, ambient);
+    let features = score::latent::Features::new(notes, recs, latent_encoded, timing, frames, players, protocol.explicit_vibrato());
+    let mut stream = WaveStream::new(
+        main.clone(), wave_archive,
+        features, waveform_seeds, pitch, ambient, cancel,
     )?;
-    let pitch1 = pitch.clone();
-    let latent420 = latent.remove(&420).ok_or("Latent 420")?;
-    let physical_input = Tensor::concat(
-        &[
-            &latent420,
-            &latent.remove(&430).ok_or("Latent 430")?,
-            &pitch1,
-        ],
-        2,
-    )?;
-    let mut physical = stage(6, main, vec![(500, physical_input)], &[])?;
-    let pitch2 = pitch.clone();
-    let clock = Tensor::new(vec![1, frames, 1], (0..frames).map(|v| v as f32).collect());
-    let physical520 = physical.remove(&520).ok_or("Physical 520")?;
-    let physical540 = physical.remove(&540).ok_or("Physical 540")?;
-    let physical530 = physical.remove(&530).ok_or("Physical 530")?;
-    let wave_input = if super::protocol::Protocol::waveform(&wave_archive)?.explicit_vibrato() {
-        let phase = super::features::phase(&pitch2, ambient);
-        let resonance = Tensor::new(vec![1, frames, 64], vec![0.; frames * 64]);
-        Tensor::concat(&[&physical520, &resonance, &physical540, &pitch2, &physical530, &clock, &phase], 2)?
-    } else {
-        Tensor::concat(&[&physical520, &physical540, &pitch2, &physical530, &clock], 2)?
-    };
-    let mut stream=WaveStream::new(wave_archive, wave_input,
-        score::wave_seeds(&notes, frames, ambient), pitch.dense());
-    stream.controls=effective_controls;
+    stream.controls = effective_controls;
     Ok(stream)
 }

@@ -303,6 +303,7 @@ mod tests {
                 room: None,
                 artwork: None,
                 explicit_vibrato: false,
+                articulations: Default::default(),
             },
             accept_any_v4_signature: false,
             mic_names: vec!["Close-Spot".into(), "Decca-L".into()],

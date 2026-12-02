@@ -12,7 +12,6 @@ use std::sync::{Arc, atomic::AtomicBool};
 pub(super) fn prepare(
     settings: &InstrumentSettings,
     entry: &Entry,
-    main: &Archive,
     auxiliary: Option<&Arc<Archive>>,
     notes: &mut [Note],
     records: &[Record],
@@ -20,7 +19,7 @@ pub(super) fn prepare(
     cancel: Arc<AtomicBool>,
 ) -> Result<Tensor> {
     if settings.local_performance {
-        return optional_performance::prepare(main, notes, records, explicit_vibrato, &cancel);
+        return optional_performance::prepare(entry, notes, records, explicit_vibrato, &cancel);
     }
 
     let auxiliary = auxiliary.ok_or("Instrument auxiliary model is not installed")?;
@@ -32,7 +31,7 @@ pub(super) fn prepare(
         .collect();
     if automatic.iter().any(|selected| *selected) {
         super::rewrite::articulate(
-            main,
+            entry,
             auxiliary,
             notes,
             records,
@@ -45,7 +44,7 @@ pub(super) fn prepare(
         auxiliary,
         PROGRAMS[1],
         vec![
-            (800, auxiliary::timing_input(notes, records, &embedded)?),
+            (800, auxiliary::timing_input(entry, notes, records, &embedded)?),
             (810, score::timing_seeds(notes, records, explicit_vibrato)),
         ],
         820,

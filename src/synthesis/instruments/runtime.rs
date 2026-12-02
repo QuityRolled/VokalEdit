@@ -33,7 +33,7 @@ struct Request {
     note_ids: Vec<u64>,
     /// A disk-cached render to load instead of rendering.
     cached: Option<std::path::PathBuf>,
-    /// Rendered length in control frames times players; render memory grows with it.
+    /// Bounded stream working set in control frames times players.
     weight: usize,
 }
 
@@ -58,13 +58,9 @@ impl WaveFile {
 }
 /// Group renders allowed at once: about one per eight hardware threads, up to three, since
 /// each render already spreads its large kernels over every core.
-fn concurrent_jobs() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| (n.get() / 8).clamp(1, 3))
-}
-/// Combined weight of renders allowed to run together. A render's working memory grows with
-/// its length, so extra renders only start while the total stays bounded; one render of any
-/// length can always run.
-const WEIGHT_BUDGET: usize = 12_000;
+/// Streaming buffers are bounded independently of phrase length.
+const STREAM_WORKING_FRAMES: usize = 4096;
+const WEIGHT_BUDGET: usize = STREAM_WORKING_FRAMES * 3;
 enum Update { Prepared(Vec<f32>,Vec<Vec<f32>>,Vec<super::EffectiveNote>), Source(usize, Arc<[f32]>), Yield(Request), Complete { persist: bool } }
 struct Job {
     hash: u64,
@@ -253,7 +249,7 @@ impl Instruments {
             }
         }
     }
-    pub fn poll(&mut self, ctx: &eframe::egui::Context) -> bool {
+    pub fn poll(&mut self, ctx: &eframe::egui::Context, playhead: i64) -> bool {
         let mut changed = false;
         if let Some(result) = self.scan.as_ref().and_then(|r| match r.rx.try_recv() {
             Ok(v) => Some(v),
@@ -307,12 +303,17 @@ impl Instruments {
         }
         // Several groups render at once: each render leaves cores idle in its sequential
         // stretches, and results do not depend on what else is running.
-        while self.jobs.len() < concurrent_jobs()
+        while self.jobs.len() < super::render_workers::count()
             && let Some(reference) = self.requests.iter()
                 .filter(|(id, _)| !self.jobs.contains_key(id))
                 .filter(|(_, r)| self.jobs.is_empty()
                     || self.jobs.values().map(|j| j.weight).sum::<usize>() + r.weight <= WEIGHT_BUDGET)
-                .min_by_key(|(_,r)|r.offset+r.prepared.as_ref().map_or(0,|s|s.ready() as i64)).map(|(id,_)|*id)
+                .min_by_key(|(id, request)| {
+                    let frontier = request.offset + request.prepared.as_ref().map_or(0, |stream| stream.ready() as i64);
+                    let ended = self.pending.get(id).is_some_and(|range| range.end as i64 <= playhead);
+                    let priority = if ended { 2 } else if frontier <= playhead { 0 } else { 1 };
+                    (priority, frontier.abs_diff(playhead))
+                }).map(|(id,_)|*id)
         {
             let request=self.requests.remove(&reference).unwrap();
             let job = self.spawn(request, ctx);
@@ -331,7 +332,7 @@ impl Instruments {
         let (tx, rx) = mpsc::channel();
         let (hash, weight) = (request.hash, request.weight);
         let (key, note_ids) = (request.key, request.note_ids.clone());
-        thread::spawn(move || {
+        super::render_workers::spawn(move || {
             let result=crate::synthesis::execution::scope_gru_weights(zero, || -> Result<Update,String> {
                 if request.prepared.is_none()
                     && let Some(path) = request.cached.take()
@@ -565,7 +566,8 @@ impl Instruments {
                 self.jobs.remove(&id);
                 let last = notes.last().unwrap();
                 let weight = (last["start"].as_i64().unwrap() + last["length"].as_i64().unwrap() + 100)
-                    .max(0) as usize * players.max(1);
+                    .max(0) as usize;
+                let weight = weight.min(STREAM_WORKING_FRAMES) * players.max(1);
                 let end =
                     ((last["start"].as_i64().unwrap() + last["length"].as_i64().unwrap() + 100)
                         * 240

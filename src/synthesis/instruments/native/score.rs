@@ -1,3 +1,5 @@
+#[path = "score/latent.rs"]
+pub(super) mod latent;
 use super::{
     Result, fail,
     random::{M, Normal, pcg},
@@ -72,7 +74,7 @@ pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
             return fail("Invalid instrument ensemble spread");
         }
         super::super::direction::index(&note.direction)?;
-        super::super::articulation::features(&note.articulations)?;
+        super::super::articulation::validate(&note.articulations)?;
         if !note.vibrato_depth.is_finite() || !(0.0..=2.0).contains(&note.vibrato_depth)
             || !note.vibrato_frequency.is_finite() || !(-1.0..=1.0).contains(&note.vibrato_frequency)
             || note.vibrato_hz.is_some_and(|hz| !hz.is_finite() || !(4.0..=8.0).contains(&hz))
@@ -130,7 +132,8 @@ pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
     });
     Ok(out)
 }
-pub fn basic(recs: &[Record], width: usize, notes: &[Note]) -> Tensor {
+/// Record features: rest flag, pitch, length, articulation channels from `vocabulary`, then 5 direction flags.
+pub fn basic(recs: &[Record], width: usize, notes: &[Note], vocabulary: &[super::super::articulation::Row]) -> Result<Tensor> {
     let mut a = vec![0.; recs.len() * width];
     for (i, r) in recs.iter().enumerate() {
         a[i * width] = if r.note.is_none() { 1. } else { 0. };
@@ -139,12 +142,12 @@ pub fn basic(recs: &[Record], width: usize, notes: &[Note]) -> Tensor {
         if let Some(note)=r.note && let Some(direction)=super::super::direction::index(&notes[note].direction).expect("validated direction") {
             a[i*width+width-5+direction]=1.;
         }
-        if width == 29 && let Some(note) = r.note {
-            let flags = super::super::articulation::features(&notes[note].articulations).unwrap();
-            a[i * width + 3..i * width + 19].copy_from_slice(&flags);
+        if let Some(note) = r.note {
+            let flags = super::super::articulation::features(&notes[note].articulations, vocabulary, width - 8)?;
+            a[i * width + 3..i * width + width - 5].copy_from_slice(&flags);
         }
     }
-    Tensor::new(vec![1, recs.len(), width], a)
+    Ok(Tensor::new(vec![1, recs.len(), width], a))
 }
 pub fn segments(notes: &[Note], frames: usize) -> Vec<(usize, usize, usize, u32)> {
     let mut s = Vec::new();
@@ -282,14 +285,18 @@ pub fn wave_seeds(notes: &[Note], frames: usize, source_seed: u32) -> Tensor {
     Tensor::new(vec![1, frames, 4], output)
 }
 pub fn expand(encoded: &Tensor, recs: &[Record], frames: usize) -> Tensor {
+    expand_range(encoded, recs, 0..frames)
+}
+pub(super) fn expand_range(encoded: &Tensor, recs: &[Record], range: std::ops::Range<usize>) -> Tensor {
     let width = encoded.shape[2];
     let quarter = width / 4;
-    let mut out = vec![0.; frames * width];
+    let mut out = vec![0.; range.len() * width];
     for (i, r) in recs.iter().enumerate() {
         if r.note.is_none() {
             continue;
         }
-        for t in 0..r.length.min(frames.saturating_sub(r.start)) {
+        for frame in range.start.max(r.start)..range.end.min(r.start + r.length) {
+            let t = frame - r.start;
             for c in 0..width {
                 let j = c % quarter;
                 let freq = (1. + (j as f32 * 7.) / (quarter - 1) as f32).round_ties_even();
@@ -300,12 +307,12 @@ pub fn expand(encoded: &Tensor, recs: &[Record], frames: usize) -> Tensor {
                 } else {
                     angle.cos()
                 };
-                out[(r.start + t) * width + c] =
+                out[(frame - range.start) * width + c] =
                     half::f16::from_f32(basis * encoded.get(i * width + c)).to_f32();
             }
         }
     }
-    Tensor::new(vec![1, frames, width], out)
+    Tensor::new(vec![1, range.len(), width], out)
 }
 pub fn pitch_features(
     notes: &[Note],
@@ -351,50 +358,6 @@ pub fn pitch_features(
     (
         Tensor::new(vec![1, frames, 522], x),
         Tensor::new(vec![1, frames, 4], seeds),
-    )
-}
-pub fn latent_features(
-    notes: &[Note],
-    recs: &[Record],
-    encoded: &Tensor,
-    timing: &Tensor,
-    pitch: &Tensor,
-    frames: usize,
-    players: usize,
-) -> (Tensor, Tensor, Tensor) {
-    let e = expand(encoded, recs, frames);
-    let mut x = vec![0.; frames * 518];
-    let mut controls = vec![0.; frames / 4 * 2];
-    for row in controls.chunks_mut(2) {
-        row[0] = 0.5;
-    }
-    for note in notes.iter().filter(|n| n.linked_before && n.linked_after) {
-        let begin = (note.start / 4).min(frames / 4);
-        let end = ((note.start + note.length) / 4).min(frames / 4);
-        for t in begin..end { controls[t * 2] = super::naturalness::timbre(players); }
-    }
-    for t in 0..frames {
-        x[t * 518..t * 518 + 512].copy_from_slice(&e.data[t * 512..(t + 1) * 512]);
-        x[t * 518 + 512] = 0.5;
-        x[t * 518 + 515] = pitch.get(t);
-    }
-    for (begin, end, i, context) in segments(notes, frames) {
-        let row = recs.iter().position(|r| r.note == Some(i)).unwrap();
-        let end = end.min(frames);
-        for t in begin..end {
-            x[t * 518 + 512] = notes[i].dynamic;
-            x[t * 518 + 513] = timing.get(row * timing.shape[2] + 1);
-            if context == 0 {
-                x[t * 518 + 514] = 1.;
-                x[t * 518 + 516] = (t - begin) as f32;
-                x[t * 518 + 517] = (end - t - 1) as f32;
-            }
-        }
-    }
-    (
-        Tensor::new(vec![1, frames, 518], x),
-        clock_seeds(notes, frames, 7, 4),
-        Tensor::new(vec![1, frames / 4, 2], controls),
     )
 }
 pub fn assemble(raw: &Tensor, notes: &[Note], frames: usize) -> Tensor {

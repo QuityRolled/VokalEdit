@@ -1,68 +1,28 @@
-use super::{Result,archive::Archive,auxiliary,metadata::{self,Value},score::{self,Note,Record},tensor::Tensor};
+use super::{Result,archive::Archive,auxiliary,score::{self,Note,Record},tensor::Tensor};
 use super::super::{Entry,InstrumentSettings};
 use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
 
 #[derive(Clone,Debug,serde::Serialize)]
 pub struct Prediction {pub index:usize,pub articulations:Option<Vec<String>>,pub dynamic:Option<f32>}
 
-fn catalogue(root:&Value)->Result<Vec<(usize,u32,f32)>> {
-    fn collect(value:&Value,out:&mut Vec<Vec<(usize,u32,f32)>>) {
-        match value {
-            Value::Map(map)=>for v in map.values(){collect(v,out)},
-            Value::Array(array)=>{
-                let Some(Value::Map(last))=array.last() else{return};
-                if last.len()!=3{return;}
-                let Some((id_key,_))=last.iter().find(|(_,v)|matches!(v,Value::Int(4294967295))) else{return};
-                let Some((channel_key,_))=last.iter().find(|(_,v)|matches!(v,Value::Int(16))) else{return};
-                let Some((value_key,_))=last.iter().find(|(_,v)|matches!(v,Value::Float(v) if *v==666.666)) else{return};
-                let mut rows=Vec::new();
-                for row in &array[..array.len()-1] {
-                    let Value::Map(row)=row else{return};
-                    let (Some(Value::Int(id)),Some(Value::Int(channel)),Some(Value::Float(value)))=
-                        (row.get(id_key),row.get(channel_key),row.get(value_key)) else{return};
-                    if !(0..16).contains(channel)||!(0..u32::MAX as i64).contains(id)||!value.is_finite(){return;}
-                    rows.push((*channel as usize,*id as u32,*value as f32));
-                }
-                rows.sort_by_key(|v|(v.0,v.1));out.push(rows);
-            },
-            _=>{}
-        }
-    }
-    let mut found=Vec::new();collect(root,&mut found);
-    let first=found.first().ok_or("Instrument articulation vocabulary is absent")?;
-    if first.is_empty()||found.iter().any(|row|row!=first){return Err("Instrument articulation vocabularies disagree".into());}
-    Ok(first.clone())
-}
-fn name(id:u32)->Result<&'static str> {
-    Ok(match id {
-        0=>"Slur",2=>"Accent",4=>"Staccato",5=>"Tenuto",6=>"Fall",
-        15=>"Trill Major",16=>"Trill Minor",17=>"Tremolo",21=>"Breath",22=>"Harmonics",
-        _=>return Err(format!("Unsupported generated instrument articulation {id}")),
-    })
-}
-
-pub(super) fn supported_articulations(main: &Archive) -> Result<std::collections::HashSet<String>> {
-    let (root, _) = metadata::description(main)?;
-    Ok(catalogue(&root)?.into_iter()
-        .filter_map(|(_, id, _)| name(id).ok().map(str::to_owned))
-        .collect())
-}
-
-pub(super) fn articulate(main:&Archive,aux:&Arc<Archive>,notes:&mut [Note],records:&[Record],
+pub(super) fn articulate(entry:&Entry,aux:&Arc<Archive>,notes:&mut [Note],records:&[Record],
     embedded:&Tensor,selected:&[bool],cancel:Arc<AtomicBool>)->Result<()> {
     let seeds=score::record_seeds(notes,records,0);
     let output=auxiliary::execute(aux,"707be5f834616c3a08bedbeaec271d29",
         vec![(600,embedded.clone()),(610,seeds)],620,cancel)?;
-    if output.shape!=[1,records.len(),16]{return Err("Instrument articulation output shape".into());}
-    let (root,_)=metadata::description(main)?;
-    let table=catalogue(&root)?;
+    let channels=super::super::articulation::Vocabularies::AUXILIARY_CHANNELS;
+    if output.shape!=[1,records.len(),channels]{return Err("Instrument articulation output shape".into());}
+    let table=&entry.articulations.auxiliary;
     for (row,record) in records.iter().enumerate() {
         let Some(index)=record.note.filter(|i|selected[*i]) else{continue};
         let mut names=Vec::new();
-        for &(channel,id,value) in &table {
-            let prediction=output.get(row*16+channel);
+        for &(channel,id,value) in table {
+            let prediction=output.get(row*channels+channel);
             if !prediction.is_finite(){return Err("Nonfinite instrument articulation prediction".into());}
-            if prediction.round()==value{names.push(name(id)?.to_owned());}
+            if prediction.round()==value {
+                names.push(super::super::articulation::name(id)
+                    .ok_or_else(||format!("Unsupported generated instrument articulation {id}"))?.to_owned());
+            }
         }
         notes[index].articulations=names;
     }
@@ -74,14 +34,12 @@ pub fn predict(settings:&InstrumentSettings,entry:&Entry,mut notes:Vec<Note>,
     if selected.len()!=notes.len()||!selected.iter().any(|v|*v)||!(articulation||dynamics){return Err("No instrument notes selected for rewrite".into());}
     let records=score::records(&notes)?;
     if settings.local_performance {
-        let main = Archive::open(&entry.main, settings.accept_any_v4_signature)?;
-        let explicit_vibrato = super::protocol::Protocol::from_main(&main)?.explicit_vibrato();
         for (index, note) in notes.iter_mut().enumerate() {
             note.automatic_articulations = articulation && selected[index];
             note.automatic_dynamics = dynamics && selected[index];
         }
         let timing = super::optional_performance::prepare(
-            &main, &mut notes, &records, explicit_vibrato, &cancel,
+            entry, &mut notes, &records, entry.explicit_vibrato, &cancel,
         )?;
         return Ok(records.iter().enumerate().filter_map(|(row, record)| {
             let index = record.note.filter(|index| selected[*index])?;
@@ -95,11 +53,10 @@ pub fn predict(settings:&InstrumentSettings,entry:&Entry,mut notes:Vec<Note>,
     let aux=auxiliary::open(entry, settings.accept_any_v4_signature)?;
     let embedded=auxiliary::embedding(settings,entry,&aux,&notes,&records,cancel.clone())?;
     if articulation {
-        let main = Archive::open(&entry.main, settings.accept_any_v4_signature)?;
-        articulate(&main,&aux,&mut notes,&records,&embedded,selected,cancel.clone())?;
+        articulate(entry,&aux,&mut notes,&records,&embedded,selected,cancel.clone())?;
     }
     let timing=if dynamics {
-        let input=auxiliary::timing_input(&notes,&records,&embedded)?;
+        let input=auxiliary::timing_input(entry,&notes,&records,&embedded)?;
         let seeds=score::record_seeds(&notes,&records,1);
         let output=auxiliary::execute(&aux,"6d673c66a228e5d47c9a714619edef29",
             vec![(800,input),(810,seeds)],820,cancel.clone())?;

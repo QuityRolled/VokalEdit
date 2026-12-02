@@ -41,7 +41,12 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     ).ok_or_else(||format!("Instrument not discovered: {:?}",catalog.warnings))?;
     let notes = serde_json::from_slice(&std::fs::read(score).map_err(|e|e.to_string())?)
         .map_err(|e|e.to_string())?;
-    let audio = instruments::preview(entry,notes,&settings)?;
+    let started = std::time::Instant::now();
+    let mut publications = Vec::new();
+    let audio = instruments::preview_with_progress(entry,notes,&settings,&mut |frames| {
+        publications.push((started.elapsed().as_secs_f64(), frames));
+    })?;
+    let render_seconds = started.elapsed().as_secs_f64();
     if audio.is_empty() || audio.iter().any(|v|!v.is_finite()) {
         return Err("No finite PCM was emitted".into());
     }
@@ -49,7 +54,10 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     let rms=(audio.iter().map(|v|f64::from(*v).powi(2)).sum::<f64>()/audio.len() as f64).sqrt();
     let report = serde_json::json!({"name":entry.name,"frames":audio.len()/2,"peak":peak,
         "rms":rms,"rate":48000,"over_full_scale":audio.iter().filter(|x|x.abs()>1.).count(),
-        "wav":wav});
+        "wav":wav, "render_seconds":render_seconds,
+        "first_audio_seconds":publications.first().map(|(time,_)|*time),
+        "longest_audio_gap_seconds":publications.windows(2).map(|pair|pair[1].0-pair[0].0).fold(0.,f64::max),
+        "audio_blocks":publications.len()});
     if let Some(path) = wav {
         let output = RenderedAudio::new(48000, 0., ChannelLayout::Stereo, audio)
             .map_err(|error| error.to_string())?;

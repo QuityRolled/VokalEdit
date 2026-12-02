@@ -1,16 +1,23 @@
 use super::{
     Result, fail, fourier,
     program::Node,
-    tensor::{Tensor, affine},
+    tensor::Tensor,
+    linear::Linear,
     u32at,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-pub use super::convolution::run as convolution;
+pub use super::convolution::transpose;
 pub(super) struct Gru {
     hidden: usize,
     input: usize,
-    weights_end: usize,
-    values: Vec<f32>,
+    weights: Option<GruWeights>,
+    input_bias: Vec<f32>,
+    recurrent_bias: Vec<f32>,
+}
+
+struct GruWeights {
+    input: Linear,
+    recurrent: Linear,
 }
 
 impl Gru {
@@ -28,44 +35,59 @@ impl Gru {
             return fail("Instrument GRU dimensions");
         }
         let start = if zero { 8 + weights as usize * 4 } else { 8 };
-        let values = bytes[start..].chunks_exact(4).map(|b| f32::from_bits(u32at(b, 0))).collect();
-        Ok(Self { hidden, input, weights_end: if zero { 0 } else { weights as usize }, values })
+        let values: Vec<f32> = bytes[start..].chunks_exact(4)
+            .map(|b| f32::from_bits(u32at(b, 0))).collect();
+        let (raw_weights, biases) = values.split_at(if zero { 0 } else { weights as usize });
+        let (input_bias, recurrent_bias) = biases.split_at(3 * hidden);
+        let packed = if zero {
+            None
+        } else {
+            let (input_weights, recurrent_weights) = raw_weights.split_at(3 * hidden * input);
+            Some(GruWeights {
+                input: Linear::new(input, 3 * hidden, input_weights, input_bias),
+                recurrent: Linear::new(hidden, 3 * hidden, recurrent_weights, recurrent_bias),
+            })
+        };
+        Ok(Self {
+            hidden,
+            input,
+            weights: packed,
+            input_bias: input_bias.to_vec(),
+            recurrent_bias: recurrent_bias.to_vec(),
+        })
     }
 
     pub(super) fn run(&self, x: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {
+        self.advance(x, &mut Vec::new(), cancel)
+    }
+
+    pub(super) fn advance(&self, x: &Tensor, state: &mut Vec<f32>, cancel: &AtomicBool) -> Result<Tensor> {
         let (h, input) = (self.hidden, self.input);
         if x.shape.len() != 3 || x.shape[2] != input {
             return fail("Instrument GRU input dimensions");
         }
-        let (weights, biases) = self.values.split_at(self.weights_end);
-        let zero = weights.is_empty();
-        let ni = 3 * h * input;
-        let (bi, bh) = biases.split_at(3 * h);
-        let projected = (!zero).then(|| affine(
-            &x.real_slice(),
-            x.shape[0] * x.shape[1],
-            input,
-            &weights[..ni],
-            3 * h,
-            Some(bi),
-        ));
+        let projected = self.weights.as_ref().map(|weights| {
+            weights.input.run(&x.real_slice(), x.shape[0] * x.shape[1])
+        });
+        let mut recurrent_values = Vec::with_capacity(3 * h);
         let mut out = vec![0.; x.shape[0] * x.shape[1] * h];
+        if state.is_empty() { state.resize(x.shape[0] * h, 0.); }
+        if state.len() != x.shape[0] * h { return fail("Instrument GRU state dimensions"); }
         for batch in 0..x.shape[0] {
-            let mut hidden = vec![0.; h];
+            let hidden = &mut state[batch * h..(batch + 1) * h];
             for t in 0..x.shape[1] {
                 if t % 64 == 0 && cancel.load(Ordering::Relaxed) {
                     return fail("Instrument render cancelled");
                 }
-                let recurrent = (!zero).then(|| affine(&hidden, 1, h, &weights[ni..], 3 * h, Some(bh)));
                 let off = (batch * x.shape[1] + t) * 3 * h;
-                let q = projected.as_ref().map_or(bi, |v| &v[off..off + 3 * h]);
-                let r = recurrent.as_deref().unwrap_or(bh);
-                for c in 0..h {
-                    let reset = 1. / (1. + (-(q[c] + r[c])).exp());
-                    let update = 1. / (1. + (-(q[h + c] + r[h + c])).exp());
-                    let candidate = (q[2 * h + c] + reset * r[2 * h + c]).tanh();
-                    hidden[c] = (1. - update) * candidate + update * hidden[c];
-                }
+                let q = projected.as_ref().map_or(self.input_bias.as_slice(), |v| &v[off..off + 3 * h]);
+                let r = if let Some(weights) = &self.weights {
+                    weights.recurrent.run_into(hidden, 1, &mut recurrent_values);
+                    recurrent_values.as_slice()
+                } else {
+                    &self.recurrent_bias
+                };
+                super::activation::gru_step(q, r, hidden);
                 out[(batch * x.shape[1] + t) * h..(batch * x.shape[1] + t + 1) * h]
                     .copy_from_slice(&hidden);
             }

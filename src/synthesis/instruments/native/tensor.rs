@@ -240,7 +240,7 @@ impl Tensor {
             }
         }
         shape[axis] = xs.iter().map(|x| x.shape[axis]).sum();
-        if axis+1==rank&&xs.iter().all(|x|x.contiguous&&x.shape[..axis]==shape[..axis]) {
+        if axis+1==rank&&xs.iter().all(|x|x.contiguous&&x.imag.is_none()&&x.shape[..axis]==shape[..axis]) {
             let width = shape[axis];
             let mut data = vec![0.; shape.iter().product()];
             rows_mut(&mut data, width, |row, out| {
@@ -260,6 +260,7 @@ impl Tensor {
             out_strides[i] = out_strides[i + 1] * shape[i + 1] as isize;
         }
         let mut data = vec![0.; shape.iter().product()];
+        let mut imaginary = xs.iter().any(|x| x.imag.is_some()).then(|| vec![0.; data.len()]);
         let mut start = 0;
         for x in xs {
             let mut band = shape.clone();
@@ -270,9 +271,15 @@ impl Tensor {
                 [x.offset, start as isize * out_strides[axis]],
                 |[i, o]| data[o] = x.data[i],
             );
+            if let (Some(destination), Some(source)) = (&mut imaginary, &x.imag) {
+                walk(&band, [&x.broadcast_strides(&band), &out_strides],
+                    [x.offset, start as isize * out_strides[axis]], |[i, o]| destination[o] = source[i]);
+            }
             start += x.shape[axis];
         }
-        Ok(Self::new(shape, data))
+        let mut result = Self::new(shape, data);
+        result.imag = imaginary.map(Arc::new);
+        Ok(result)
     }
 }
 
@@ -389,17 +396,6 @@ pub(super) fn rows_mut(data: &mut [f32], width: usize, f: impl Fn(usize, &mut [f
 /// matrixmultiply's f32 K block. Up to this inner width a product is finished in one pass, so
 /// `C ← AB + C` rounds once, exactly like adding a separately computed `AB` to `C`.
 const SGEMM_KC: usize = 256;
-
-/// Sets `buffer` to `len` zeros, reusing its allocation and clearing large buffers in parallel.
-pub(super) fn zeroed(buffer: &mut Vec<f32>, len: usize) {
-    if buffer.len() != len {
-        *buffer = vec![0.; len];
-    } else if len >= PARALLEL {
-        buffer.par_iter_mut().for_each(|v| *v = 0.);
-    } else {
-        buffer.fill(0.);
-    }
-}
 
 pub(super) fn accumulate(a: &mut [f32], b: &[f32]) {
     if a.len() >= PARALLEL {

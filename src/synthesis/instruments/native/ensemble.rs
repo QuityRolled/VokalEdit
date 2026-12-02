@@ -1,4 +1,4 @@
-use super::{Result, program::Program, render, score::Note, wave_stream::WaveStream};
+use super::{Result, render, score::Note, wave_stream::WaveStream};
 use super::super::{EffectiveNote, Entry, InstrumentSettings};
 use std::{collections::VecDeque, sync::{Arc, atomic::AtomicBool}};
 
@@ -9,7 +9,6 @@ struct Member {
 }
 pub struct EnsembleStream {
     members: Vec<Member>,
-    program: Option<Program>,
     published: usize,
     pub pitch: Vec<f32>,
     pub member_pitch: Vec<Vec<f32>>,
@@ -86,7 +85,7 @@ pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::V
         members.push(Member {stream,pending:VecDeque::new(),complete:false});
     }
     Ok(EnsembleStream {pitch:member_pitch[0].clone(),member_pitch,controls,
-        members,program:None,published:0})
+        members,published:0})
 }
 impl EnsembleStream {
     pub fn ready(&self)->usize {self.published}
@@ -97,14 +96,12 @@ impl EnsembleStream {
             .min_by_key(|(_,m)|m.stream.ready()).map(|(i,_)|i);
         if let Some(index)=index {
             let member=&mut self.members[index];
-            member.stream.program=self.program.take();
             member.complete=member.stream.advance(cancel,&mut |at,data| {
                 if at!=self.published+member.pending.len()/8 {
                     return Err("Discontinuous instrument member stream".into());
                 }
                 member.pending.extend(data);Ok(())
             })?;
-            self.program=member.stream.program.take();
         }
         let available=self.members.iter().map(|m|m.pending.len()/8).min().unwrap_or(0);
         if available>0 {

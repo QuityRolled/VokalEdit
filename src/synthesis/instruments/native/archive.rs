@@ -1,4 +1,4 @@
-use super::{Result, archive_file, program::{self, Node}, fail, hex, u32at, u64at};
+use super::{Result, archive_file, program::{self, Definition}, fail, hex, u32at, u64at};
 use crate::synthesis::voice::{V3_HEADER_INITIALIZER, V3_SIGNING_MODULUS_LE};
 use num_bigint::BigUint;
 use std::{
@@ -47,9 +47,10 @@ struct Resource {
     pub digest: [u8; 16],
 }
 pub struct Archive {
+    pub(super) model_cache: super::model_cache::ModelCache,
     file: Mutex<File>,
     resources: HashMap<[u8; 16], Resource>,
-    programs: Mutex<HashMap<[u8; 16], Arc<[Node]>>>,
+    programs: Mutex<HashMap<[u8; 16], Arc<Definition>>>,
     keys: [[u8; 32]; 5],
     region1_offset: usize,
 }
@@ -274,6 +275,7 @@ impl Archive {
             Self::read_index(&header, &mut index[offset..], &layout, signed_profile)?;
         Ok(Self {
             file: Mutex::new(file),
+            model_cache: Default::default(),
             resources,
             programs: Mutex::new(HashMap::new()),
             keys,
@@ -384,14 +386,14 @@ impl Archive {
         self.resource(id).is_some()
     }
 
-    pub(super) fn program(&self, id: [u8; 16]) -> Result<Arc<[Node]>> {
+    pub(super) fn program(&self, id: [u8; 16]) -> Result<Arc<Definition>> {
         let mut programs = self.programs.lock().map_err(|_| "Instrument program cache unavailable")?;
         if let Some(nodes) = programs.get(&id) {
             return Ok(nodes.clone());
         }
-        let nodes: Arc<[Node]> = program::parse(&self.read(&id)?)?.into();
-        programs.insert(id, nodes.clone());
-        Ok(nodes)
+        let definition = Arc::new(program::parse(&self.read(&id)?)?);
+        programs.insert(id, definition.clone());
+        Ok(definition)
     }
 
     pub fn read(&self, id: &[u8; 16]) -> Result<Vec<u8>> {

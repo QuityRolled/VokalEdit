@@ -8,8 +8,8 @@ pub(super) enum Protocol {
 
 impl Protocol {
     pub fn from_main(archive: &Archive) -> Result<Self> {
-        let nodes = archive.program(id(PROGRAMS[4]))?;
-        let width = nodes.iter().find(|node| node.tag == 200)
+        let definition = archive.program(id(PROGRAMS[4]))?;
+        let width = definition.nodes.iter().find(|node| node.tag == 200)
             .and_then(|node| node.shape.last()).copied()
             .ok_or("Instrument pitch programme has no input 200")?;
         match width {
@@ -21,8 +21,8 @@ impl Protocol {
 
     pub fn explicit_vibrato(self) -> bool { self == Self::ExplicitVibrato }
     pub fn waveform(archive: &Archive) -> Result<Self> {
-        let nodes = archive.program(id(super::render::WAVE_PROGRAM))?;
-        let width = nodes.iter().find(|node| node.tag == 900)
+        let definition = archive.program(id(super::render::WAVE_PROGRAM))?;
+        let width = definition.nodes.iter().find(|node| node.tag == 900)
             .and_then(|node| node.shape.last()).copied()
             .ok_or("Instrument waveform programme has no input 900")?;
         match width {

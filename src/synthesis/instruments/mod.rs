@@ -4,6 +4,7 @@ mod native;
 mod runtime;
 mod mixing;
 mod render_cache;
+mod render_workers;
 mod performance;
 pub use performance::transpose as tuning_transposition;
 pub fn players(reference:&crate::model::GroupRef)->Result<usize,String> {
@@ -33,7 +34,14 @@ pub fn scan_directory(root: PathBuf, accept_any_v4_signature: bool) -> Result<Ca
 }
 
 pub fn preview(
+    entry: &Entry, notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
+) -> Result<Vec<f32>,String> {
+    preview_with_progress(entry, notes, settings, &mut |_| {})
+}
+
+pub fn preview_with_progress(
     entry: &Entry, mut notes: Vec<serde_json::Value>, settings: &InstrumentSettings,
+    on_audio: &mut impl FnMut(usize),
 ) -> Result<Vec<f32>,String> {
     let cancel: std::sync::Arc<std::sync::atomic::AtomicBool> = std::sync::Arc::default();
     let onsets:std::collections::BTreeSet<_>=notes.iter().filter_map(|n|n.get("start").and_then(serde_json::Value::as_i64)).collect();
@@ -70,6 +78,7 @@ pub fn preview(
                 pcm[start + i * 2 + 1] += sample * right;
             }
         }
+        if frames != 0 { on_audio(pcm.len() / 2); }
         Ok(())
     };
     loop {
@@ -121,6 +130,7 @@ pub struct Entry {
     pub artwork: Option<PathBuf>,
     #[serde(default)]
     pub explicit_vibrato: bool,
+    pub articulations: articulation::Vocabularies,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
