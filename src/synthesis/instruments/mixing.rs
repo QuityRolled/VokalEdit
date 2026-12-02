@@ -120,7 +120,12 @@ struct Work {
     hash: u64,
     cancel: Arc<AtomicBool>,
     rx: mpsc::Receiver<Result<(State, bool), String>>,
-    pcm: mpsc::Receiver<Vec<Arc<RenderedAudio>>>,
+    pcm: mpsc::Receiver<Vec<PublishedStem>>,
+}
+
+struct PublishedStem {
+    audio: Arc<RenderedAudio>,
+    pitch_signal: crate::synthesis::rendered::pitch_visibility::PitchSignal,
 }
 impl Drop for Work { fn drop(&mut self) { self.cancel.store(true, Ordering::Release); } }
 
@@ -158,20 +163,20 @@ impl Mixer {
         let mut changed=false;
         if let Some(job)=&self.job {
             let track=self.tracks.get_mut(&job.id).unwrap();
-            let push_stems = |track: &mut Track, chunk: Vec<Arc<RenderedAudio>>| {
+            let publish = |track: &mut Track, chunk: Vec<PublishedStem>| {
                 if let Some(first) = chunk.first()
                     && let Some(pending) = &mut track.pending
                 {
-                    pending.start = (first.end_seconds() * 48000.).round() as usize;
+                    pending.start = (first.audio.end_seconds() * 48000.).round() as usize;
                     pending.end = pending.end.max(pending.start);
                 }
-                for ((stem, signals), audio) in track.stems.iter_mut().zip(&mut track.pitch_signals).zip(chunk) {
-                    signals.push(crate::synthesis::rendered::pitch_visibility::PitchSignal::new(&audio));
-                    stem.push(audio);
+                for ((stem, signals), published) in track.stems.iter_mut().zip(&mut track.pitch_signals).zip(chunk) {
+                    signals.push(published.pitch_signal);
+                    stem.push(published.audio);
                 }
             };
             while let Ok(chunk) = job.pcm.try_recv() {
-                push_stems(track, chunk);
+                publish(track, chunk);
                 changed = true;
             }
             let result=match job.rx.try_recv() {
@@ -179,7 +184,7 @@ impl Mixer {
             };
             if let Some(result)=result {
                 while let Ok(chunk) = job.pcm.try_recv() {
-                    push_stems(track, chunk);
+                    publish(track, chunk);
                 }
                 if track.spec.hash==job.hash {
                     match result {
@@ -238,10 +243,12 @@ impl Mixer {
                             if stems.first().is_some_and(|s| !s.is_empty()) {
                                 let mut rendered = Vec::with_capacity(stems.len());
                                 for samples in stems {
-                                    rendered.push(Arc::new(
+                                    let audio = Arc::new(
                                         RenderedAudio::new(48000, position.max(0) as f64 / 48000., ChannelLayout::Mono, samples)
                                             .map_err(|e| e.to_string())?,
-                                    ));
+                                    );
+                                    let pitch_signal = crate::synthesis::rendered::pitch_visibility::PitchSignal::new(&audio);
+                                    rendered.push(PublishedStem { audio, pitch_signal });
                                 }
                                 pcm_tx.send(rendered).map_err(|_| "Instrument mix cancelled")?;
                                 wake.request_repaint();

@@ -122,7 +122,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.editor.project.time,
         app.view.step(),
     );
-    let mut groups = scene::snapshot(app);
+    let mut groups = scene::snapshot(app, ui.ctx());
     let scene_key = (app.editor.revision, app.editor.track, app.editor.reference);
     if !app.editor.current_track().is_instrumental()
         && app.group_gesture.is_none()
@@ -141,7 +141,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         || app.gesture.is_some()
         || scene_key != (app.editor.revision, app.editor.track, app.editor.reference)
     {
-        groups = scene::snapshot(app);
+        groups = scene::snapshot(app, ui.ctx());
     }
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);

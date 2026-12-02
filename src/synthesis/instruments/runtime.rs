@@ -101,6 +101,7 @@ pub struct Instruments {
     requests: BTreeMap<u64, Request>,
     scan: Option<Scan>,
     scan_started: bool,
+    sync_needed: bool,
     jobs: BTreeMap<u64, Job>,
     pub pending: BTreeMap<u64, std::ops::Range<usize>>,
     cache: super::render_cache::RenderCache,
@@ -204,6 +205,7 @@ impl Instruments {
         self.requests.contains_key(&id) || self.jobs.contains_key(&id) || self.mixer.reference_busy(id)
     }
     pub fn reset(&mut self) {
+        self.sync_needed = true;
         self.jobs.clear();
         self.requests.clear();
         self.hashes.clear();
@@ -214,6 +216,7 @@ impl Instruments {
         self.mixer.clear();
     }
     pub fn retry_errors(&mut self) {
+        self.sync_needed = true;
         for id in self.errors.keys() {
             self.hashes.remove(id);
         }
@@ -259,6 +262,7 @@ impl Instruments {
             _ => None,
         }) {
             self.scan = None;
+            self.sync_needed = true;
             match result {
                 Ok(c) => self.catalog = c,
                 Err(e) => self.scan_error = Some(e),
@@ -662,5 +666,10 @@ impl Instruments {
                 accept_any_v4_signature: self.settings.accept_any_v4_signature});
         }
         self.mixer.sync(specifications,&self.outputs);
+        self.sync_needed = false;
+    }
+
+    pub fn needs_sync(&self) -> bool {
+        self.sync_needed
     }
 }

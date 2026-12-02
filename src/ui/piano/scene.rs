@@ -10,12 +10,32 @@ use crate::{
     },
 };
 use eframe::egui::*;
+use std::{collections::BTreeMap, sync::Arc};
 
 pub struct SceneGroup {
     pub reference: GroupRef,
     pub notes: Vec<Note>,
+    issues: BTreeMap<u64, String>,
 }
-pub fn snapshot(app: &App) -> Vec<SceneGroup> {
+
+#[derive(Clone)]
+struct CachedScene {
+    revision: u64,
+    track: u64,
+    reference: Option<u64>,
+    groups: Arc<Vec<SceneGroup>>,
+}
+
+pub fn snapshot(app: &App, ctx: &Context) -> Arc<Vec<SceneGroup>> {
+    let id = Id::new("piano-scene-snapshot");
+    if !app.editor.is_editing()
+        && let Some(cached) = ctx.data(|data| data.get_temp::<CachedScene>(id))
+        && cached.revision == app.editor.revision
+        && cached.track == app.editor.track
+        && cached.reference == app.editor.reference
+    {
+        return cached.groups;
+    }
     let mut groups: Vec<_> = app
         .editor
         .current_track()
@@ -24,10 +44,22 @@ pub fn snapshot(app: &App) -> Vec<SceneGroup> {
             app.editor.project.group(&r.group_id).map(|g| SceneGroup {
                 reference: r.clone(),
                 notes: g.notes.clone(),
+                issues: crate::synthesis::plan::note_issues::timeline(g.notes.iter().map(|note|
+                    (note.id, note.onset, note.duration,
+                        note.pitch.saturating_add(r.pitch_offset), note.muted()))),
             })
         })
         .collect();
     groups.sort_by_key(|g| app.editor.reference == Some(g.reference.id));
+    let groups = Arc::new(groups);
+    if !app.editor.is_editing() {
+        ctx.data_mut(|data| data.insert_temp(id, CachedScene {
+            revision: app.editor.revision,
+            track: app.editor.track,
+            reference: app.editor.reference,
+            groups: groups.clone(),
+        }));
+    }
     groups
 }
 pub fn hit_note(
@@ -59,8 +91,6 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
     let drawing_pitch = app.piano_tool.is_pitch();
     for g in groups {
         let active = app.editor.reference == Some(g.reference.id);
-        let issues=crate::synthesis::plan::note_issues::timeline(g.notes.iter().map(|n|
-            (n.id,n.onset,n.duration,n.pitch.saturating_add(g.reference.pitch_offset),n.muted())));
         let painter = ui.painter().with_clip_rect(
             clip_rect(&g.reference, canvas, &app.view.piano).intersect(ui.clip_rect()),
         );
@@ -85,7 +115,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 app,
             );
             let selected = active && !drawing_pitch && app.editor.selected.contains(&note.id);
-            let invalid=issues.contains_key(&note.id)||super::phonemes::error(app,&g.reference,note).is_some();
+            let invalid=g.issues.contains_key(&note.id)||super::phonemes::error(app,&g.reference,note).is_some();
             let color = if note.muted() || invalid {
                 MUTED().gamma_multiply(0.4)
             } else if selected {

@@ -135,7 +135,9 @@ impl Runtime {
         {
             if self.instruments_changed {
                 self.instruments_changed=false;
-                self.instruments.sync(project,self.library.settings.instruments.clone(),self.library.settings.experiments.zero_gru_weights,&self.repaint);
+                if self.instruments.needs_sync() {
+                    self.instruments.sync(project,self.library.settings.instruments.clone(),self.library.settings.experiments.zero_gru_weights,&self.repaint);
+                }
                 self.prepare_recordings(project);
                 self.refresh_playback();
             }
