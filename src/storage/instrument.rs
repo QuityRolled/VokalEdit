@@ -1,90 +1,62 @@
 use crate::model::*;
-use serde_json::{Value, json};
+use serde_json::Value;
 
-pub(super) const VERSION: i32 = 204;
+mod normalize;
+mod write;
+pub(super) use write::encode;
 
-fn takes(value: &mut Value) {
-    if let Some(rows) = value
-        .get_mut("takes")
-        .and_then(|v| v.get_mut("takes"))
-        .and_then(Value::as_array_mut)
-    {
-        for row in rows {
-            if let Some(row) = row.as_object_mut() {
-                row.entry("seedDuration").or_insert(json!(0));
-            }
-        }
-    }
-}
+pub(super) const VERSION: i32 = 200;
+// The official Instrument X sample project (Der Musikant) uses version 200.
+const MIN_VERSION: i64 = 200;
+const MAX_VERSION: i64 = 204;
 
 pub(super) fn decode(bytes: &[u8]) -> Result<Project, String> {
     let mut value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-    if !value.get("version").and_then(Value::as_i64).is_some_and(|version| (201..=i64::from(VERSION)).contains(&version)) {
+    if !value
+        .get("version")
+        .and_then(Value::as_i64)
+        .is_some_and(|version| (MIN_VERSION..=MAX_VERSION).contains(&version))
+    {
         return Err("Unsupported Instrument X project version".into());
     }
-    fn group(value: &mut Value) {
-        if let Some(notes) = value.get_mut("notes").and_then(Value::as_array_mut) {
-            for note in notes {
-                if let Some(note) = note.as_object_mut() {
-                    note.entry("lyrics").or_insert(json!(""));
-                    if let Some(takes) = note
-                        .get_mut("takes")
-                        .and_then(|v| v.get_mut("takes"))
-                        .and_then(Value::as_array_mut)
-                    {
-                        for take in takes {
-                            if let Some(take) = take.as_object_mut() {
-                                take.entry("seedDuration").or_insert(json!(0));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Some(groups) = value.get_mut("library").and_then(Value::as_array_mut) {
-        for item in groups {
-            group(item);
-        }
-    }
-    if let Some(tracks) = value.get_mut("tracks").and_then(Value::as_array_mut) {
-        for track in tracks {
-            if let Some(reference) = track.get_mut("mainRef") {
-                takes(reference);
-            }
-            if let Some(references) = track.get_mut("groups").and_then(Value::as_array_mut) {
-                for reference in references {
-                    takes(reference);
-                }
-            }
-            if let Some(main) = track.get_mut("mainGroup") {
-                group(main);
-            }
-            if track
-                .pointer("/mainRef/database/backendType")
-                .and_then(Value::as_str)
-                == Some("W")
-            {
-                track.as_object_mut().unwrap().insert("rynthvInstrument".into(),json!({"selection":null,"ambientSeed":0}));
-            }
-        }
-    }
-    serde_json::from_value(value).map_err(|e| format!("Instrument X project: {e}"))
-}
-
-pub(super) fn prepare_save(project: &mut Project) {
+    normalize::project(&mut value);
+    let mut project: Project =
+        serde_json::from_value(value).map_err(|error| format!("Instrument X project: {error}"))?;
     for track in &mut project.tracks {
-        let Some(instrument) = track.instrument.take() else {
+        if track
+            .main_ref
+            .extra
+            .get("isInstrumental")
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            track.instrument = None;
             continue;
-        };
-        let database = &mut track.main_ref.database;
-        if !database.is_object() {
-            *database = json!({});
         }
-        database["backendType"] = json!("W");
-        if let Some(selection) = instrument.selection {
-            database["id"] = json!(selection.database_id);
-            database["version"] = json!(selection.revision);
+        // All note tracks in IXP are instruments, including unassigned tracks.
+        let instrument = track
+            .instrument
+            .get_or_insert_with(InstrumentTrack::default);
+        if instrument.selection.is_none()
+            && let Some(id) = track
+                .main_ref
+                .database
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+        {
+            let revision = track
+                .main_ref
+                .database
+                .get("version")
+                .and_then(Value::as_str)
+                .ok_or("Instrument X instrument revision is missing")?
+                .parse()?;
+            instrument.selection = Some(InstrumentSelection {
+                database_id: id.to_owned(),
+                revision,
+            });
         }
     }
+    Ok(project)
 }

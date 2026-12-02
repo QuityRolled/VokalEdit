@@ -174,11 +174,10 @@ pub fn save(path: &Path, project: &Project) -> Result<(), String> {
     {
         group.notes.sort_by_key(|n| n.onset);
     }
-    if format == ProjectFormat::Ixp {
-        instrument::prepare_save(&mut ordered);
-    }
     let bytes = if matches!(format, ProjectFormat::Tlp | ProjectFormat::Tlpx) {
         tunelab::encode(&ordered, format == ProjectFormat::Tlpx)?
+    } else if format == ProjectFormat::Ixp {
+        instrument::encode(&ordered)?
     } else {
         serde_json::to_vec_pretty(&ordered).map_err(|e| e.to_string())?
     };

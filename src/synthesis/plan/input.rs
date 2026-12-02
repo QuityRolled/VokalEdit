@@ -4,6 +4,7 @@ use crate::model::{
 };
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
+mod vocal;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoteInput {
@@ -29,8 +30,8 @@ impl From<&Note> for NoteInput {
             lyrics: note.lyrics.clone(),
             phonemes: note.phonemes.clone(),
             musical_type: note.musical_type.clone(),
-            attributes: synthesis_extensions(&note.attributes),
-            extensions: synthesis_extensions(&note.extra),
+            attributes: vocal::attributes(&note.attributes),
+            extensions: vocal::extensions(&note.extra),
         }
     }
 }
@@ -314,6 +315,9 @@ fn group_extensions(extra: &Extra) -> Extra {
 
 fn reference_extensions(extra: &Extra) -> Extra {
     let mut options = synthesis_extensions(extra);
+    if let Some(voice) = options.get_mut("voice").and_then(Value::as_object_mut) {
+        voice.remove("performanceDirection");
+    }
     options.remove("timestampLMR");
     options.remove("timestampLRSR");
 
