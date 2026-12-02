@@ -63,6 +63,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         0.0
     } else if app.view_pan.is_active() {
         pan.y
+    } else if ui.is_enabled()
+        && ui.rect_contains_pointer(Rect::from_min_max(
+            pos2(all.left(), canvas.top()),
+            pos2(canvas.left(), canvas.bottom()),
+        ))
+    {
+        wheel_delta(ui, canvas.height()).y
     } else {
         scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0)
     };
