@@ -1,3 +1,6 @@
+mod category;
+pub use category::{Category, dialogs, search_products};
+
 use super::{
     child,
     icons::{Icon, IconButton},
@@ -78,7 +81,6 @@ pub fn dialog<T>(
 pub fn header(
     ui: &mut Ui,
     rect: Rect,
-    category: &str,
     close_label: &'static str,
     settings: impl FnOnce(&mut Ui),
 ) -> bool {
@@ -93,16 +95,18 @@ pub fn header(
         if rect.width() >= 420. {
             let (logo, _) = ui.allocate_exact_size(Vec2::splat(27.), Sense::hover());
             Icon::Brand.paint(ui, logo, Color32::WHITE);
+            ui.label(
+                RichText::new("RynthV")
+                    .font(section_title_font())
+                    .size(18.)
+                    .color(INK),
+            );
         }
         ui.label(
-            RichText::new("RynthV")
-                .font(section_title_font())
-                .size(18.)
-                .color(INK),
+            RichText::new(crate::i18n::t("Product Manager"))
+                .size(13.)
+                .color(MUTED()),
         );
-        if rect.width() >= 800. {
-            ui.label(RichText::new(category).size(13.).color(MUTED()));
-        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             close = ui
                 .add(
@@ -194,7 +198,7 @@ pub fn toolbar_style(ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = 36.;
     ui.visuals_mut().widgets.inactive.bg_fill = CARD;
     ui.visuals_mut().widgets.inactive.weak_bg_fill = CARD;
-    ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(12);
+    crate::ui::theme::set_widget_corner_radius(ui, 12);
 }
 pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
     let reverse=ui.layout().main_dir()==Direction::RightToLeft;

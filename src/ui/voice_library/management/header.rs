@@ -4,8 +4,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, rect: Rect) -> bool {
     resource_manager::header(
         ui,
         rect,
-        crate::i18n::t("歌声"),
-        crate::i18n::t("关闭歌声管理"),
+        crate::i18n::t("Close Product Manager"),
         |ui| super::super::paths::settings(app, ui),
     )
 }

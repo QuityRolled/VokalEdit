@@ -22,7 +22,7 @@ mod phoneme_candidates;
 mod phoneme_alphabet;
 pub mod prompt;
 pub mod presets;
-mod resource_manager;
+pub mod resource_manager;
 mod resource_picker;
 pub mod rename;
 mod rendering_hint;

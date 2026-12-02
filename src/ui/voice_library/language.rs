@@ -61,7 +61,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.spacing_mut().button_padding = vec2(8.0, 5.0);
         ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
-        ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
+        crate::ui::theme::set_widget_corner_radius(ui, 4);
         crate::ui::theme::dropdown("voice-language")
             .width(ui.available_width())
             .selected_text(selected_label)

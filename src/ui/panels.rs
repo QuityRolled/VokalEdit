@@ -47,7 +47,7 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.spacing_mut().interact_size.y = 28.0;
-            ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
+            crate::ui::theme::set_widget_corner_radius(ui, 4);
             if app.editor.current_track().is_instrumental()
                 && matches!(column, Column::Note | Column::Voice | Column::Dictionary)
             {

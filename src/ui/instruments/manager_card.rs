@@ -52,7 +52,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                     MUTED(),
                 );
             meta.spacing_mut().interact_size.y = 22.;
-            meta.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(10);
+            crate::ui::theme::set_widget_corner_radius(&mut meta, 10);
             meta.visuals_mut().widgets.inactive.bg_fill = BUTTON();
             meta.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON();
             let mut revision = entry.selection.revision;

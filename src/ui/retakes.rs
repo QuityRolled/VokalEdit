@@ -16,7 +16,7 @@ pub fn label(id: u32) -> String {
     if id == 0 {
         crate::i18n::t("默认采样").into()
     } else {
-        crate::lformat!("重录采样 {id}")
+        crate::lformat!("Take {id}")
     }
 }
 

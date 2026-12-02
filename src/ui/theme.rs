@@ -76,6 +76,20 @@ pub fn section_title_font() -> FontId {
     FontId::new(12.0, FontFamily::Name("SectionTitle".into()))
 }
 
+/// Keep widget geometry identical while hovering, pressing, opening or disabling it.
+pub fn set_widget_corner_radius(ui: &mut Ui, radius: u8) {
+    let widgets = &mut ui.visuals_mut().widgets;
+    for state in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.corner_radius = CornerRadius::same(radius);
+    }
+}
+
 /// The app's combo box. Its options are drawn without a frame until highlighted, so the
 /// theme's fractional border on that frame would nudge their text; the popup drops it.
 pub fn dropdown(id_salt: impl AsIdSalt) -> ComboBox {

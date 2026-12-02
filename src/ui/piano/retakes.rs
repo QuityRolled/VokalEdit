@@ -8,6 +8,7 @@ use crate::{
         icons::Icon,
         retakes::{self, Target},
         theme::CANVAS,
+        timeline::x_at,
         track_color::TrackColors,
     },
 };
@@ -37,23 +38,29 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGrou
             ) else {
                 continue;
             };
-            let text = if takes.active_take_id == 0 {
+            let Some((start, end)) = group.reference.note_range(note) else {
+                continue;
+            };
+            let left = x_at(canvas, &app.view.piano, crate::model::beats(start));
+            let right = x_at(canvas, &app.view.piano, crate::model::beats(end));
+            let width = (right - left).max(0.0);
+            // SV2 b70930: reserve up to 24 px for the icon; show the number
+            // with 7–30 px left, the full label with 31+, and no text below 7.
+            let icon_width = width.min(24.0);
+            let text_width = width - icon_width;
+            let text = if takes.active_take_id == 0 || text_width < 7.0 {
                 String::new()
+            } else if text_width < 31.0 {
+                takes.active_take_id.to_string()
             } else {
                 retakes::label(takes.active_take_id)
             };
             let galley =
                 ui.painter()
                     .layout_no_wrap(text, FontId::proportional(10.5), Color32::PLACEHOLDER);
-            let width = if galley.is_empty() {
-                22.0
-            } else {
-                galley.size().x + 27.0
-            };
-            let rect =
-                Rect::from_min_size(note_rect.left_bottom() + vec2(0.0, 4.0), vec2(width, 20.0));
+            let rect = Rect::from_min_size(pos2(left, note_rect.bottom() + 4.0), vec2(width, 20.0));
             let clipped = rect.intersect(canvas).intersect(ui.clip_rect());
-            if clipped.width() < 16.0 || clipped.height() < 16.0 {
+            if !clipped.is_positive() {
                 continue;
             }
             let response = ui.interact(
@@ -75,11 +82,15 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGrou
             child.set_clip_rect(clipped);
             Icon::Retake.paint(
                 &child,
-                Rect::from_center_size(rect.left_center() + vec2(10.0, 0.0), Vec2::splat(14.0)),
+                Rect::from_center_size(
+                    rect.left_center() + vec2(icon_width * 0.5, 1.0),
+                    Vec2::splat(13.0),
+                ),
                 color,
             );
-            painter.galley(
-                rect.left_center() + vec2(22.0, -galley.size().y * 0.5),
+            let text_rect = Rect::from_min_max(pos2(left + icon_width, rect.top()), rect.max);
+            painter.with_clip_rect(clipped.intersect(text_rect)).galley(
+                rect.left_center() + vec2(icon_width, -galley.size().y * 0.5),
                 galley,
                 color,
             );

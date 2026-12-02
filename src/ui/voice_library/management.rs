@@ -40,8 +40,6 @@ pub fn dialogs(app: &mut App, ctx: &Context) {
         }
         show(app, ctx, &mut state);
         ctx.data_mut(|data| data.insert_temp(id, state));
-    } else {
-        ctx.data_mut(|data| data.remove::<State>(id));
     }
     super::style_presets::dialog(app, ctx);
 }

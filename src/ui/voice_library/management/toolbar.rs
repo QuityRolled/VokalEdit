@@ -1,31 +1,30 @@
-use super::{super::language_name, CARD, INK, State};
+use super::{super::language_name, INK, State};
 use crate::app::App;
+use crate::ui::resource_manager::{self, Category};
 use eframe::egui::*;
 use std::collections::BTreeSet;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui, state: &mut State) {
-    ui.spacing_mut().interact_size.y = 36.0;
-    ui.visuals_mut().widgets.inactive.bg_fill = CARD;
-    ui.visuals_mut().widgets.inactive.weak_bg_fill = CARD;
-    ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(12);
+    resource_manager::toolbar_style(ui);
     let wide = ui.available_width() >= 670.0;
     if wide {
         ui.horizontal(|ui| {
-            search(ui, &mut state.query, 230.0);
+            resource_manager::search_products(
+                app, ui, &mut state.query, 350.0, Category::Voices,
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 actions(app, ui, state)
             });
         });
     } else {
-        search(ui, &mut state.query, ui.available_width());
+        resource_manager::search_products(
+            app, ui, &mut state.query, ui.available_width(), Category::Voices,
+        );
         ui.add_space(10.0);
         ui.horizontal_wrapped(|ui| actions(app, ui, state));
     }
 }
 
-fn search(ui: &mut Ui, query: &mut String, width: f32) {
-    crate::ui::resource_manager::search(ui, query, width, crate::i18n::t("搜索歌声"));
-}
 fn filters(app: &App, ui: &mut Ui, state: &mut State) {
     let count = usize::from(!state.language.is_empty()) + usize::from(!state.vendor.is_empty());
     let filter = ui.add(

@@ -19,7 +19,6 @@ pub(super) struct State {
 pub fn dialog(app: &mut App, ctx: &Context) {
     let id = Id::new("instrument-manager-state");
     if !app.instrument_manager {
-        ctx.data_mut(|d| d.remove::<State>(id));
         return;
     }
     app.synthesis.instruments.ensure_scan(ctx);
@@ -34,8 +33,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
             resource_manager::header(
                 ui,
                 rect,
-                crate::i18n::t("Instrument"),
-                crate::i18n::t("Close"),
+                crate::i18n::t("Close Product Manager"),
                 |ui| super::settings::show(app, ui),
             )
         },
@@ -51,22 +49,24 @@ fn toolbar(app: &mut App, ui: &mut Ui, state: &mut State) {
     let wide = ui.available_width() >= 670.;
     if wide {
         ui.horizontal(|ui| {
-            resource_manager::search(
+            resource_manager::search_products(
+                app,
                 ui,
                 &mut state.query,
-                230.,
-                crate::i18n::t("Search Instruments"),
+                350.,
+                resource_manager::Category::Instruments,
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 actions(app, ui, state)
             });
         });
     } else {
-        resource_manager::search(
+        resource_manager::search_products(
+            app,
             ui,
             &mut state.query,
             ui.available_width(),
-            crate::i18n::t("Search Instruments"),
+            resource_manager::Category::Instruments,
         );
         ui.add_space(10.);
         ui.horizontal_wrapped(|ui| actions(app, ui, state));

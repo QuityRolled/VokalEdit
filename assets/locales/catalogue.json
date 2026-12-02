@@ -1671,7 +1671,8 @@
     "Like Take": "Like Take",
     "Unlike Take": "Unlike Take",
     "VOICE_FOLDERS": "Voice Folders",
-    "DEFAULT_FOLDER": "(Default)"
+    "DEFAULT_FOLDER": "(Default)",
+    "Take {id}": "Take {}"
   },
   "locales": {
     "de-de": {
@@ -3280,7 +3281,13 @@
       "Theme file is too large.": "Designdatei ist zu groß.",
       "Not a valid RynthV theme file.": "Keine gültige RynthV-Designdatei.",
       "Unsupported theme file version {}.": "Nicht unterstützte Designdatei-Version {}.",
-      "Saved theme “{}” without a thumbnail.": "Design „{}“ ohne Vorschau gespeichert."
+      "Saved theme “{}” without a thumbnail.": "Design „{}“ ohne Vorschau gespeichert.",
+      "Take {}": "Take {0}",
+      "Experimental": "Experimentell",
+      "Product Manager": "Produktmanager",
+      "Voices": "Stimmen",
+      "Instruments": "Instrumente",
+      "Close Product Manager": "Produktmanager schließen"
     },
     "es-la": {
       "DNNI v4 signatures": "Firmas DNNI v4",
@@ -4888,7 +4895,13 @@
       "Theme file is too large.": "El archivo de tema es demasiado grande.",
       "Not a valid RynthV theme file.": "No es un archivo de tema de RynthV válido.",
       "Unsupported theme file version {}.": "Versión de archivo de tema no compatible: {}.",
-      "Saved theme “{}” without a thumbnail.": "Tema «{}» guardado sin miniatura."
+      "Saved theme “{}” without a thumbnail.": "Tema «{}» guardado sin miniatura.",
+      "Take {}": "Toma {0}",
+      "Experimental": "Experimental",
+      "Product Manager": "Gestor de productos",
+      "Voices": "Voces",
+      "Instruments": "Instrumentos",
+      "Close Product Manager": "Cerrar gestor de productos"
     },
     "fr-fr": {
       "DNNI v4 signatures": "Signatures DNNI v4",
@@ -6496,7 +6509,13 @@
       "Theme file is too large.": "Le fichier de thème est trop volumineux.",
       "Not a valid RynthV theme file.": "Ce n’est pas un fichier de thème RynthV valide.",
       "Unsupported theme file version {}.": "Version de fichier de thème non prise en charge : {}.",
-      "Saved theme “{}” without a thumbnail.": "Thème « {} » enregistré sans miniature."
+      "Saved theme “{}” without a thumbnail.": "Thème « {} » enregistré sans miniature.",
+      "Take {}": "Prise {0}",
+      "Experimental": "Expérimental",
+      "Product Manager": "Gestionnaire de produits",
+      "Voices": "Voix",
+      "Instruments": "Instruments",
+      "Close Product Manager": "Fermer le gestionnaire de produits"
     },
     "ja-jp": {
       "DNNI v4 signatures": "DNNI v4 署名",
@@ -8126,7 +8145,13 @@
       "Theme file is too large.": "テーマファイルが大きすぎます。",
       "Not a valid RynthV theme file.": "有効な RynthV テーマファイルではありません。",
       "Unsupported theme file version {}.": "サポートされていないテーマファイルのバージョン {} です。",
-      "Saved theme “{}” without a thumbnail.": "テーマ「{}」をサムネイルなしで保存しました。"
+      "Saved theme “{}” without a thumbnail.": "テーマ「{}」をサムネイルなしで保存しました。",
+      "Take {}": "テイク {0}",
+      "Experimental": "実験的機能",
+      "Product Manager": "製品マネージャー",
+      "Voices": "歌声",
+      "Instruments": "楽器",
+      "Close Product Manager": "製品マネージャーを閉じる"
     },
     "ko-kr": {
       "DNNI v4 signatures": "DNNI v4 서명",
@@ -9734,7 +9759,13 @@
       "Theme file is too large.": "테마 파일이 너무 큽니다.",
       "Not a valid RynthV theme file.": "유효한 RynthV 테마 파일이 아닙니다.",
       "Unsupported theme file version {}.": "지원되지 않는 테마 파일 버전 {}입니다.",
-      "Saved theme “{}” without a thumbnail.": "테마 '{}'을(를) 미리보기 없이 저장했습니다."
+      "Saved theme “{}” without a thumbnail.": "테마 '{}'을(를) 미리보기 없이 저장했습니다.",
+      "Take {}": "테이크 {0}",
+      "Experimental": "실험적 기능",
+      "Product Manager": "제품 관리자",
+      "Voices": "음성",
+      "Instruments": "악기",
+      "Close Product Manager": "제품 관리자 닫기"
     },
     "pt-br": {
       "DNNI v4 signatures": "Assinaturas DNNI v4",
@@ -11342,7 +11373,13 @@
       "Theme file is too large.": "O arquivo de tema é grande demais.",
       "Not a valid RynthV theme file.": "Não é um arquivo de tema do RynthV válido.",
       "Unsupported theme file version {}.": "Versão de arquivo de tema não suportada: {}.",
-      "Saved theme “{}” without a thumbnail.": "Tema “{}” salvo sem miniatura."
+      "Saved theme “{}” without a thumbnail.": "Tema “{}” salvo sem miniatura.",
+      "Take {}": "Tomada {0}",
+      "Experimental": "Experimental",
+      "Product Manager": "Gerenciador de produtos",
+      "Voices": "Vozes",
+      "Instruments": "Instrumentos",
+      "Close Product Manager": "Fechar gerenciador de produtos"
     },
     "ru-ru": {
       "DNNI v4 signatures": "Подписи DNNI v4",
@@ -12950,7 +12987,13 @@
       "Theme file is too large.": "Файл темы слишком большой.",
       "Not a valid RynthV theme file.": "Это не файл темы RynthV.",
       "Unsupported theme file version {}.": "Неподдерживаемая версия файла темы: {}.",
-      "Saved theme “{}” without a thumbnail.": "Тема «{}» сохранена без миниатюры."
+      "Saved theme “{}” without a thumbnail.": "Тема «{}» сохранена без миниатюры.",
+      "Take {}": "Дубль {0}",
+      "Experimental": "Экспериментальные",
+      "Product Manager": "Менеджер продуктов",
+      "Voices": "Голоса",
+      "Instruments": "Инструменты",
+      "Close Product Manager": "Закрыть менеджер продуктов"
     },
     "vi-vn": {
       "DNNI v4 signatures": "Chữ ký DNNI v4",
@@ -14558,7 +14601,13 @@
       "Theme file is too large.": "Tệp giao diện quá lớn.",
       "Not a valid RynthV theme file.": "Không phải tệp giao diện RynthV hợp lệ.",
       "Unsupported theme file version {}.": "Phiên bản tệp giao diện {} không được hỗ trợ.",
-      "Saved theme “{}” without a thumbnail.": "Đã lưu giao diện “{}” không có hình thu nhỏ."
+      "Saved theme “{}” without a thumbnail.": "Đã lưu giao diện “{}” không có hình thu nhỏ.",
+      "Take {}": "Bản thu {0}",
+      "Experimental": "Thử nghiệm",
+      "Product Manager": "Trình quản lý sản phẩm",
+      "Voices": "Giọng hát",
+      "Instruments": "Nhạc cụ",
+      "Close Product Manager": "Đóng trình quản lý sản phẩm"
     },
     "zh-cn": {
       " · overlapping notes split into {} parts": " · 重叠音符拆出 {0} 条声部",
@@ -16188,7 +16237,13 @@
       "Theme file is too large.": "主题文件过大。",
       "Not a valid RynthV theme file.": "不是有效的 RynthV 主题文件。",
       "Unsupported theme file version {}.": "不支持的主题文件版本 {}。",
-      "Saved theme “{}” without a thumbnail.": "已保存主题“{}”，但没有缩略图。"
+      "Saved theme “{}” without a thumbnail.": "已保存主题“{}”，但没有缩略图。",
+      "Take {}": "采样 {0}",
+      "Experimental": "实验功能",
+      "Product Manager": "产品管理器",
+      "Voices": "歌声",
+      "Instruments": "乐器",
+      "Close Product Manager": "关闭产品管理器"
     },
     "zh-tw": {
       " · overlapping notes split into {} parts": " · 重疊音符拆出 {0} 條聲部",
@@ -17818,7 +17873,13 @@
       "Theme file is too large.": "主題檔案過大。",
       "Not a valid RynthV theme file.": "不是有效的 RynthV 主題檔案。",
       "Unsupported theme file version {}.": "不支援的主題檔案版本 {}。",
-      "Saved theme “{}” without a thumbnail.": "已儲存主題「{}」，但沒有縮圖。"
+      "Saved theme “{}” without a thumbnail.": "已儲存主題「{}」，但沒有縮圖。",
+      "Take {}": "採樣 {0}",
+      "Experimental": "實驗功能",
+      "Product Manager": "產品管理員",
+      "Voices": "歌聲",
+      "Instruments": "樂器",
+      "Close Product Manager": "關閉產品管理員"
     },
     "en-us": {
       " · overlapping notes split into {} parts": " · overlapping notes split into {0} parts",
@@ -19446,7 +19507,13 @@
       "Theme file is too large.": "Theme file is too large.",
       "Not a valid RynthV theme file.": "Not a valid RynthV theme file.",
       "Unsupported theme file version {}.": "Unsupported theme file version {}.",
-      "Saved theme “{}” without a thumbnail.": "Saved theme “{}” without a thumbnail."
+      "Saved theme “{}” without a thumbnail.": "Saved theme “{}” without a thumbnail.",
+      "Take {}": "Take {0}",
+      "Experimental": "Experimental",
+      "Product Manager": "Product Manager",
+      "Voices": "Voices",
+      "Instruments": "Instruments",
+      "Close Product Manager": "Close Product Manager"
     }
   }
 }

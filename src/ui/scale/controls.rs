@@ -17,7 +17,7 @@ pub fn panel(app: &mut App, ui: &mut Ui) {
     ui.push_id("voice-scale", |ui| {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
-        ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
+        crate::ui::theme::set_widget_corner_radius(ui, 4);
         controls(app, ui, true);
     });
 }

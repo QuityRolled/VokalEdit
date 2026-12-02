@@ -66,7 +66,7 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         ui.scope(|ui| {
             ui.spacing_mut().interact_size.y=28.0;
             ui.visuals_mut().widgets.inactive.bg_fill=BORDER();
-            ui.visuals_mut().widgets.inactive.corner_radius=CornerRadius::same(4);
+            crate::ui::theme::set_widget_corner_radius(ui, 4);
             crate::ui::theme::dropdown("voice-preset")
                 .width(ui.available_width()).selected_text(label)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui| {

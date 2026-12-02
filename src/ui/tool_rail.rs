@@ -45,7 +45,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Stroke::new(1.0, EDGE()),
     );
     content.add_space(5.0);
-    if content.add(button(Icon::Cloud, crate::i18n::t(if instrument{"Manage Instruments"}else{"管理歌声"}))).clicked() {
+    if content.add(button(Icon::Cloud, crate::i18n::t("Product Manager"))).clicked() {
         if instrument{app.instrument_manager=true;}else{app.voice_manager = true;}
     }
     if content.add(button(Icon::Settings, crate::i18n::t("设置"))).clicked() {

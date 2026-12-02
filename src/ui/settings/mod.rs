@@ -43,8 +43,8 @@ impl Page {
         Self::Recording,
         Self::Rendering,
         Self::Shortcuts,
-        Self::Experiments,
         Self::Resources,
+        Self::Experiments,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -55,7 +55,7 @@ impl Page {
             Self::Editing => crate::i18n::t("编辑器"),
             Self::Recording => crate::i18n::t("录制"),
             Self::Rendering => crate::i18n::t("Rendering"),
-            Self::Experiments => crate::i18n::t("实验功能"),
+            Self::Experiments => crate::i18n::t("Experimental"),
             Self::Shortcuts => crate::i18n::t("快捷键"),
         }
     }
@@ -132,7 +132,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             content.spacing_mut().interact_size.y = 30.0;
             content.visuals_mut().widgets.inactive.bg_fill = BUTTON_HOVER();
             content.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON_HOVER();
-            content.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
+            crate::ui::theme::set_widget_corner_radius(&mut content, 4);
             ScrollArea::vertical()
                 .id_salt(("settings-page-scroll", page))
                 .show(&mut content, |ui| {

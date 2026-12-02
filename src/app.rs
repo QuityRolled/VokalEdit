@@ -478,8 +478,7 @@ impl App {
         if self.settings {
             ui::settings::show(self, ctx);
         }
-        ui::voice_library::dialogs(self, ctx);
-        ui::instruments::dialog(self,ctx);
+        ui::resource_manager::dialogs(self, ctx);
         ui::instruments::mixer_dialog(self,ctx);
         ui::presets::dialog(self,ctx);
     }

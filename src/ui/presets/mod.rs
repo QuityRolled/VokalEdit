@@ -56,7 +56,7 @@ pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
         let mut action=None;
         ui.scope(|ui|{
             ui.spacing_mut().interact_size.y=28.;ui.visuals_mut().widgets.inactive.bg_fill=BORDER();
-            ui.visuals_mut().widgets.inactive.corner_radius=CornerRadius::same(4);
+            crate::ui::theme::set_widget_corner_radius(ui, 4);
             crate::ui::theme::dropdown(("control-preset",kind)).width(ui.available_width()).selected_text(text)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui|{
                 ui.set_min_width(ui.available_width().max(180.));
