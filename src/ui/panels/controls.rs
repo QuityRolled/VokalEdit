@@ -89,7 +89,7 @@ pub(crate) fn disabled_field(ui: &mut Ui, value: &str, dropdown: bool, reason: &
             text_rect.left_center(),
             Align2::LEFT_CENTER,
             value,
-            FontId::proportional(12.0),
+            TextStyle::Body.resolve(ui.style()),
             TEXT(),
         );
     if dropdown {

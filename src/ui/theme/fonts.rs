@@ -13,6 +13,13 @@ pub fn install(ctx: &Context) -> Result<(), String> {
     let mut fonts = FontDefinitions::default();
     let result = load(&mut fonts);
 
+    let mut settings = fonts.families[&FontFamily::Proportional].clone();
+    if fonts.font_data.contains_key("NativeNoto") {
+        settings.retain(|face| face != "NativeNoto");
+        settings.insert(0, "NativeNoto".into());
+    }
+    fonts.families.insert(FontFamily::Name("Settings".into()), settings);
+
     let mut heading = fonts.families[&FontFamily::Proportional].clone();
     if fonts.font_data.contains_key("ChineseBold") {
         heading.insert(0, "ChineseBold".into());

@@ -46,7 +46,7 @@ pub(super) fn show(
             rect.size(),
             TextEdit::singleline(&mut entry.text)
                 .id(input)
-                .font(FontId::proportional(12.))
+                .font(TextStyle::Body.resolve(ui.style()))
                 .horizontal_align(Align::RIGHT)
                 .vertical_align(Align::Center)
                 .margin(vec2(2., 0.))
@@ -85,7 +85,7 @@ pub(super) fn show(
                 rect.right_center(),
                 Align2::RIGHT_CENTER,
                 format!("{}{suffix}", format(value)),
-                FontId::proportional(12.),
+                TextStyle::Body.resolve(ui.style()),
                 MUTED(),
             );
         }

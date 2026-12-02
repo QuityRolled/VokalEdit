@@ -1,5 +1,6 @@
 pub mod appearance;
 mod audio;
+mod checkbox;
 mod pages;
 mod experiments;
 mod override_controls;
@@ -21,6 +22,10 @@ use crate::{
 use eframe::egui::*;
 pub use appearance::Appearance;
 pub use preferences::Preferences;
+
+fn settings_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("Settings".into()))
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 enum Page {
@@ -130,11 +135,10 @@ pub fn show(app: &mut App, ctx: &Context) {
                 rect.max - vec2(20.0, 18.0),
             );
             let mut content = child(ui, content_rect, ("settings-content", page));
-            content.style_mut().override_font_id = Some(FontId::proportional(15.0));
+            content.style_mut().text_styles.insert(TextStyle::Body, settings_font(13.0));
+            content.style_mut().text_styles.insert(TextStyle::Button, settings_font(13.0));
             content.spacing_mut().item_spacing.y = 8.0;
             content.spacing_mut().interact_size.y = 30.0;
-            content.spacing_mut().icon_width = 16.5;
-            content.spacing_mut().icon_width_inner = 11.5;
             content.visuals_mut().widgets.inactive.bg_fill = BUTTON_HOVER();
             content.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON_HOVER();
             crate::ui::theme::set_widget_corner_radius(&mut content, 4);
@@ -144,8 +148,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     ui.set_width(ui.available_width());
                     ui.label(
                         RichText::new(page.label())
-                            .font(section_title_font())
-                            .size(15.0),
+                            .font(settings_font(15.0)),
                     );
                     ui.add_space(18.0);
                     match page {
@@ -201,11 +204,7 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
         rect.left_center() + vec2(37.0, 0.0),
         Align2::LEFT_CENTER,
         page.label(),
-        if selected {
-            section_title_font()
-        } else {
-            FontId::proportional(12.0)
-        },
+        settings_font(13.0),
         TEXT(),
     );
     response.widget_info(|| {

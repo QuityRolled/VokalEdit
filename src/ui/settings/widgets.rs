@@ -59,7 +59,7 @@ pub(super) fn toggle(ui: &mut Ui, label: &str, value: &mut bool) {
 
 pub(super) fn toggle_hint(ui: &mut Ui, label: &str, hint: Option<&str>, value: &mut bool) {
     row_with_hint(ui, label, hint, |ui| {
-        let response = ui.checkbox(value, "");
+        let response = super::checkbox::show(ui, value);
         response.widget_info(|| {
             WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *value, label)
         });
@@ -76,7 +76,7 @@ pub(super) fn fixed(ui: &mut Ui, label: &str, value: &str, reason: &str) {
 pub(super) fn section(ui: &mut Ui, title: &str) {
     ui.add_space(10.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new(title).font(section_title_font()));
+        ui.label(RichText::new(title).font(super::settings_font(13.0)));
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
         ui.painter()
             .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, DIVIDER()));

@@ -172,7 +172,7 @@ impl<'a> Slider<'a> {
                 rect.min + vec2(0., 1.),
                 Align2::LEFT_TOP,
                 self.label,
-                FontId::proportional(12.),
+                TextStyle::Body.resolve(ui.style()),
                 MUTED(),
             );
         }
