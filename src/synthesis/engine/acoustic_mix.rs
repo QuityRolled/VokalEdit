@@ -82,7 +82,7 @@ fn target_timbre(voice:&PreparedVoice,primary:&super::AcousticRender,inherit_mod
         (value>0.0).then_some(crate::synthesis::stages::timbre::records::PhoneImpulse{value,position:f64::from(position)})
     }).collect::<Vec<_>>();
     let controls=(voice.family==crate::synthesis::voice::VoiceFamily::Sv2).then(||super::acoustics::conditioning::frame_controls_for(phrase,&primary.duration,&primary.pitch)).flatten();
-    let request=TimbreRequest { dds:None,mode_coefficients:coefficients.as_ref(),notes:&phrase.notes,phones:&primary.prepared.phones,midi_pitch:&pitch,note_modulation:&modulation,phone_impulses:(voice.family==crate::synthesis::voice::VoiceFamily::Sv2).then_some(impulses.as_slice()),frame_controls:controls.as_deref(),requested_frame:0};
+    let request=TimbreRequest { sv1_controls:phrase.sv1_controls.as_ref(),dds:None,mode_coefficients:coefficients.as_ref(),notes:&phrase.notes,phones:&primary.prepared.phones,midi_pitch:&pitch,note_modulation:&modulation,phone_impulses:(voice.family==crate::synthesis::voice::VoiceFamily::Sv2).then_some(impulses.as_slice()),frame_controls:controls.as_deref(),requested_frame:0};
     if voice.family!=crate::synthesis::voice::VoiceFamily::Sv2 {
         let mut acoustic_pitch=primary.pitch.clone();acoustic_pitch.pitch=pitch.clone();
         return super::models::dds_timbre(voice)?.render(&request,&acoustic_pitch);

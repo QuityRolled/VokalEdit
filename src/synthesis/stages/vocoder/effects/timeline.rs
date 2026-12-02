@@ -8,6 +8,7 @@ pub struct EffectTimeline {
     origin:f64,
     modes:Option<crate::synthesis::vocal_modes::VocalModeCoefficients>,
     first_frame:usize,
+    sv1: bool,
 }
 #[derive(Clone,Copy,Debug)]
 pub struct FrameEffect {
@@ -18,11 +19,12 @@ pub struct FrameEffect {
 }
 impl EffectTimeline {
     pub fn new(phrase:&PreparedPhrase,origin:f64)->Self {
-        Self{voice:phrase.voice_parameters,automation:phrase.automation.clone(),origin,
+        Self{voice:phrase.voice_parameters,automation:phrase.automation.clone(),origin,sv1:phrase.sv1_controls.is_some(),
             modes:phrase.mode_coefficients.clone(),first_frame:((origin-phrase.start_seconds)/FRAME_SECONDS).round().max(0.0) as usize}
     }
     pub fn frame(&self,index:usize,excitation:ExcitationFrame,reference_shape:f32)->FrameEffect {
-        let mut parameters=parameters::sample(self.voice,self.automation.as_ref(),self.origin+index as f64*FRAME_SECONDS);
+        let sample = if self.sv1 { parameters::sample_sv1 } else { parameters::sample };
+        let mut parameters=sample(self.voice,self.automation.as_ref(),self.origin+index as f64*FRAME_SECONDS);
         if let Some(modes)=&self.modes {
             let normalizer=modes.normalization_at(self.first_frame+index);
             parameters.primary_gain/=normalizer;parameters.secondary_gain/=normalizer;

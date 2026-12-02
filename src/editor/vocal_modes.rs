@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 pub struct VocalModeEditCapability {
     catalogue: Vec<String>,
     independent_lanes: bool,
+    native_sv1: bool,
     minimum:i32,
     maximum:i32,
 }
@@ -31,12 +32,9 @@ impl VocalModeEditCapability {
     }
 
     fn from_parts(family: VoiceFamily, resolved: Option<&[String]>) -> Result<Self, String> {
-        if family==VoiceFamily::Sv1 && !crate::synthesis::experiments::ExperimentalSettings::ui().enabled {
-            return Err("此引擎不支持 R3 唱法。".into());
-        }
         let catalogue = resolved.ok_or("唱法目录尚未加载。")?;
         if catalogue.is_empty() { return Err("此歌声没有公开可用的唱法。".into()); }
-        Ok(Self { catalogue: catalogue.to_vec(), independent_lanes: family==VoiceFamily::Sv2,minimum:0,maximum:150 })
+        Ok(Self { catalogue: catalogue.to_vec(), independent_lanes: family==VoiceFamily::Sv2,native_sv1:family==VoiceFamily::Sv1,minimum:0,maximum:150 })
     }
 
     pub fn independent_lanes(&self)->bool {self.independent_lanes}
@@ -58,6 +56,19 @@ fn controls(extra: &Extra) -> Result<PublicModeMap, String> {
 }
 
 impl Editor {
+    pub fn vocal_mode_selection_for(&self, capability: &VocalModeEditCapability) -> Result<VocalModeSelection, String> {
+        let mut selection = self.vocal_mode_selection()?;
+        let track = self.current_track();
+        let reference = self.active_ref().unwrap_or(&track.main_ref);
+        if reference.id != track.main_ref.id
+            && reference.extra.get("voice").and_then(|voice| voice.get("vocalModeInherited"))
+                .and_then(Value::as_bool).unwrap_or(capability.native_sv1)
+        {
+            selection.controls = controls(&track.main_ref.extra)?;
+        }
+        Ok(selection)
+    }
+
     pub fn vocal_mode_selection(&self) -> Result<VocalModeSelection, String> {
         let track = self.current_track();
         if track.is_instrumental() { return Err("伴奏轨不能设置歌声唱法。".into()); }
@@ -88,7 +99,7 @@ impl Editor {
         if changes.iter().any(|(_, value)| !value.is_finite() || !(f64::from(capability.minimum)..=f64::from(capability.maximum)).contains(value)) {
             return Err(format!("唱法值必须是 {}..{} 范围的有限数值。",capability.minimum,capability.maximum));
         }
-        let selected = self.vocal_mode_selection()?;
+        let selected = self.vocal_mode_selection_for(capability)?;
         if selected.reference_id != reference_id {
             return Err("选中的音符组已经改变；已取消旧的唱法编辑。".into());
         }
@@ -102,6 +113,11 @@ impl Editor {
         let mut next = reference.extra.clone();
         let voice = next.entry("voice".into()).or_insert_with(|| Value::Object(Map::new()))
             .as_object_mut().ok_or("voice 字段必须是对象")?;
+        if capability.native_sv1 || voice.get("vocalModeInherited").and_then(Value::as_bool) == Some(true) {
+            voice.insert("vocalModeInherited".into(), Value::Bool(false));
+            voice.insert("vocalModeParams".into(), serde_json::to_value(&selected.controls)
+                .map_err(|error| error.to_string())?);
+        }
         let params = voice.entry("vocalModeParams").or_insert_with(|| Value::Object(Map::new()))
             .as_object_mut().ok_or("vocalModeParams 字段必须是对象")?;
         let initial = selected.controls.get(name).cloned().unwrap_or_default();
@@ -203,7 +219,7 @@ mod vocal_mode_editor_tests {
 
     #[test]
     fn capability_range_unknown_and_malformed_controls_fail_closed() {
-        assert!(VocalModeEditCapability::from_parts(VoiceFamily::Sv1,Some(&["Breathy".into()])).is_err());
+        assert!(VocalModeEditCapability::from_parts(VoiceFamily::Sv1,Some(&["Breathy".into()])).is_ok());
         assert!(VocalModeEditCapability::from_parts(VoiceFamily::Sv2Compatible,Some(&["Breathy".into()])).is_ok());
         assert!(VocalModeEditCapability::from_parts(VoiceFamily::Sv2,None).is_err());
         assert!(VocalModeEditCapability::from_parts(VoiceFamily::Sv2,Some(&[])).is_err());

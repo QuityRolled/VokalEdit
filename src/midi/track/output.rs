@@ -49,7 +49,7 @@ impl Track {
         }
         self.warn(index, ended, warnings);
         let name = if self.name.is_empty() {
-            format!("音轨 {}", index + 1)
+            crate::lformat!("音轨 {}", index + 1)
         } else {
             self.name.clone()
         };
@@ -69,13 +69,13 @@ impl Track {
             .map(|(channel, mut notes)| {
                 notes.sort_by_key(|note| (note.onset, note.pitch));
                 let name = if split && ports {
-                    format!(
+                    crate::lformat!(
                         "{name} · 端口 {} / 通道 {}",
                         channel.port + 1,
                         channel.number + 1
                     )
                 } else if split {
-                    format!("{name} · 通道 {}", channel.number + 1)
+                    crate::lformat!("{name} · 通道 {}", channel.number + 1)
                 } else {
                     name.clone()
                 };

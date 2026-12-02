@@ -67,7 +67,7 @@ fn section_header(ui: &mut Ui, title: &str) {
     ui.label(
         RichText::new(crate::i18n::t(title))
             .size(11.0)
-            .color(super::theme::MUTED),
+            .color(super::theme::MUTED()),
     );
 }
 /// Menu labels name the platform's primary modifier. Shortcuts are registered

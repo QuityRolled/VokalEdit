@@ -90,7 +90,7 @@ pub(super) fn show(
         let tint = if active.iter().any(|v| v.name == *name) {
             color
         } else {
-            MUTED.gamma_multiply(0.4)
+            MUTED().gamma_multiply(0.4)
         };
         microphone(
             ui,
@@ -108,12 +108,12 @@ pub(super) fn show(
             let y = points.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
             ui.painter().line_segment(
                 [pos2(left + 14. * scale, y), pos2(right - 14. * scale, y)],
-                Stroke::new(scale, MUTED.gamma_multiply(0.5)),
+                Stroke::new(scale, MUTED().gamma_multiply(0.5)),
             );
             for point in points.iter().filter(|p| p.y < y - 24. * scale) {
                 ui.painter().line_segment(
                     [*point + vec2(0., 24. * scale), pos2(point.x, y)],
-                    Stroke::new(scale, MUTED.gamma_multiply(0.5)),
+                    Stroke::new(scale, MUTED().gamma_multiply(0.5)),
                 );
             }
         }
@@ -132,7 +132,7 @@ pub(super) fn show(
             if active.iter().any(|v| v.name == *name) {
                 color
             } else {
-                MUTED.gamma_multiply(0.4)
+                MUTED().gamma_multiply(0.4)
             },
             font_scale,
         );

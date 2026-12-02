@@ -87,7 +87,7 @@ impl GainFilter {
     pub fn render(
         &mut self,
         frequency_hz: &[f32],
-        phase_cycles: &[f32],
+        phase_cycles: &[f64],
         parameters: &Sequence,
         flush: bool,
     ) -> Result<Sequence> {
@@ -109,9 +109,9 @@ impl GainFilter {
         }
         if frequency_hz
             .iter()
-            .chain(phase_cycles)
             .chain(&parameters.values)
             .any(|value| !value.is_finite())
+            || phase_cycles.iter().any(|value| !value.is_finite())
         {
             return Err(VoiceError::new(
                 "Harmonic controls contain non-finite values",
@@ -135,8 +135,8 @@ impl GainFilter {
                     controls[band]
                 };
                 let amplitude = log_amplitude.exp();
-                let phase =
-                    phase_cycles[frame] * factor * TAU + controls[self.factors.len() + band];
+                let turns = (phase_cycles[frame] * f64::from(factor)).rem_euclid(1.0) as f32;
+                let phase = turns * TAU + controls[self.factors.len() + band];
                 if !amplitude.is_finite() || !phase.is_finite() {
                     return Err(VoiceError::new("Harmonic amplitude or phase overflow"));
                 }
@@ -172,5 +172,42 @@ impl GainFilter {
             self.finished = true;
         }
         Ok(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn high_phase_cycles_keep_double_precision() {
+        let make_filter = || GainFilter {
+            factors: Arc::from([1.0_f32, 8.0_f32, 32.0_f32]),
+            hop: 220,
+            effective_sample_rate: 44_000.0,
+            window: (0..440)
+                .map(|i| (1.0 - (i as f32 / 440.0 * TAU).cos()) * 0.5)
+                .collect(),
+            overlap: vec![0.0; 440],
+            work: vec![0.0; 440],
+            first: true,
+            finished: false,
+            native_amplitude_limit: false,
+        };
+        let params = Sequence::from_values(6, vec![0.0; 12]).unwrap();
+        let freq = [440.0_f32, 440.0_f32];
+        let base = make_filter()
+            .render(&freq, &[0.25, 0.75], &params, true)
+            .unwrap();
+        let shifted = make_filter()
+            .render(&freq, &[100_000.25, 100_000.75], &params, true)
+            .unwrap();
+        let max_diff = base
+            .values
+            .iter()
+            .zip(&shifted.values)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(max_diff < 1e-4, "max harmonic phase drift delta={max_diff}");
     }
 }

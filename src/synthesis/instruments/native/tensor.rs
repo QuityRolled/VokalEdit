@@ -93,10 +93,6 @@ impl Tensor {
             finite
         }
     }
-    pub fn complex_at(&self, flat: usize) -> (f32, f32) {
-        let i = self.index(flat);
-        (self.data[i], self.imag.as_ref().map_or(0., |x| x[i]))
-    }
     pub fn view(&self, shape: Vec<usize>, strides: Vec<isize>, offset: usize) -> Result<Self> {
         let a = self.offset + offset as isize;
         let lo = a + shape
@@ -123,19 +119,14 @@ impl Tensor {
             contiguous,
         })
     }
-    pub fn map(&self, f: impl Fn(f32) -> f32) -> Self {
-        Self::new(
-            self.shape.clone(),
-            self.real_slice().iter().map(|v| f(*v)).collect(),
-        )
-    }
-    pub fn coords(shape: &[usize], mut i: usize) -> Vec<usize> {
-        let mut c = vec![0; shape.len()];
-        for j in (0..shape.len()).rev() {
-            c[j] = i % shape[j];
-            i /= shape[j];
-        }
-        c
+    pub fn map(&self, f: impl Fn(f32) -> f32 + Sync + Send) -> Self {
+        let values = self.real_slice();
+        let data = if values.len() >= PARALLEL {
+            values.par_iter().map(|v| f(*v)).collect()
+        } else {
+            values.iter().map(|v| f(*v)).collect()
+        };
+        Self::new(self.shape.clone(), data)
     }
     pub fn broadcast(&self, c: &[usize]) -> f32 {
         let off = c.len() - self.shape.len();
@@ -147,24 +138,30 @@ impl Tensor {
         }
         self.data[a as usize]
     }
-    pub fn broadcast_complex(&self, c: &[usize]) -> (f32, f32) {
-        let off = c.len() - self.shape.len();
-        let mut a = self.offset;
-        for i in 0..self.shape.len() {
-            if self.shape[i] != 1 {
-                a += c[off + i] as isize * self.strides[i];
-            }
-        }
-        (
-            self.data[a as usize],
-            self.imag.as_ref().map_or(0., |v| v[a as usize]),
-        )
-    }
     pub fn complex_binary(a: &Self, b: &Self, op: u16) -> Result<Self> {
         let shape = Self::broadcast_shape(&[a, b])?;
         let len: usize = shape.iter().product();
         if len > 0 && !(0x300..=0x303).contains(&op) {
             return fail("Unsupported complex instrument operation");
+        }
+        if a.shape == b.shape && a.contiguous && b.contiguous && len >= PARALLEL {
+            // Element-wise and independent: compute blocks in parallel, same values.
+            let (ar, br) = (a.real_slice(), b.real_slice());
+            let (ai, bi) = (a.imag_slice(), b.imag_slice());
+            let mut re = vec![0.; len];
+            let mut im = vec![0.; len];
+            re.par_chunks_mut(4096).zip(im.par_chunks_mut(4096)).enumerate().for_each(|(block, (re, im))| {
+                let start = block * 4096;
+                for (k, (r, j)) in re.iter_mut().zip(im.iter_mut()).enumerate() {
+                    let i = start + k;
+                    let (ar, ai) = (ar[i], ai.as_ref().map_or(0., |v| v[i]));
+                    let (br, bi) = (br[i], bi.as_ref().map_or(0., |v| v[i]));
+                    (*r, *j) = complex_op(op, ar, ai, br, bi);
+                }
+            });
+            let mut out = Self::new(shape, re);
+            out.imag = Some(Arc::new(im));
+            return Ok(out);
         }
         let mut re = Vec::with_capacity(len);
         let mut im = Vec::with_capacity(len);
@@ -176,15 +173,7 @@ impl Tensor {
             |[i, j]| {
                 let (ar, ai) = (a.data[i], a_imag.map_or(0., |v| v[i]));
                 let (br, bi) = (b.data[j], b_imag.map_or(0., |v| v[j]));
-                let (r, j) = match op {
-                    0x300 => (ar + br, ai + bi),
-                    0x301 => (ar - br, ai - bi),
-                    0x302 => (ar * br - ai * bi, ar * bi + ai * br),
-                    _ => {
-                        let d = br * br + bi * bi;
-                        ((ar * br + ai * bi) / d, (ai * br - ar * bi) / d)
-                    }
-                };
+                let (r, j) = complex_op(op, ar, ai, br, bi);
                 re.push(r);
                 im.push(j);
             },
@@ -208,11 +197,16 @@ impl Tensor {
         }
         Ok(shape)
     }
-    pub fn binary(a: &Self, b: &Self, f: impl Fn(f32, f32) -> f32) -> Result<Self> {
+    pub fn binary(a: &Self, b: &Self, f: impl Fn(f32, f32) -> f32 + Sync + Send) -> Result<Self> {
         let shape = Self::broadcast_shape(&[a, b])?;
         if a.shape==b.shape {
             let (x, y) = (a.real_slice(), b.real_slice());
-            return Ok(Self::new(shape, x.iter().zip(y.iter()).map(|(x, y)| f(*x, *y)).collect()));
+            let data = if x.len() >= PARALLEL {
+                x.par_iter().zip(y.par_iter()).map(|(x, y)| f(*x, *y)).collect()
+            } else {
+                x.iter().zip(y.iter()).map(|(x, y)| f(*x, *y)).collect()
+            };
+            return Ok(Self::new(shape, data));
         }
         if a.len()==1&&shape==b.shape {let s=a.get(0);return Ok(b.map(|v|f(s,v)));}
         if b.len()==1&&shape==a.shape {let s=b.get(0);return Ok(a.map(|v|f(v,s)));}
@@ -247,8 +241,17 @@ impl Tensor {
         }
         shape[axis] = xs.iter().map(|x| x.shape[axis]).sum();
         if axis+1==rank&&xs.iter().all(|x|x.contiguous&&x.shape[..axis]==shape[..axis]) {
-            let rows:usize=shape[..axis].iter().product();let mut data=Vec::with_capacity(shape.iter().product());
-            for row in 0..rows {for x in xs {let width=x.shape[axis];let at=x.offset as usize+row*width;data.extend_from_slice(&x.data[at..at+width]);}}
+            let width = shape[axis];
+            let mut data = vec![0.; shape.iter().product()];
+            rows_mut(&mut data, width, |row, out| {
+                let mut column = 0;
+                for x in xs {
+                    let part = x.shape[axis];
+                    let at = x.offset as usize + row * part;
+                    out[column..column + part].copy_from_slice(&x.data[at..at + part]);
+                    column += part;
+                }
+            });
             return Ok(Self::new(shape,data));
         }
         // Each input fills its own band along `axis` of the row-major output.
@@ -270,6 +273,18 @@ impl Tensor {
             start += x.shape[axis];
         }
         Ok(Self::new(shape, data))
+    }
+}
+
+fn complex_op(op: u16, ar: f32, ai: f32, br: f32, bi: f32) -> (f32, f32) {
+    match op {
+        0x300 => (ar + br, ai + bi),
+        0x301 => (ar - br, ai - bi),
+        0x302 => (ar * br - ai * bi, ar * bi + ai * br),
+        _ => {
+            let d = br * br + bi * bi;
+            ((ar * br + ai * bi) / d, (ai * br - ar * bi) / d)
+        }
     }
 }
 
@@ -327,39 +342,116 @@ pub fn affine(
     output: usize,
     bias: Option<&[f32]>,
 ) -> Vec<f32> {
+    let mut y = Vec::new();
+    affine_into(x, rows, input, w, output, bias, &mut y);
+    y
+}
+
+/// [`affine`] written into `y`, reusing its allocation.
+pub(super) fn affine_into(
+    x: &[f32],
+    rows: usize,
+    input: usize,
+    w: &[f32],
+    output: usize,
+    bias: Option<&[f32]>,
+    y: &mut Vec<f32>,
+) {
+    // With beta = 0 the product overwrites every element without reading it, so a reused
+    // buffer of the right size needs no clearing.
+    if y.len() != rows * output {
+        *y = vec![0.; rows * output];
+    }
+    sgemm_rows(x, rows, input, w, output, 0., y);
+    if let Some(b) = bias {
+        assert_eq!(b.len(), output);
+        rows_mut(y, output, |_, row| {
+            for (v, b) in row.iter_mut().zip(b) {
+                *v += b;
+            }
+        });
+    }
+}
+
+/// Buffers at least this long are processed on several threads.
+pub(super) const PARALLEL: usize = 131072;
+
+/// Applies `f` to each `width`-long row with its index. Rows are independent, so running them
+/// in parallel gives the same result as running them in order.
+pub(super) fn rows_mut(data: &mut [f32], width: usize, f: impl Fn(usize, &mut [f32]) + Sync + Send) {
+    if data.len() >= PARALLEL {
+        data.par_chunks_mut(width).enumerate().for_each(|(i, row)| f(i, row));
+    } else {
+        data.chunks_mut(width).enumerate().for_each(|(i, row)| f(i, row));
+    }
+}
+
+/// matrixmultiply's f32 K block. Up to this inner width a product is finished in one pass, so
+/// `C ← AB + C` rounds once, exactly like adding a separately computed `AB` to `C`.
+const SGEMM_KC: usize = 256;
+
+/// Sets `buffer` to `len` zeros, reusing its allocation and clearing large buffers in parallel.
+pub(super) fn zeroed(buffer: &mut Vec<f32>, len: usize) {
+    if buffer.len() != len {
+        *buffer = vec![0.; len];
+    } else if len >= PARALLEL {
+        buffer.par_iter_mut().for_each(|v| *v = 0.);
+    } else {
+        buffer.fill(0.);
+    }
+}
+
+pub(super) fn accumulate(a: &mut [f32], b: &[f32]) {
+    if a.len() >= PARALLEL {
+        a.par_iter_mut().zip(b.par_iter()).for_each(|(a, b)| *a += b);
+    } else {
+        for (a, b) in a.iter_mut().zip(b) {
+            *a += b;
+        }
+    }
+}
+
+/// `y += x·wᵀ` with the same result as `accumulate(y, &affine(x, …, None))`, without the
+/// intermediate product buffer when the inner width allows it.
+pub(super) fn affine_accumulate(x: &[f32], rows: usize, input: usize, w: &[f32], output: usize, y: &mut [f32]) {
+    if input <= SGEMM_KC {
+        sgemm_rows(x, rows, input, w, output, 1., y);
+    } else {
+        accumulate(y, &affine(x, rows, input, w, output, None));
+    }
+}
+
+fn sgemm_rows(x: &[f32], rows: usize, input: usize, w: &[f32], output: usize, beta: f32, y: &mut [f32]) {
     assert_eq!(x.len(), rows * input);
     assert_eq!(w.len(), output * input);
-    let mut y = vec![0.; rows * output];
+    assert_eq!(y.len(), rows * output);
+    // A few row blocks per thread: every sgemm call re-packs the whole weight matrix, so tiny
+    // blocks spend their time packing. Blocks stay multiples of 64 rows so the same final rows
+    // take sgemm's partial-tile path as with 64-row blocks; per-element sums do not depend on
+    // how rows are split.
+    let threads = rayon::current_num_threads().max(1);
+    let block_rows = rows.div_ceil(threads * 4).div_ceil(64).max(1) * 64;
     let run=|(block,part):(usize,&mut [f32])| unsafe {
         matrixmultiply::sgemm(
             part.len()/output,
             input,
             output,
             1.,
-            x[block*64*input..].as_ptr(),
+            x[block*block_rows*input..].as_ptr(),
             input as isize,
             1,
             w.as_ptr(),
             1,
             input as isize,
-            0.,
+            beta,
             part.as_mut_ptr(),
             output as isize,
             1,
         );
     };
     if rows>=128 && rows.saturating_mul(input).saturating_mul(output)>=1_000_000 {
-        y.par_chunks_mut(64*output).enumerate().for_each(run);
+        y.par_chunks_mut(block_rows*output).enumerate().for_each(run);
     } else {
-        run((0,&mut y));
+        run((0,y));
     }
-    if let Some(b) = bias {
-        assert_eq!(b.len(), output);
-        for row in y.chunks_mut(output) {
-            for (v, b) in row.iter_mut().zip(b) {
-                *v += b;
-            }
-        }
-    }
-    y
 }

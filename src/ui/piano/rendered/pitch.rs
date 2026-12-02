@@ -3,7 +3,7 @@ use crate::{
     app::App,
     synthesis::{
         plan::TempoMapping,
-        rendered::{PitchTrack, VisualSnapshot},
+        rendered::{PitchTrack, VisualSnapshot, Waveform},
     },
     ui::{
         group_geometry::visible_note_rect,
@@ -23,9 +23,10 @@ pub(super) fn draw(
     let pitch = &snapshot.data.pitch;
     let tempo = &snapshot.input.tempo;
     let active = app.editor.reference == Some(group.reference.id);
-    let color = Color32::from_rgba_unmultiplied(213, 210, 213, if active { 150 } else { 78 });
-    super::pitch_band::draw(app,painter,canvas,pitch,tempo,active);
-    curve(app, painter, canvas, pitch, tempo, Stroke::new(1.0, color));
+    let color = { let [r, g, b, _] = crate::ui::theme::TEXT().to_array(); Color32::from_rgba_unmultiplied(r, g, b, if active { 150 } else { 78 }) };
+    let waveform = &snapshot.data.waveform;
+    super::pitch_band::draw(app,painter,canvas,pitch,waveform,tempo,active);
+    curve(app, painter, canvas, pitch, waveform, tempo, Stroke::new(1.0, color));
     if active && !app.piano_tool.is_pitch() {
         let selected_ink = foreground(TrackColors::new(app.editor.current_track()).accent);
 
@@ -51,6 +52,7 @@ pub(super) fn draw(
                     &clipped,
                     canvas,
                     pitch,
+                    waveform,
                     tempo,
                     Stroke::new(1.0, selected_ink),
                 );
@@ -64,6 +66,7 @@ fn curve(
     painter: &Painter,
     canvas: Rect,
     pitch: &PitchTrack,
+    waveform: &Waveform,
     tempo: &TempoMapping,
     stroke: Stroke,
 ) {
@@ -92,12 +95,12 @@ fn curve(
         let mut bucket: Option<PixelBucket> = None;
         for index in from..to {
             let midi = pitch.values[index];
-            if !midi.is_finite() {
+            let seconds = pitch.start_seconds + index as f64 * pitch.frame_seconds;
+            if !midi.is_finite() || !waveform.pitch_visible(seconds) {
                 flush(&mut bucket, &mut points);
                 paint(painter, &mut points, stroke);
                 continue;
             }
-            let seconds = pitch.start_seconds + index as f64 * pitch.frame_seconds;
             let point = pos2(
                 x_at_seconds(app, tempo, canvas, seconds),
                 pitch_y(app, canvas, midi),

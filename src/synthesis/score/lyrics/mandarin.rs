@@ -86,27 +86,16 @@ impl MandarinLexicon {
 
     fn resolve_word(&self, word: &str) -> Result<Vec<Vec<String>>> {
         let alternatives = self.words.get(word).ok_or_else(|| unknown(word))?;
-        let mut phoneme_readings = Vec::new();
         for alternative in alternatives {
             let phones = alternative
                 .iter()
                 .map(|syllable| self.pinyin.syllable(syllable))
                 .collect::<Result<Vec<_>>>()?;
-            if !phoneme_readings.contains(&phones) {
-                phoneme_readings.push(phones);
+            if !phones.is_empty() {
+                return Ok(phones);
             }
         }
-        if phoneme_readings.len() > 1 {
-            let readings = alternatives
-                .iter()
-                .map(|entry| entry.join(" "))
-                .collect::<Vec<_>>();
-            return Err(VoiceError::new(format!(
-                "Ambiguous Mandarin word {word:?}: {}; provide explicit phonemes or pinyin",
-                readings.join(" / ")
-            )));
-        }
-        phoneme_readings.pop().ok_or_else(|| unknown(word))
+        Err(unknown(word))
     }
 
     fn resolve_phrase(&self, phrase: &str) -> Result<Vec<Vec<String>>> {
@@ -147,4 +136,23 @@ fn unknown(text: &str) -> VoiceError {
 fn is_han(ch: char) -> bool {
     matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'
         | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MandarinLexicon;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    #[test]
+    fn mandarin_polyphonic_hanzi_uses_first_cedict_reading() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("rynthv-mandarin-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mandarin-dict.txt"), "he x 7\nzhong ts\\` u N\n").unwrap();
+        fs::write(dir.join("cedict.txt"), "和 和 [he2]\n和 和 [he4]\n重 重 [zhong4]\n重 重 [chong2]\n").unwrap();
+        let lex = MandarinLexicon::load(&dir, false).unwrap();
+        assert_eq!(lex.resolve("和").unwrap(), vec![vec!["x", "7"]]);
+        assert_eq!(lex.resolve("重").unwrap(), vec![vec!["ts\\`", "u", "N"]]);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

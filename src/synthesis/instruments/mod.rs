@@ -3,6 +3,7 @@ pub mod controller;
 mod native;
 mod runtime;
 mod mixing;
+mod render_cache;
 mod performance;
 pub use performance::transpose as tuning_transposition;
 pub fn players(reference:&crate::model::GroupRef)->Result<usize,String> {
@@ -21,7 +22,6 @@ use serde::{Deserialize, Serialize};
 pub use settings::*;
 use std::path::PathBuf;
 
-pub fn probe_report()->Vec<(String,u64,f64)>{native::probe_report()}
 pub fn validate_waveform(path: &std::path::Path, accept_any_v4_signature: bool) -> Result<(), String> {
     runtime::WaveFile::read(path.to_path_buf())?;
     native::open_waveform(path, accept_any_v4_signature).map(|_| ())
@@ -47,18 +47,29 @@ pub fn preview(
         object.insert("linked_after".into(),serde_json::Value::Bool(end.is_some_and(|e|onsets.contains(&e))));
     }
     let mut source = native::prepare(settings,entry,notes,0,1,cancel.clone(),None)?;
-    let microphones = microphones::Configuration::read(None,&entry.microphones,entry.room.as_deref())?
-        .mix(&entry.microphones);
+    let mut mic_names = entry.microphones.clone();
+    mic_names.sort();
+    let mic_gains = microphones::Configuration::read(None,&entry.microphones,entry.room.as_deref())?
+        .stereo_gains(&mic_names);
+    let gains: Vec<[f32; 2]> = mic_names.iter().map(|n| mic_gains.get(n).copied().unwrap_or([0.0; 2])).collect();
     let room_pack = settings.room_pack();
     let mut microphones = native::room_stream::RoomStream::new(
-        &entry.main, &microphones, entry.room.as_deref().unwrap_or(""),
+        &entry.main, &mic_names, entry.room.as_deref().unwrap_or(""),
         room_pack.as_deref(), settings.accept_any_v4_signature, &[1],
     )?;
     let gain = 10f32.powf(0.45000001788139343);
     let model_gain=performance::model_gain(entry.gain_db);
     let mut pcm = Vec::new();
-    let mut publish = |_:usize,block:Vec<f32>| {
-        pcm.extend(block);
+    let mut publish = |_:usize,stems:Vec<Vec<f32>>| {
+        let frames = stems.first().map_or(0, Vec::len);
+        let start = pcm.len();
+        pcm.resize(start + frames * 2, 0.0);
+        for (stem, [left, right]) in stems.iter().zip(&gains) {
+            for (i, &sample) in stem.iter().enumerate() {
+                pcm[start + i * 2] += sample * left;
+                pcm[start + i * 2 + 1] += sample * right;
+            }
+        }
         Ok(())
     };
     loop {
@@ -75,7 +86,7 @@ pub fn preview(
     Ok(pcm)
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EffectiveNote {
     pub id: crate::model::EntityId,
     pub dynamic: f32,

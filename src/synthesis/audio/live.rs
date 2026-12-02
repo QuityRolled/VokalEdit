@@ -1,7 +1,7 @@
 mod conversion;
 
 use super::AudioError;
-use std::sync::{Arc, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
 
 pub const LIVE_SAMPLE_RATE: u32 = 48_000;
 pub const LIVE_BLOCK_FRAMES: usize = 24_000;
@@ -15,9 +15,15 @@ pub(crate) enum LiveBlock {
 }
 
 #[derive(Debug)]
+struct BlockSlot {
+    seq: AtomicU64,
+    data: Mutex<Arc<LiveBlock>>,
+}
+
+#[derive(Debug)]
 pub struct LiveAudio {
     total_frames: usize,
-    blocks: Vec<RwLock<LiveBlock>>,
+    blocks: Vec<BlockSlot>,
     pub(crate) output_gains: super::OutputGains,
 }
 
@@ -28,7 +34,10 @@ impl LiveAudio {
             total_frames,
             output_gains: super::OutputGains::new([1.0; 2]),
             blocks: (0..count)
-                .map(|_| RwLock::new(LiveBlock::Pending))
+                .map(|_| BlockSlot {
+                    seq: AtomicU64::new(0),
+                    data: Mutex::new(Arc::new(LiveBlock::Pending)),
+                })
                 .collect(),
         }
     }
@@ -72,24 +81,55 @@ impl LiveAudio {
         self.set(index, LiveBlock::Silence)
     }
 
-    pub(crate) fn block(&self, index: usize) -> Option<RwLockReadGuard<'_, LiveBlock>> {
-        self.blocks.get(index)?.try_read().ok()
+    pub(crate) fn block_seq(&self, index: usize) -> Option<u64> {
+        Some(self.blocks.get(index)?.seq.load(Ordering::Acquire))
+    }
+
+    pub(crate) fn block_snapshot(&self, index: usize) -> Option<(u64, Arc<LiveBlock>)> {
+        let slot = self.blocks.get(index)?;
+        for _ in 0..64 {
+            if let Ok(guard) = slot.data.try_lock() {
+                let seq = slot.seq.load(Ordering::Acquire);
+                return Some((seq, Arc::clone(&guard)));
+            }
+            std::hint::spin_loop();
+        }
+        None
     }
 
     fn set(&self, index: usize, block: LiveBlock) -> Result<(), AudioError> {
         let slot = self.blocks.get(index).ok_or_else(|| {
             AudioError::InvalidPcm(format!("Live PCM block {index} is outside the timeline"))
         })?;
+        let next = Arc::new(block);
         let previous = {
-            let mut guard = slot.write().map_err(|_| {
+            let mut guard = slot.data.lock().map_err(|_| {
                 AudioError::InvalidPcm(format!(
                     "Live PCM block {index} publication lock is poisoned"
                 ))
             })?;
-            std::mem::replace(&mut *guard, block)
+            let old = std::mem::replace(&mut *guard, next);
+            slot.seq.fetch_add(1, Ordering::Release);
+            old
         };
 
         drop(previous);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_tracks_updates_without_contending() {
+        let audio = LiveAudio::new(100);
+        let (seq0, b0) = audio.block_snapshot(0).unwrap();
+        assert!(matches!(*b0, LiveBlock::Pending));
+        audio.publish(0, vec![0.25_f32; 100 * LIVE_CHANNELS].into()).unwrap();
+        let (seq1, b1) = audio.block_snapshot(0).unwrap();
+        assert!(seq1 > seq0);
+        assert!(matches!(*b1, LiveBlock::Pcm(_)));
     }
 }

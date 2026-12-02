@@ -101,16 +101,16 @@ pub(super) fn panel(app: &mut App, ui: &mut Ui) {
         let is_chosen = chosen(app,name);
         let response = ui.add_enabled_ui(is_enabled, |ui| {
             let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
-            if response.hovered() || is_chosen { ui.painter().rect_filled(rect, 3, BUTTON); }
+            if response.hovered() || is_chosen { ui.painter().rect_filled(rect, 3, BUTTON()); }
             let color = crate::ui::track_color::TrackColors::new(app.editor.current_track()).accent
                 .gamma_multiply(if is_enabled {1.0} else {0.35});
             icon.paint(ui, Rect::from_center_size(rect.left_center()+vec2(16.0,0.0),vec2(24.0,24.0)),color);
             ui.painter().text(rect.min+vec2(45.0,8.0),Align2::LEFT_TOP,
                 label(name),FontId::proportional(13.0),
-                if is_enabled {TEXT} else {MUTED});
+                if is_enabled {TEXT()} else {MUTED()});
             if !description.is_empty() {
                 ui.painter().text(rect.min+vec2(45.0,29.0),Align2::LEFT_TOP,
-                    crate::i18n::t(description),FontId::proportional(12.0),MUTED);
+                    crate::i18n::t(description),FontId::proportional(12.0),MUTED());
             }
             response
         }).inner;

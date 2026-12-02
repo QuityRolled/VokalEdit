@@ -3,14 +3,24 @@ use crate::synthesis::{
     voice::{PreparedTree, Result, VoiceError, VoiceFamily},
 };
 
-pub(super) fn link_sustains(records: &mut [DurationRecord], notes: &[FrontendNote]) -> Result<()> {
+pub(super) fn link_sustains(
+    records: &mut [DurationRecord],
+    notes: &[FrontendNote],
+    family: VoiceFamily,
+) -> Result<()> {
     let mut previous: Option<usize> = None;
     for (index, note) in notes.iter().enumerate() {
         if note.kind == 2 {
             let previous = previous.ok_or_else(|| VoiceError::new("延音前缺少音符记录"))?;
-            let seconds = crate::synthesis::stages::f0::frontend::frame_count(note)? as f64 * note.frame_seconds;
+            let seconds = if family == VoiceFamily::Sv1 {
+                note.duration_seconds
+            } else {
+                crate::synthesis::stages::f0::frontend::frame_count(note)? as f64 * note.frame_seconds
+            };
             records[previous].linked_durations_seconds.push(seconds);
-        } else if !records[index].phones.is_empty() { previous=Some(index); }
+        } else if !records[index].phones.is_empty() {
+            previous = Some(index);
+        }
     }
     Ok(())
 }
@@ -82,4 +92,65 @@ pub(super) fn redistribute_onsets(
             .collect();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::NotePerformance;
+    use crate::synthesis::stages::duration::{DurationNote, ExplicitPhone};
+
+    #[test]
+    fn link_sustains_preserves_unrounded_seconds_for_sv1() {
+        let dur = 120.0 / 137.0 * 0.5;
+        let notes = [0_u32, 2]
+            .into_iter()
+            .map(|kind| FrontendNote {
+                phones: if kind == 2 { Vec::new() } else { vec!["a".into()] },
+                pitch: 60.0,
+                pitch_offset: 0.0,
+                duration_seconds: dur,
+                frame_seconds: 0.005,
+                kind,
+                flag: false,
+                even_syllable_duration: false,
+                sv2_parts: false,
+                tag: None,
+                parts: 1,
+                part_index: 0,
+                appended_durations: Vec::new(),
+                performance: NotePerformance::default(),
+            })
+            .collect::<Vec<_>>();
+        let record_for = |empty: bool| DurationRecord {
+            phones: if empty {
+                Vec::new()
+            } else {
+                vec![ExplicitPhone {
+                    xsampa: false,
+                    language: "japanese".into(),
+                    token: "a".into(),
+                    onset_offset_seconds: None,
+                }]
+            },
+            note: DurationNote {
+                sample_rate: 44_100,
+                hop_samples: 220.5,
+                duration_seconds: dur,
+                pitch: 60.0,
+            },
+            linked_durations_seconds: Vec::new(),
+            parts: 1,
+            part_index: 0,
+            pitch_offset: 0.0,
+        };
+
+        let mut sv1 = vec![record_for(false), record_for(true)];
+        link_sustains(&mut sv1, &notes, VoiceFamily::Sv1).unwrap();
+        assert_eq!(sv1[0].linked_durations_seconds, vec![dur]);
+
+        let mut sv2 = vec![record_for(false), record_for(true)];
+        link_sustains(&mut sv2, &notes, VoiceFamily::Sv2).unwrap();
+        assert!((sv2[0].linked_durations_seconds[0] - 0.440).abs() < 1e-12);
+    }
 }

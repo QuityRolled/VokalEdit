@@ -31,7 +31,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.editor.group_focus=false;
         app.editor.track_focus=false;
     }
-    ui.painter().rect_filled(all, 0, PANEL);
+    ui.painter().rect_filled(all, 0, PANEL());
     let ruler = Rect::from_min_max(
         pos2(all.left() + GUTTER, all.top()),
         pos2(all.right(), all.top() + 38.0),
@@ -44,6 +44,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     if canvas.height() < 8.0 {
         return;
     }
+    super::navigation::reveal_after_layout_change(app, ui, canvas);
     let pan = app.view_pan.drag(
         ui,
         crate::ui::view_pan::Target::Piano,
@@ -114,7 +115,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.editor.project.time,
         app.view.step(),
     );
-    let groups = scene::snapshot(app);
+    let mut groups = scene::snapshot(app);
+    let scene_key = (app.editor.revision, app.editor.track, app.editor.reference);
     if !app.editor.current_track().is_instrumental()
         && app.group_gesture.is_none()
         && !app.view_pan.is_active()
@@ -127,7 +129,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             interaction(app, ui, &response, canvas, &groups);
         }
     }
-    let groups = scene::snapshot(app);
+    // Rebuild only if interaction may have changed the notes or which ones are shown.
+    if app.editor.is_editing()
+        || app.gesture.is_some()
+        || scene_key != (app.editor.revision, app.editor.track, app.editor.reference)
+    {
+        groups = scene::snapshot(app);
+    }
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);
     let silence_gaps = super::silence_indicators::collect(app, canvas, &groups);

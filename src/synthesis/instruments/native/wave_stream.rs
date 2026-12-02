@@ -47,9 +47,7 @@ impl WaveStream {
             (900, prefix(&self.input)?),
             (910, prefix(&self.seeds)?),
         ];
-        let t=std::time::Instant::now();
         let (out, safe) = program.run_stable(inputs)?;
-        super::program::probe_add(format!("WAVE run count={count}"),t.elapsed().as_secs_f64());
         program.release_inputs();
         let primary = out.get(&931).ok_or("Instrument primary source absent")?;
         let noise = out.get(&941).ok_or("Instrument noise source absent")?;
@@ -70,10 +68,9 @@ impl WaveStream {
         if sources.iter().any(|x| !x.is_finite()) { return Err("Nonfinite instrument source".into()); }
         if !sources.is_empty() { emit(self.published, sources)?; }
         self.published = until;
-        self.next = if self.next==256 {2048} else {self.next.saturating_mul(4)};
-        if frames.saturating_sub(self.next) < self.next / 2 {
-            self.next=frames;
-        }
+        // Every pass starts again from frame 0, so after the short first pass (audible quickly)
+        // intermediate lengths would only repeat work: go straight to the full length.
+        self.next = frames;
         Ok(finished)
     }
 }

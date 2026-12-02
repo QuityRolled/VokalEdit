@@ -8,10 +8,10 @@ pub(super) struct Controls {
     pub gain: AtomicU32,
 
     pub position: AtomicU64,
-    pub device_frames: u64,
+    device_frames: AtomicU64,
     pub looping: LoopControl,
     sample_rate: u32,
-    end_seconds: f64,
+    end_seconds_bits: AtomicU64,
 }
 
 impl Controls {
@@ -21,6 +21,20 @@ impl Controls {
         sample_rate: u32,
         looping: LoopControl,
     ) -> Result<Self, AudioError> {
+        let (end_seconds, device_frames) = Self::compute_length(total_frames, sample_rate)?;
+        Ok(Self {
+            playing: AtomicBool::new(false),
+            buffering: AtomicBool::new(false),
+            gain: AtomicU32::new(gain.to_bits()),
+            position: AtomicU64::new(0),
+            device_frames: AtomicU64::new(device_frames),
+            looping,
+            sample_rate,
+            end_seconds_bits: AtomicU64::new(end_seconds.to_bits()),
+        })
+    }
+
+    fn compute_length(total_frames: usize, sample_rate: u32) -> Result<(f64, u64), AudioError> {
         let end_seconds = total_frames as f64 / f64::from(LIVE_SAMPLE_RATE);
         let device_frames =
             (total_frames as u128 * u128::from(sample_rate)).div_ceil(u128::from(LIVE_SAMPLE_RATE));
@@ -29,16 +43,23 @@ impl Controls {
                 "Project exceeds playback cursor capacity".into(),
             ));
         }
-        Ok(Self {
-            playing: AtomicBool::new(false),
-            buffering: AtomicBool::new(false),
-            gain: AtomicU32::new(gain.to_bits()),
-            position: AtomicU64::new(0),
-            device_frames: device_frames as u64,
-            looping,
-            sample_rate,
-            end_seconds,
-        })
+        Ok((end_seconds, device_frames as u64))
+    }
+
+    pub fn update_length(&self, total_frames: usize) -> Result<(), AudioError> {
+        let (end_seconds, device_frames) = Self::compute_length(total_frames, self.sample_rate)?;
+        self.device_frames.store(device_frames, Ordering::Release);
+        self.end_seconds_bits
+            .store(end_seconds.to_bits(), Ordering::Release);
+        Ok(())
+    }
+
+    pub fn device_frames(&self) -> u64 {
+        self.device_frames.load(Ordering::Acquire)
+    }
+
+    pub fn end_seconds(&self) -> f64 {
+        f64::from_bits(self.end_seconds_bits.load(Ordering::Acquire))
     }
 
     pub fn seek(&self, seconds: f64) -> Result<(), AudioError> {
@@ -47,12 +68,11 @@ impl Controls {
                 "Seek time must be finite and nonnegative".into(),
             ));
         }
+        let device_frames = self.device_frames();
         let limit = self
             .looping
             .frames(self.sample_rate)
-            .map_or(self.device_frames, |range| {
-                self.device_frames.max(range.end)
-            });
+            .map_or(device_frames, |range| device_frames.max(range.end));
         let frame = (seconds * f64::from(self.sample_rate))
             .round()
             .min(limit as f64) as u64;
@@ -70,14 +90,14 @@ impl Controls {
         if let Some(range) = self.looping.frames(self.sample_rate) {
             range.wrap(frame) as f64 / f64::from(self.sample_rate)
         } else {
-            (frame as f64 / f64::from(self.sample_rate)).min(self.end_seconds)
+            (frame as f64 / f64::from(self.sample_rate)).min(self.end_seconds())
         }
     }
 
     pub fn is_playing(&self) -> bool {
         self.playing.load(Ordering::Acquire)
             && (self.looping.frames(self.sample_rate).is_some()
-                || Self::frame(self.position.load(Ordering::Acquire)) < self.device_frames)
+                || Self::frame(self.position.load(Ordering::Acquire)) < self.device_frames())
     }
 
     pub fn frame(position: u64) -> u64 {
@@ -106,5 +126,21 @@ impl DeviceState {
             _ => "Audio backend reported a stream failure; recreate the player",
         };
         Some(AudioError::Device(message.into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_length_preserves_cursor_and_playing_state() {
+        let controls = Controls::new(1.0, 48_000, 48_000, LoopControl::default()).unwrap();
+        controls.seek(0.5).unwrap();
+        controls.playing.store(true, Ordering::Release);
+        controls.update_length(96_000).unwrap();
+        assert!(controls.is_playing());
+        assert!((controls.position_seconds() - 0.5).abs() < 1e-6);
+        assert_eq!(controls.device_frames(), 96_000);
     }
 }

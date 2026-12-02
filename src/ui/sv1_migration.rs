@@ -14,7 +14,7 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
     let modal = Modal::new(Id::new("sv1-project-conversion"))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
+                .fill(crate::ui::theme::DIALOG())
                 .corner_radius(4)
                 .inner_margin(24),
         )
@@ -62,7 +62,7 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);
                 let apply_btn = Button::new(
-                    RichText::new(crate::i18n::t("Apply Changes")).color(crate::ui::theme::CANVAS),
+                    RichText::new(crate::i18n::t("Apply Changes")).color(crate::ui::theme::CANVAS()),
                 )
                 .corner_radius(4);
                 if crate::ui::prompt::action_button(ui, apply_btn, vec2(128.0, 30.0), true, accent)

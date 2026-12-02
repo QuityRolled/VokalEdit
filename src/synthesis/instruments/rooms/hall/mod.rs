@@ -17,15 +17,21 @@ mod numeric;
 use model::Model;
 use source::Direction;
 use super::flxr::Program;
-use crate::synthesis::instruments::microphones::Mix;
+
+pub const MICROPHONE_NAMES: [&str; 7] = [
+    "Decca-C", "Decca-L", "Decca-R", "Wide-L", "Wide-R", "Ambi-L", "Ambi-R",
+];
 
 pub struct Hall {
-    sources:Vec<Vec<Direction>>, network:network::Network, selected:Vec<(usize,[f32;2])>,
-    elapsed:usize, silent:usize, maximum_delay:usize,
+    sources: Vec<Vec<Direction>>,
+    network: network::Network,
+    elapsed: usize,
+    silent: usize,
+    maximum_delay: usize,
 }
 impl Hall {
     pub fn positions(center:[f64;2],count:usize)->Result<Vec<[f64;2]>,String> {seating::positions(center,count)}
-    pub fn new(program:Program,selected:&[Mix],positions:&[[f64;2]])->Result<Self,String> {
+    pub fn new(program:Program,positions:&[[f64;2]])->Result<Self,String> {
         let model=Model::new(program)?;
         let mut sources=Vec::with_capacity(positions.len());let mut maximum_delay=0;
         for &position in positions {
@@ -37,24 +43,8 @@ impl Hall {
             }
             sources.push(directions);
         }
-        let mut selected=selected.to_vec();selected.sort_by(|a,b|a.name.cmp(&b.name));
-        let selected=selected.iter().filter(|v|!v.name.starts_with("Close")).map(|v| {
-            let index=["Decca-C","Decca-L","Decca-R","Wide-L","Wide-R","Ambi-L","Ambi-R"].iter().position(|n|*n==v.name)
-                .ok_or_else(||format!("Hall microphone {} absent",v.name))?;
-            Ok((index,[(1.-v.pan.max(0.))*v.gain,(1.+v.pan.min(0.))*v.gain]))
-        }).collect::<Result<Vec<_>,String>>()?;
         let network=network::Network::new(&model)?;
-        Ok(Self{sources,network,selected,elapsed:0,silent:0,maximum_delay})
-    }
-    pub fn process(&mut self,input:&[Vec<[f32;4]>],frames:usize)->Result<Vec<f32>,String> {
-        let microphones=self.process_microphones(input,frames)?;
-        let mut output=Vec::with_capacity(frames*2);
-        for microphones in microphones {
-            let mut sides=[0f32;2];
-            for &(i,gains) in &self.selected {for side in 0..2 {sides[side]+=microphones[i]*gains[side];}}
-            output.extend(sides);
-        }
-        Ok(output)
+        Ok(Self{sources,network,elapsed:0,silent:0,maximum_delay})
     }
     pub fn process_microphones(&mut self,input:&[Vec<[f32;4]>],frames:usize)->Result<Vec<[f32;7]>,String> {
         if input.len()!=self.sources.len() || input.iter().any(|v|v.len()!=frames) {return Err("Hall member stream dimensions".into());}

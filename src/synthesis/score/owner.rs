@@ -16,12 +16,21 @@ pub fn prepare_owner(
     family: VoiceFamily,
 ) -> Result<PreparedPhrase> {
     let mut clean=input.clone();
+    if family == VoiceFamily::Sv1 {
+        super::sv1::inherit_voice_properties(&mut clean.voice);
+    }
+    if family == VoiceFamily::Sv2 {
+        // Native R3 import constructs a new performance; SV1's generated cache
+        // is not a hand-drawn control curve and must not override R3 inference.
+        clean.system_pitch_delta = None;
+        for note in &mut clean.notes {
+            super::imported_expression::prepare(note)?;
+        }
+    }
     clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("vocalModeComponent_")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
-    if family==VoiceFamily::Sv1 && !input.experiments.settings.enabled {clean.automation.retain(|key,_|!key.starts_with("vocalMode_"));}
     for options in [&mut clean.voice.instance_options,&mut clean.voice.track_default_options] {
         if let Some(voice)=options.get_mut("voice").and_then(serde_json::Value::as_object_mut) {
-            if family!=VoiceFamily::Sv2 {
-                if family==VoiceFamily::Sv1 {voice.remove("vocalModeParams");}
+            if !matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) {
                 if !input.experiments.settings.active(input.experiments.settings.dds_controls) {
                     for spec in crate::synthesis::parameters::VOICE_CONTROLS {if voice.contains_key(spec.key) {voice.insert(spec.key.into(),serde_json::json!(0.0));}}
                 }
@@ -48,7 +57,10 @@ pub fn prepare_owner(
     }
     let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
         .prepare(duration_tree, family, lexicon.default_language_key())?;
-    phrase.pitch_controls = super::PreparedPitchControls::new(input)?;
+    phrase.pitch_controls = super::PreparedPitchControls::new(&clean, family == VoiceFamily::Sv1)?;
+    if family == VoiceFamily::Sv1 {
+        phrase.sv1_controls = Some(super::sv1::Sv1Controls::new(input, &phrase)?);
+    }
     if input.experiments.settings.active(input.experiments.settings.component_curves) {
         clean.automation=input.automation.clone();
         clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
@@ -59,21 +71,20 @@ pub fn prepare_owner(
     phrase.automation = super::PreparedAutomation::new(&clean);
     phrase.performance_controls = super::PreparedPerformanceControls::new(input)?;
     phrase.voice_parameters=crate::synthesis::parameters::VoiceParameters::from_input(&clean.voice)?;
-    phrase.experimental_dds_expression=family!=VoiceFamily::Sv2 && input.experiments.settings.active(input.experiments.settings.dds_controls);
+    phrase.experimental_dds_expression=family==VoiceFamily::Sv1
+        || (family!=VoiceFamily::Sv2 && input.experiments.settings.active(input.experiments.settings.dds_controls));
     if input.experiments.settings.enabled {
         let (low,high)=input.experiments.settings.style_range();
         phrase.experimental_style_range=Some((low as f32/100.0,high as f32/100.0));
-        if let Some(raw)=input.voice.instance_options.get("voice").and_then(|v|v.get("vocalModeParams")) {
-            let mut modes:crate::model::PublicModeMap=serde_json::from_value(raw.clone()).map_err(|e|VoiceError::new(e.to_string()))?;
+        if let Some(modes) = &mut phrase.vocal_modes {
             for control in modes.values_mut() {
                 for value in [&mut control.pitch,&mut control.timbre,&mut control.pronunciation] {
                     if let Some(value)=value {*value=value.clamp(low,high);}
                 }
             }
-            phrase.vocal_modes=Some(modes);
         }
     }
-    phrase.phoneme_controls=super::phonemes::from_owner(input)?;
+    phrase.phoneme_controls=super::phonemes::from_owner(&clean)?;
     phrase.unison=crate::synthesis::unison::UnisonSettings::from_input(&input.voice)?;
 
     if family == VoiceFamily::Sv2Compatible { phrase.unison = Default::default(); }

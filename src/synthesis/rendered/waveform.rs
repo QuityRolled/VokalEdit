@@ -71,6 +71,14 @@ impl Waveform {
         self.audio.end_seconds()
     }
 
+    pub fn pitch_visible(&self, seconds: f64) -> bool {
+        let window = super::pitch_visibility::PITCH_WINDOW_SECONDS;
+        self.peak_range(seconds - window, seconds + window)
+            .is_some_and(|(minimum, maximum)| {
+                super::pitch_visibility::has_pitch_signal(minimum, maximum)
+            })
+    }
+
     pub fn peak_range(&self, start_seconds: f64, end_seconds: f64) -> Option<(f32, f32)> {
         if !start_seconds.is_finite() || !end_seconds.is_finite() || end_seconds <= start_seconds {
             return None;

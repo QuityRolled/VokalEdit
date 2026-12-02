@@ -32,7 +32,12 @@ pub(super) fn prepare(
     let mut shape = Vec::new();
     let mut noise_scale = Vec::new();
     let mut offset = Vec::new();
-    for phone in input.phones {
+    if input.sv1_controls.is_some_and(|controls| controls.phone_alternatives.len() != input.phones.len()
+        || controls.timbre_expression.len() != input.notes.len())
+    {
+        return Err(VoiceError::new("SV1 acoustic controls differ from the note/phoneme timeline"));
+    }
+    for (phone_index, phone) in input.phones.iter().enumerate() {
         if phone.note_index >= note_frames.len() || phone.note_index < last_note {
             return Err(VoiceError::new(
                 "Compatible acoustic phones are outside their note timeline",
@@ -61,12 +66,15 @@ pub(super) fn prepare(
                 (note.timbre_seed.unwrap_or(0) as i32, [1.0, 1.0, 0.0])
             }
             Contract::Native => {
-                let seed = note.timbre_seed.unwrap_or(0);
-                let controls = if seed == 0 {
-                    [0.995, 0.5, 1.0]
-                } else {
-                    [0.995, 1.0, 0.2]
-                };
+                let mut seed = note.timbre_seed.unwrap_or(0);
+                let expression = input.sv1_controls.map_or(0.0, |controls| controls.timbre_expression[phone.note_index]);
+                let alternative = input.sv1_controls.map_or(0, |controls| controls.phone_alternatives[phone_index]);
+                // SV1 RVA 32cc34..32cd5c: alternatives perturb the per-phone
+                // acoustic seed, without changing its linguistic symbol.
+                if alternative > 0 && !phone.token.is_empty() {
+                    seed ^= alternative.wrapping_add(0x2b5a5);
+                }
+                let controls = native_controls(seed, expression);
 
                 (seed as i32, controls)
             }
@@ -95,4 +103,16 @@ pub(super) fn prepare(
         noise_scale,
         offset,
     })
+}
+
+// SV1 RVA 32cdca..32cec7. The legacy take stores expression relative to
+// the neutral factor of one; the default seed has a different sampler prior.
+fn native_controls(seed: u32, expression: f32) -> [f32; 3] {
+    let factor = 1.0 + expression;
+    if seed == 0 {
+        let shape = if factor < 0.5 { factor + factor } else { 0.995 };
+        [shape.max(0.5), (factor * 0.5).clamp(0.0, 1.0), 1.0 - (factor - 1.0).max(0.0)]
+    } else {
+        [0.995, factor.min(1.0), (0.2_f64 - f64::from(factor - 1.0) * 0.2) as f32]
+    }
 }

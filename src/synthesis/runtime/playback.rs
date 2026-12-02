@@ -24,6 +24,7 @@ pub(super) struct Snapshot {
 
 enum Command {
     Transport(u64, Transport),
+    UpdateSource(Arc<PlaybackSource>),
     Audition,
     Quit,
 }
@@ -38,6 +39,7 @@ pub(super) struct Playback {
     tx: Sender<Command>,
     state: Arc<Mutex<Snapshot>>,
     latest: Arc<AtomicU64>,
+    has_session: std::sync::atomic::AtomicBool,
     piano: PianoControl,
     looping: LoopControl,
 }
@@ -73,6 +75,7 @@ impl Playback {
             tx,
             state,
             latest,
+            has_session: std::sync::atomic::AtomicBool::new(false),
             piano,
             looping,
         }
@@ -99,8 +102,19 @@ impl Playback {
         snapshot
     }
 
-    pub fn load_source(&self, audio: Arc<PlaybackSource>, seconds: f64, playing: bool) {
-        self.send(Transport::Load(audio, seconds, playing));
+    pub fn sync_source(&self, audio: Arc<PlaybackSource>, seconds: f64, playing: bool) {
+        let has_error = self
+            .state
+            .lock()
+            .is_ok_and(|state| state.error.is_some());
+        if self.has_session.load(Ordering::Acquire) && !has_error {
+            if self.tx.send(Command::UpdateSource(audio)).is_err() {
+                self.thread_stopped();
+            }
+        } else {
+            self.has_session.store(true, Ordering::Release);
+            self.send(Transport::Load(audio, seconds, playing));
+        }
     }
 
     pub fn set_loop_range(&self, range: Option<(f64, f64)>) -> Result<(), String> {
@@ -134,6 +148,7 @@ impl Playback {
     }
 
     pub fn clear(&self) {
+        self.has_session.store(false, Ordering::Release);
         if let Ok(mut state) = self.state.lock() {
             state.ready = false;
             state.playing = false;
@@ -159,7 +174,9 @@ impl Playback {
                     state.playing = *playing;
                 }
                 Transport::Control { playing, seek } => {
-                    if let Some(control) = &state.control {
+                    if (!*playing || seek.is_some())
+                        && let Some(control) = &state.control
+                    {
                         control.pause();
                     }
                     state.playing = *playing;

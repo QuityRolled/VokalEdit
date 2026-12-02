@@ -48,6 +48,13 @@ pub struct VoiceInput {
     pub dictionary: Option<crate::model::PronunciationDictionary>,
 }
 
+impl VoiceInput {
+    pub fn voice_property(&self, name: &str) -> Option<&Value> {
+        self.instance_options.get("voice").and_then(|voice| voice.get(name))
+            .or_else(|| self.track_default_options.get("voice").and_then(|voice| voice.get(name)))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TempoPoint {
     pub position: GlobalBlick,

@@ -100,8 +100,8 @@ pub fn show(app: &mut App, ctx: &Context) {
     let modal = Modal::new(Id::new(modal_id))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(73, 72, 76)))
+                .fill(crate::ui::theme::DIALOG())
+                .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
                 .corner_radius(4)
                 .inner_margin(24),
         )
@@ -141,7 +141,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         RichText::new(crate::i18n::t(
                             "Place pitch control points along the generated pitch curve. Use this to create a basis for detailed pitch editing, or for switching to a different voice while retaining the pitch curve.",
                         ))
-                        .color(MUTED),
+                        .color(MUTED()),
                     );
                     slider_field(
                         ui,
@@ -161,7 +161,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         RichText::new(crate::i18n::t(
                             "Snap the selected notes to places of rhythmic importance.",
                         ))
-                        .color(MUTED),
+                        .color(MUTED()),
                     );
                     slider_field(
                         ui,
@@ -179,7 +179,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     title(ui, crate::i18n::t("Remove Short Silences"));
                     *threshold_index = (*threshold_index).min(SHORT_SILENCE_THRESHOLDS.len() - 1);
                     let (current_label, threshold_blicks) = SHORT_SILENCE_THRESHOLDS[*threshold_index];
-                    ui.label(RichText::new(crate::i18n::t("Threshold")).color(MUTED));
+                    ui.label(RichText::new(crate::i18n::t("Threshold")).color(MUTED()));
                     crate::ui::theme::dropdown("remove-silences-threshold")
                         .width(WIDTH)
                         .selected_text(crate::i18n::t(current_label))
@@ -193,11 +193,11 @@ pub fn show(app: &mut App, ctx: &Context) {
                             }
                         });
                     let found = app.editor.count_short_silences(threshold_blicks);
-                    ui.small(RichText::new(crate::lformat!("{} short silences detected", found)).color(MUTED));
+                    ui.small(RichText::new(crate::lformat!("{} short silences detected", found)).color(MUTED()));
                 }
                 ModifyDialog::Transpose { text, focus, error } => {
                     title(ui, crate::i18n::t("Transpose"));
-                    ui.label(RichText::new(crate::i18n::t("Pitch Shift (semitones)")).color(MUTED));
+                    ui.label(RichText::new(crate::i18n::t("Pitch Shift (semitones)")).color(MUTED()));
                     let input_id = Id::new("transpose-semitones-value");
                     if *focus {
                         TextEdit::store_state(ctx, input_id, Default::default());
@@ -236,7 +236,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(96.0, 32.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
                 submit |= prompt::action_button(ui, confirm, size, can_confirm, accent).clicked();
                 cancel |= ui
                     .add_sized(size, Button::new(crate::i18n::t("取消")))
@@ -348,7 +348,7 @@ fn slider_field(
     suffix: &str,
     ends: Option<(&str, &str)>,
 ) {
-    ui.label(RichText::new(label).color(TEXT));
+    ui.label(RichText::new(label).color(TEXT()));
     ui.scope(|ui| {
         ui.spacing_mut().slider_width = (width - 90.0).max(120.0);
         ui.add(
@@ -361,9 +361,9 @@ fn slider_field(
     if let Some((left, right)) = ends {
         ui.horizontal(|ui| {
             ui.set_width(width);
-            ui.small(RichText::new(left).color(MUTED));
+            ui.small(RichText::new(left).color(MUTED()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.small(RichText::new(right).color(MUTED));
+                ui.small(RichText::new(right).color(MUTED()));
             });
         });
     }

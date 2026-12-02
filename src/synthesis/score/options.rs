@@ -56,7 +56,7 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
                     super::retakes::validate_instance(value)?;
                     true
                 }
-                // Legacy AI retakes: R3 voices ignore them (see validate_note).
+                // R3 reads the active legacy pair through TakeSet::from_extra.
                 "pitchTakes" | "timbreTakes"
                     if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
                 "pitchTakes" | "timbreTakes" => super::retakes::neutral_legacy(value),
@@ -118,11 +118,15 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
             "phoneset" => value.is_string(),
 
             "expValueX" | "expValueY" | "dF0VbrMod" | "rTone" | "rIntonation" => true,
+            "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right" if family == VoiceFamily::Sv1 && value.is_null() => true,
             "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right" =>
                 value.as_f64().is_some_and(|v| (v as f32).is_finite()),
-            // Legacy note controls (manual vibrato, per-phoneme dur/strength/alt
-            // arrays). They stay in the project untouched; R3 voices ignore them,
-            // while legacy voices still use them.
+            "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "pF0Vbr" | "fF0Vbr"
+                if family == VoiceFamily::Sv1 => value.is_null()
+                    || value.as_f64().is_some_and(|value| (value as f32).is_finite()),
+            "dur" | "strength" | "alt" if family == VoiceFamily::Sv1 => super::sv1::validate_array(key, value),
+            // R3 imports strength as phoneme offsets in imported_expression;
+            // manual vibrato and duration/alternate arrays remain SV1 controls.
             "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "pF0Vbr" | "fF0Vbr"
             | "dur" | "leftOffset" | "strength" | "alt"
                 if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
@@ -143,9 +147,13 @@ pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()>
 
             "instantMode" => value.is_boolean(),
             "systemAttributes" => value.is_object(),
-            // Legacy AI retakes are ignored by R3 voices unless cleared during project conversion.
+            // The active legacy pair becomes modern Take 1 unless explicitly reset.
             "pitchTakes" | "timbreTakes"
                 if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
+            "pitchTakes" | "timbreTakes" if family == VoiceFamily::Sv1 => {
+                super::retakes::legacy_active(value)?;
+                true
+            }
             "pitchTakes" | "timbreTakes" => super::retakes::neutral_legacy(value),
             "takes" => {
                 super::retakes::validate(value, family)?;
@@ -220,26 +228,30 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
     for (key, value) in object {
         let supported = match key.as_str() {
 
-            "paramLoudness" if family == VoiceFamily::Sv2 || dds => value.as_f64()
+            "paramLoudness" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) || dds => value.as_f64()
                 .is_some_and(|v| v.is_finite() && (-24.0..=24.0).contains(&v)),
-            "paramToneShift" if family==VoiceFamily::Sv2 || dds => value.as_f64()
+            "paramToneShift" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) || dds => value.as_f64()
                 .is_some_and(|v|v.is_finite()&&v.abs()<=800.0),
-            "paramTension"|"paramBreathiness"|"paramGender" if family==VoiceFamily::Sv2 || dds => value.as_f64()
+            "paramTension"|"paramBreathiness"|"paramGender" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) || dds => value.as_f64()
                 .is_some_and(|v|v.is_finite()&&(-2.0..=2.0).contains(&v)),
             "transposeCents" | "transposeSemitones" => value.as_f64()
                 .is_some_and(|v|v.is_finite() && v.abs()<=1_000_000.0),
             "consonantStrength"|"consonantDuration" if family==VoiceFamily::Sv2 => value.as_f64()
                 .is_some_and(|v|v.is_finite() && (-1.0..=1.0).contains(&v)),
-            "relaxedPronunciation" | "europeanPronunciation" if family == VoiceFamily::Sv2 =>
+            "relaxedPronunciation" | "europeanPronunciation" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) =>
                 matches!(value.as_str(), Some("default" | "true" | "false")),
             "paramLoudness" | "paramTension" | "paramBreathiness" | "paramGender"
             | "paramToneShift" => {
                 value.as_f64() == Some(0.0)
             }
             "vocalModeInherited" => value.is_boolean(),
+            "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right"
+            | "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "fF0Vbr" | "pF0Vbr"
+                if family == VoiceFamily::Sv1 => value.is_null()
+                    || value.as_f64().is_some_and(|value| (value as f32).is_finite()),
             // UI preset label string (e.g. "Customized"); the weights live in vocalModeParams.
             "vocalModePreset" => value.is_string(),
-            "vocalModeParams" if matches!(family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {
+            "vocalModeParams" if matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {
                 let controls: crate::model::PublicModeMap = serde_json::from_value(value.clone())
                     .map_err(|error| VoiceError::new(format!("Invalid {scope} vocal modes: {error}")))?;
                 crate::synthesis::vocal_modes::validate_public(&controls)?;

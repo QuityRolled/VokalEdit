@@ -60,6 +60,7 @@ impl<'tree> Network<'tree> {
                 let acoustic_pitch = acoustic.acoustic_pitch()?;
                 let frames = network.prepare_frame_features(
                     &TimbreRequest { dds:None,
+                        sv1_controls: prepared.phrase.sv1_controls.as_ref(),
                         mode_coefficients: prepared.phrase.mode_coefficients.as_ref(),
                         notes: &prepared.phrase.notes,
                         phones: &prepared.phones,
@@ -96,6 +97,7 @@ impl<'tree> Network<'tree> {
         let frame_controls=acoustic.frame_controls();
         let acoustic_pitch=acoustic.acoustic_pitch()?;
         let request = TimbreRequest { dds:None,
+            sv1_controls: prepared.phrase.sv1_controls.as_ref(),
             mode_coefficients: prepared.phrase.mode_coefficients.as_ref(),
             notes: &prepared.phrase.notes,
             phones: &prepared.phones,

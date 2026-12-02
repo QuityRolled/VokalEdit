@@ -67,6 +67,7 @@ pub(super) fn synthesize_acoustics_with_host(
     let frame_controls=render.frame_controls();
     let acoustic_pitch = render.acoustic_pitch()?;
     let request = TimbreRequest { dds:None,
+        sv1_controls: render.prepared.phrase.sv1_controls.as_ref(),
         mode_coefficients: render.prepared.phrase.mode_coefficients.as_ref(),
         notes: &render.prepared.phrase.notes,
         phones: &render.prepared.phones,

@@ -72,14 +72,14 @@ pub fn dialog(app: &mut App, ctx: &Context) {
         .constrain_to(viewport)
         .default_pos(viewport.center() - size * 0.5)
         .fixed_size(size)
-        .frame(Frame::new().fill(PANEL).corner_radius(10).inner_margin(0))
+        .frame(Frame::new().fill(PANEL()).corner_radius(10).inner_margin(0))
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
             ui.spacing_mut().item_spacing = vec2(3., 3.) * fit;
             let header_rect = Rect::from_min_size(rect.min, vec2(size.x, 44. * fit));
             actions = header::show(app, ui, header_rect, color, fit);
             ui.painter()
-                .hline(rect.x_range(), header_rect.bottom(), Stroke::new(1., EDGE));
+                .hline(rect.x_range(), header_rect.bottom(), Stroke::new(1., EDGE()));
             let body = Rect::from_min_max(
                 rect.min + vec2(9., 54.) * fit,
                 rect.max - vec2(9., 10.) * fit,

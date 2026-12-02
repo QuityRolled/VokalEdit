@@ -32,6 +32,11 @@ fn main() -> eframe::Result {
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(gpu),
+            // Strict vsync: bursts of repaint requests never draw faster than the display.
+            surface: eframe::egui_wgpu::SurfaceConfig {
+                present_mode: wgpu::PresentMode::Fifo,
+                ..eframe::egui_wgpu::SurfaceConfig::HIGH_THROUGHPUT
+            },
             ..Default::default()
         },
         ..Default::default()

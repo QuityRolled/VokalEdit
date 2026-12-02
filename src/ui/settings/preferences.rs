@@ -11,8 +11,9 @@ pub struct Preferences {
     pub show_status_bar: bool,
     pub control_hints: bool,
     pub show_silence_indicators: bool,
-    pub voice_accent: [u8; 3],
-    pub instrument_accent: [u8; 3],
+    pub theme: crate::ui::theme::Palette,
+    /// Name of the built-in or custom theme the palette was last picked from.
+    pub theme_preset: String,
     pub display_background_image: bool,
     pub background_transparency: f32,
     pub metronome: bool,
@@ -39,8 +40,8 @@ impl Default for Preferences {
             show_status_bar: true,
             control_hints: false,
             show_silence_indicators: true,
-            voice_accent: [125, 178, 53],
-            instrument_accent: [72, 156, 229],
+            theme: crate::ui::theme::Palette::DEFAULT,
+            theme_preset: crate::ui::theme::library::DEFAULT_PRESET.into(),
             display_background_image: true,
             background_transparency: 0.5,
             metronome: false,
@@ -92,6 +93,7 @@ impl Preferences {
     pub fn apply(&self, ctx: &Context) {
         crate::i18n::set_language(self.language);
         ctx.set_zoom_factor(self.zoom);
+        crate::ui::theme::apply(ctx, self.theme);
         ctx.style_mut_of(eframe::egui::Theme::Dark, |style| {
             style.explanation_tooltips = self.control_hints
         });

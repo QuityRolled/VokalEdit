@@ -29,9 +29,11 @@ pub(super) fn prepare(
     note_frames: &[usize],
     phones: &[TimedPhone],
     phone_frames: &[usize],
+    total_frames: usize,
     defaults: Defaults,
     contract: Contract,
     pitch_seeds: &[u32],
+    expression: Option<&[f32]>,
 ) -> Result<Controls> {
     if notes.len() != note_frames.len()
         || notes.len() != pitch_seeds.len()
@@ -40,18 +42,20 @@ pub(super) fn prepare(
         || !defaults.flagged_temperature_scale.is_finite()
         || !defaults.position_scale.is_finite()
         || notes.iter().any(|note| note.kind > 2)
+        || expression.is_some_and(|values| values.len() != notes.len()
+            || values.iter().any(|value| !value.is_finite() || !(-1.0..=1.0).contains(value)))
     {
         return Err(VoiceError::new("Invalid version 1 F0 default controls"));
     }
-    let total = note_frames
+    let note_total = note_frames
         .iter()
         .try_fold(0_usize, |sum, &count| sum.checked_add(count))
-        .filter(|&total| total <= i32::MAX as usize)
+        .filter(|&total| total <= total_frames && total_frames <= i32::MAX as usize)
         .ok_or_else(|| VoiceError::new("Version 1 F0 frame count overflow"))?;
-    let mut temperature = Vec::with_capacity(total);
-    let mut position_a = vec![f32::from_bits(0x3f7e_b852); total];
-    let mut position_c = Vec::with_capacity(total);
-    for (note, &count) in notes.iter().zip(note_frames) {
+    let mut temperature = Vec::with_capacity(total_frames);
+    let mut position_a = vec![f32::from_bits(0x3f7e_b852); total_frames];
+    let mut position_c = Vec::with_capacity(total_frames);
+    for (index, (note, &count)) in notes.iter().zip(note_frames).enumerate() {
         let (note_temperature, value) = match contract {
             Contract::Compatible => {
                 let controls = expression_controls(
@@ -75,13 +79,20 @@ pub(super) fn prepare(
             Contract::Native { enhancement } => {
 
                 (
-                    defaults.temperature,
+                    defaults.temperature * (1.0 + expression.map_or(0.0, |values| values[index])),
                     if note.kind == 1 { 0.0 } else { enhancement },
                 )
             }
         };
         temperature.extend(std::iter::repeat_n(note_temperature, count));
         position_c.extend(std::iter::repeat_n(value, count));
+    }
+    if total_frames > note_total {
+        temperature.resize(
+            total_frames,
+            temperature.last().copied().unwrap_or(defaults.temperature),
+        );
+        position_c.resize(total_frames, position_c.last().copied().unwrap_or(0.0));
     }
     smooth(&mut temperature);
     smooth(&mut position_a);
@@ -150,10 +161,15 @@ pub(super) fn prepare(
 pub(super) fn vibrato(
     notes: &[FrontendNote],
     note_frames: &[usize],
+    total_frames: usize,
     values: Option<&[f32]>,
 ) -> Result<Vec<f32>> {
     let total: usize = note_frames.iter().sum();
-    let values = match values {
+    if total_frames < total {
+        return Err(VoiceError::new("DDS vibrato target frames are smaller than its notes"));
+    }
+    let mut values = match values {
+        Some(values) if values.len() == total_frames => values.to_vec(),
         Some(values) if values.len() == total => values.to_vec(),
         Some(_) => {
             return Err(VoiceError::new(
@@ -166,6 +182,9 @@ pub(super) fn vibrato(
             .flat_map(|(note, &count)| std::iter::repeat_n(note.performance.vibrato as f32, count))
             .collect(),
     };
+    if values.len() < total_frames {
+        values.resize(total_frames, values.last().copied().unwrap_or(0.0));
+    }
     if values.iter().any(|value| !value.is_finite()) {
         return Err(VoiceError::new("DDS vibrato controls must be finite"));
     }
@@ -183,5 +202,76 @@ fn smooth(values: &mut [f32]) {
     }
     for index in (0..values.len().saturating_sub(1)).rev() {
         values[index] = previous_weight * values[index + 1] + 0.95 * values[index];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::NotePerformance;
+
+    #[test]
+    fn controls_and_vibrato_extend_when_phone_clock_exceeds_notes() {
+        let note = FrontendNote {
+            phones: vec!["a".into()],
+            pitch: 60.0,
+            pitch_offset: 0.0,
+            duration_seconds: 0.25,
+            frame_seconds: 0.005,
+            kind: 0,
+            flag: false,
+            even_syllable_duration: false,
+            sv2_parts: false,
+            tag: None,
+            parts: 1,
+            part_index: 0,
+            appended_durations: Vec::new(),
+            performance: NotePerformance::default(),
+        };
+        let notes = [note.clone(), note];
+        let note_frames = [50, 50];
+        let phones = [
+            TimedPhone {
+                xsampa: false,
+                note_index: 0,
+                language: "japanese".into(),
+                token: "a".into(),
+                frames: 51,
+            },
+            TimedPhone {
+                xsampa: false,
+                note_index: 1,
+                language: "japanese".into(),
+                token: "a".into(),
+                frames: 51,
+            },
+        ];
+        let phone_frames = [51, 51];
+        let total_frames = 102;
+        let defaults = Defaults {
+            temperature: 0.8,
+            flagged_temperature_scale: 0.7,
+            position_scale: 1.0,
+        };
+        let controls = prepare(
+            &notes,
+            &note_frames,
+            &phones,
+            &phone_frames,
+            total_frames,
+            defaults,
+            Contract::Native { enhancement: 1.0 },
+            &[1, 2],
+            None,
+        )
+        .unwrap();
+        assert_eq!(controls.positions.len(), total_frames);
+        assert_eq!(controls.noise.len(), total_frames);
+
+        let expr = vibrato(&notes, &note_frames, total_frames, None).unwrap();
+        assert_eq!(expr.len(), total_frames);
+        let note_only = vec![1.0_f32; 100];
+        let padded_expr = vibrato(&notes, &note_frames, total_frames, Some(&note_only)).unwrap();
+        assert_eq!(padded_expr.len(), total_frames);
     }
 }

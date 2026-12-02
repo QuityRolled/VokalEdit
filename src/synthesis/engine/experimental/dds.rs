@@ -109,7 +109,7 @@ fn render(voice:&PreparedVoice,primary:&super::super::AcousticRender,phones:&[cr
         let position=control.and_then(|c|c.position).unwrap_or(primary.duration.prediction.impulse_positions[index]);
         (value>0.0).then_some(crate::synthesis::stages::timbre::records::PhoneImpulse{value,position:f64::from(position)})
     }).collect::<Vec<_>>());
-    let request=TimbreRequest {dds,mode_coefficients:phrase.mode_coefficients.as_ref(),notes:&phrase.notes,phones,midi_pitch:&pitch,
+    let request=TimbreRequest {sv1_controls:phrase.sv1_controls.as_ref(),dds,mode_coefficients:phrase.mode_coefficients.as_ref(),notes:&phrase.notes,phones,midi_pitch:&pitch,
         note_modulation:&modulation,phone_impulses:impulses.as_deref(),frame_controls:frames.as_deref(),requested_frame:0};
     if modern {
         let network=crate::synthesis::stages::timbre::TimbreNetwork::prepare(voice.model("timbre")?,voice.speaker,voice.retained_acoustic_noise_only)?;

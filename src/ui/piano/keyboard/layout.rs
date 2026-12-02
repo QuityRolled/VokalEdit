@@ -1,11 +1,9 @@
 use super::decoration::KeyboardDecoration;
 use crate::ui::{
     scale::ScaleGuide,
-    theme::BLACK_ROW,
+    theme::{BLACK_KEY, WHITE_KEY, WHITE_KEY_EDGE},
 };
 use eframe::egui::*;
-
-const WHITE_KEY: Color32 = Color32::from_rgb(147, 145, 155);
 
 pub(in crate::ui::piano) fn white_index(pitch: i32) -> Option<i32> {
     match pitch.rem_euclid(12) {
@@ -91,7 +89,7 @@ impl KeyboardLayout {
         let painter = ui
             .painter()
             .with_clip_rect(self.rect.intersect(ui.clip_rect()));
-        painter.rect_filled(self.rect, 0, WHITE_KEY);
+        painter.rect_filled(self.rect, 0, WHITE_KEY());
         let decoration = KeyboardDecoration::new(scale, accent);
         let fill = |key: &Key, normal| {
             if active.is_some_and(|pitch| i32::from(pitch) == key.pitch) {
@@ -101,12 +99,12 @@ impl KeyboardLayout {
             }
         };
         for key in &self.white {
-            painter.rect_filled(key.rect, 2, fill(key, WHITE_KEY));
+            painter.rect_filled(key.rect, 2, fill(key, WHITE_KEY()));
             decoration.draw(&painter, key, false, CornerRadius::same(2));
             painter.rect_stroke(
                 key.rect,
                 2,
-                Stroke::new(0.6, Color32::from_rgb(79, 77, 84)),
+                Stroke::new(0.6, WHITE_KEY_EDGE()),
                 StrokeKind::Inside,
             );
         }
@@ -117,7 +115,7 @@ impl KeyboardLayout {
                 sw: 0,
                 se: 2,
             };
-            painter.rect_filled(key.rect, rounding, fill(key, BLACK_ROW));
+            painter.rect_filled(key.rect, rounding, fill(key, BLACK_KEY()));
             decoration.draw(&painter, key, true, rounding);
         }
     }

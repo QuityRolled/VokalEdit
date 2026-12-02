@@ -205,12 +205,25 @@ impl Runtime {
     }
     pub fn rescan_instruments(&mut self){self.instruments.rescan(&self.repaint);self.last_revision=None;}
     pub fn retry_instruments(&mut self){self.instruments.retry_errors();self.last_revision=None;}
-    pub fn set_voice_sources(&mut self,paths:Vec<PathBuf>) {
-        let mut settings=self.library.settings.clone();
-        settings.databases=None;
-        settings.sv1_databases=None;
-        settings.voice_sources=paths;
-        if settings!=self.library.settings && self.library.update(settings) {self.rescan_voices();}
+    pub fn set_voice_sources(&mut self, paths: Vec<PathBuf>) {
+        let default_root = crate::synthesis::install::voices_root().ok();
+        let mut normalized: Vec<PathBuf> = Vec::new();
+        for path in paths {
+            if default_root.as_deref().is_some_and(|root| SynthesisSettings::canonical_same(root, &path)) {
+                continue;
+            }
+            if !normalized.iter().any(|existing| SynthesisSettings::canonical_same(existing, &path)) {
+                normalized.push(path);
+            }
+        }
+        let mut settings = self.library.settings.clone();
+        settings.databases = None;
+        settings.sv1_databases = None;
+        settings.r2_ai_flat_databases = None;
+        settings.voice_sources = normalized;
+        if settings != self.library.settings && self.library.update(settings) {
+            self.rescan_voices();
+        }
     }
     pub fn set_experiments(&mut self, experiments:crate::synthesis::experiments::ExperimentalSettings) {
         let mut settings=self.library.settings.clone();
@@ -266,20 +279,6 @@ impl Runtime {
         settings.audio_converter = path;
         self.library.update(settings);
     }
-    pub fn set_databases(&mut self, path: PathBuf) {
-        let mut settings = self.library.settings.clone();
-        settings.databases = Some(path);
-        if self.library.update(settings) {
-            self.rescan_voices();
-        }
-    }
-    pub fn set_sv1_databases(&mut self, path: PathBuf) {
-        let mut settings = self.library.settings.clone();
-        settings.sv1_databases = Some(path);
-        if self.library.update(settings) {
-            self.rescan_voices();
-        }
-    }
     pub fn set_phoneme_data(&mut self,version:crate::synthesis::settings::PhonemeVersion,path:Option<PathBuf>) {
         let mut settings=self.library.settings.clone();settings.phoneme_data.set(version,path);
         if settings!=self.library.settings && self.library.update(settings){self.rescan_voices();}
@@ -318,10 +317,6 @@ impl Runtime {
             self.rescan_voices();self.visuals.clear();self.phonemes.clear();
             self.library.settings_error=error;
         }
-    }
-    pub fn set_flat_directories(&mut self,databases:Option<PathBuf>,models:Option<PathBuf>) {
-        let mut settings=self.library.settings.clone();settings.r2_ai_flat_databases=databases;settings.r2_ai_flat_models=models;
-        if settings!=self.library.settings && self.library.update(settings){self.rescan_voices();}
     }
     pub fn rescan_voices(&mut self) {
         self.clear_voices();

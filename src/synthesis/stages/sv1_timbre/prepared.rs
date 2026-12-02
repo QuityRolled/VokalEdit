@@ -37,9 +37,11 @@ impl PreparedSv1TimbreFrames {
             network.frontend.frame_seconds,
             network.contract,
         )?;
+        let conditioning = pitch::conditioning_log_hz(pitch, request.midi_pitch, &log_hz,
+            network.frontend.frame_seconds, network.contract)?;
+        let normalized_pitch = network.frontend.normalize_pitch(&conditioning)?;
         let records = records::prepare(request, network.contract, log_hz)?;
         let linguistic = network.frontend.linguistic(request.phones)?;
-        let normalized_pitch = network.frontend.normalize_pitch(&records.log_hz)?;
         let mut style_rows=if let Some(modes)=request.mode_coefficients {
             let names=crate::synthesis::vocal_modes::ordered_style_names(network.tree,network.style_node,network.styles.variants.len())?;
             let constant=(!modes.animated()).then(||network.styles.blend(&modes.weights(&names,false))).transpose()?;
@@ -57,6 +59,9 @@ impl PreparedSv1TimbreFrames {
                 if weight!=1.0 {for (value,&neutral) in row.iter_mut().zip(network.styles.neutral.iter()) {*value+=neutral*(weight-1.0);}}
             }
         }
+        let phone_factors = request.sv1_controls.map(|controls| {
+            controls.acoustic_factors(request.phones.iter().map(|phone| phone.note_index))
+        }).transpose()?;
         let expanded = network.context.prepare_frames(&ContextInput {
             phones: request.phones,
             linguistic: &linguistic,
@@ -65,7 +70,7 @@ impl PreparedSv1TimbreFrames {
             bank_rows:request.dds.and_then(|d|d.bank_rows.as_ref()),
             style: &network.styles.neutral,
             style_rows:style_rows.as_ref(),
-            phone_factors: None,
+            phone_factors: phone_factors.as_deref(),
         })?;
         let spectral_silence=Some(super::silence::flags(&linguistic.silence,&phone_frames)?);
         expanded.validate()?;

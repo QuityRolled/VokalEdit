@@ -1,11 +1,11 @@
 use super::{Result, archive::Archive, metadata::{self, Value}, u32at};
-use crate::synthesis::instruments::{microphones::Mix, rooms};
+use crate::synthesis::instruments::rooms;
 use rustfft::{FftPlanner, num_complex::Complex};
 use std::{collections::BTreeMap, path::Path};
 
 pub(super) struct Response {
     pub width: usize,
-    pub channels: Vec<Vec<f32>>,
+    pub mics: Vec<[Vec<f32>; 4]>,
 }
 
 fn reorder(raw: &[Vec<f32>], width: usize) -> Result<Vec<Vec<f32>>> {
@@ -59,7 +59,7 @@ fn correct(channels: &mut [Vec<f32>], correction: &[f32]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn prepare(a: &Archive, selected: &[Mix], selected_room: Option<&str>,
+pub(super) fn prepare(a: &Archive, selected: &[String], selected_room: Option<&str>,
     pack_path: Option<&Path>) -> Result<Response> {
     let (root, _) = metadata::description(a)?;
     let catalog = metadata::microphone_order(&root)?;
@@ -93,28 +93,27 @@ pub(super) fn prepare(a: &Archive, selected: &[Mix], selected_room: Option<&str>
         }
     }
     let mut selected = selected.to_vec();
-    selected.sort_by(|a,b| a.name.cmp(&b.name));
-    if selected.windows(2).any(|v| v[0].name == v[1].name) { return Err("Duplicate instrument microphone".into()); }
-    let mut channels = vec![vec![0f32; width]; 8];
-    for channel in selected {
-        let close = crate::synthesis::instruments::microphones::split(&channel.name).0 == "Close";
+    selected.sort();
+    if selected.windows(2).any(|v| v[0] == v[1]) { return Err("Duplicate instrument microphone".into()); }
+    let mut mics = Vec::with_capacity(selected.len());
+    for name in selected {
+        let close = crate::synthesis::instruments::microphones::split(&name).0 == "Close";
         let raw = if !cross || close {
-            let (_, id) = catalog.iter().find(|(n,_)| n == &channel.name)
-                .ok_or_else(|| format!("Instrument microphone {} absent", channel.name))?;
+            let (_, id) = catalog.iter().find(|(n,_)| n == &name)
+                .ok_or_else(|| format!("Instrument microphone {} absent", name))?;
             recording(a, id, width)?
         } else {
             let p = pack.as_ref().unwrap();
-            let mic = descriptor.unwrap().microphones.iter().find(|m| m.name == channel.name)
-                .ok_or_else(|| format!("Room microphone {} absent", channel.name))?;
+            let mic = descriptor.unwrap().microphones.iter().find(|m| m.name == name)
+                .ok_or_else(|| format!("Room microphone {} absent", name))?;
             if mic.responses.len() != 1 { return Err("Ambiguous room microphone response".into()); }
             let mut raw = reorder(&p.response(&mic.responses[0])?, width)?;
-            if let Some(filter) = correction.get(&channel.name) { correct(&mut raw, filter)?; }
+            if let Some(filter) = correction.get(&name) { correct(&mut raw, filter)?; }
             raw
         };
-        let gains = [(1.-channel.pan.max(0.))*channel.gain, (1.+channel.pan.min(0.))*channel.gain];
-        for c in 0..4 { for side in 0..2 { for (v, &sample) in channels[c*2+side].iter_mut().zip(&raw[c]) {
-            *v += sample * gains[side];
-        } } }
+        let dirs: [Vec<f32>; 4] = raw.try_into()
+            .map_err(|_| "Invalid instrument microphone response dimensions")?;
+        mics.push(dirs);
     }
-    Ok(Response {width, channels})
+    Ok(Response { width, mics })
 }

@@ -30,9 +30,6 @@ pub fn resolve_for_voice(voice: &PreparedVoice, controls: Option<&PublicModeMap>
 fn resolve_for_voice_with_range(voice:&PreparedVoice,controls:Option<&PublicModeMap>,range:Option<(f32,f32)>)
     ->Result<Option<VocalModeCoefficients>> {
     let Some(controls) = controls.filter(|modes| !modes.is_empty()) else { return Ok(None); };
-    if voice.family==VoiceFamily::Sv1 && range.is_none() {
-        return Err(VoiceError::new("Vocal modes require an R3 voice"));
-    }
     if !voice.speakers.is_empty() {
         return Err(VoiceError::new("Choir coefficients must be resolved separately for each selected member"));
     }
@@ -95,7 +92,7 @@ pub fn for_phrase(voice:&PreparedVoice, phrase:&crate::synthesis::score::Prepare
         coefficients.automation=phrase.automation.clone();
         coefficients.origin_seconds=phrase.start_seconds;
     }
-    if let Some(coefficients)=&mut coefficients && voice.family!=VoiceFamily::Sv1 {
+    if let Some(coefficients)=&mut coefficients {
         let tree=voice.model("timbre")?;
         let node=tree.node(tree.root_index())?.children[1];
         let node=crate::synthesis::voice::speakers::style(tree,node,voice.speaker)?;
@@ -151,6 +148,12 @@ impl VocalModeCoefficients {
 }
 
 pub fn from_owner(input: &OwnerInput, family: VoiceFamily) -> Result<Option<PublicModeMap>> {
+    if !input.voice.track_default_is_self
+        && input.voice.instance_options.get("voice").and_then(|voice| voice.get("vocalModeInherited"))
+            .and_then(serde_json::Value::as_bool).unwrap_or(family == VoiceFamily::Sv1)
+    {
+        return from_voice_options(&input.voice.track_default_options, family);
+    }
     from_voice_options(&input.voice.instance_options, family)
 }
 
@@ -165,8 +168,8 @@ fn from_voice_options(instance: &crate::model::Extra,
     };
     let local = modes(instance)?;
     if let Some(local) = &local {
-        if !local.is_empty() && !matches!(family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
-            return Err(VoiceError::new("Acoustic vocal modes require R3"));
+        if !local.is_empty() && !matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
+            return Err(VoiceError::new("Acoustic vocal modes require an AI voice"));
         }
         validate_public(local)?;
     }
@@ -245,7 +248,7 @@ mod acoustic_mode_tests {
         }))]);
         let actual = from_voice_options(&instance, VoiceFamily::Sv2).unwrap().unwrap();
         assert_eq!(actual["Breathy"].timbre, Some(25.0));
-        assert!(from_voice_options(&instance, VoiceFamily::Sv1).is_err());
+        assert_eq!(from_voice_options(&instance, VoiceFamily::Sv1).unwrap().unwrap(), actual);
         assert_eq!(from_voice_options(&instance, VoiceFamily::Sv2Compatible).unwrap().unwrap(),actual);
     }
 

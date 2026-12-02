@@ -39,8 +39,8 @@ pub fn show(app: &mut App, ctx: &Context) {
     let modal = Modal::new(Id::new("seek-to-measure-dialog"))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(73, 72, 76)))
+                .fill(crate::ui::theme::DIALOG())
+                .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
                 .corner_radius(4)
                 .inner_margin(24),
         )
@@ -49,7 +49,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.set_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.label(RichText::new(crate::i18n::t("Seek to Measure")).font(section_title_font()));
-            ui.label(RichText::new(crate::i18n::t("Destination (measure number)")).color(MUTED));
+            ui.label(RichText::new(crate::i18n::t("Destination (measure number)")).color(MUTED()));
 
             let input_id = Id::new("seek-measure-number-input");
             if dialog.focus {
@@ -80,7 +80,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(96.0, 32.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
                 submit |= prompt::action_button(ui, confirm, size, valid, accent).clicked();
                 cancel |= ui
                     .add_sized(size, Button::new(crate::i18n::t("取消")))

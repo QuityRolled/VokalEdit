@@ -2,6 +2,7 @@ use super::Extra;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
+mod legacy;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,7 +86,7 @@ impl TakeSet {
     pub fn from_extra(extra: &Extra) -> Result<Self, String> {
         extra
             .get("takes")
-            .map_or_else(|| Ok(Self::default()), Self::from_value)
+            .map_or_else(|| legacy::import(extra), Self::from_value)
     }
 
     pub fn from_value(value: &Value) -> Result<Self, String> {

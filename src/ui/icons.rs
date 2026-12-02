@@ -3,6 +3,8 @@ use eframe::egui::*;
 
 #[derive(Clone, Copy)]
 pub enum Icon {
+    ViewCompact,
+    ViewDetailed,
     ChevronDown,
     ChevronRight,
     ChevronLeft,
@@ -26,6 +28,7 @@ pub enum Icon {
     Script,
     Cloud,
     Settings,
+    Palette,
     NoteSelect,
     NoteDraw,
     PitchAnchor,
@@ -52,6 +55,8 @@ pub enum Icon {
 impl Icon {
     pub fn image(self) -> Image<'static> {
         match self {
+            Self::ViewCompact => Image::new(include_image!("../../assets/icons/view-compact.svg")),
+            Self::ViewDetailed => Image::new(include_image!("../../assets/icons/view-detailed.svg")),
             Self::Staccato => Image::new(include_image!("../../assets/icons/rinstx/staccato.svg")),
             Self::Tenuto => Image::new(include_image!("../../assets/icons/rinstx/tenuto.svg")),
             Self::Accent => Image::new(include_image!("../../assets/icons/rinstx/accent.svg")),
@@ -93,6 +98,7 @@ impl Icon {
             Self::Script => Image::new(include_image!("../../assets/icons/script.svg")),
             Self::Cloud => Image::new(include_image!("../../assets/icons/cloud.svg")),
             Self::Settings => Image::new(include_image!("../../assets/icons/settings.svg")),
+            Self::Palette => Image::new(include_image!("../../assets/icons/palette.svg")),
             Self::NoteSelect => Image::new(include_image!("../../assets/icons/note-select.svg")),
             Self::NoteDraw => Image::new(include_image!("../../assets/icons/note-draw.svg")),
             Self::PitchAnchor => Image::new(include_image!("../../assets/icons/pitch-anchor.svg")),
@@ -187,11 +193,11 @@ impl Widget for IconButton {
         let hovered = response.hovered() && enabled;
         if (self.framed && !self.shared_background) || self.selected || hovered {
             let fill = if self.selected || response.is_pointer_button_down_on() {
-                self.background.unwrap_or(BUTTON_ACTIVE)
+                self.background.unwrap_or(BUTTON_ACTIVE())
             } else if hovered {
-                BUTTON_HOVER
+                BUTTON_HOVER()
             } else {
-                self.background.unwrap_or(BUTTON)
+                self.background.unwrap_or(BUTTON())
             };
             ui.painter().rect_filled(rect, 3, fill);
         }
@@ -199,11 +205,11 @@ impl Widget for IconButton {
             ui.painter().rect_stroke(rect, 3, Stroke::new(1.0, color), StrokeKind::Inside);
         }
         let tint = self.tint.unwrap_or_else(|| if self.selected {
-            TEXT
+            TEXT()
         } else if self.framed {
-            ICON_TOOL
+            ICON_TOOL()
         } else {
-            MUTED
+            MUTED()
         });
         let tint = if enabled {
             tint

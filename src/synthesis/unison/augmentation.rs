@@ -8,9 +8,11 @@ const ADD:u64=0xda3e_39cb_94b9_5bdb;
 
 pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seating:&SeatingPlan)->Result<Vec<PreparedPhrase>> {
     let settings:&UnisonSettings=&phrase.unison;
-    if seating.count==1 || voice.speakers.is_empty() {
-
-        return (0..seating.count).map(|member|settings.member_phrase(phrase,member)).collect();
+    let total = seating.speakers.len();
+    if total<=1 || voice.speakers.is_empty() {
+        return (0..seating.count)
+            .map(|member|settings.member_phrase_at(phrase,member,seating.first+member))
+            .collect();
     }
     let tree=voice.model("unconfirmed")?;
     let root=tree.node(tree.root_index())?;
@@ -19,15 +21,17 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
     }
     let notes=&phrase.unison_notes;
     let n=notes.len();
-    if n!=phrase.notes.len() || n<2 || n>1_000_000 || seating.count>16 {
+    if n!=phrase.notes.len() || n<2 || n>1_000_000 || seating.count>16 || seating.first+seating.count>total {
         return Err(VoiceError::new("Invalid central ensemble note timeline"));
     }
     let input=features(notes)?;
     let hashes=notes.iter().map(note_hash).collect::<Vec<_>>();
-    let mut variations=Vec::with_capacity(seating.count);
-    for member in 0..seating.count {
+    // Evaluate over the full seating plan so split unison tracks (including 1-singer tracks)
+    // keep per-seat ensemble dispersion and Choir Spread normalization.
+    let mut variations=Vec::with_capacity(total);
+    for member in 0..total {
         crate::synthesis::execution::checkpoint()?;
-        let speaker=seating.speakers[seating.first+member].unwrap_or(0);
+        let speaker=seating.speakers[member].unwrap_or(0);
         let index=*root.children.get(speaker).ok_or_else(||VoiceError::new("Ensemble model lacks selected member"))?;
         let affine=tree.affine(index)?;
         if affine.input_channels()!=36 || affine.output_channels()!=4 {return Err(VoiceError::new("Unsupported ensemble affine shape"));}
@@ -50,14 +54,16 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
         }
         variations.push(temporal(&coefficients,&random)?);
     }
-    let normalization=(1.-1./seating.count as f64).sqrt().recip();
+    let normalization=(1.-1./total as f64).sqrt().recip();
     let mut means=vec![[0.;2];n];
     for v in &variations {for (mean,value) in means.iter_mut().zip(v) {mean[0]+=value[0];mean[1]+=value[1];}}
-    for mean in &mut means {mean[0]/=seating.count as f64;mean[1]/=seating.count as f64;}
+    for mean in &mut means {mean[0]/=total as f64;mean[1]/=total as f64;}
     let mut base=vec![0.];
     for note in notes {base.push(base.last().unwrap()+note.duration_seconds);}
     let mut output=Vec::with_capacity(seating.count);
-    for (member,variation) in variations.iter_mut().enumerate() {
+    for local in 0..seating.count {
+        let member = seating.first + local;
+        let variation = &mut variations[member];
         for (v,mean) in variation.iter_mut().zip(&means) {v[0]=(v[0]-mean[0])*normalization;v[1]=(v[1]-mean[1])*normalization;}
         let mut central=base.clone();
         for i in 1..n {
@@ -80,7 +86,7 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
             }
             boundaries[i]=boundaries[i].max(boundaries[i-1]);
         }
-        let mut selected=settings.member_phrase(phrase,member)?;
+        let mut selected=settings.member_phrase_at(phrase,local,member)?;
         for i in 0..n {
             let duration=boundaries[i+1]-boundaries[i];
             let pitch=if phrase.source_note_ids[i].is_some() && notes[i].kind!=1 {

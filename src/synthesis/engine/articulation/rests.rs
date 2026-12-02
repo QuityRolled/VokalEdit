@@ -70,9 +70,8 @@ pub(super) fn locate(phrase: &PreparedPhrase, duration: &DurationResult) -> Resu
             }
             cursor += phone.frames;
         }
-        let start = attack
-            .checked_sub(frames)
-            .ok_or_else(|| VoiceError::new("Articulation rest precedes the phrase"))?;
+        let frames = frames.min(attack);
+        let start = attack - frames;
         intervals.push(start..attack);
         if phrase
             .notes

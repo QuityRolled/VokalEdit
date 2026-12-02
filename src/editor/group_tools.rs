@@ -346,3 +346,44 @@ impl Editor {
         self.finish();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_empty_linked_group_does_not_crash() {
+        let mut project = Project::default();
+        let empty = Group::new("empty");
+        let mut first = GroupRef::new(&empty, 0);
+        first.blick_absolute_begin = 0;
+        first.blick_absolute_end = QUARTER * 4;
+        first.extra.insert(
+            "voice".into(),
+            serde_json::json!({ "choirNumStems": 6 }),
+        );
+        let first_id = first.id;
+
+        let mut second = GroupRef::new(&empty, 0);
+        second.blick_absolute_begin = QUARTER * 8;
+        second.blick_absolute_end = QUARTER * 12;
+
+        project.tracks[0].groups = vec![first, second];
+        project.library.push(empty);
+        let mut editor = Editor::new(project);
+
+        editor.split_group(first_id, QUARTER * 2);
+        assert_eq!(editor.project.tracks[0].groups.len(), 3);
+        let left_ref = &editor.project.tracks[0].groups[0];
+        let right_ref = &editor.project.tracks[0].groups[1];
+        assert_ne!(left_ref.group_id, right_ref.group_id);
+        assert_eq!(
+            left_ref.extra.get("voice").and_then(|v| v.get("choirNumStems")).and_then(serde_json::Value::as_i64),
+            Some(6)
+        );
+        assert_eq!(
+            right_ref.extra.get("voice").and_then(|v| v.get("choirNumStems")).and_then(serde_json::Value::as_i64),
+            Some(6)
+        );
+    }
+}

@@ -99,12 +99,11 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
     input: &crate::synthesis::plan::OwnerInput, frontend: &LyricFrontend,
     tree: &PreparedTree, family: crate::synthesis::voice::VoiceFamily)
     -> Result<Vec<ResolvedNote>> {
-    let setting = |key, default| match input.voice.instance_options.get("voice")
-        .and_then(|voice| voice.get(key)).and_then(serde_json::Value::as_str) {
+    let setting = |key, default| match input.voice.voice_property(key).and_then(serde_json::Value::as_str) {
         Some("true") => true, Some("false") => false, _ => default,
     };
     let enabled = setting("relaxedPronunciation", inherited == Language::English)
-        && family == crate::synthesis::voice::VoiceFamily::Sv2;
+        && matches!(family, crate::synthesis::voice::VoiceFamily::Sv1 | crate::synthesis::voice::VoiceFamily::Sv2);
     let european = setting("europeanPronunciation", false);
     let dictionary = input.voice.dictionary.as_ref();
     let resolved_languages:Vec<_> = notes.iter().map(|note| frontend.note_language(note, inherited)).collect();

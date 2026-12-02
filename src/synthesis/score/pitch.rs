@@ -10,6 +10,7 @@ use crate::{
 pub struct PreparedPitchControls {
     controls: Vec<PitchControl>,
     saved: Option<super::saved_pitch::SavedPitch>,
+    legacy: Option<super::sv1::pitch::LegacyPitch>,
     transpose: f64,
     tempo: TempoMapping,
     content_offset: GlobalBlick,
@@ -17,12 +18,14 @@ pub struct PreparedPitchControls {
 }
 
 impl PreparedPitchControls {
-    pub(crate) fn new(input: &OwnerInput) -> Result<Option<Self>> {
+    pub(crate) fn new(input: &OwnerInput, legacy: bool) -> Result<Option<Self>> {
         let transpose=crate::synthesis::parameters::transpose(&input.voice)?;
-        let saved = super::saved_pitch::SavedPitch::new(input)?;
-        Ok((saved.is_some() || !input.pitch_controls.is_empty()).then(|| Self {
+        let saved = if legacy { None } else { super::saved_pitch::SavedPitch::new(input)? };
+        let legacy = if legacy { super::sv1::pitch::LegacyPitch::new(input)? } else { None };
+        Ok((saved.is_some() || legacy.is_some() || !input.pitch_controls.is_empty()).then(|| Self {
             controls: input.pitch_controls.clone(),
             saved,
+            legacy,
             transpose: f64::from(input.pitch_offset) + f64::from(transpose),
             tempo: input.tempo.clone(),
             content_offset: input.content_offset,
@@ -31,6 +34,13 @@ impl PreparedPitchControls {
     }
 
     pub fn sample(&self, origin: f64, step: f64, count: usize) -> Result<Vec<f32>> {
+        self.sample_with_prediction(origin, step, count, None)
+    }
+
+    pub fn sample_with_prediction(&self, origin: f64, step: f64, count: usize, prediction: Option<&[f32]>) -> Result<Vec<f32>> {
+        if prediction.is_some_and(|values| values.len() != count) {
+            return Err(VoiceError::new("Pitch prediction differs from the control clock"));
+        }
         if !origin.is_finite() || !step.is_finite() || step <= 0.0 {
             return Err(VoiceError::new("Invalid pitch control frame clock"));
         }
@@ -90,6 +100,21 @@ impl PreparedPitchControls {
                     if !pitch.is_finite() {
                         return Err(VoiceError::new("Invalid saved pitch value"));
                     }
+                    *value = pitch.clamp(0.0, 127.0) as f32;
+                }
+            }
+        }
+        if let Some(legacy) = &self.legacy {
+            for (frame, value) in result.iter_mut().enumerate() {
+                if !value.is_nan() { continue; }
+                let seconds = origin + frame as f64 * step;
+                let global = self.tempo.position_at(seconds).0;
+                let Some(local) = global.checked_sub(self.content_offset.0) else { continue; };
+                let prediction = prediction.and_then(|values| values.get(frame))
+                    .filter(|value| value.is_finite()).map(|value| f64::from(*value) - self.transpose);
+                if let Some(pitch) = legacy.sample(local, seconds, prediction) {
+                    let pitch = pitch + self.transpose;
+                    if !pitch.is_finite() { return Err(VoiceError::new("Invalid SV1 pitch value")); }
                     *value = pitch.clamp(0.0, 127.0) as f32;
                 }
             }

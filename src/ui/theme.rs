@@ -1,35 +1,76 @@
 use eframe::egui::*;
 mod fonts;
+pub mod library;
+pub mod palette;
 pub use fonts::install as fonts;
-pub const BACKGROUND: Color32 = Color32::from_rgb(27, 27, 29);
-pub const PANEL: Color32 = Color32::from_rgb(45, 43, 46);
-pub const CANVAS: Color32 = Color32::from_rgb(35, 35, 37);
-pub const ROW: Color32 = Color32::from_rgb(39, 39, 41);
-pub const BLACK_ROW: Color32 = Color32::from_rgb(31, 31, 33);
-pub const GRID: Color32 = Color32::from_rgb(58, 57, 60);
-pub const TEXT: Color32 = Color32::from_rgb(201, 199, 204);
-pub const MUTED: Color32 = Color32::from_rgb(135, 133, 139);
+pub use palette::{Palette, Slot};
+
+/// Semantic success color; deliberately independent of the theme.
 pub const GREEN: Color32 = Color32::from_rgb(125, 178, 53);
+
+macro_rules! tokens {
+    ($($name:ident => $field:ident),* $(,)?) => {
+        $(
+            #[allow(non_snake_case)]
+            #[inline]
+            pub fn $name() -> Color32 {
+                palette::tokens().$field
+            }
+        )*
+    };
+}
+
+tokens! {
+    BACKGROUND => background,
+    PANEL => panel,
+    CANVAS => canvas,
+    ROW => row,
+    BLACK_ROW => black_row,
+    GRID => grid,
+    ROW_LINE => row_line,
+    BAR_LINE => bar_line,
+    BEAT_LINE => beat_line,
+    SUBDIVISION_LINE => subdivision_line,
+    WHITE_KEY => white_key,
+    WHITE_KEY_EDGE => white_key_edge,
+    WHITE_KEY_LABEL => white_key_label,
+    BLACK_KEY => black_key,
+    TEXT => text,
+    MUTED => muted,
+    ICON_TOOL => icon_tool,
+    EDGE => edge,
+    BORDER => border,
+    BUTTON => button,
+    BUTTON_HOVER => button_hover,
+    BUTTON_ACTIVE => button_active,
+    DIALOG => dialog,
+    DIALOG_BORDER => dialog_border,
+    SURFACE => surface,
+    DIVIDER => divider,
+}
+
 pub fn accent(ui: &Ui) -> Color32 {
     ui.visuals().selection.stroke.color
 }
-pub fn set_accent(ui: &mut Ui, rgb: [u8; 3]) {
-    let color = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+
+/// Accent of the track kind being edited, straight from the active theme.
+pub fn track_accent(instrument: bool) -> Color32 {
+    let palette = palette::tokens().palette;
+    palette::rgb(if instrument { palette.instrument_accent } else { palette.voice_accent })
+}
+
+pub fn set_accent(ui: &mut Ui, instrument: bool) {
+    let color = track_accent(instrument);
+    let fill = color.lerp_to_gamma(PANEL(), 0.7);
     if ui.ctx().style_of(Theme::Dark).visuals.selection.stroke.color != color {
         ui.ctx().style_mut_of(Theme::Dark, |style| {
             style.visuals.selection.stroke = Stroke::new(1.0, color);
-            style.visuals.selection.bg_fill = color.lerp_to_gamma(PANEL, 0.7);
+            style.visuals.selection.bg_fill = fill;
         });
     }
     ui.visuals_mut().selection.stroke = Stroke::new(1.0, color);
-    ui.visuals_mut().selection.bg_fill = color.lerp_to_gamma(PANEL, 0.7);
+    ui.visuals_mut().selection.bg_fill = fill;
 }
-pub const EDGE: Color32 = Color32::from_rgb(21, 21, 23);
-pub const BORDER: Color32 = Color32::from_rgb(57, 55, 58);
-pub const BUTTON: Color32 = Color32::from_rgb(68, 66, 71);
-pub const BUTTON_HOVER: Color32 = Color32::from_rgb(78, 76, 81);
-pub const BUTTON_ACTIVE: Color32 = Color32::from_rgb(83, 81, 87);
-pub const ICON_TOOL: Color32 = Color32::from_rgb(181, 179, 186);
 
 pub fn section_title_font() -> FontId {
     FontId::new(12.0, FontFamily::Name("SectionTitle".into()))
@@ -51,24 +92,6 @@ pub fn install(ctx: &Context) {
         visuals: Visuals::dark(),
         ..Default::default()
     };
-    style.visuals.panel_fill = PANEL;
-    style.visuals.window_fill = PANEL;
-    style.visuals.extreme_bg_color = BACKGROUND;
-    style.visuals.override_text_color = Some(TEXT);
-    style.visuals.selection.bg_fill = Color32::from_rgb(72, 91, 48);
-    style.visuals.selection.stroke = Stroke::new(1.0, GREEN);
-    style.visuals.widgets.inactive.bg_fill = BUTTON;
-    style.visuals.widgets.inactive.weak_bg_fill = BUTTON;
-    style.visuals.widgets.inactive.bg_stroke = Stroke::new(0.5, BORDER);
-    style.visuals.widgets.hovered.bg_fill = BUTTON_HOVER;
-    style.visuals.widgets.hovered.weak_bg_fill = BUTTON_HOVER;
-    style.visuals.widgets.hovered.bg_stroke = Stroke::new(0.5, BORDER);
-    style.visuals.widgets.active.bg_fill = BUTTON_ACTIVE;
-    style.visuals.widgets.active.weak_bg_fill = BUTTON_ACTIVE;
-    style.visuals.widgets.active.bg_stroke = Stroke::new(0.5, BORDER);
-    style.visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
-    style.visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
-    style.visuals.widgets.active.corner_radius = CornerRadius::same(2);
     style.spacing.item_spacing = vec2(6.0, 6.0);
     style.spacing.button_padding = vec2(7.0, 4.0);
     style.spacing.interact_size.y = 24.0;
@@ -80,4 +103,46 @@ pub fn install(ctx: &Context) {
         .insert(TextStyle::Button, FontId::proportional(12.0));
     ctx.set_theme(Theme::Dark);
     ctx.set_style_of(Theme::Dark, style);
+    restyle(ctx);
+}
+
+/// Switches the live palette and repaints egui's own widget visuals from it.
+pub fn apply(ctx: &Context, palette: Palette) {
+    if palette::set(palette) {
+        restyle(ctx);
+        ctx.request_repaint();
+    }
+}
+
+fn restyle(ctx: &Context) {
+    ctx.style_mut_of(Theme::Dark, |style| {
+        let visuals = &mut style.visuals;
+        visuals.panel_fill = PANEL();
+        visuals.window_fill = PANEL();
+        visuals.extreme_bg_color = BACKGROUND();
+        visuals.override_text_color = Some(TEXT());
+        visuals.window_stroke = Stroke::new(1.0, BORDER());
+        let accent = track_accent(false);
+        visuals.selection.bg_fill = accent.lerp_to_gamma(PANEL(), 0.7);
+        visuals.selection.stroke = Stroke::new(1.0, accent);
+        let widgets = &mut visuals.widgets;
+        widgets.noninteractive.bg_fill = BACKGROUND();
+        widgets.noninteractive.weak_bg_fill = BACKGROUND();
+        widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER());
+        widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTED());
+        for (state, fill, foreground) in [
+            (&mut widgets.inactive, BUTTON(), ICON_TOOL()),
+            (&mut widgets.hovered, BUTTON_HOVER(), TEXT()),
+            (&mut widgets.active, BUTTON_ACTIVE(), TEXT()),
+        ] {
+            state.bg_fill = fill;
+            state.weak_bg_fill = fill;
+            state.bg_stroke = Stroke::new(0.5, BORDER());
+            state.fg_stroke.color = foreground;
+            state.corner_radius = CornerRadius::same(2);
+        }
+        widgets.open.bg_fill = BACKGROUND();
+        widgets.open.weak_bg_fill = PANEL();
+        widgets.open.fg_stroke.color = TEXT();
+    });
 }

@@ -24,7 +24,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut names = configuration.vocal_mode_names().to_vec();
     let hidden = configuration.hidden_styles.clone();
     let selected_voice = voice_key(app);
-    let selection = match app.editor.vocal_mode_selection() {
+    let selection = match capability.as_ref().map_or_else(
+        |_| app.editor.vocal_mode_selection(),
+        |capability| app.editor.vocal_mode_selection_for(capability),
+    ) {
         Ok(selection) => selection,
         Err(error) => { error_label(ui,error); return; }
     };

@@ -54,7 +54,7 @@ pub(super) fn language(app: &App, note: &Note) -> Option<Language> {
 }
 
 #[derive(Clone, Default)]
-struct Selection { query: String, start: usize, index: usize, dismissed: bool }
+struct Selection { query: String, start: usize, index: usize, dismissed: bool, scroll_to_selected: bool }
 
 #[derive(Default)]
 pub(super) struct Outcome { pub handled: bool, pub changed: bool }
@@ -78,18 +78,25 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     let inventory=if xsampa {catalog.unified()} else {catalog.for_language(language).collect()};
     let Ok(support) = support::Support::for_app(app, ui.ctx()) else { return result };
     let mut seen=std::collections::HashSet::new();
+    let lower_query = query.to_lowercase();
     let mut entries: Vec<_> = inventory.into_iter().filter(|entry|seen.insert(symbol(entry)))
         .filter(|entry|support.validate(language, &symbol(entry), xsampa).is_ok())
         .filter(|entry| {
         let value = symbol(entry);
-        value.contains(&query) || near(&value, &query)
-            || entry.example.replace('*', "").to_lowercase().contains(&query.to_lowercase())
+        value.contains(&query)
+            || (!xsampa && value.to_lowercase().contains(&lower_query))
+            || near(&value, &query)
+            || entry.example.replace('*', "").to_lowercase().contains(&lower_query)
     }).collect();
     entries.sort_by_key(|entry| {
         let value = symbol(entry);
-        (if value == query {0} else if value.starts_with(&query) {1} else if value.contains(&query) {2} else {3}, value.len(), value.to_owned())
+        let rank = if value == query { 0 }
+            else if value.starts_with(&query) { 1 }
+            else if value.contains(&query) { 2 }
+            else if !xsampa && value.to_lowercase().contains(&lower_query) { 3 }
+            else { 4 };
+        (rank, value.len(), value.to_owned())
     });
-    entries.truncate(8);
     if entries.is_empty() { return result; }
     let id = output.response.id.with("phone-candidates");
     let mut state = ui.ctx().data_mut(|data|data.get_temp::<Selection>(id).unwrap_or_default());
@@ -102,29 +109,60 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
         ui.ctx().data_mut(|data|data.insert_temp(id,state)); return result;
     }
     if ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-        state.index = (state.index+1)%entries.len(); result.handled = true;
+        state.index = (state.index+1)%entries.len();
+        state.scroll_to_selected = true;
+        result.handled = true;
     }
     if ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-        state.index = (state.index+entries.len()-1)%entries.len(); result.handled = true;
+        state.index = (state.index+entries.len()-1)%entries.len();
+        state.scroll_to_selected = true;
+        result.handled = true;
     }
     let accept = ui.input_mut(|i|i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::NONE, Key::Enter));
     let mut chosen = accept.then_some(state.index);
-    let height = entries.len() as f32*25.0+12.0;
-    let screen=ui.ctx().content_rect();
-    let top=output.response.rect.top().clamp(screen.top(),(screen.bottom()-height).max(screen.top()));
-    Area::new(id).order(Order::Foreground)
+    let popup_width = 250.0_f32;
+    let visible_rows = entries.len().min(8);
+    let max_list_height = visible_rows as f32 * 25.0;
+    let height = max_list_height + 16.0;
+    let screen = ui.ctx().content_rect();
+    let right_x = output.response.rect.right() + 8.0;
+    let x = if right_x + popup_width <= screen.right() {
+        right_x
+    } else {
+        (output.response.rect.left() - 8.0 - popup_width).clamp(screen.left(), (screen.right() - popup_width).max(screen.left()))
+    };
+    let top = output.response.rect.top().clamp(screen.top(), (screen.bottom() - height).max(screen.top()));
+    let scroll_to_selected = std::mem::take(&mut state.scroll_to_selected);
+    let area = Area::new(id).order(Order::Foreground)
         // Screen-edge constraints must not slide the popup back over the editor.
         .constrain(false)
-        .fixed_pos(pos2(output.response.rect.right()+8.0,top))
+        .fixed_pos(pos2(x, top))
         .show(ui.ctx(), |ui| {
             Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_min_width(250.0);
-                for (index, entry) in entries.iter().enumerate() {
-                    let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
-                    if ui.selectable_label(index == state.index, label).clicked() { chosen = Some(index); }
-                }
+                ui.set_min_width(popup_width);
+                ScrollArea::vertical()
+                    .id_salt(id.with("scroll"))
+                    .max_height(max_list_height)
+                    .show(ui, |ui| {
+                        for (index, entry) in entries.iter().enumerate() {
+                            let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
+                            let item = ui.selectable_label(index == state.index, label);
+                            if scroll_to_selected && index == state.index {
+                                item.scroll_to_me(Some(Align::Center));
+                            }
+                            if item.clicked() { chosen = Some(index); }
+                        }
+                    });
             });
         });
+    let pointer_in_popup = ui.input(|i| {
+        i.pointer.interact_pos().or(i.pointer.hover_pos()).is_some_and(|p| area.response.rect.contains(p))
+            && (i.pointer.any_down() || i.pointer.any_released() || i.raw_scroll_delta != Vec2::ZERO)
+    });
+    if pointer_in_popup {
+        result.handled = true;
+        output.response.request_focus();
+    }
     if let Some(index) = chosen {
         let value = symbol(entries[index]);
         text.replace_range(start..end, &value);

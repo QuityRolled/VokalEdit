@@ -166,11 +166,11 @@ pub fn show(
             });
         }
         let painter = ui.painter().with_clip_rect(ruler.intersect(ui.clip_rect()));
-        painter.rect_filled(marker, 0, Color32::from_rgb(67, 65, 70));
+        painter.rect_filled(marker, 0, crate::ui::theme::BUTTON());
         painter.rect_stroke(
             marker,
             0,
-            Stroke::new(1.0, Color32::from_rgb(85, 82, 89)),
+            Stroke::new(1.0, crate::ui::theme::BUTTON_ACTIVE()),
             StrokeKind::Inside,
         );
     }

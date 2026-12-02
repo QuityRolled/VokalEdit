@@ -56,7 +56,6 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
         save_wav(&path, &output).map_err(|error| error.to_string())?;
     }
     println!("{report}");
-    { let mut r=instruments::probe_report(); r.sort_by(|a,b|b.2.partial_cmp(&a.2).unwrap()); for (k,n,t) in r.iter().take(45) { eprintln!("PROBE {t:9.4}s {n:7} {k}"); } let ops:Vec<_>=r.iter().filter(|e|e.0.starts_with("op ")).collect(); let mut by:std::collections::BTreeMap<String,(u64,f64)>=Default::default(); for e in &ops { let k=e.0[3..7].to_string(); let v=by.entry(k).or_default(); v.0+=e.1; v.1+=e.2; } eprintln!("PROBE OPS total {:.4}s count {}", ops.iter().map(|e|e.2).sum::<f64>(), ops.iter().map(|e|e.1).sum::<u64>()); for (k,(n,t)) in by { eprintln!("PROBE OPCODE {k} {n} {t:.4}"); } } // TEMP-PROFILE
     Ok(())
 }
 

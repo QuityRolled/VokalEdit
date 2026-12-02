@@ -22,11 +22,23 @@ pub(super) fn append_instruments(mix:&mut RecordingMix,project:&crate::model::Pr
         if let Some(error)=&output.error {return Err(error.clone());}
         let controls=Controls::read_instrument(&track.mixer)?;
         if controls.mute||(!solo.is_empty()&&!solo.contains(&track.id)){continue}
-        for audio in &output.parts {
-        let frames=audio.frames();let start=(audio.start_seconds()*48000.0).round() as i64;
-        let (left,right)=controls.gains(audio.layout());
-        let layer=AudioLayer{track_id:track.id,audio:Arc::clone(audio),start_frame:start,source_start:0,frames,gains:[left as f32,right as f32]};
-        mix.end=mix.end.max(layer.end_frame());mix.layers.push(layer);
+        let (left,right)=controls.gains(ChannelLayout::Stereo);
+        for (stem, mic_gains) in output.stems.iter().zip(&output.mic_gains) {
+            for audio in stem {
+                let frames = audio.frames();
+                let start = (audio.start_seconds() * 48000.0).round() as i64;
+                let layer = AudioLayer {
+                    track_id: track.id,
+                    audio: Arc::clone(audio),
+                    start_frame: start,
+                    source_start: 0,
+                    frames,
+                    gains: [left as f32, right as f32],
+                    mic_gains: Some(Arc::clone(mic_gains)),
+                };
+                mix.end = mix.end.max(layer.end_frame());
+                mix.layers.push(layer);
+            }
         }
         if let Some(range)=&output.pending {mix.pending.push(range.clone());mix.end=mix.end.max(range.end);}
     }
@@ -109,13 +121,14 @@ pub(super) fn mix_with_recordings(
         let frames = layer.frames - skipped;
         if frames == 0 { continue; }
         output_frames = output_frames.max(layer.end_frame());
+        let [left, right] = layer.export_gains();
         spans.push(Span {
             audio: &layer.audio,
             output_start: layer.start_frame.max(0) as usize,
             source_start,
             frames,
-            left: f64::from(layer.gains[0]),
-            right: f64::from(layer.gains[1]),
+            left: f64::from(left),
+            right: f64::from(right),
         });
     }
     if spans.is_empty() {
@@ -242,7 +255,7 @@ pub(super) fn morph_gains(mixer: &Extra, solo: &BTreeSet<u64>) -> Option<[f32; 2
 pub(super) fn morph_layer(track_id: u64, gains: [f32; 2], audio: Arc<RenderedAudio>) -> AudioLayer {
     AudioLayer {
         track_id, start_frame: (audio.start_seconds() * f64::from(NATIVE_SAMPLE_RATE)).round() as i64,
-        source_start: 0, frames: audio.frames(), audio, gains,
+        source_start: 0, frames: audio.frames(), audio, gains, mic_gains: None,
     }
 }
 

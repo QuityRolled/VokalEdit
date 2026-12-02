@@ -58,7 +58,7 @@ fn draw_waveform(context: &Draw<'_>, waveform: &Waveform) -> bool {
     let input = &snapshot.input;
     let tempo = &input.tempo;
     let active = app.editor.reference == Some(group.reference.id);
-    let color = Color32::from_rgba_unmultiplied(166, 164, 170, if active { 72 } else { 40 });
+    let color = { let [r, g, b, _] = crate::ui::theme::MUTED().lerp_to_gamma(crate::ui::theme::TEXT(), 0.45).to_array(); Color32::from_rgba_unmultiplied(r, g, b, if active { 72 } else { 40 }) };
     let clip = painter.clip_rect();
     let flash_active = visuals.animating_in(
         position_at_x(app, canvas, clip.left())..position_at_x(app, canvas, clip.right()),
@@ -102,8 +102,7 @@ fn draw_waveform(context: &Draw<'_>, waveform: &Waveform) -> bool {
             continue;
         }
         let mut mesh = Mesh::default();
-        let [r,g,b]=app.preferences.voice_accent;
-        let mut flash = Flash::new(clip, pixel, Color32::from_rgb(r,g,b));
+        let mut flash = Flash::new(clip, pixel, crate::ui::theme::track_accent(false));
         let columns = ((right - left) / pixel).ceil() as usize;
         mesh.reserve_vertices(columns * 4);
         mesh.reserve_triangles(columns * 2);

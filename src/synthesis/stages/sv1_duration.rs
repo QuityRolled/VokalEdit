@@ -31,6 +31,10 @@ impl<'a> Sv1DurationStage<'a> {
     }
 
     pub fn predict_explicit(&self, records: &[DurationRecord]) -> Result<Sv1DurationResult> {
+        self.predict_explicit_with_scales(records, None)
+    }
+
+    pub fn predict_explicit_with_scales(&self, records: &[DurationRecord], scales: Option<&[f32]>) -> Result<Sv1DurationResult> {
         let phones = frontend::prepare(self.tree, self.children[0], records)?;
         let scalars = if phones.is_empty() {
             Vec::new()
@@ -46,7 +50,7 @@ impl<'a> Sv1DurationStage<'a> {
             scalars
         };
         let (durations, record_seconds) =
-            postprocess::execute(self.tree, self.children[0], records, &scalars)?;
+            postprocess::execute(self.tree, self.children[0], records, &scalars, scales)?;
         Ok(Sv1DurationResult {
             result: DurationResult {
                 natural_frames: durations.iter().map(|phone|phone.frames).collect(),

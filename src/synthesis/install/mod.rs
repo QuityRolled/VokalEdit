@@ -8,7 +8,7 @@ mod models;
 mod package;
 mod zip;
 
-pub use folders::{Kind, folder, root, voice_folders};
+pub use folders::{Kind, folder, root, voices_root};
 use std::path::{Path, PathBuf};
 
 pub struct Installed {

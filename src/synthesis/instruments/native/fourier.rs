@@ -1,4 +1,4 @@
-use super::{Result, fail, tensor::Tensor};
+use super::{Result, fail, tensor::{PARALLEL, Tensor, rows_mut}};
 use rustfft::{FftPlanner, num_complex::Complex};
 use std::sync::Arc;
 use rayon::prelude::*;
@@ -52,11 +52,16 @@ pub fn rfft(x: &Tensor, exp: bool) -> Result<Tensor> {
     *shape.last_mut().unwrap() = width / 2 + 1;
     let (mut re, mut im) = forward_rows(&x.dense(), width);
     if exp {
-        for (r, i) in re.iter_mut().zip(&mut im) {
+        let polar = |(r, i): (&mut f32, &mut f32)| {
             let e = r.exp();
             let a = *i;
             *r = e * a.cos();
             *i = e * a.sin();
+        };
+        if re.len() >= PARALLEL {
+            re.par_iter_mut().zip(im.par_iter_mut()).for_each(polar);
+        } else {
+            re.iter_mut().zip(&mut im).for_each(polar);
         }
     }
     let mut t = Tensor::new(shape, re);
@@ -72,14 +77,12 @@ pub fn stft(x: &Tensor, w: &Tensor, bins: usize, hop: usize) -> Result<Tensor> {
     let frames = (x.shape[1] - size) / hop + 1;
     let mut rows = vec![0.; x.shape[0] * frames * size];
     let pad = (size - w.len()) / 2;
-    for b in 0..x.shape[0] {
-        for t in 0..frames {
-            for j in 0..w.len() {
-                rows[(b * frames + t) * size + pad + j] =
-                    x.get(b * x.shape[1] + t * hop + pad + j) * w[j];
-            }
+    rows_mut(&mut rows, size, |row, out| {
+        let (b, t) = (row / frames, row % frames);
+        for j in 0..w.len() {
+            out[pad + j] = x.get(b * x.shape[1] + t * hop + pad + j) * w[j];
         }
-    }
+    });
     let (re, im) = forward_rows(&rows, size);
     let mut out = Tensor::new(vec![x.shape[0], frames, bins], re);
     out.imag = Some(Arc::new(im));
@@ -94,22 +97,31 @@ pub fn istft(x: &Tensor, w: &Tensor, hop: usize) -> Result<Tensor> {
     if w.len() != size {
         return fail("Instrument ISTFT window");
     }
-    let re = x.dense();
-    let im: Vec<f32> = (0..x.len()).map(|i| x.complex_at(i).1).collect();
+    let re = x.real_slice();
+    let im = x.imag_slice().unwrap_or_else(|| std::borrow::Cow::Owned(vec![0.; x.len()]));
     let rows = inverse_rows(&re, &im, size);
     let frames = x.shape[1];
     let samples = (frames - 1) * hop + size;
     let mut out = vec![0.; x.shape[0] * (samples - size)];
-    for b in 0..x.shape[0] {
-        let mut y = vec![0.; samples];
-        for t in 0..frames {
-            for j in 0..size {
-                y[t * hop + j] += rows[(b * frames + t) * size + j] * w[j];
-            }
+    // Overlap-add per output sample, summing frames in increasing order as a frame-by-frame
+    // accumulation would, so blocks of samples can be produced in parallel.
+    let kept = samples - size;
+    let sample = |b: usize, s: usize| {
+        let mut v = 0f32;
+        let first = s.saturating_sub(size - 1).div_ceil(hop);
+        let last = (s / hop).min(frames - 1);
+        for t in first..=last {
+            let j = s - t * hop;
+            v += rows[(b * frames + t) * size + j] * w[j];
         }
-        out[b * (samples - size)..(b + 1) * (samples - size)]
-            .copy_from_slice(&y[size / 2..samples - size / 2]);
-    }
+        v
+    };
+    out.par_chunks_mut(4096).enumerate().for_each(|(block, part)| {
+        for (k, v) in part.iter_mut().enumerate() {
+            let flat = block * 4096 + k;
+            *v = sample(flat / kept, flat % kept + size / 2);
+        }
+    });
     Ok(Tensor::new(vec![x.shape[0], samples - size, 1], out))
 }
 pub fn harmonics(x: &Tensor, rate: usize, hop: usize) -> Result<Tensor> {

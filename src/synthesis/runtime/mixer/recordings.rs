@@ -49,6 +49,7 @@ pub(crate) fn recordings(
                 source_start,
                 frames,
                 gains,
+                mic_gains: None,
             });
         } else {
             let begin = start.max(0) as usize;

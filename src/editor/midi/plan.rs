@@ -92,13 +92,13 @@ impl ImportPlan {
             summary.split_tracks += lanes.len() - 1;
             let polyphonic = lanes.len() > 1;
             let name = if track.name.trim().is_empty() {
-                format!("MIDI 音轨 {}", track.source_index + 1)
+                crate::lformat!("MIDI 音轨 {}", track.source_index + 1)
             } else {
                 track.name.trim().to_owned()
             };
             for (index, mut lane) in lanes.into_iter().enumerate() {
                 let name = if polyphonic {
-                    format!("{name} · 声部 {}", index + 1)
+                    crate::lformat!("{name} · 声部 {}", index + 1)
                 } else {
                     name.clone()
                 };

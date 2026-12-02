@@ -87,11 +87,20 @@ fn transduce(word: &str) -> Vec<&'static str> {
             'ñ' => {assimilate(&mut out,"N");out.push("J");in_vowel=false;}
 
             'r' => {
-                if i==0 {out.push(if chars.len()>3 || trill(last) || last=="f" {"rr"}else{"r"});}
-                else if trill(last) {out.push("rr");}
-                else if previous=='r' {out.pop();out.push("rr");}
-                else {out.push("r");}
-                in_vowel=false;
+                // Short r-initial words default to a tap unless explicitly trilled ("río", "rey").
+                if i == 0 {
+                    let initial_trill =
+                        chars.len() > 3 || matches!(word, "río" | "rey") || trill(last) || last == "f";
+                    out.push(if initial_trill { "rr" } else { "r" });
+                } else if trill(last) {
+                    out.push("rr");
+                } else if previous == 'r' {
+                    out.pop();
+                    out.push("rr");
+                } else {
+                    out.push("r");
+                }
+                in_vowel = false;
             }
             'n'|'f'|'s'|'t' => {out.push(match c {'n'=>"n",'f'=>"f",'s'=>"s",_=>"t"});in_vowel=false;}
             'w' => {if in_vowel && previous=='u' {out.push("B");}out.push("U");in_vowel=false;}
@@ -110,4 +119,18 @@ fn transduce(word: &str) -> Vec<&'static str> {
         i+=1;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_r_words_use_tap_except_rio_and_rey() {
+        assert_eq!(transduce("re"), vec!["r", "e"]);
+        assert_eq!(transduce("red"), vec!["r", "e", "d"]);
+        assert_eq!(transduce("río"), vec!["rr", "i", "o"]);
+        assert_eq!(transduce("rey"), vec!["rr", "e", "I"]);
+        assert_eq!(transduce("rosa"), vec!["rr", "o", "s", "a"]);
+    }
 }

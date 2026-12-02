@@ -36,7 +36,7 @@ pub(super) fn localize(selected: &Path, catalog: &mut VoiceCatalog) {
         // Most-specific exact mapping wins. At most bank, parent, install,
         // plus the explicitly selected source root; never a recursive search.
         let mut roots = Vec::new();
-        for path in bank.ancestors().take(3).chain(std::iter::once(selected)) {
+        for path in bank.ancestors().take(5).chain(std::iter::once(selected)) {
             let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
             if !roots.contains(&path) { roots.push(path); }
         }

@@ -39,7 +39,7 @@ pub struct VoiceParameters {
 impl VoiceParameters {
     pub fn from_input(input:&VoiceInput)->Result<Self> {
         let read=|key:&str|->Result<f32>{
-            input.instance_options.get("voice").and_then(|v|v.get(key))
+            input.voice_property(key)
                 .map_or(Ok(0.0),|v|v.as_f64().filter(|v|v.is_finite()&&v.abs()<=1_000_000.0)
                     .map(|v|v as f32).ok_or_else(||VoiceError::new(format!("Invalid voice.{key}"))))
         };
@@ -60,6 +60,16 @@ pub struct FrameParameters {
 pub fn frame(phrase:&crate::synthesis::score::PreparedPhrase,seconds:f64)->FrameParameters {
     sample(phrase.voice_parameters,phrase.automation.as_ref(),seconds)
 }
+
+pub fn needs_dds_effects(phrase: &crate::synthesis::score::PreparedPhrase) -> bool {
+    let parameters = phrase.voice_parameters;
+    parameters.loudness != 0.0 || parameters.tension != 0.0
+        || parameters.breathiness != 0.0 || parameters.gender != 0.0
+        || (phrase.sv1_controls.is_some() && phrase.mode_coefficients.is_some())
+        || phrase.automation.as_ref().is_some_and(|curves| {
+            ["loudness", "tension", "breathiness", "gender", "voicing"].iter().any(|name| curves.has(name))
+        })
+}
 pub fn sample(p:VoiceParameters,curves:Option<&crate::synthesis::score::PreparedAutomation>,seconds:f64)->FrameParameters {
     let curve=|key:&str,default|curves.map_or(default,|c|c.value(key,seconds,default));
     let loudness=p.loudness+curve("loudness",0.0);
@@ -78,6 +88,18 @@ pub fn sample(p:VoiceParameters,curves:Option<&crate::synthesis::score::Prepared
     }
 }
 
+pub fn sample_sv1(p: VoiceParameters, curves: Option<&crate::synthesis::score::PreparedAutomation>, seconds: f64) -> FrameParameters {
+    let mut parameters = sample(p, curves, seconds);
+    let curve = |name| curves.map_or(0.0, |curves| curves.value(name, seconds, 0.0));
+    let tension = f64::from(p.tension + curve("tension"));
+    let loudness = f64::from(p.loudness + curve("loudness"));
+    // SV1 RVA 06a5d0: its tension response is asymmetric and includes a
+    // small loudness term. R3 controls retain their own response.
+    let amount = tension * if tension > 0.0 { 0.5 } else { 0.8 };
+    parameters.shape_control = -((loudness / 12.0) * 0.1 + amount).clamp(-1.0, 1.0) as f32;
+    parameters
+}
+
 pub fn local_loudness(options: &Extra) -> Result<f32> {
     let Some(value) = options.get("voice").and_then(|voice| voice.get("paramLoudness")) else { return Ok(0.0); };
     let value = value.as_f64().filter(|v| v.is_finite() && (-12.0..=12.0).contains(v))
@@ -87,7 +109,7 @@ pub fn local_loudness(options: &Extra) -> Result<f32> {
 
 pub fn transpose(input:&VoiceInput)->Result<f32> {
     let value=|key:&str|->Result<f32>{
-        let local=input.instance_options.get("voice").and_then(|v|v.get(key));
+        let local=input.voice_property(key);
         match local {
             None=>Ok(0.0),
             Some(value)=>value.as_f64().filter(|v|v.is_finite() && v.abs()<=1_000_000.0)

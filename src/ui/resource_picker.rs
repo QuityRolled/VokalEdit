@@ -5,8 +5,8 @@ pub fn height(ctx: &Context) -> f32 {
 }
 pub fn frame(ctx: &Context) -> Frame {
     Frame::popup(&ctx.style_of(Theme::Dark))
-        .fill(Color32::from_rgb(61, 59, 64))
-        .stroke(Stroke::new(0.8, BUTTON_ACTIVE))
+        .fill(crate::ui::theme::SURFACE())
+        .stroke(Stroke::new(0.8, BUTTON_ACTIVE()))
         .corner_radius(5)
         .inner_margin(4)
 }
@@ -22,8 +22,8 @@ pub(crate) fn selection_card(
     ui.painter().rect(
         rect,
         4,
-        if response.hovered() { BUTTON } else { BORDER },
-        Stroke::new(0.7, BUTTON),
+        if response.hovered() { BUTTON() } else { BORDER() },
+        Stroke::new(0.7, BUTTON()),
         StrokeKind::Inside,
     );
     let art = Rect::from_min_size(rect.min, Vec2::splat(60.0));
@@ -40,7 +40,7 @@ pub(crate) fn selection_card(
         Align2::LEFT_CENTER,
         name,
         FontId::proportional(13.0),
-        TEXT,
+        TEXT(),
     );
     if let Some(hint) = hint {
         painter.text(
@@ -48,13 +48,13 @@ pub(crate) fn selection_card(
             Align2::LEFT_CENTER,
             hint,
             FontId::proportional(10.5),
-            MUTED,
+            MUTED(),
         );
     }
     Icon::ChevronDown.paint(
         ui,
         Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), Vec2::splat(12.0)),
-        MUTED,
+        MUTED(),
     );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let response = if let Some(tooltip) = tooltip {
@@ -65,9 +65,12 @@ pub(crate) fn selection_card(
     response.on_hover_cursor(CursorIcon::Default)
 }
 
-pub fn card(ui: &mut Ui, selected: bool, enabled: bool) -> (Response, Rect, Rect) {
+pub fn card(ui: &mut Ui, selected: bool, enabled: bool, compact: bool) -> (Response, Rect, Rect) {
+    // Native SV2P: BF8A00 uses 76/40 px rows; BE0FF0 uses 64/32 px artwork.
+    let height = if compact { 40.0 } else { 76.0 };
+    let artwork_size = if compact { 32.0 } else { 64.0 };
     let (rect, response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), 76.),
+        vec2(ui.available_width(), height),
         if enabled {
             Sense::click()
         } else {
@@ -76,35 +79,41 @@ pub fn card(ui: &mut Ui, selected: bool, enabled: bool) -> (Response, Rect, Rect
     );
     if selected || (enabled && response.hovered()) {
         ui.painter()
-            .rect_filled(rect, 5, if selected { BUTTON_HOVER } else { BUTTON });
+            .rect_filled(rect, 5, if selected { BUTTON_HOVER() } else { BUTTON() });
     }
-    let art = Rect::from_min_size(rect.min + vec2(8., 6.), Vec2::splat(64.));
+    let art = Rect::from_min_size(
+        rect.min + vec2(12.0, (height - artwork_size) * 0.5),
+        Vec2::splat(artwork_size),
+    );
     let content = Rect::from_min_max(
-        pos2(art.right() + 12., rect.top() + 7.),
-        rect.max - vec2(6., 4.),
+        pos2(art.right() + 12.0, rect.top() + if compact { 0.0 } else { 7.0 }),
+        rect.max - vec2(12.0, if compact { 0.0 } else { 4.0 }),
     );
     (response, art, content)
 }
-pub fn header(ui: &mut Ui, title: &str) {
+pub fn header(ui: &mut Ui, title: &str) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
     ui.painter().text(
         rect.left_center() + vec2(8.0, 0.0),
         Align2::LEFT_CENTER,
         title,
         section_title_font(),
-        TEXT,
+        TEXT(),
     );
-    let origin = rect.right_center() - vec2(24.0, 7.0);
-    for row in 0..3 {
-        let p = origin + vec2(0.0, row as f32 * 5.0);
-        ui.painter()
-            .rect_filled(Rect::from_min_size(p, vec2(5.0, 4.0)), 0, ICON_TOOL);
-        ui.painter().rect_filled(
-            Rect::from_min_size(p + vec2(7.0, 0.0), vec2(9.0, 2.0)),
-            0,
-            ICON_TOOL,
-        );
+    let mode_id = Id::new("resource-picker-compact-view");
+    let mut compact = ui.ctx().data(|data| data.get_temp::<bool>(mode_id)).unwrap_or(false);
+    let button_rect = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), Vec2::splat(28.0));
+    let mut button_ui = ui.new_child(UiBuilder::new().max_rect(button_rect));
+    let icon = if compact { Icon::ViewDetailed } else { Icon::ViewCompact };
+    let label = crate::i18n::t(if compact { "Detailed View" } else { "Compact View" });
+    let response = button_ui.add(crate::ui::icons::IconButton::new(icon, label)
+        .size(button_rect.size()).icon_size(15.5).selected(compact));
+    if response.clicked() {
+        compact = !compact;
+        ui.ctx().data_mut(|data| data.insert_temp(mode_id, compact));
+        ui.ctx().request_repaint();
     }
+    compact
 }
 
 pub fn menu_row(ui: &mut Ui, label: &str, icon: Option<Icon>, enabled: bool) -> Response {
@@ -117,14 +126,14 @@ pub fn menu_row(ui: &mut Ui, label: &str, icon: Option<Icon>, enabled: bool) -> 
         },
     );
     if enabled && response.hovered() {
-        ui.painter().rect_filled(rect, 3, BUTTON_HOVER);
+        ui.painter().rect_filled(rect, 3, BUTTON_HOVER());
     }
     let mut x = rect.left() + 8.0;
     if let Some(icon) = icon {
         icon.paint(
             ui,
             Rect::from_center_size(pos2(x + 10.0, rect.center().y), Vec2::splat(20.0)),
-            TEXT,
+            TEXT(),
         );
         x += 28.0;
     }
@@ -133,7 +142,7 @@ pub fn menu_row(ui: &mut Ui, label: &str, icon: Option<Icon>, enabled: bool) -> 
         Align2::LEFT_CENTER,
         label,
         FontId::proportional(12.0),
-        if enabled { TEXT } else { MUTED },
+        if enabled { TEXT() } else { MUTED() },
     );
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
     response.on_hover_cursor(CursorIcon::Default)
@@ -144,6 +153,6 @@ pub fn separator(ui: &mut Ui) {
     ui.painter().hline(
         rect.x_range(),
         rect.center().y,
-        Stroke::new(1.0, BUTTON_ACTIVE),
+        Stroke::new(1.0, BUTTON_ACTIVE()),
     );
 }

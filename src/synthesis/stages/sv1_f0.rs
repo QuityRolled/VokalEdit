@@ -143,7 +143,7 @@ impl<'a> Sv1F0Stage<'a> {
         }
 
         let phone_frames: Vec<_> = phones.iter().map(|phone| phone.frames).collect();
-        self.predict(notes, phones, &phone_frames, pitch_seeds, vibrato)
+        self.predict(notes, phones, &phone_frames, pitch_seeds, vibrato, None)
     }
 
     pub fn predict_native(
@@ -154,6 +154,18 @@ impl<'a> Sv1F0Stage<'a> {
         pitch_seeds: &[u32],
         vibrato: Option<&[f32]>,
     ) -> Result<PitchResult> {
+        self.predict_native_with_expression(notes, phones, phone_seconds, pitch_seeds, vibrato, None)
+    }
+
+    pub fn predict_native_with_expression(
+        &self,
+        notes: &[FrontendNote],
+        phones: &[TimedPhone],
+        phone_seconds: &[f64],
+        pitch_seeds: &[u32],
+        vibrato: Option<&[f32]>,
+        expression: Option<&[f32]>,
+    ) -> Result<PitchResult> {
         if !matches!(self.contract, Contract::Native { .. }) || phone_seconds.len() != phones.len()
         {
             return Err(VoiceError::new(
@@ -161,7 +173,7 @@ impl<'a> Sv1F0Stage<'a> {
             ));
         }
         let phone_frames = timing::phone_frame_counts(phone_seconds, self.frontend.frame_seconds)?;
-        self.predict(notes, phones, &phone_frames, pitch_seeds, vibrato)
+        self.predict(notes, phones, &phone_frames, pitch_seeds, vibrato, expression)
     }
 
     fn predict(
@@ -171,6 +183,7 @@ impl<'a> Sv1F0Stage<'a> {
         phone_frames: &[usize],
         pitch_seeds: &[u32],
         vibrato: Option<&[f32]>,
+        expression: Option<&[f32]>,
     ) -> Result<PitchResult> {
         if notes.is_empty() || phones.is_empty() {
             return Err(VoiceError::new(
@@ -195,16 +208,13 @@ impl<'a> Sv1F0Stage<'a> {
             &note_frames,
             phones,
             phone_frames,
+            features.context.frames,
             self.defaults,
             self.contract,
             pitch_seeds,
+            expression,
         )?;
-        if controls.positions.len() != features.context.frames {
-            return Err(VoiceError::new(
-                "Compatible F0 rounded phone clock extends beyond the note controls",
-            ));
-        }
-        let expression = controls::vibrato(notes, &note_frames, vibrato)?;
+        let expression = controls::vibrato(notes, &note_frames, features.context.frames, vibrato)?;
         let sampled = sampler::sample(
             self.tree,
             self.sampler,
@@ -244,6 +254,11 @@ impl<'a> Sv1F0Stage<'a> {
             let right = sampled.pitch.get(frame + 1).copied().unwrap_or(0.0) * 0.25;
             pitch.push(inverse(left + center + right)? - transpose);
         }
+        let note_total: usize = note_frames.iter().sum();
+        pitch.truncate(note_total);
+        let mut predicted_controls = sampled.predicted_controls;
+        predicted_controls.slope.truncate(note_total);
+        predicted_controls.offset.truncate(note_total);
         if pitch.iter().any(|value| !value.is_finite()) {
             return Err(VoiceError::new(
                 "Compatible DDS F0 produced non-finite pitch",
@@ -252,7 +267,7 @@ impl<'a> Sv1F0Stage<'a> {
         Ok(PitchResult {
             pitch,
             frame_seconds: f64::from(self.frontend.frame_seconds),
-            predicted_controls: sampled.predicted_controls,
+            predicted_controls,
         })
     }
 }

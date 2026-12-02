@@ -33,8 +33,9 @@ impl Runtime {
                     [left as f32, right as f32]
                 }
             };
+            let stereo = for_layout(ChannelLayout::Stereo);
             let mono = for_layout(ChannelLayout::Mono);
-            gains.set(mono, for_layout(ChannelLayout::Stereo));
+            gains.set(mono, stereo);
             for voice in self.voices.values() {
                 if let Some(source) = voice
                     .live
@@ -42,6 +43,20 @@ impl Runtime {
                     .and_then(|sources| sources.get(&track.id))
                 {
                     source.output_gains.set(mono);
+                }
+            }
+            if track.is_instrument()
+                && let Some(entry) = self.instruments.for_track(track)
+                && let Some(output) = self.instruments.mixer.tracks.get(&track.id)
+                && let Ok(config) = crate::synthesis::instruments::microphones::Configuration::read(
+                    track.mixer.get("micParams"),
+                    &entry.microphones,
+                    entry.room.as_deref(),
+                )
+            {
+                let mic_gains = config.stereo_gains(&output.mic_names);
+                for (name, atomic) in output.mic_names.iter().zip(&output.mic_gains) {
+                    atomic.set(mic_gains.get(name).copied().unwrap_or([0.0; 2]));
                 }
             }
         }

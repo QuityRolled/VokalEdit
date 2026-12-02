@@ -20,9 +20,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     });
     section(ui, crate::i18n::t("语言"), |ui| language::show(app, ui));
     section(ui, crate::i18n::t("齐唱"), |ui| super::unison::show(app, ui));
-    if app.synthesis.library.settings.experiments.enabled || !app.voice_inventory().and_then(|v|v.configuration.as_ref()).is_some_and(|c|c.family==crate::synthesis::voice::VoiceFamily::Sv1) {
-        section(ui, crate::i18n::t("唱法"), |ui| vocal_modes::show(app, ui));
-    }
+    section(ui, crate::i18n::t("唱法"), |ui| vocal_modes::show(app, ui));
     section(ui, crate::i18n::t("参数"), |ui| super::parameters::show(app, ui));
     section(ui, crate::i18n::t("调音"), |ui| super::tuning::show(app,ui));
     if super::experiments::available(app) {
@@ -51,7 +49,7 @@ fn version(app: &mut App, ui: &mut Ui) {
     let mut revision = None;
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 28.0;
-        ui.visuals_mut().widgets.inactive.bg_fill = BORDER;
+        ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
         ui.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
         crate::ui::theme::dropdown("voice-revision")
             .width(ui.available_width())
@@ -111,7 +109,7 @@ fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
     ui.painter().hline(
         ui.available_rect_before_wrap().x_range(),
         y,
-        Stroke::new(1.0, EDGE),
+        Stroke::new(1.0, EDGE()),
     );
     Frame::new()
         .inner_margin(Margin {

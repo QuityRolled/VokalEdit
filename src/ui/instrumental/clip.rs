@@ -29,7 +29,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
                 crate::i18n::t("双击导入伴奏音频…")
             },
             FontId::proportional(12.0),
-            MUTED,
+            MUTED(),
         );
         if response.double_clicked() {
             app.import_audio(Some(track.id), ui.ctx());

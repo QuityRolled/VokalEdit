@@ -76,6 +76,35 @@ impl SynthesisSettings {
         self.duration_key_override_enabled.then_some(self.duration_key_override_value)
     }
 
+    pub fn canonical_same(left: &Path, right: &Path) -> bool {
+        let a = fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf());
+        let b = fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf());
+        a == b
+    }
+
+    /// Unified user-configured extra voice folders (merging any legacy split path fields).
+    pub fn voice_folders(&self) -> Vec<PathBuf> {
+        let default_root = super::install::voices_root().ok();
+        let mut folders = Vec::new();
+        for path in [
+            self.databases.as_deref(),
+            self.sv1_databases.as_deref(),
+            self.r2_ai_flat_databases.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(self.voice_sources.iter().map(PathBuf::as_path))
+        {
+            if default_root.as_deref().is_some_and(|root| Self::canonical_same(root, path)) {
+                continue;
+            }
+            if !folders.iter().any(|existing: &PathBuf| Self::canonical_same(existing, path)) {
+                folders.push(path.to_path_buf());
+            }
+        }
+        folders
+    }
+
     pub fn database_roots(&self) -> impl Iterator<Item = (&'static str, &Path)> {
         [
             ("R3 AI 2", self.databases.as_deref()),
@@ -87,16 +116,20 @@ impl SynthesisSettings {
         .chain(self.voice_sources.iter().map(|path|("",path.as_path())))
     }
 
-    /// Every voice root to scan: the configured ones plus RynthV's own install folders.
+    /// Every voice root to scan: RynthV's default voices folder plus user-added folders.
     pub fn scan_roots(&self) -> Vec<(&'static str, PathBuf)> {
-        self.database_roots()
-            .map(|(label, path)| (label, path.to_owned()))
-            .chain(super::install::voice_folders())
-            .collect()
+        let mut roots = Vec::new();
+        if let Ok(default_root) = super::install::voices_root() {
+            roots.push(("", default_root));
+        }
+        for path in self.voice_folders() {
+            roots.push(("", path));
+        }
+        roots
     }
 
     pub fn has_databases(&self) -> bool {
-        self.database_roots().next().is_some() || super::install::root().is_ok()
+        !self.voice_folders().is_empty() || super::install::root().is_ok()
     }
 
     pub fn path() -> Result<PathBuf, String> {
@@ -181,5 +214,31 @@ impl SynthesisSettings {
                 selected.database_id, selected.revision
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_folders_merges_legacy_split_paths_and_deduplicates() {
+        let dir = std::env::temp_dir().join("rynthv-unified-folders-test");
+        let a = dir.join("a");
+        let b = dir.join("b");
+        let settings = SynthesisSettings {
+            databases: Some(a.clone()),
+            sv1_databases: Some(b.clone()),
+            r2_ai_flat_databases: Some(a.clone()),
+            voice_sources: vec![b.clone(), dir.join("c")],
+            ..Default::default()
+        };
+        assert_eq!(settings.voice_folders(), vec![a, b, dir.join("c")]);
+        assert!(
+            settings
+                .scan_roots()
+                .first()
+                .is_some_and(|(_, root)| root.ends_with("Voices"))
+        );
     }
 }

@@ -160,11 +160,36 @@ impl SynthesisSettings {
             Some(PhonemeVersion::R3Ai2)
         } else {Some(version)}
     }
-    pub fn phoneme_directory(&self,entry:&VoiceCatalogEntry)->Option<PathBuf> {
-        self.phoneme_data.resolve(self.phoneme_version(entry)?)
+    pub fn phoneme_directory(&self, entry: &VoiceCatalogEntry) -> Option<PathBuf> {
+        let version = self.phoneme_version(entry)?;
+        self.resolve_or_discover_phoneme_directory(version)
     }
-    pub fn require_phoneme_directory(&self,version:PhonemeVersion)->Result<PathBuf,String> {
-        self.phoneme_data.resolve(version).filter(|p|p.is_dir()).ok_or_else(||format!("{}: {}",version.label(),crate::i18n::t("PHONEME_DATA_REQUIRED")))
+
+    pub fn resolve_or_discover_phoneme_directory(&self, version: PhonemeVersion) -> Option<PathBuf> {
+        if let Some(configured) = self.phoneme_data.resolve(version)
+            && has_phoneme_files(version, &configured)
+        {
+            return Some(configured);
+        }
+        for (_, root) in self.scan_roots() {
+            let candidate = resolve_phoneme_directory(version, &root);
+            if has_phoneme_files(version, &candidate) {
+                return Some(candidate);
+            }
+        }
+        if let Some(legacy_models) = self.r2_ai_flat_models.as_deref() {
+            let candidate = resolve_phoneme_directory(version, legacy_models);
+            if has_phoneme_files(version, &candidate) {
+                return Some(candidate);
+            }
+        }
+        self.phoneme_data.resolve(version)
+    }
+
+    pub fn require_phoneme_directory(&self, version: PhonemeVersion) -> Result<PathBuf, String> {
+        self.resolve_or_discover_phoneme_directory(version)
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| format!("{}: {}", version.label(), crate::i18n::t("PHONEME_DATA_REQUIRED")))
     }
 }
 
@@ -192,6 +217,15 @@ mod tests {
         };
         assert_eq!(data.resolve(PhonemeVersion::R2AiFlat).as_deref(), Some(clf.as_path()));
         assert_eq!(data.resolve(PhonemeVersion::R3Ai2).as_deref(), Some(clf2.as_path()));
+
+        let settings = SynthesisSettings {
+            voice_sources: vec![root.clone()],
+            ..Default::default()
+        };
+        assert_eq!(
+            settings.resolve_or_discover_phoneme_directory(PhonemeVersion::R2AiFlat).as_deref(),
+            Some(clf.as_path())
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

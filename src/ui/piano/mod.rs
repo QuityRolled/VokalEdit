@@ -12,6 +12,7 @@ mod rendered;
 mod retakes;
 mod scale_guide;
 mod scene;
+mod navigation;
 mod silence_indicators;
 mod toolbar;
 use crate::model::*;

@@ -41,9 +41,9 @@ impl KeyboardDecoration {
     fn label(&self, painter: &Painter, key: &Key, name: &str, black: bool) {
         let text = format!("{name}{}", key.pitch.div_euclid(12) - 1);
         let color = if black {
-            Color32::from_gray(210)
+            crate::ui::track_color::foreground(crate::ui::theme::BLACK_KEY())
         } else {
-            Color32::from_rgb(68, 66, 72)
+            crate::ui::theme::WHITE_KEY_LABEL()
         };
         let right = key.rect.right() - if black { MARKER_WIDTH + 1.0 } else { 7.0 };
         let available = (right - key.rect.left() - 1.0).max(1.0);

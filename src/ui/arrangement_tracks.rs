@@ -4,9 +4,14 @@ use eframe::egui::*;
 
 pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
     let rect = ui.max_rect();
-    let tracks = app.editor.project.tracks.clone();
+    // Light per-track copies: group notes are read from the project, so the copies skip them.
+    let count = app.editor.project.tracks.len();
     let mut track_rects = Vec::new();
-    for (index, track) in tracks.iter().enumerate() {
+    for index in 0..count {
+        let Some(track) = app.editor.project.tracks.get(index).map(Track::header_copy) else {
+            break;
+        };
+        let track = &track;
         let colors = TrackColors::new(track);
         let y = rect.top() + index as f32 * 56.0 - scroll;
         let head = Rect::from_min_size(
@@ -22,9 +27,9 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             head,
             0,
             if app.editor.selected_tracks.contains(&track.id) {
-                Color32::from_rgb(57, 55, 60)
+                crate::ui::theme::BORDER()
             } else {
-                PANEL
+                PANEL()
             },
         );
         ui.painter().rect_filled(
@@ -83,18 +88,22 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
                 }
             }
         });
-        let mut references: Vec<_> = track.visible_references().collect();
+        let has_main_notes = !app.editor.project.tracks[index].main_group.notes.is_empty();
+        let mut references: Vec<_> = std::iter::once(&track.main_ref)
+            .filter(|_| has_main_notes)
+            .chain(&track.groups)
+            .collect();
         references.sort_by_key(|r| app.editor.reference == Some(r.id));
         for reference in references {
             group(app, ui, body, track, reference);
         }
     }
     let empty = Rect::from_min_max(
-        pos2(rect.left(), (rect.top() + tracks.len() as f32 * 56.0 - scroll).max(rect.top())),
+        pos2(rect.left(), (rect.top() + count as f32 * 56.0 - scroll).max(rect.top())),
         rect.max,
     );
     if empty.is_positive() {
-        let track = app.editor.current_track().clone();
+        let track = app.editor.current_track().header_copy();
         ui.interact(empty, Id::new("empty-track-area"), Sense::click())
             .context_menu(|ui| super::track_header::context_menu(app, ui, &track));
     }
@@ -145,22 +154,22 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     let missing=app.synthesis.voice_not_installed(track,reference);
     let painter = ui.painter().with_clip_rect(body.intersect(ui.clip_rect()));
     let fill = if selected {
-        colors.accent.lerp_to_gamma(CANVAS, 0.15)
+        colors.accent.lerp_to_gamma(CANVAS(), 0.15)
     } else {
         colors.note
     };
     let fill = if reference.mute {
-        fill.lerp_to_gamma(CANVAS, 0.65)
+        fill.lerp_to_gamma(CANVAS(), 0.65)
     } else {
         fill
     };
     let note_stroke = if reference.mute {
-        colors.highlight.lerp_to_gamma(CANVAS, 0.65)
+        colors.highlight.lerp_to_gamma(CANVAS(), 0.65)
     } else {
         colors.highlight
     };
     let title_color = if reference.mute {
-        TEXT.gamma_multiply(0.55)
+        TEXT().gamma_multiply(0.55)
     } else {
         Color32::WHITE
     };
@@ -188,10 +197,10 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     }
     if missing {
         let center=pos2(clip.left()+11.0,body.bottom()-10.0);
-        super::icons::Icon::Warning.paint(ui,Rect::from_center_size(center,Vec2::splat(13.0)),TEXT);
+        super::icons::Icon::Warning.paint(ui,Rect::from_center_size(center,Vec2::splat(13.0)),TEXT());
         let db=crate::model::effective_singer_database(&track.main_ref.database,&reference.database);
         let name=db.get("name").and_then(serde_json::Value::as_str).unwrap_or("");
-        content.text(center+vec2(9.0,0.0),Align2::LEFT_CENTER,name,FontId::proportional(11.0),TEXT);
+        content.text(center+vec2(9.0,0.0),Align2::LEFT_CENTER,name,FontId::proportional(11.0),TEXT());
     }
     let editable = reference.blick_absolute_end >= 0;
     let response = ui.interact(

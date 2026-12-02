@@ -1,5 +1,5 @@
 use super::{Entry, native::room_stream::RoomStream};
-use crate::synthesis::{audio::{ChannelLayout, RenderedAudio}, effects::{Configuration, Processor}};
+use crate::synthesis::{audio::{ChannelLayout, OutputGains, RenderedAudio}, effects::{Configuration, Processor}};
 use std::{collections::BTreeMap, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc}, thread};
 
 #[derive(Clone, Default)]
@@ -51,7 +51,8 @@ pub struct Specification {
     pub references: Vec<u64>,
     pub entry: Entry,
     pub accept_any_v4_signature: bool,
-    pub microphones: Vec<super::microphones::Mix>,
+    pub mic_names: Vec<String>,
+    pub mic_gains: BTreeMap<String, [f32; 2]>,
     pub room: String,
     pub room_pack: Option<std::path::PathBuf>,
     pub effects: Configuration,
@@ -61,10 +62,51 @@ pub struct Specification {
 pub struct Track {
     spec: Specification,
     state: Option<State>,
-    pub parts: Vec<Arc<RenderedAudio>>,
+    pub mic_names: Vec<String>,
+    pub(crate) mic_gains: Vec<Arc<OutputGains>>,
+    pub stems: Vec<Vec<Arc<RenderedAudio>>>,
+    pitch_signals: Vec<Vec<crate::synthesis::rendered::pitch_visibility::PitchSignal>>,
     pub pending: Option<std::ops::Range<usize>>,
     pub error: Option<String>,
     pub complete: bool,
+}
+impl Track {
+    fn from_spec(spec: Specification, pending: Option<std::ops::Range<usize>>) -> Self {
+        let mic_names = spec.mic_names.clone();
+        let mic_gains = mic_names
+            .iter()
+            .map(|name| Arc::new(OutputGains::new(spec.mic_gains.get(name).copied().unwrap_or([0.0; 2]))))
+            .collect();
+        let stems = vec![Vec::new(); mic_names.len()];
+        let pitch_signals = (0..mic_names.len()).map(|_| Vec::new()).collect();
+        Self { spec, state: None, mic_names, mic_gains, stems, pitch_signals, pending, error: None, complete: false }
+    }
+
+    pub fn update_mic_gains(&mut self, gains: &BTreeMap<String, [f32; 2]>) {
+        for (name, atomic) in self.mic_names.iter().zip(&self.mic_gains) {
+            atomic.set(gains.get(name).copied().unwrap_or([0.0; 2]));
+        }
+        self.spec.mic_gains = gains.clone();
+    }
+
+    pub fn mic_weight(&self, index: usize) -> f32 {
+        let Some(gains) = self.mic_gains.get(index) else {
+            return 0.0;
+        };
+        let g = gains.get();
+        g[0].abs().max(g[1].abs())
+    }
+
+    pub fn pitch_visible(&self, seconds: f64) -> bool {
+        let window = crate::synthesis::rendered::pitch_visibility::PITCH_WINDOW_SECONDS;
+        self.pitch_signals.iter().enumerate().any(|(index, signals)| {
+            let gain = self.mic_weight(index);
+            if gain <= 0.0 { return false; }
+            let first = signals.partition_point(|signal| signal.end_seconds() <= seconds - window);
+            signals[first..].iter().take_while(|signal| signal.start_seconds() < seconds + window)
+                .any(|signal| signal.visible(seconds, gain))
+        })
+    }
 }
 struct State {
     effects: Vec<Processor>,
@@ -78,7 +120,7 @@ struct Work {
     hash: u64,
     cancel: Arc<AtomicBool>,
     rx: mpsc::Receiver<Result<(State, bool), String>>,
-    pcm: mpsc::Receiver<Arc<RenderedAudio>>,
+    pcm: mpsc::Receiver<Vec<Arc<RenderedAudio>>>,
 }
 impl Drop for Work { fn drop(&mut self) { self.cancel.store(true, Ordering::Release); } }
 
@@ -98,11 +140,16 @@ impl Mixer {
         let mut retained=std::collections::BTreeSet::new();
         for spec in specifications {
             retained.insert(spec.id);
-            if self.tracks.get(&spec.id).is_some_and(|t|t.spec.hash==spec.hash) { continue; }
-            if self.job.as_ref().is_some_and(|j|j.id==spec.id) { self.job=None; }
-            let begin=spec.references.iter().filter_map(|r|sources.get(r)).map(|o|o.source.origin).min().unwrap_or(0).max(0) as usize;
-            let end=spec.references.iter().filter_map(|r|sources.get(r)).map(|o|o.source.expected_end).max().unwrap_or(0).max(0) as usize;
-            self.tracks.insert(spec.id,Track {spec,state:None,parts:Vec::new(),pending:Some(begin..end),error:None,complete:false});
+            if let Some(track) = self.tracks.get_mut(&spec.id)
+                && track.spec.hash == spec.hash
+            {
+                track.update_mic_gains(&spec.mic_gains);
+                continue;
+            }
+            if self.job.as_ref().is_some_and(|j| j.id == spec.id) { self.job = None; }
+            let begin = spec.references.iter().filter_map(|r| sources.get(r)).map(|o| o.source.origin).min().unwrap_or(0).max(0) as usize;
+            let end = spec.references.iter().filter_map(|r| sources.get(r)).map(|o| o.source.expected_end).max().unwrap_or(0).max(0) as usize;
+            self.tracks.insert(spec.id, Track::from_spec(spec, Some(begin..end)));
         }
         self.tracks.retain(|id,_|retained.contains(id));
         if self.job.as_ref().is_some_and(|j|!retained.contains(&j.id)) { self.job=None; }
@@ -111,19 +158,33 @@ impl Mixer {
         let mut changed=false;
         if let Some(job)=&self.job {
             let track=self.tracks.get_mut(&job.id).unwrap();
-            while let Ok(audio)=job.pcm.try_recv() {
-                if let Some(pending)=&mut track.pending { pending.start=(audio.end_seconds()*48000.).round() as usize;pending.end=pending.end.max(pending.start); }
-                track.parts.push(audio);changed=true;
+            let push_stems = |track: &mut Track, chunk: Vec<Arc<RenderedAudio>>| {
+                if let Some(first) = chunk.first()
+                    && let Some(pending) = &mut track.pending
+                {
+                    pending.start = (first.end_seconds() * 48000.).round() as usize;
+                    pending.end = pending.end.max(pending.start);
+                }
+                for ((stem, signals), audio) in track.stems.iter_mut().zip(&mut track.pitch_signals).zip(chunk) {
+                    signals.push(crate::synthesis::rendered::pitch_visibility::PitchSignal::new(&audio));
+                    stem.push(audio);
+                }
+            };
+            while let Ok(chunk) = job.pcm.try_recv() {
+                push_stems(track, chunk);
+                changed = true;
             }
             let result=match job.rx.try_recv() {
                 Ok(result)=>Some(result), Err(mpsc::TryRecvError::Disconnected)=>Some(Err("Instrument mixer stopped".into())),_=>None,
             };
             if let Some(result)=result {
-                while let Ok(audio)=job.pcm.try_recv() { track.parts.push(audio); }
+                while let Ok(chunk) = job.pcm.try_recv() {
+                    push_stems(track, chunk);
+                }
                 if track.spec.hash==job.hash {
                     match result {
                         Ok((state,done))=>{track.state=Some(state);track.complete=done;if done {track.pending=None;}},
-                        Err(error)=>{track.error=Some(error);track.parts.clear();track.pending=None;},
+                        Err(error)=>{track.error=Some(error);for stem in &mut track.stems { stem.clear(); }track.pending=None;},
                     }
                 }
                 self.job=None;changed=true;
@@ -150,7 +211,7 @@ impl Mixer {
             if let Some((id,origin,_,until,done,input))=candidate {
                 let track=self.tracks.get_mut(&id).unwrap();
                 let mut state=track.state.take();
-                let main=track.spec.entry.main.clone();let mics=track.spec.microphones.clone();let settings=track.spec.effects.clone();
+                let main=track.spec.entry.main.clone();let mic_names=track.spec.mic_names.clone();let settings=track.spec.effects.clone();
                 let room=track.spec.room.clone();let room_pack=track.spec.room_pack.clone();
                 let performance=track.spec.performance.clone();
                 let accept_any_v4_signature = track.spec.accept_any_v4_signature;
@@ -160,18 +221,32 @@ impl Mixer {
                     let result=(|| -> Result<(State,bool),String> {
                         let groups:Vec<_>=input.iter().map(|s|s.players.max(1)).collect();
                         let mut state=match state.take() {Some(s)=>s,None=> {
-                            let microphones=RoomStream::new(&main,&mics,&room,room_pack.as_deref(),accept_any_v4_signature,&groups)?;
+                            let microphones=RoomStream::new(&main,&mic_names,&room,room_pack.as_deref(),accept_any_v4_signature,&groups)?;
                             let layout=microphones.layout();
                             let lanes=layout.len().max(1);
                             State{effects:(0..lanes).map(|_|Processor::new(&settings)).collect(),microphones,layout,origin,cursor:origin}
                         }};
-                        let mut emit=|at:usize,mut samples:Vec<f32>|->Result<(),String> {
-                            let position=state.origin+at as i64;
-                            if position<0 {let skip=(position.unsigned_abs() as usize).saturating_mul(2).min(samples.len());samples.drain(..skip);}
-                            if !samples.is_empty() {
-                                let audio=RenderedAudio::new(48000,position.max(0) as f64/48000.,ChannelLayout::Stereo,samples).map_err(|e|e.to_string())?;
-                                pcm_tx.send(Arc::new(audio)).map_err(|_|"Instrument mix cancelled")?;wake.request_repaint();
-                            }Ok(())
+                        let mut emit = |at: usize, mut stems: Vec<Vec<f32>>| -> Result<(), String> {
+                            let position = state.origin + at as i64;
+                            if position < 0 {
+                                let skip = position.unsigned_abs() as usize;
+                                for samples in &mut stems {
+                                    let count = skip.min(samples.len());
+                                    samples.drain(..count);
+                                }
+                            }
+                            if stems.first().is_some_and(|s| !s.is_empty()) {
+                                let mut rendered = Vec::with_capacity(stems.len());
+                                for samples in stems {
+                                    rendered.push(Arc::new(
+                                        RenderedAudio::new(48000, position.max(0) as f64 / 48000., ChannelLayout::Mono, samples)
+                                            .map_err(|e| e.to_string())?,
+                                    ));
+                                }
+                                pcm_tx.send(rendered).map_err(|_| "Instrument mix cancelled")?;
+                                wake.request_repaint();
+                            }
+                            Ok(())
                         };
                         while state.cursor<until {
                             if stop.load(Ordering::Acquire) {return Err("Instrument mix cancelled".into());}
@@ -198,5 +273,62 @@ impl Mixer {
             }
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_mic_gains_preserves_stems_and_state() {
+        let make_spec = |decca: [f32; 2]| Specification {
+            id: 1,
+            hash: 42,
+            references: vec![1],
+            entry: Entry {
+                selection: crate::model::InstrumentSelection {
+                    database_id: "id".into(),
+                    revision: crate::synthesis::voice::VoiceRevision::release(100),
+                },
+                name: "Test".into(),
+                vendor: String::new(),
+                main: std::path::PathBuf::new(),
+                auxiliary: None,
+                pitch_range: None,
+                gain_db: 0.0,
+                microphones: vec!["Close-Spot".into(), "Decca-L".into()],
+                close_microphones: BTreeMap::new(),
+                identity: String::new(),
+                room: None,
+                artwork: None,
+                explicit_vibrato: false,
+            },
+            accept_any_v4_signature: false,
+            mic_names: vec!["Close-Spot".into(), "Decca-L".into()],
+            mic_gains: BTreeMap::from([
+                ("Close-Spot".into(), [1.0, 1.0]),
+                ("Decca-L".into(), decca),
+            ]),
+            room: String::new(),
+            room_pack: None,
+            effects: Default::default(),
+            performance: Vec::new(),
+        };
+        let mut mixer = Mixer::default();
+        mixer.sync(vec![make_spec([0.0, 0.0])], &BTreeMap::new());
+        let stem_audio = Arc::new(
+            RenderedAudio::new(48_000, 0.0, ChannelLayout::Mono, vec![0.1; 100]).unwrap(),
+        );
+        mixer.tracks.get_mut(&1).unwrap().stems[0].push(stem_audio.clone());
+        mixer.tracks.get_mut(&1).unwrap().complete = true;
+
+        mixer.sync(vec![make_spec([0.75, 0.0])], &BTreeMap::new());
+
+        let track = &mixer.tracks[&1];
+        assert!(track.complete);
+        assert_eq!(track.stems[0].len(), 1);
+        assert!(Arc::ptr_eq(&track.stems[0][0], &stem_audio));
+        assert!((track.mic_weight(1) - 0.75).abs() < 1e-6);
     }
 }

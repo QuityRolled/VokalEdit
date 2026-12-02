@@ -145,7 +145,7 @@ fn ghost(app: &App, painter: &Painter, rect: Rect, row_index: usize, pointer: Po
         Rangef::new(center - ROW_HEIGHT / 2.0, center + ROW_HEIGHT / 2.0),
         Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 80)),
     );
-    let text_color = TEXT.gamma_multiply(0.85);
+    let text_color = TEXT().gamma_multiply(0.85);
     let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), text_color);
     let body = Rect::from_min_size(pos2(x, center - 9.0), vec2(galley.size().x + 9.0, 19.0));
     paint_badge(painter, body, flag, GHOST_FILL, Stroke::new(1.0, GHOST_STROKE));
@@ -153,7 +153,7 @@ fn ghost(app: &App, painter: &Painter, rect: Rect, row_index: usize, pointer: Po
 }
 
 fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool, hover: Option<Pos2>) -> Option<Rect> {
-    let text = painter.layout_no_wrap(text.into(), FontId::proportional(12.0), TEXT);
+    let text = painter.layout_no_wrap(text.into(), FontId::proportional(12.0), TEXT());
     let rect = Rect::from_min_size(pos - vec2(5.0, 9.0), vec2(text.size().x + 9.0, 19.0));
     let bounds = Rect::from_min_max(rect.min, rect.max + vec2(if flag { 7.0 } else { 0.0 }, 0.0));
     let hit = bounds.intersect(painter.clip_rect());
@@ -161,14 +161,14 @@ fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool, hover: Option<Po
         return None;
     }
     let hovered = hover.is_some_and(|p| hit.contains(p));
-    let fill = if hovered { BADGE_HOVER_FILL } else { BUTTON };
+    let fill = if hovered { BADGE_HOVER_FILL } else { BUTTON() };
     let stroke = if hovered {
         Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 72))
     } else {
         Stroke::NONE
     };
     paint_badge(painter, rect, flag, fill, stroke);
-    painter.galley(pos2(pos.x, pos.y - text.size().y / 2.0), text, TEXT);
+    painter.galley(pos2(pos.x, pos.y - text.size().y / 2.0), text, TEXT());
     Some(hit)
 }
 

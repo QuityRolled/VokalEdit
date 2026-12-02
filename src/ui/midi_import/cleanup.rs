@@ -23,7 +23,7 @@ pub fn dialog(
     let modal = Modal::new(Id::new(id))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
+                .fill(crate::ui::theme::DIALOG())
                 .corner_radius(4)
                 .inner_margin(24),
         )

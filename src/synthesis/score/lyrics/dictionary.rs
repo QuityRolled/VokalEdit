@@ -79,13 +79,7 @@ impl PhoneTable {
     }
 
     pub(super) fn get(&self, key: &str) -> Result<Phones> {
-        let alternatives = &self.entries.get(key).ok_or_else(|| unknown(key))?.alternatives;
-        if alternatives.len() != 1 {
-            return Err(VoiceError::new(format!(
-                "{key:?} 有多个词典读音，请填写显式音素"
-            )));
-        }
-        Ok(alternatives[0].clone())
+        self.first(key)
     }
 
     fn first(&self, key: &str) -> Result<Phones> {
@@ -195,11 +189,7 @@ impl Dictionary {
     }
 
     fn romanized(&self, token: &str, coda_l:bool) -> Result<Vec<Phones>> {
-        let mut token = token.to_lowercase().replace('’', "'");
-
-        if self.language == Language::English && token.len()>3 && token.ends_with("in'") {
-            token.pop(); token.push('g');
-        }
+        let token = normalize_apostrophes(&token.to_lowercase());
         match self.language {
             Language::English => {
                 let mut phones = self.resolve_english_token(&token)?;
@@ -208,7 +198,7 @@ impl Dictionary {
                 Ok(super::english::split(phones,&classes))
             },
             Language::Cantonese => {
-                Ok(vec![self.phones.get(
+                Ok(vec![self.phones.first(
                     token.trim_end_matches(['1', '2', '3', '4', '5', '6']),
                 )?])
             }
@@ -225,6 +215,16 @@ impl Dictionary {
             return Err(unknown(token));
         }
         if let Ok(phones) = self.phones.first(clean) {
+            return Ok(phones);
+        }
+        if let Some(stem) = clean.strip_suffix('\'')
+            && stem.len() >= 3
+            && stem.ends_with("in")
+            && let Ok(mut phones) = self.phones.first(&format!("{stem}g"))
+        {
+            if phones.last().map(String::as_str) == Some("ng") {
+                *phones.last_mut().unwrap() = "n".to_owned();
+            }
             return Ok(phones);
         }
         if clean.contains('-') {
@@ -410,17 +410,21 @@ impl WordReadings {
                 .max()
                 .ok_or_else(|| unknown(rest))?;
             let readings = &self.entries[&rest[..end]];
-            if readings.len() != 1 {
-                return Err(VoiceError::new(format!(
-                    "{:?} 有多个读音，请使用注音或显式音素",
-                    &rest[..end]
-                )));
-            }
-            result.extend(readings[0].split_whitespace().map(str::to_owned));
+            let primary = readings.first().ok_or_else(|| unknown(rest))?;
+            result.extend(primary.split_whitespace().map(str::to_owned));
             rest = &rest[end..];
         }
         Ok(result)
     }
+}
+
+fn normalize_apostrophes(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '’' | '‘' | 'ʼ' | '′' | '＇' => '\'',
+            _ => ch,
+        })
+        .collect()
 }
 
 pub(super) fn read(path: &Path) -> Result<String> {
@@ -594,5 +598,60 @@ mod tests {
         let possessive = dict.resolve_with_coda("Markov's", true).unwrap();
         assert_eq!(possessive.len(), 2);
         assert_eq!(possessive[1].last().map(String::as_str), Some("z"));
+    }
+
+    #[test]
+    fn english_primary_reading_and_in_apostrophe_match_sv2_231() {
+        let dir = TempDir::new("en-231");
+        fs::write(
+            dir.0.join("cmudict-07b.txt"),
+            "LIVE(1)  L IH1 V\nLIVE  L AY1 V\nGETTIN'  G EH1 T IH0 N\nWALKING  W AO1 K IH0 NG\n",
+        )
+        .unwrap();
+        let catalog = english_catalog(&dir.0);
+        let dict = Dictionary::load(&dir.0, Language::English, &catalog, false).unwrap();
+
+        assert_eq!(dict.resolve_with_coda("live", true).unwrap(), vec![vec!["l", "ih", "v"]]);
+        assert_eq!(dict.resolve_with_coda("gettin'", true).unwrap(), vec![vec!["g", "eh"], vec!["t", "ih", "n"]]);
+        assert_eq!(dict.resolve_with_coda("walkin'", true).unwrap(), vec![vec!["w", "ao"], vec!["k", "ih", "n"]]);
+        assert_eq!(dict.resolve_with_coda("walkin’", true).unwrap(), vec![vec!["w", "ao"], vec!["k", "ih", "n"]]);
+    }
+
+    #[test]
+    fn cantonese_polyphonic_hanzi_picks_primary_reading() {
+        let dir = TempDir::new("canto-231");
+        let mut tsv = String::from("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\n");
+        for (symbol, category) in [
+            ("l", "liquid"),
+            ("i", "vowel"),
+            ("u", "coda"),
+            ("m", "nasal"),
+            ("s", "fricative"),
+            ("a", "vowel"),
+            ("o", "vowel"),
+            ("d", "stop"),
+            ("e", "vowel"),
+        ] {
+            tsv.push_str(&format!("cantonese\t{symbol}\t{symbol}\t{category}\n"));
+        }
+        fs::write(dir.0.join("phoneme-table.tsv"), tsv).unwrap();
+        fs::write(
+            dir.0.join("cantonese-dict.txt"),
+            "liu l i -u\ndei d e i\nsam s a -m\nmo m o\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("cedict-canto.txt"),
+            "了 了 [liu1]\n了 了 [liu5]\n地 地 [dei6]\n地 地 [dei2]\n甚麼 甚么 [sam6 mo1]\n",
+        )
+        .unwrap();
+        let catalog = PhonemeCatalog::load(&dir.0).unwrap();
+        let dict = Dictionary::load(&dir.0, Language::Cantonese, &catalog, false).unwrap();
+
+        assert_eq!(dict.resolve_with_coda("了", false).unwrap(), vec![vec!["l", "i", "-u"]]);
+        assert_eq!(
+            dict.resolve_with_coda("了甚麼", false).unwrap(),
+            vec![vec!["l", "i", "-u"], vec!["s", "a", "-m"], vec!["m", "o"]]
+        );
     }
 }

@@ -3,10 +3,10 @@ use crate::{model::Language,synthesis::{plan::{NoteInput,OwnerInput},voice::{Voi
 pub(super) struct Settings {pub relaxed:bool,pub european:bool}
 impl Settings {
     pub fn new(input:&OwnerInput,inherited:Language,family:VoiceFamily)->Self {
-        let setting=|key,default|match input.voice.instance_options.get("voice").and_then(|v|v.get(key)).and_then(|v|v.as_str()) {
+        let setting=|key,default|match input.voice.voice_property(key).and_then(|v|v.as_str()) {
             Some("true")=>true,Some("false")=>false,_=>default,
         };
-        Self {relaxed:family==VoiceFamily::Sv2 && setting("relaxedPronunciation",inherited==Language::English),
+        Self {relaxed:matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) && setting("relaxedPronunciation",inherited==Language::English),
             european:setting("europeanPronunciation",false)}
     }
 }

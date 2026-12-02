@@ -11,10 +11,10 @@ pub(super) fn restore(phrase: &mut PreparedPhrase, duration: &mut DurationResult
     if phrase.f0_short_rests.is_empty() {
         return Ok(());
     }
-    // Make room for a folded rest by proportionally shrinking every phone
-    // of the host record rather than cutting silence solely from the vowel.
+    // Make room for folded rests by proportionally shrinking only the pre-attack
+    // host phones in the rested note range, leaving redistributed onsets intact.
     let first = rests::locate(phrase, duration)?;
-    scale_hosts(duration, &first.intervals);
+    scale_hosts(phrase, duration, &first.intervals);
     let windows = rests::locate(phrase, duration)?;
     let old_records = phrase.records.clone();
     let old_sources = phrase.phone_sources.clone();
@@ -150,10 +150,13 @@ pub(super) fn restore(phrase: &mut PreparedPhrase, duration: &mut DurationResult
     Ok(())
 }
 
-/// Shrinks every phone of the record that hosts a folded rest so the record
-/// keeps room for the silence, then hands the rest's frames to the phone just
-/// before the next note's attack (where the carve turns them into `sil`).
-fn scale_hosts(duration: &mut DurationResult, windows: &[std::ops::Range<usize>]) {
+/// Shrinks the host record phones preceding a folded rest (`ends <= attack`) so the
+/// restored silence does not push or compress the following note's redistributed onset.
+fn scale_hosts(
+    phrase: &PreparedPhrase,
+    duration: &mut DurationResult,
+    windows: &[std::ops::Range<usize>],
+) {
     for window in windows {
         let rest = window.end - window.start;
         let attack = window.end;
@@ -172,13 +175,22 @@ fn scale_hosts(duration: &mut DurationResult, windows: &[std::ops::Range<usize>]
             continue;
         };
         let host = duration.durations[covering].record_index;
+        let note_range = phrase
+            .f0_short_rests
+            .iter()
+            .filter(|r| r.note_range.start <= host && host < r.note_range.end)
+            .map(|r| r.note_range.clone())
+            .fold(host..host + 1, |acc, r| acc.start.min(r.start)..acc.end.max(r.end));
         let members: Vec<usize> = (0..duration.durations.len())
-            .filter(|&i| duration.durations[i].record_index == host)
+            .filter(|&i| {
+                let record = duration.durations[i].record_index;
+                note_range.contains(&record) && starts[i] + duration.durations[i].frames <= attack
+            })
             .collect();
-        let total: usize = members.iter().map(|&i| duration.durations[i].frames).sum();
-        let Some(&last_before) = members.iter().rev().find(|&&i| starts[i] + duration.durations[i].frames <= attack) else {
+        let Some(&last_before) = members.last() else {
             continue;
         };
+        let total: usize = members.iter().map(|&i| duration.durations[i].frames).sum();
         if total <= rest {
             continue;
         }
@@ -195,5 +207,218 @@ fn scale_hosts(duration: &mut DurationResult, windows: &[std::ops::Range<usize>]
         for &i in &members {
             duration.durations[i].duration_seconds = duration.durations[i].frames as f64 * FRAME_SECONDS;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        model::NotePerformance,
+        synthesis::{
+            score::{legato::FoldedRest, PhoneSource, ScoreNote},
+            stages::{
+                duration::{DurationNote, DurationRecord, ExplicitPhone},
+                f0::frontend::FrontendNote,
+            },
+        },
+    };
+
+    fn test_note(_id: u64, duration_seconds: f64, parts: u32, part_index: u32, phones: &[&str]) -> FrontendNote {
+        FrontendNote {
+            phones: phones.iter().map(|s| (*s).to_owned()).collect(),
+            pitch: 60.0,
+            pitch_offset: 0.0,
+            duration_seconds,
+            frame_seconds: FRAME_SECONDS,
+            kind: 0,
+            flag: false,
+            even_syllable_duration: true,
+            sv2_parts: true,
+            tag: None,
+            parts,
+            part_index,
+            appended_durations: Vec::new(),
+            performance: NotePerformance::default(),
+        }
+    }
+
+    fn test_record(duration_seconds: f64, parts: u32, part_index: u32, phones: &[&str]) -> DurationRecord {
+        DurationRecord {
+            phones: phones
+                .iter()
+                .map(|token| ExplicitPhone {
+                    xsampa: false,
+                    language: "english".into(),
+                    token: (*token).to_owned(),
+                    onset_offset_seconds: None,
+                })
+                .collect(),
+            note: DurationNote {
+                sample_rate: 48_000,
+                hop_samples: 240.0,
+                duration_seconds,
+                pitch: 60.0,
+            },
+            linked_durations_seconds: Vec::new(),
+            parts,
+            part_index,
+            pitch_offset: 0.0,
+        }
+    }
+
+    fn make_duration(items: &[(usize, usize, usize)]) -> DurationResult {
+        let durations: Vec<_> = items
+            .iter()
+            .map(|&(record_index, phone_index, frames)| PhoneDuration {
+                record_index,
+                phone_index,
+                duration_seconds: frames as f64 * FRAME_SECONDS,
+                frames,
+            })
+            .collect();
+        let n = durations.len();
+        DurationResult {
+            natural_frames: durations.iter().map(|d| d.frames).collect(),
+            durations,
+            prediction: DurationPrediction {
+                phones: (0..n)
+                    .map(|i| crate::synthesis::stages::duration::PhoneFeatures {
+                        unified_phone_index: 1,
+                        language_index: 0,
+                        left_index: 0,
+                        right_index: 0,
+                        pitch: 60.0,
+                        duration: 10.0,
+                        record_index: items[i].0,
+                        used_silence_fallback: false,
+                    })
+                    .collect(),
+                scalars: vec![1.0; n],
+                impulse_values: vec![0.0; n],
+                impulse_positions: vec![0.5; n],
+            },
+        }
+    }
+
+    #[test]
+    fn restore_leaves_redistributed_next_onset_uncompressed() {
+        // Note 1 (0.40s + 0.05s gap = 90 frames): [b (20), aa (54)] + redistributed Note 2 onset [m (16)].
+        let mut phrase = PreparedPhrase {
+            sv1_controls: None,
+            provider_source: Vec::<ScoreNote>::new(),
+            experimental_dds_expression: false,
+            experimental_style_range: None,
+            unison_notes: Vec::new(),
+            unison: Default::default(),
+            note_errors: Default::default(),
+            phone_labels: Default::default(),
+            vocoder_phone_labels: Default::default(),
+            automation: None,
+            voice_parameters: Default::default(),
+            vocal_modes: None,
+            mode_coefficients: None,
+            pitch_controls: None,
+            performance_controls: None,
+            records: vec![
+                test_record(0.45, 1, 0, &["b", "aa", "m"]),
+                test_record(0.50, 1, 0, &["aa"]),
+            ],
+            notes: vec![
+                test_note(1, 0.45, 1, 0, &["b", "aa", "m"]),
+                test_note(2, 0.50, 1, 0, &["aa"]),
+            ],
+            f0_short_rests: vec![FoldedRest {
+                note_range: 0..1,
+                duration_seconds: 0.05,
+            }],
+            f0_post_rest_splits: Vec::new(),
+            source_note_ids: vec![Some(1), Some(2)],
+            phone_sources: vec![
+                vec![
+                    Some(PhoneSource { note_id: 1, phone_index: 0 }),
+                    Some(PhoneSource { note_id: 1, phone_index: 1 }),
+                    Some(PhoneSource { note_id: 2, phone_index: 0 }),
+                ],
+                vec![Some(PhoneSource { note_id: 2, phone_index: 1 })],
+            ],
+            phoneme_controls: Default::default(),
+            retake_seeds: vec![None, None],
+            start_seconds: 0.0,
+            visible_begin_seconds: 0.0,
+            visible_end_seconds: None,
+        };
+        let mut duration = make_duration(&[(0, 0, 20), (0, 1, 54), (0, 2, 16), (1, 0, 100)]);
+        restore(&mut phrase, &mut duration).unwrap();
+
+        assert_eq!(
+            phrase.records[0].phones.iter().map(|p| p.token.as_str()).collect::<Vec<_>>(),
+            vec!["b", "aa", "sil", "m"]
+        );
+        // Redistributed 'm' keeps all 16 frames and starts at frame 74 (end of sil), not pushed late.
+        assert_eq!(duration.durations[2].frames, 10);
+        assert_eq!(duration.durations[3].frames, 16);
+        let m_start: usize = duration.durations[..3].iter().map(|d| d.frames).sum();
+        assert_eq!(m_start, 74);
+    }
+
+    #[test]
+    fn restore_scales_all_parts_of_multipart_note_equally() {
+        // Two-part note (0.40s + 0.10s gap = 100 frames) followed by vowel-initial note 2.
+        let mut phrase = PreparedPhrase {
+            sv1_controls: None,
+            provider_source: Vec::<ScoreNote>::new(),
+            experimental_dds_expression: false,
+            experimental_style_range: None,
+            unison_notes: Vec::new(),
+            unison: Default::default(),
+            note_errors: Default::default(),
+            phone_labels: Default::default(),
+            vocoder_phone_labels: Default::default(),
+            automation: None,
+            voice_parameters: Default::default(),
+            vocal_modes: None,
+            mode_coefficients: None,
+            pitch_controls: None,
+            performance_controls: None,
+            records: vec![
+                test_record(0.50, 2, 0, &["ae"]),
+                test_record(0.50, 2, 1, &["p", "ax"]),
+                test_record(0.40, 1, 0, &["ay"]),
+            ],
+            notes: vec![
+                test_note(1, 0.50, 2, 0, &["ae"]),
+                test_note(1, 0.50, 2, 1, &["p", "ax"]),
+                test_note(2, 0.40, 1, 0, &["ay"]),
+            ],
+            f0_short_rests: vec![FoldedRest {
+                note_range: 0..2,
+                duration_seconds: 0.10,
+            }],
+            f0_post_rest_splits: Vec::new(),
+            source_note_ids: vec![Some(1), Some(1), Some(2)],
+            phone_sources: vec![
+                vec![Some(PhoneSource { note_id: 1, phone_index: 0 })],
+                vec![
+                    Some(PhoneSource { note_id: 1, phone_index: 1 }),
+                    Some(PhoneSource { note_id: 1, phone_index: 2 }),
+                ],
+                vec![Some(PhoneSource { note_id: 2, phone_index: 0 })],
+            ],
+            phoneme_controls: Default::default(),
+            retake_seeds: vec![None, None, None],
+            start_seconds: 0.0,
+            visible_begin_seconds: 0.0,
+            visible_end_seconds: None,
+        };
+        let mut duration = make_duration(&[(0, 0, 50), (1, 0, 15), (1, 1, 35), (2, 0, 80)]);
+        restore(&mut phrase, &mut duration).unwrap();
+
+        // Both parts shrink by 20% (50 -> 40, 15 -> 12, 35-20 -> 28-20 = 8) + 20-frame sil at 80..100.
+        assert_eq!(duration.durations[0].frames, 40);
+        assert_eq!(duration.durations[1].frames, 12);
+        assert_eq!(duration.durations[2].frames, 8);
+        assert_eq!(duration.durations[3].frames, 20);
+        assert_eq!(phrase.records[1].phones.last().unwrap().token, "sil");
     }
 }

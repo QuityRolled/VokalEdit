@@ -19,8 +19,8 @@ pub fn show(app: &mut App, ctx: &Context) {
     let modal = Modal::new(Id::new("extract-notes"))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(73, 72, 76)))
+                .fill(crate::ui::theme::DIALOG())
+                .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
                 .corner_radius(4)
                 .inner_margin(24),
         )
@@ -35,7 +35,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.label(
                 RichText::new(&state.track_name)
                     .size(11.0)
-                    .color(MUTED),
+                    .color(MUTED()),
             );
 
             match &state.phase {
@@ -105,7 +105,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 cancel = ui.add_sized(size, Button::new(crate::i18n::t("取消"))).clicked();
                 ui.add_space(2.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS));
+                let confirm = Button::new(RichText::new(crate::i18n::t("确定")).color(CANVAS()));
                 submit = super::prompt::action_button(ui, confirm, size, can_submit, accent).clicked();
             });
         });

@@ -1,3 +1,4 @@
+pub mod appearance;
 mod pages;
 mod experiments;
 mod override_controls;
@@ -16,15 +17,14 @@ use crate::{
     },
 };
 use eframe::egui::*;
+pub use appearance::Appearance;
 pub use preferences::Preferences;
-
-const FILL: Color32 = Color32::from_rgb(61, 59, 63);
-const DIVIDER: Color32 = Color32::from_rgb(76, 74, 78);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 enum Page {
     #[default]
     General,
+    Appearance,
     Audio,
     Editing,
     Recording,
@@ -35,8 +35,9 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::General,
+        Self::Appearance,
         Self::Audio,
         Self::Editing,
         Self::Recording,
@@ -49,6 +50,7 @@ impl Page {
         match self {
             Self::Resources=>crate::i18n::t("Manage Resources"),
             Self::General => crate::i18n::t("常规"),
+            Self::Appearance => crate::i18n::t("Appearance"),
             Self::Audio => crate::i18n::t("音频与 MIDI"),
             Self::Editing => crate::i18n::t("编辑器"),
             Self::Recording => crate::i18n::t("录制"),
@@ -71,9 +73,9 @@ pub fn show(app: &mut App, ctx: &Context) {
         .backdrop_color(Color32::from_black_alpha(115))
         .frame(
             Frame::new()
-                .fill(FILL)
+                .fill(SURFACE())
                 .corner_radius(4)
-                .stroke(Stroke::new(1.0, DIVIDER)),
+                .stroke(Stroke::new(1.0, DIVIDER())),
         )
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -82,7 +84,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             title.spacing_mut().interact_size.y = 30.0;
             title.horizontal(|ui| {
                 let (icon, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
-                Icon::Settings.paint(ui, icon, MUTED);
+                Icon::Settings.paint(ui, icon, MUTED());
                 ui.label(RichText::new(crate::i18n::t("设置")).font(section_title_font()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     close = ui
@@ -97,7 +99,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.painter().hline(
                 header.x_range(),
                 header.bottom(),
-                Stroke::new(1.0, Color32::from_rgb(44, 42, 45)),
+                Stroke::new(1.0, PANEL()),
             );
             let nav_width = if size.x >= 680.0 { 188.0 } else { 148.0 };
             let split = rect.left() + nav_width;
@@ -119,7 +121,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.painter().vline(
                 split,
                 header.bottom() + 8.0..=rect.bottom() - 8.0,
-                Stroke::new(1.0, DIVIDER),
+                Stroke::new(1.0, DIVIDER()),
             );
             let content_rect = Rect::from_min_max(
                 pos2(split + 20.0, header.bottom() + 18.0),
@@ -128,8 +130,8 @@ pub fn show(app: &mut App, ctx: &Context) {
             let mut content = child(ui, content_rect, ("settings-content", page));
             content.spacing_mut().item_spacing.y = 8.0;
             content.spacing_mut().interact_size.y = 30.0;
-            content.visuals_mut().widgets.inactive.bg_fill = Color32::from_rgb(75, 73, 77);
-            content.visuals_mut().widgets.inactive.weak_bg_fill = Color32::from_rgb(75, 73, 77);
+            content.visuals_mut().widgets.inactive.bg_fill = BUTTON_HOVER();
+            content.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON_HOVER();
             content.visuals_mut().widgets.inactive.corner_radius = CornerRadius::same(4);
             ScrollArea::vertical()
                 .id_salt(("settings-page-scroll", page))
@@ -150,6 +152,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                             crate::ui::voice_library::settings(app,ui);ui.separator();crate::ui::instruments::settings(app,ui);
                         },
                         Page::General => pages::general(app, ui),
+                        Page::Appearance => appearance::show(app, ui),
                         Page::Audio => pages::audio(app, ui),
                         Page::Editing => pages::editing(app, ui),
                         Page::Recording => pages::recording(ui),
@@ -172,19 +175,20 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
     if selected || response.hovered() {
         ui.painter()
-            .rect_filled(rect, 4, if selected { BUTTON_ACTIVE } else { BUTTON });
+            .rect_filled(rect, 4, if selected { BUTTON_ACTIVE() } else { BUTTON() });
     }
     let icon = Rect::from_center_size(rect.left_center() + vec2(19.0, 0.0), Vec2::splat(18.0));
     match page {
-        Page::Resources=>Icon::Cloud.paint(ui,icon,MUTED),
-        Page::Experiments => Icon::Settings.paint(ui,icon,MUTED),
-        Page::General => Icon::Settings.paint(ui, icon, MUTED),
-        Page::Editing => Icon::Notes.paint(ui, icon, MUTED),
+        Page::Resources=>Icon::Cloud.paint(ui,icon,MUTED()),
+        Page::Experiments => Icon::Settings.paint(ui,icon,MUTED()),
+        Page::General => Icon::Settings.paint(ui, icon, MUTED()),
+        Page::Appearance => Icon::Palette.paint(ui, icon, MUTED()),
+        Page::Editing => Icon::Notes.paint(ui, icon, MUTED()),
         Page::Recording => {
             ui.painter()
-                .circle_stroke(icon.center(), 7.0, Stroke::new(1.0, MUTED));
+                .circle_stroke(icon.center(), 7.0, Stroke::new(1.0, MUTED()));
         }
-        Page::Rendering => Icon::Render.paint(ui, icon, MUTED),
+        Page::Rendering => Icon::Render.paint(ui, icon, MUTED()),
         Page::Audio => widgets::speaker(ui, icon),
         Page::Shortcuts => widgets::keyboard(ui, icon),
     }
@@ -197,7 +201,7 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
         } else {
             FontId::proportional(12.0)
         },
-        TEXT,
+        TEXT(),
     );
     response.widget_info(|| {
         WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, page.label())

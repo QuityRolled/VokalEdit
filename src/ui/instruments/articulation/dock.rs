@@ -10,7 +10,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
     Area::new(Id::new("instrument-articulation-toolbar"))
         .order(Order::Middle).movable(false).fixed_pos(origin)
         .constrain_to(canvas).show(ui.ctx(), |ui| {
-            Frame::new().fill(BUTTON).corner_radius(5).stroke(Stroke::new(1.0,BUTTON_HOVER))
+            Frame::new().fill(BUTTON()).corner_radius(5).stroke(Stroke::new(1.0,BUTTON_HOVER()))
                 .inner_margin(3).show(ui, |ui| {
                     ui.set_width(size.x-6.0);
                     ui.horizontal(|ui| {
@@ -36,7 +36,7 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
                                     let response=ui.add_enabled(enabled(app,name),button(icon,label(name)).selected(chosen(app,name)));
                                     if matches!(name,"Staccato"|"Trill") {
                                         ui.painter().vline(response.rect.left()-1.0,
-                                            response.rect.top()..=response.rect.bottom(),Stroke::new(0.5,BORDER));
+                                            response.rect.top()..=response.rect.bottom(),Stroke::new(0.5,BORDER()));
                                     }
                                     if response.clicked() {
                                         toggle(app,name);
@@ -47,9 +47,9 @@ pub fn toolbar(app: &mut App, ui: &mut Ui, canvas: Rect) {
                             }));
                         let (rect,response)=ui.allocate_exact_size(vec2(grip_width,30.0),Sense::drag());
                         ui.painter().vline(rect.left()-1.0,rect.top()+2.0..=rect.bottom()-2.0,
-                            Stroke::new(0.5,BORDER));
+                            Stroke::new(0.5,BORDER()));
                         for y in [-4.0,0.0,4.0] { for x in [-2.0,2.0] {
-                            ui.painter().rect_filled(Rect::from_center_size(rect.center()+vec2(x,y),vec2(2.5,2.5)),0,MUTED);
+                            ui.painter().rect_filled(Rect::from_center_size(rect.center()+vec2(x,y),vec2(2.5,2.5)),0,MUTED());
                         }}
                         let drag_id=Id::new("instrument-dock-drag");
                         if response.drag_started() && let Some(start)=ui.input(|i|i.pointer.press_origin()) {

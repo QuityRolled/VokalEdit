@@ -25,17 +25,18 @@ pub struct Note {
 }
 impl Note {
     pub fn phoneme_edited(&self, index: usize) -> bool {
-        let Some(attributes) = self.attributes.get("phonemes")
+        let attributes = self.attributes.get("phonemes")
             .and_then(Value::as_array)
             .and_then(|rows| rows.get(index))
-            .and_then(Value::as_object)
-        else {
-            return false;
-        };
-        ["leftOffset", "activity", "position"].iter()
-            .any(|key| attributes.get(*key).and_then(Value::as_f64).is_some())
-            || attributes.get("strength").and_then(Value::as_f64)
-                .is_some_and(|strength| strength != 0.0)
+            .and_then(Value::as_object);
+        let strength = attributes.and_then(|attributes| attributes.get("strength"))
+            .and_then(Value::as_f64)
+            .or_else(|| self.attributes.get("strength").and_then(Value::as_array)
+                .and_then(|rows| rows.get(index)).and_then(Value::as_f64)
+                .map(|strength| strength - 1.0));
+        attributes.is_some_and(|attributes| ["leftOffset", "activity", "position"].iter()
+            .any(|key| attributes.get(*key).and_then(Value::as_f64).is_some()))
+            || strength.is_some_and(|strength| strength != 0.0)
     }
 
     pub fn has_legacy_phonemes(&self) -> bool {
@@ -265,6 +266,34 @@ pub struct Track {
     pub extra: Extra,
 }
 impl Track {
+    /// A copy without the main group's notes and curves, for views that read group content
+    /// from the project and only need the track's own settings.
+    pub fn header_copy(&self) -> Self {
+        Self {
+            instrument: self.instrument.clone(),
+            id: self.id,
+            name: self.name.clone(),
+            disp_color: self.disp_color.clone(),
+            disp_order: self.disp_order,
+            main_group: Group {
+                name: self.main_group.name.clone(),
+                uuid: self.main_group.uuid.clone(),
+                notes: Vec::new(),
+                parameters: BTreeMap::new(),
+                vocal_modes: BTreeMap::new(),
+                pitch_controls: Vec::new(),
+                extra: Extra::new(),
+            },
+            main_ref: self.main_ref.clone(),
+            groups: self.groups.clone(),
+            mixer: self.mixer.clone(),
+            rocoflex: self.rocoflex.clone(),
+            alternate_track_source: self.alternate_track_source.clone(),
+            lyric_source: self.lyric_source.clone(),
+            instrumental: self.instrumental.clone(),
+            extra: self.extra.clone(),
+        }
+    }
     pub fn group_display_name<'a>(&'a self, group: &'a Group) -> std::borrow::Cow<'a, str> {
         if group.uuid == self.main_group.uuid && group.name == "main" {
             format!("{} 1", self.name).into()
@@ -277,7 +306,7 @@ impl Track {
         let main_group = Group::new("main");
         Self {
             id: new_id(),
-            name: format!("未命名音轨 {}", index + 1),
+            name: format!("{} {}", crate::i18n::t("未命名音轨"), index + 1),
             disp_color: TrackColor::default(),
             disp_order: index as i32,
             main_ref: GroupRef::new(&main_group, -1),
@@ -347,7 +376,7 @@ impl Default for Project {
             render_config: BTreeMap::from([
                 ("destination".into(), json!("./")),
                 ("audioFormat".into(), json!("wav")),
-                ("filename".into(), json!("未命名")),
+                ("filename".into(), json!(crate::i18n::t("未命名"))),
                 ("numChannels".into(), json!(1)),
                 ("aspirationFormat".into(), json!("noAspiration")),
                 ("bitDepth".into(), json!(16)),

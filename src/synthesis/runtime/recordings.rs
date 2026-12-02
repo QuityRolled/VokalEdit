@@ -75,7 +75,7 @@ impl Runtime {
                 .collect())
             .with_metronome(Arc::clone(&self.metronome.track));
             self.playback
-                .load_source(Arc::new(source), self.desired_seconds, self.desired_playing);
+                .sync_source(Arc::new(source), self.desired_seconds, self.desired_playing);
         }
     }
 }

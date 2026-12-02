@@ -21,7 +21,9 @@ pub(super) fn project(value:serde_json::Value)->Result<Project,String> {
     if document.format_version!=1{return Err("不支持的 UtaFormatix Data 版本".into());}
     let source=document.project;
     let mut p=Project::default();p.tracks.clear();
-    p.render_config.insert("filename".into(),source.name.into());
+    if !source.name.trim().is_empty() {
+        p.render_config.insert("filename".into(), source.name.into());
+    }
 
     let _measure_prefix=source.measure_prefix;
     p.time.tempo=source.tempos.into_iter().map(|s|Ok(Tempo{position:blick(s.tick_position)?,bpm:s.bpm,extra:Default::default()})).collect::<Result<_,String>>()?;

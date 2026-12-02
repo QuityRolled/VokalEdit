@@ -48,18 +48,20 @@ impl InstrumentSettings {
             .or_else(|| self.key_override_enabled.then_some(self.key_override_value))
             .unwrap_or(0)
     }
-    /// Every instrument root to scan: the configured ones plus RynthV's own install folder.
+    /// Every instrument root to scan: RynthV's default install folder plus any extra configured folders.
     pub fn scan_roots(&self) -> Vec<PathBuf> {
-        let mut roots = self.roots();
-        roots.extend(crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument));
+        let mut roots = Vec::new();
+        if let Ok(default_root) = crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument) {
+            roots.push(default_root);
+        }
+        for source in &self.sources {
+            if !roots.iter().any(|existing| crate::synthesis::settings::SynthesisSettings::canonical_same(existing, source)) {
+                roots.push(source.clone());
+            }
+        }
         roots
     }
-    pub fn roots(&self) -> Vec<PathBuf> {
-        if !self.sources.is_empty() {
-            return self.sources.clone();
-        }
-        std::env::var_os("APPDATA")
-            .map(|p| vec![PathBuf::from(p).join("Dreamtonics/Instrument X/databases")])
-            .unwrap_or_default()
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.sources
     }
 }

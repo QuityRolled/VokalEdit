@@ -78,13 +78,10 @@ pub(super) fn publish_acoustic(voice:&PreparedVoice,phrase:&PreparedPhrase,acous
         vocoder.set_editor_seed_source(seeds.into());
     }
     if voice.family==crate::synthesis::voice::VoiceFamily::Sv2Compatible {vocoder.set_compatible_dispatch();}
-    if acoustic.prepared.phrase.experimental_dds_expression {
-        let p=acoustic.prepared.phrase.voice_parameters;
-        let curves=acoustic.prepared.phrase.automation.as_ref();
-        if p.loudness!=0.0 || p.tension!=0.0 || p.breathiness!=0.0 || p.gender!=0.0
-            || curves.is_some_and(|a|["loudness","tension","breathiness","gender","voicing"].iter().any(|k|a.has(k))) {
-            vocoder.set_editor_controls(&acoustic.prepared.phrase,origin);
-        }
+    if acoustic.prepared.phrase.experimental_dds_expression
+        && crate::synthesis::parameters::needs_dds_effects(&acoustic.prepared.phrase)
+    {
+        vocoder.set_editor_controls(&acoustic.prepared.phrase,origin);
     }
     if voice.family==crate::synthesis::voice::VoiceFamily::Sv1 {vocoder.set_native_dds();}
     let output = vocoder.render_components(

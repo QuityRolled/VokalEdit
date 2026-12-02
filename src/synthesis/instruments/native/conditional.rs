@@ -1,16 +1,11 @@
 use super::{
     Result, fail, fourier,
-    tensor::{Tensor, affine},
+    tensor::{PARALLEL, Tensor, accumulate, affine, affine_accumulate, affine_into, rows_mut, zeroed},
     u16at, u32at,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::borrow::Cow;
 use rayon::prelude::*;
-fn accumulate(a:&mut [f32],b:&[f32]) {
-    if a.len()>=131072 {
-        a.par_iter_mut().zip(b.par_iter()).for_each(|(a,b)|*a+=b);
-    } else {for(a,b)in a.iter_mut().zip(b){*a+=b;}}
-}
 struct Reader<'a> {
     b: &'a [u8],
     at: usize,
@@ -70,6 +65,9 @@ struct Linear {
 impl Linear {
     fn run(&self, x: &[f32], rows: usize) -> Vec<f32> {
         affine(x, rows, self.input, &self.w, self.output, Some(&self.b))
+    }
+    fn run_into(&self, x: &[f32], rows: usize, y: &mut Vec<f32>) {
+        affine_into(x, rows, self.input, &self.w, self.output, Some(&self.b), y)
     }
 }
 struct Layer {
@@ -197,6 +195,9 @@ impl Conditional {
             .as_ref()
             .map_or_else(|| vec![0.; rows * self.h], |p| p.run(&cd, rows));
         let mut state = x.dense();
+        // Row-sized buffers reused across layers: long inputs make each one hundreds of MB.
+        let mut gate = Vec::new();
+        let mut scratch = Vec::new();
         for layer in &self.layers {
             if cancel.load(Ordering::Relaxed) {
                 return fail("Instrument render cancelled");
@@ -207,7 +208,7 @@ impl Conditional {
             let original = state;
             let x = if let Some(w) = &layer.norm {
                 let mut x=original.clone();
-                for row in x.chunks_mut(layer.input) {
+                rows_mut(&mut x, layer.input, |_, row| {
                     let mut q = 0.;
                     for v in row.iter() {
                         q += *v * *v;
@@ -216,7 +217,7 @@ impl Conditional {
                     for (v, w) in row.iter_mut().zip(w) {
                         *v = (*v / scale) * *w;
                     }
-                }
+                });
                 Cow::Owned(x)
             } else {Cow::Borrowed(original.as_slice())};
             let pad = if layer.causal {
@@ -224,7 +225,7 @@ impl Conditional {
             } else {
                 (layer.k / 2) * layer.d
             };
-            let mut gate = vec![0.; rows * 2 * self.o];
+            zeroed(&mut gate, rows * 2 * self.o);
             let padded=if batch==1 && layer.k>1 {
                 let mut p=vec![0.;(frames+(layer.k-1)*layer.d)*layer.input];
                 p[pad*layer.input..(pad+frames)*layer.input].copy_from_slice(&x);
@@ -243,7 +244,7 @@ impl Conditional {
                     let q=padded.as_ref().map_or(x.as_ref(),|p|
                         &p[j*layer.d*layer.input..(j*layer.d+frames)*layer.input]);
                     let weights=&layer.w[j*2*self.o*layer.input..(j+1)*2*self.o*layer.input];
-                    accumulate(&mut gate,&affine(q,rows,layer.input,weights,2*self.o,None));
+                    affine_accumulate(q,rows,layer.input,weights,2*self.o,&mut gate);
                     continue;
                 }
                 let mut q = vec![0.; rows * layer.input];
@@ -265,17 +266,18 @@ impl Conditional {
                 }
                 let weights =
                     &layer.w[j * 2 * self.o * layer.input..(j + 1) * 2 * self.o * layer.input];
-                let z = affine(&q, rows, layer.input, weights, 2 * self.o, None);
-                accumulate(&mut gate,&z);
+                affine_accumulate(&q, rows, layer.input, weights, 2 * self.o, &mut gate);
             }
-            for row in gate.chunks_mut(2 * self.o) {
+            rows_mut(&mut gate, 2 * self.o, |_, row| {
                 for (v, b) in row.iter_mut().zip(&layer.b) {
                     *v += b;
                 }
-            }
+            });
+            drop(padded);
+            drop(x);
             if let Some(p) = &layer.condition {
-                let z = p.run(&cd, rows);
-                accumulate(&mut gate,&z);
+                p.run_into(&cd, rows, &mut scratch);
+                accumulate(&mut gate, &scratch);
             }
             let mut g = vec![0.; rows * self.o];
             let activate=|(dest,row):(&mut [f32],&[f32])| {
@@ -289,50 +291,61 @@ impl Conditional {
                     };
                 }
             };
-            if g.len()>=131072 {
+            if g.len()>=PARALLEL {
                 g.par_chunks_exact_mut(self.o).zip(gate.par_chunks_exact(2*self.o)).for_each(activate);
             } else {g.chunks_exact_mut(self.o).zip(gate.chunks_exact(2*self.o)).for_each(activate);}
             if let Some(p) = &layer.pruned {
                 let width = self.o & !1;
-                let mut trimmed = Vec::with_capacity(rows * width);
-                for row in g.chunks(self.o) {
-                    trimmed.extend(&row[..width]);
-                }
+                let mut trimmed = vec![0.; rows * width];
+                rows_mut(&mut trimmed, width, |row, out| {
+                    out.copy_from_slice(&g[row * self.o..row * self.o + width]);
+                });
                 let (re, im) = fourier::forward_rows(&trimmed, width);
                 let bins = width / 2 + 1;
-                let mut packed = Vec::with_capacity(rows * (width + 2 + self.c));
-                for row in 0..rows {
+                let mut packed = vec![0.; rows * (width + 2 + self.c)];
+                rows_mut(&mut packed, width + 2 + self.c, |row, out| {
                     for j in 0..bins {
-                        packed.push(re[row * bins + j]);
-                        packed.push(im[row * bins + j]);
+                        out[2 * j] = re[row * bins + j];
+                        out[2 * j + 1] = im[row * bins + j];
                     }
-                    packed.extend(&cd[row * self.c..(row + 1) * self.c]);
-                }
+                    out[2 * bins..].copy_from_slice(&cd[row * self.c..(row + 1) * self.c]);
+                });
                 let coefficients = p.run(&packed, rows);
                 let mut product_re = vec![0.; re.len()];
-                let mut product_im = product_re.clone();
-                for row in 0..rows {
-                    for j in 0..bins {
+                rows_mut(&mut product_re, bins, |row, out| {
+                    for (j, v) in out.iter_mut().enumerate() {
                         let i = row * bins + j;
                         let a = coefficients[row * (width + 2) + 2 * j];
                         let b = coefficients[row * (width + 2) + 2 * j + 1];
-                        product_re[i] = re[i] * a - im[i] * b;
-                        product_im[i] = re[i] * b + im[i] * a;
+                        *v = re[i] * a - im[i] * b;
                     }
-                }
+                });
+                let mut product_im = vec![0.; re.len()];
+                rows_mut(&mut product_im, bins, |row, out| {
+                    for (j, v) in out.iter_mut().enumerate() {
+                        let i = row * bins + j;
+                        let a = coefficients[row * (width + 2) + 2 * j];
+                        let b = coefficients[row * (width + 2) + 2 * j + 1];
+                        *v = re[i] * b + im[i] * a;
+                    }
+                });
                 let correction = fourier::inverse_rows(&product_re, &product_im, width);
-                for row in 0..rows {
-                    for j in 0..width {
-                        g[row * self.o + j] += correction[row * width + j];
+                rows_mut(&mut g, self.o, |row, out| {
+                    for (v, c) in out[..width].iter_mut().zip(&correction[row * width..(row + 1) * width]) {
+                        *v += c;
                     }
-                }
+                });
             }
-            let skip = layer.skip.run(&g, rows);
-            accumulate(&mut y,&skip);
+            // The gate is spent: its buffer takes the skip product.
+            layer.skip.run_into(&g, rows, &mut gate);
+            accumulate(&mut y, &gate);
             state = if let Some(p) = &layer.residual {
-                let r = p.run(&original, rows);
-                g.iter().zip(r).map(|(g, r)| g + r).collect()
+                p.run_into(&original, rows, &mut scratch);
+                // g + r, the same sum either way round.
+                accumulate(&mut scratch, &g);
+                std::mem::replace(&mut scratch, original)
             } else {
+                scratch = original;
                 g
             };
         }

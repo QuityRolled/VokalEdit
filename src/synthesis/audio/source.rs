@@ -1,5 +1,9 @@
-use super::{LiveAudio, RenderedAudio, TrackGains, metronome::Metronome};
-use std::{collections::BTreeMap, ops::Range, sync::{Arc, RwLock}};
+use super::{LiveAudio, OutputGains, RenderedAudio, TrackGains, metronome::Metronome};
+use std::{
+    collections::BTreeMap,
+    ops::Range,
+    sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}},
+};
 
 #[derive(Clone)]
 pub struct AudioLayer {
@@ -10,11 +14,25 @@ pub struct AudioLayer {
     pub source_start: usize,
     pub frames: usize,
     pub gains: [f32; 2],
+    pub(crate) mic_gains: Option<Arc<OutputGains>>,
 }
 
 impl AudioLayer {
     pub fn end_frame(&self) -> usize {
         (i128::from(self.start_frame) + self.frames as i128).clamp(0, usize::MAX as i128) as usize
+    }
+
+    pub(crate) fn pan_layout(&self) -> super::ChannelLayout {
+        if self.mic_gains.is_some() {
+            super::ChannelLayout::Stereo
+        } else {
+            self.audio.layout()
+        }
+    }
+
+    pub(crate) fn export_gains(&self) -> [f32; 2] {
+        let mic = self.mic_gains.as_ref().map_or([1.0; 2], |g| g.get());
+        [self.gains[0] * mic[0], self.gains[1] * mic[1]]
     }
 
     pub(crate) fn sample_with_gains(&self, position: f64, gains: [f32; 2]) -> [f32; 2] {
@@ -37,70 +55,122 @@ impl AudioLayer {
 
 #[derive(Clone, Default)]
 pub(crate) struct MorphLayer {
-    data: Arc<RwLock<MorphAudio>>,
+    state: Arc<MorphState>,
+    pub(crate) track_id: u64,
     live_gains: Option<Arc<TrackGains>>,
 }
 
 #[derive(Default)]
-struct MorphAudio {
+struct MorphState {
+    seq: AtomicU64,
+    audio: Mutex<Arc<MorphAudio>>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct MorphAudio {
     pending: Range<usize>,
     parts: Vec<AudioLayer>,
 }
 
+impl MorphAudio {
+    pub(crate) fn sample(&self, position: f64, live_gains: Option<&TrackGains>) -> Option<([f32; 2], [f32; 2])> {
+        let frame = position.floor() as i64;
+        if self.pending.contains(&(frame as usize)) {
+            return None;
+        }
+        let index = self.parts.partition_point(|part| part.end_frame() as i64 <= frame);
+        let Some(part) = self.parts.get(index).filter(|part| part.start_frame <= frame) else {
+            return Some(([0.0; 2], [1.0; 2]));
+        };
+        let gains = live_gains.map_or(part.gains, |gains| gains.get(super::ChannelLayout::Mono));
+        let fraction = position.fract() as f32;
+        if fraction > 0.0 && frame + 1 == part.end_frame() as i64 {
+            if self.pending.contains(&((frame + 1) as usize)) {
+                return None;
+            }
+            if let Some(next) = self.parts.get(index + 1).filter(|next| next.start_frame == frame + 1) {
+                let channels = part.audio.layout().channels();
+                let next_channels = next.audio.layout().channels();
+                return Some((
+                    std::array::from_fn(|c| {
+                        let a = part.audio.samples()[(part.source_start + part.frames - 1) * channels + c.min(channels - 1)];
+                        let b = next.audio.samples()[next.source_start * next_channels + c.min(next_channels - 1)];
+                        a + (b - a) * fraction
+                    }),
+                    gains,
+                ));
+            }
+        }
+        Some((part.sample_with_gains(position, [1.0; 2]), gains))
+    }
+}
+
 impl MorphLayer {
     pub(crate) fn with_live_gains(mut self, gains: Option<Arc<TrackGains>>) -> Self {
+        if let Some(id) = self.state.audio.lock().ok().and_then(|a| a.parts.first().map(|p| p.track_id)) {
+            self.track_id = id;
+        }
         self.live_gains = gains;
         self
     }
 
+    pub(crate) fn live_gains_ref(&self) -> Option<&TrackGains> {
+        self.live_gains.as_deref()
+    }
+
+    pub(crate) fn seq(&self) -> u64 {
+        self.state.seq.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn snapshot(&self) -> Option<(u64, Arc<MorphAudio>)> {
+        for _ in 0..64 {
+            if let Ok(guard) = self.state.audio.try_lock() {
+                let seq = self.state.seq.load(Ordering::Acquire);
+                return Some((seq, Arc::clone(&guard)));
+            }
+            std::hint::spin_loop();
+        }
+        None
+    }
+
+    fn update(&self, mutate: impl FnOnce(&mut MorphAudio)) {
+        let Ok(mut guard) = self.state.audio.lock() else {
+            return;
+        };
+        let mut next = (**guard).clone();
+        mutate(&mut next);
+        let old = std::mem::replace(&mut *guard, Arc::new(next));
+        self.state.seq.fetch_add(1, Ordering::Release);
+        drop(guard);
+        drop(old);
+    }
+
     pub(crate) fn reset(&self, pending: Range<usize>) {
-        if let Ok(mut data) = self.data.write() {
+        self.update(|data| {
             data.parts.clear();
             data.pending = pending;
-        }
+        });
     }
 
     pub(crate) fn publish(&self, parts: impl IntoIterator<Item = AudioLayer>, ready: usize) {
-        if let Ok(mut data) = self.data.write() {
+        self.update(|data| {
             data.parts.extend(parts);
             data.pending.start = ready.min(data.pending.end);
-        }
+        });
     }
 
     pub(crate) fn gains(&self, gains: [f32; 2]) {
-        if let Ok(mut data) = self.data.write() {
-            for part in &mut data.parts { part.gains = gains; }
-        }
+        self.update(|data| {
+            for part in &mut data.parts {
+                part.gains = gains;
+            }
+        });
     }
 
     fn end_frame(&self) -> usize {
-        self.data.read().ok().map_or(0, |data| {
+        self.state.audio.lock().ok().map_or(0, |data| {
             data.pending.end.max(data.parts.last().map_or(0, AudioLayer::end_frame))
         })
-    }
-
-    pub(super) fn sample(&self, position: f64) -> Option<[f32; 2]> {
-        let data = self.data.try_read().ok()?;
-        let frame = position.floor() as i64;
-        if data.pending.contains(&(frame as usize)) { return None; }
-        let index = data.parts.partition_point(|part| part.end_frame() as i64 <= frame);
-        let Some(part) = data.parts.get(index).filter(|part| part.start_frame <= frame) else { return Some([0.0; 2]); };
-        // Processed vocals retain the voice track's equal-power pan law even
-        // when an effect produces stereo PCM.
-        let gains = self.live_gains.as_ref().map_or(part.gains, |gains| gains.get(super::ChannelLayout::Mono));
-        let fraction = position.fract() as f32;
-        if fraction > 0.0 && frame + 1 == part.end_frame() as i64 {
-            if data.pending.contains(&((frame + 1) as usize)) { return None; }
-            if let Some(next) = data.parts.get(index + 1).filter(|next| next.start_frame == frame + 1) {
-                let channels=part.audio.layout().channels();let next_channels=next.audio.layout().channels();
-                return Some(std::array::from_fn(|c|{
-                    let a=part.audio.samples()[(part.source_start+part.frames-1)*channels+c.min(channels-1)];
-                    let b=next.audio.samples()[next.source_start*next_channels+c.min(next_channels-1)];
-                    (a+(b-a)*fraction)*gains[c]
-                }));
-            }
-        }
-        Some(part.sample_with_gains(position, gains))
     }
 }
 

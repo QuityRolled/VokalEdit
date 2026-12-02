@@ -151,12 +151,9 @@ pub fn draw(
         );
         for gap in group_gaps {
             let hovered = hovered_gap == Some((gap.reference_id, gap.prev_note_id));
-            let fill = Color32::from_white_alpha(if hovered { 58 } else { 36 });
-            let edge = if hovered {
-                Color32::from_rgba_unmultiplied(235, 232, 240, 210)
-            } else {
-                Color32::from_rgba_unmultiplied(200, 196, 206, 130)
-            };
+            let [r, g, b, _] = crate::ui::theme::TEXT().to_array();
+            let fill = Color32::from_rgba_unmultiplied(r, g, b, if hovered { 58 } else { 36 });
+            let edge = Color32::from_rgba_unmultiplied(r, g, b, if hovered { 210 } else { 130 });
             painter.rect_filled(gap.rect, 0.0, fill);
             if gap.rect.width() >= 2.0 {
                 let left_edge =

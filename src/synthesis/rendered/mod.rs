@@ -1,5 +1,6 @@
 pub mod patch;
 mod pitch;
+pub mod pitch_visibility;
 mod phonemes;
 mod snapshot;
 mod waveform;

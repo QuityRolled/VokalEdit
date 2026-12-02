@@ -8,6 +8,8 @@ mod model_phones;
 mod performance;
 mod pitch;
 mod saved_pitch;
+mod imported_expression;
+pub mod sv1;
 mod pronunciation;
 mod records;
 pub mod phonemes;

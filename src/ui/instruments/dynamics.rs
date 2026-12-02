@@ -23,7 +23,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(12.0),
-            MUTED,
+            MUTED(),
         );
     }
     timeline::grid(

@@ -84,9 +84,9 @@ pub(super) fn show(
         center,
         9.5,
         if response.hovered() || response.dragged() {
-            BUTTON_HOVER
+            BUTTON_HOVER()
         } else {
-            Color32::from_rgb(77, 75, 81)
+            crate::ui::theme::BUTTON().lerp_to_gamma(crate::ui::theme::BUTTON_HOVER(), 0.9)
         },
     );
     let normalized = if next <= baseline {
@@ -97,7 +97,7 @@ pub(super) fn show(
     let angle = (-225.0 + normalized as f32 * 270.0).to_radians();
     painter.line_segment(
         [center, center + vec2(angle.cos(), angle.sin()) * 8.0],
-        Stroke::new(1.0, MUTED),
+        Stroke::new(1.0, MUTED()),
     );
     if response.hovered() || response.dragged() {
         readout(ui, &response, label, id.1, next);
@@ -117,14 +117,14 @@ fn readout(ui: &Ui, response: &Response, label: &str, field: &str, value: f64) {
     let painter = ui
         .ctx()
         .layer_painter(LayerId::new(Order::Tooltip, response.id.with("readout")));
-    let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), TEXT);
+    let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), TEXT());
     let size = galley.size() + vec2(14.0, 10.0);
     let screen = ui.ctx().content_rect();
     let left = (response.rect.left() - size.x - 8.0).max(screen.left() + 4.0);
     let top = (response.rect.center().y - size.y * 0.5)
         .clamp(screen.top(), (screen.bottom() - size.y).max(screen.top()));
     let rect = Rect::from_min_size(pos2(left, top), size);
-    painter.rect_filled(rect, 4, PANEL);
-    painter.rect_stroke(rect, 4, Stroke::new(1.0, BORDER), StrokeKind::Inside);
-    painter.galley(rect.min + vec2(7.0, 5.0), galley, TEXT);
+    painter.rect_filled(rect, 4, PANEL());
+    painter.rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+    painter.galley(rect.min + vec2(7.0, 5.0), galley, TEXT());
 }

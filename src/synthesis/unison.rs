@@ -69,9 +69,20 @@ impl UnisonSettings {
     }
 
     pub fn member_phrase(&self, phrase: &PreparedPhrase, index: usize) -> Result<PreparedPhrase> {
+        self.member_phrase_at(phrase, index, index)
+    }
+
+    /// Clones `phrase` for local stem `index`, offsetting retake seeds by the
+    /// global ensemble seat `global_member` so split unison tracks diverge.
+    pub fn member_phrase_at(
+        &self,
+        phrase: &PreparedPhrase,
+        index: usize,
+        global_member: usize,
+    ) -> Result<PreparedPhrase> {
         if index>=self.count {return Err(VoiceError::new("齐唱成员编号超出范围"))}
         let mut member=phrase.clone();
-        let offset=(index as u32).wrapping_mul(7919);
+        let offset=(global_member as u32).wrapping_mul(7919);
         if offset!=0 {
             for (source,seeds) in member.source_note_ids.iter().zip(&mut member.retake_seeds) {
                 if source.is_some() {
@@ -87,3 +98,73 @@ impl UnisonSettings {
 
 fn integer(value: &Value,key: &str)->Result<i64> {value.as_i64().ok_or_else(||invalid(key))}
 fn invalid(key:&str)->VoiceError {VoiceError::new(format!("齐唱参数 {key} 无效"))}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cropped_split_unison_preserves_seating_offset_and_seed() {
+        let speakers: Vec<_> = (0..4)
+            .map(|id| Speaker {
+                id,
+                name: format!("singer-{id}"),
+                part: "S".into(),
+                gain_db: 0.0,
+            })
+            .collect();
+        let a = UnisonSettings::from_voice(Some(&serde_json::json!({
+            "choirNumStems": 1,
+            "choirSeatingFullSize": 4,
+            "choirSeatingCenterIndex": 2,
+            "choirSeatingSeed": 42
+        })))
+        .unwrap();
+        let b = UnisonSettings::from_voice(Some(&serde_json::json!({
+            "choirNumStems": 1,
+            "choirSeatingFullSize": 4,
+            "choirSeatingCenterIndex": 3,
+            "choirSeatingSeed": 42
+        })))
+        .unwrap();
+        let plan_a = a.seating(&speakers).unwrap();
+        let plan_b = b.seating(&speakers).unwrap();
+        assert_ne!(plan_a.first, plan_b.first);
+        assert_eq!(plan_a.speakers.len(), 4);
+        assert_eq!(plan_a.count, 1);
+
+        // Verify global seat offset multiplies retake seeds uniquely per split track.
+        let mut phrase = PreparedPhrase {
+            sv1_controls: None,
+            provider_source: Vec::new(),
+            experimental_dds_expression: false,
+            experimental_style_range: None,
+            unison_notes: Vec::new(),
+            unison: a.clone(),
+            note_errors: Default::default(),
+            phone_labels: Default::default(),
+            vocoder_phone_labels: Default::default(),
+            automation: None,
+            voice_parameters: Default::default(),
+            vocal_modes: None,
+            mode_coefficients: None,
+            pitch_controls: None,
+            performance_controls: None,
+            records: Vec::new(),
+            notes: Vec::new(),
+            f0_short_rests: Vec::new(),
+            f0_post_rest_splits: Vec::new(),
+            source_note_ids: vec![Some(1)],
+            phone_sources: Vec::new(),
+            phoneme_controls: Default::default(),
+            retake_seeds: vec![Some(RetakeSeeds { duration: 10, pitch: 20, timbre: 30 })],
+            start_seconds: 0.0,
+            visible_begin_seconds: 0.0,
+            visible_end_seconds: None,
+        };
+        phrase.unison = b.clone();
+        let first_seat = a.member_phrase_at(&phrase, 0, plan_a.first).unwrap();
+        let second_seat = b.member_phrase_at(&phrase, 0, plan_b.first).unwrap();
+        assert_ne!(first_seat.retake_seeds, second_seat.retake_seeds);
+    }
+}

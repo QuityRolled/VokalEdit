@@ -49,6 +49,7 @@ pub(crate) fn control(app: &mut App, ui: &mut Ui, mut spec: ParameterSpec) {
                 .and_then(|v| v.configuration.as_ref())
                 .is_some_and(|v| {
                     v.family == VoiceFamily::Sv2
+                        || (v.family == VoiceFamily::Sv1 && additional)
                         || (v.family.is_standard() && additional && spec.key != "paramToneShift")
                         || (!v.family.is_standard()
                             && additional
@@ -66,7 +67,7 @@ pub(crate) fn control(app: &mut App, ui: &mut Ui, mut spec: ParameterSpec) {
     } else {
         Appearance::Voice
     };
-    match app.editor.voice_parameter(spec) {
+    match app.editor.voice_parameter_with_inheritance(spec, !instrument) {
         Ok((reference, value)) if supported => {
             let id = ui.make_persistent_id((spec.key, reference, app.editor.revision));
             let output = Slider::new(
@@ -101,7 +102,7 @@ pub(crate) fn control(app: &mut App, ui: &mut Ui, mut spec: ParameterSpec) {
             if let Some(change) = output.change
                 && let Err(error) =
                     app.editor
-                        .set_voice_parameter(reference, spec, change.value as f32)
+                        .set_voice_parameter_with_inheritance(reference, spec, change.value as f32, !instrument)
             {
                 app.error = Some(error);
             }

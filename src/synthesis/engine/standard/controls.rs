@@ -13,7 +13,7 @@ impl Controls {
         }
         for curve in input.automation.values(){curve.validate().map_err(VoiceError::new)?;}
         Ok(Self {parameters:VoiceParameters::from_input(&input.voice)?,automation:PreparedAutomation::new(input),
-            pitch:PreparedPitchControls::new(input)?,transpose:crate::synthesis::parameters::transpose(&input.voice)?})
+            pitch:PreparedPitchControls::new(input, false)?,transpose:crate::synthesis::parameters::transpose(&input.voice)?})
     }
     pub fn value(&self,key:&str,seconds:f64,default:f32)->f32 {self.automation.as_ref().map_or(default,|curve|curve.value(key,seconds,default))}
     pub fn loudness(&self,seconds:f64)->f32 {(self.parameters.loudness+self.value("loudness",seconds,0.0)).clamp(-48.0,24.0)}

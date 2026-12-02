@@ -91,7 +91,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             ui.set_width(280.0);
             ui.set_height(picker_height);
             ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
-            crate::ui::resource_picker::header(ui,crate::i18n::t("歌声"));
+            let compact = crate::ui::resource_picker::header(ui,crate::i18n::t("歌声"));
             let input_id=search_id.with("input");
             let focus = ui.ctx().data(|data| data.get_temp::<bool>(focus_id)).unwrap_or(false);
             if focus {ui.ctx().memory_mut(|memory|memory.request_focus(input_id));}
@@ -170,7 +170,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
                                 database_id: entry.database_id.clone(),
                                 revision: entry.revision,
                             };
-                            if card(ui, entry, selected == Some(&selection)).clicked() {
+                            if card(ui, entry, selected == Some(&selection), compact).clicked() {
                                 choice = Some(Choice::Voice(selection));
                                 ui.close();
                             }
@@ -217,49 +217,51 @@ pub(crate) fn representative_entries<'a>(catalog: Option<&'a VoiceCatalog>, sele
     entries
 }
 
-fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool) -> Response {
+fn card(ui: &mut Ui, entry: &VoiceCatalogEntry, selected: bool, compact: bool) -> Response {
     let enabled = entry.availability.is_loadable();
-    let (response, art, content) = crate::ui::resource_picker::card(ui,selected,enabled);
+    let (response, art, content) = crate::ui::resource_picker::card(ui,selected,enabled,compact);
     artwork::paint(ui, art, entry.icon.as_ref());
     let painter = ui
         .painter()
         .with_clip_rect(content.intersect(ui.clip_rect()));
     painter.text(
-        content.min,
-        Align2::LEFT_TOP,
+        if compact { content.left_center() } else { content.min },
+        if compact { Align2::LEFT_CENTER } else { Align2::LEFT_TOP },
         entry.localized_display_name(),
         section_title_font(),
-        if enabled { TEXT } else { MUTED },
+        if enabled { TEXT() } else { MUTED() },
     );
-    painter.text(
-        content.min + vec2(0.0, 23.0),
-        Align2::LEFT_TOP,
-        match &entry.availability {
-            VoiceAvailability::Loadable | VoiceAvailability::IndependentTiming => source_hint(entry),
-            VoiceAvailability::Unsupported(reason) => reason.clone(),
-        },
-        FontId::proportional(12.0),
-        MUTED,
-    );
-    let mut x = content.left();
-    let mut tags = Vec::new();
-    if let Some(range) = &entry.pitch_range {
-        tags.push(range.as_str());
-    }
-    tags.extend(entry.languages.iter().map(|s| language_tag(s)));
-    for tag in tags {
-        let galley = painter.layout_no_wrap(tag.to_owned(), FontId::proportional(10.5), TEXT);
-        let badge = Rect::from_min_size(
-            pos2(x, content.top() + 44.0),
-            vec2(galley.size().x + 8.0, 18.0),
+    if !compact {
+        painter.text(
+            content.min + vec2(0.0, 23.0),
+            Align2::LEFT_TOP,
+            match &entry.availability {
+                VoiceAvailability::Loadable | VoiceAvailability::IndependentTiming => source_hint(entry),
+                VoiceAvailability::Unsupported(reason) => reason.clone(),
+            },
+            FontId::proportional(12.0),
+            MUTED(),
         );
-        painter.rect_filled(badge, 2, BUTTON_ACTIVE);
-        painter.galley(
-            badge.left_center() + vec2(4.0, -galley.size().y / 2.0),
-            galley,
-            TEXT,
-        );
-        x = badge.right() + 4.0;
+        let mut x = content.left();
+        let mut tags = Vec::new();
+        if let Some(range) = &entry.pitch_range {
+            tags.push(range.as_str());
+        }
+        tags.extend(entry.languages.iter().map(|s| language_tag(s)));
+        for tag in tags {
+            let galley = painter.layout_no_wrap(tag.to_owned(), FontId::proportional(10.5), TEXT());
+            let badge = Rect::from_min_size(
+                pos2(x, content.top() + 44.0),
+                vec2(galley.size().x + 8.0, 18.0),
+            );
+            painter.rect_filled(badge, 2, BUTTON_ACTIVE());
+            painter.galley(
+                badge.left_center() + vec2(4.0, -galley.size().y / 2.0),
+                galley,
+                TEXT(),
+            );
+            x = badge.right() + 4.0;
+        }
     }
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, entry.localized_display_name()));
     response

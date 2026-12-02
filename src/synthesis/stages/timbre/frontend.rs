@@ -18,6 +18,7 @@ use super::{
 };
 
 pub struct TimbreRequest<'a> {
+    pub sv1_controls: Option<&'a crate::synthesis::score::sv1::Sv1Controls>,
     pub dds:Option<&'a crate::synthesis::experiments::DdsFrameControls>,
 
     pub mode_coefficients: Option<&'a crate::synthesis::vocal_modes::VocalModeCoefficients>,

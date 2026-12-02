@@ -86,6 +86,7 @@ pub struct F0PostRestSplit {
 
 #[derive(Clone, Debug)]
 pub struct PreparedPhrase {
+    pub sv1_controls: Option<super::sv1::Sv1Controls>,
     pub(crate) provider_source: Vec<ScoreNote>,
     pub experimental_dds_expression:bool,
     pub experimental_style_range: Option<(f32,f32)>,
@@ -135,8 +136,8 @@ impl ExplicitScore {
         default_language: &str,
     ) -> Result<PreparedPhrase> {
         if let Some(modes) = &self.vocal_modes {
-            if !modes.is_empty() && !matches!(family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
-                return Err(VoiceError::new("Acoustic vocal modes require R3"));
+            if !modes.is_empty() && !matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
+                return Err(VoiceError::new("Acoustic vocal modes require an AI voice"));
             }
             crate::synthesis::vocal_modes::validate_public(modes)?;
         }
@@ -271,9 +272,10 @@ impl ExplicitScore {
         phone_labels.extend(silent_variants.into_iter().filter_map(|(record,phone)|
             phone_sources[record][phone].map(|source_id|(source_id,source[record].phones[phone].token.clone()))));
         let unison_notes = notes.clone();
-        super::records::link_sustains(&mut records, &notes)?;
+        super::records::link_sustains(&mut records, &notes, family)?;
         super::records::redistribute_onsets(duration_tree, &mut records, &mut notes,&mut phone_sources, family)?;
         Ok(PreparedPhrase {
+            sv1_controls: None,
             provider_source: source.clone(),
             experimental_dds_expression:false,
             experimental_style_range: None,

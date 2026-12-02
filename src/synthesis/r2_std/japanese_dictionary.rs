@@ -127,7 +127,12 @@ fn first<'a>(row: &'a [String], _key: &str) -> Result<&'a str> {
         .ok_or_else(|| Error::Format("Japanese kana dictionary unit"))?;
     Ok(value)
 }
+/// Merges a base mora with a small vowel/yōon kana, preserving leading sokuon gemination.
 fn combine(previous: &str, vowel: &str) -> String {
+    let bytes = previous.as_bytes();
+    if bytes.len() >= 2 && bytes[0] == bytes[1] {
+        return format!("{}{}", &previous[..1], combine(&previous[1..], vowel));
+    }
     if previous.len() == 2 {
         if previous == "ku" { return format!("kw{vowel}"); }
         if previous == "gu" { return format!("gw{vowel}"); }
@@ -140,4 +145,17 @@ fn combine(previous: &str, vowel: &str) -> String {
         return format!("{}{vowel}", &previous[..2]);
     }
     format!("{}{}", &previous[..previous.len()-1], &vowel[1..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::combine;
+
+    #[test]
+    fn combine_preserves_geminated_sokuon_before_yoon() {
+        assert_eq!(combine("ki", "ya"), "kya");
+        assert_eq!(combine("kki", "ya"), "kkya");
+        assert_eq!(combine("ppi", "yu"), "ppyu");
+        assert_eq!(combine("kku", "a"), "kkwa");
+    }
 }

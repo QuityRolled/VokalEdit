@@ -73,20 +73,41 @@ impl Profile {
             return Ok(found);
         }
 
-        // 2. Otherwise resolve from the configured shared R2 AI Flat models directory.
-        let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
-        let models=settings.r2_ai_flat_models.as_deref().filter(|p|p.is_dir())
-            .ok_or_else(||VoiceError::new("Set the R2 AI Flat models directory"))?;
-        let mut shared=Vec::new();
-        let nested_models=models.join("data/Dreamtonics/Synthesizer V Studio/models");
-        let sub_models=models.join("models");
-        for root in [models, sub_models.as_path(), nested_models.as_path()] {
-            if !root.is_dir() {continue;}
-            for directory in folders {shared.push(root.join(directory).join(file));}
-            shared.push(root.join(file));
+        // 2. Otherwise resolve from configured unified voice folders (and any legacy model root).
+        let settings = crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
+        let mut search_bases = Vec::new();
+        for ancestor in self.path.ancestors().skip(1).take(4) {
+            search_bases.push(ancestor.to_path_buf());
+        }
+        for (_, root) in settings.scan_roots() {
+            search_bases.push(root);
+        }
+        if let Some(legacy_models) = settings.r2_ai_flat_models.as_deref() {
+            search_bases.push(legacy_models.to_path_buf());
+        }
+        let mut shared = Vec::new();
+        for base in search_bases {
+            if !base.is_dir() {
+                continue;
+            }
+            let candidates = [
+                base.clone(),
+                base.join("models"),
+                base.join("R2 AI Flat/models"),
+                base.join("data/Dreamtonics/Synthesizer V Studio/models"),
+            ];
+            for root in &candidates {
+                if !root.is_dir() {
+                    continue;
+                }
+                for directory in folders {
+                    shared.push(root.join(directory).join(file));
+                }
+                shared.push(root.join(file));
+            }
         }
         pick_consistent_model(shared)?
-            .ok_or_else(||VoiceError::new(format!("Selected Flat {role} model is missing")))
+            .ok_or_else(|| VoiceError::new(format!("Selected Flat {role} model is missing")))
     }
 }
 fn pick_consistent_model(mut choices:Vec<PathBuf>)->Result<Option<PathBuf>> {

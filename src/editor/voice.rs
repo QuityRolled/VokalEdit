@@ -3,11 +3,12 @@ use crate::model::Language;
 use crate::synthesis::voice::{VoiceFamily, VoiceRevision};
 
 impl Editor {
-    pub fn pronunciation_option(&self, key: &str, default: bool) -> Result<(crate::model::EntityId, bool), String> {
+    pub fn pronunciation_option(&self, key: &str, default: bool, inherit: bool) -> Result<(crate::model::EntityId, bool), String> {
         pronunciation_label(key)?;
         if self.current_track().is_instrumental() {return Err("伴奏轨没有歌声发音设置".into());}
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
-        let value = match reference.extra.get("voice").and_then(|v|v.get(key)) {
+        let value = match reference.extra.get("voice").and_then(|v|v.get(key))
+            .or_else(|| inherit.then(|| self.current_track().main_ref.extra.get("voice").and_then(|voice| voice.get(key))).flatten()) {
             None => default,
             Some(value) => match value.as_str() {
                 Some("default") => default,

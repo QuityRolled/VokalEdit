@@ -23,6 +23,15 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     ui.separator();
     ui.label(RichText::new(crate::i18n::t("Instrument Resources")).strong());
+    if let Ok(default_root) =
+        crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument)
+    {
+        ui.horizontal(|ui| {
+            ui.label(default_root.file_name().unwrap_or_default().to_string_lossy())
+                .on_hover_text(default_root.display().to_string());
+            ui.weak(crate::i18n::t("DEFAULT_FOLDER"));
+        });
+    }
     let mut remove = None;
     for (i, path) in settings.roots().iter().enumerate() {
         ui.horizontal(|ui| {
@@ -34,19 +43,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
     }
     if let Some(i) = remove {
-        let mut roots = settings.roots();
-        roots.remove(i);
-        settings.sources = roots;
+        settings.sources.remove(i);
     }
     ui.horizontal(|ui| {
         if ui.button(crate::i18n::t("Add Folder...")).clicked()
             && let Some(path) = rfd::FileDialog::new().pick_folder()
         {
-            let mut roots = settings.roots();
-            if !roots.contains(&path) {
-                roots.push(path);
+            let is_default =
+                crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument)
+                    .ok()
+                    .is_some_and(|root| {
+                        crate::synthesis::settings::SynthesisSettings::canonical_same(&root, &path)
+                    });
+            if !is_default
+                && !settings.sources.iter().any(|existing| {
+                    crate::synthesis::settings::SynthesisSettings::canonical_same(existing, &path)
+                })
+            {
+                settings.sources.push(path);
             }
-            settings.sources = roots;
         }
         if ui.button(crate::i18n::t("Rescan")).clicked() {
             app.synthesis.rescan_instruments();

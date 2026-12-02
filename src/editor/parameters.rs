@@ -4,18 +4,27 @@ use serde_json::{Map, Value};
 
 impl Editor {
     pub fn voice_parameter(&self,spec:ParameterSpec) -> Result<(EntityId, f32), String> {
+        self.voice_parameter_with_inheritance(spec, false)
+    }
+
+    pub fn voice_parameter_with_inheritance(&self, spec: ParameterSpec, inherit: bool) -> Result<(EntityId, f32), String> {
         let track = self.current_track();
         if track.is_instrumental() { return Err("伴奏轨没有歌声参数".into()); }
         let reference = self.active_ref().unwrap_or(&track.main_ref);
         let value=reference.extra.get("voice").and_then(|v|v.get(spec.key))
+            .or_else(|| inherit.then(||track.main_ref.extra.get("voice").and_then(|voice| voice.get(spec.key))).flatten())
             .map_or(Ok(0.0),|v|v.as_f64().filter(|v|v.is_finite()).map(|v|v as f32)
                 .ok_or_else(||format!("{}参数无效",spec.label)))?;
         Ok((reference.id,value))
     }
     pub fn set_voice_parameter(&mut self, reference_id: EntityId,spec:ParameterSpec, value: f32) -> Result<bool, String> {
+        self.set_voice_parameter_with_inheritance(reference_id, spec, value, false)
+    }
+
+    pub fn set_voice_parameter_with_inheritance(&mut self, reference_id: EntityId, spec: ParameterSpec, value: f32, inherit: bool) -> Result<bool, String> {
         if self.is_editing() { return Err("请先完成当前编辑".into()); }
         if !value.is_finite() || value.abs()>spec.limit { return Err(format!("{}必须在 {}..{} 范围内",spec.label,-spec.limit,spec.limit)); }
-        let (selected, previous) = self.voice_parameter(spec)?;
+        let (selected, previous) = self.voice_parameter_with_inheritance(spec, inherit)?;
         if selected != reference_id { return Err("选中的音符组已经改变".into()); }
         if value == previous { return Ok(false); }
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);

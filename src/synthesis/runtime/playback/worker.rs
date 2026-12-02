@@ -31,6 +31,28 @@ pub(super) fn run(
                 }
                 repaint.request_repaint();
             }
+            Ok(Command::UpdateSource(audio)) => {
+                if let Some(player) = &mut player {
+                    match player.update_project(audio) {
+                        Ok(()) => {
+                            if let Ok(mut status) = published.lock()
+                                && status.serial == pending.load(Ordering::Acquire)
+                            {
+                                status.error = None;
+                            }
+                        }
+                        Err(error) => {
+                            let error = error.to_string();
+                            command_error = Some(error.clone());
+                            if let Ok(mut status) = published.lock()
+                                && status.serial == pending.load(Ordering::Acquire)
+                            {
+                                status.error = Some(error);
+                            }
+                        }
+                    }
+                }
+            }
             Ok(Command::Transport(serial, command)) => {
                 let resets_error = !matches!(&command, Transport::Control { .. });
                 let result = apply(command, &mut player, serial, &pending, &piano, &looping);
@@ -52,6 +74,9 @@ pub(super) fn run(
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
+        }
+        if let Some(player) = &player {
+            player.drain_retired();
         }
         if let Ok(mut status) = published.lock()
             && status.serial == pending.load(Ordering::Acquire)

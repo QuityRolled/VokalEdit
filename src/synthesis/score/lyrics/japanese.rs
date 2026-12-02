@@ -59,38 +59,98 @@ impl Japanese {
     }
 
     pub(super) fn resolve(&self, lyrics: &str) -> Result<Vec<Phones>> {
-        let mut result = Vec::new();
+        let mut result: Vec<Phones> = Vec::new();
+        let mut carried_sokuon = false;
         for token in lyrics
             .split(|ch: char| ch.is_whitespace() || ch == '\'' || ch == '’')
             .filter(|s| !s.is_empty())
         {
-            let mut syllables = Vec::new();
-            if token.is_ascii() {
-                syllables.extend(self.phones.segment(&token.to_lowercase())?);
+            if matches!(token, "っ" | "ッ") {
+                carried_sokuon = true;
+                continue;
+            }
+            let mut syllables = if token.is_ascii() {
+                self.segment_romaji(&token.to_lowercase())?
             } else if token
                 .chars()
                 .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
             {
-                syllables.extend(self.resolve_kana(token)?);
+                self.resolve_kana(token)?
             } else if let Some(reading) = self.words.exact_first(token) {
+                let mut out = Vec::new();
                 for part in reading.split_whitespace() {
-                    syllables.extend(self.resolve_kana(part)?);
+                    out.extend(self.resolve_kana(part)?);
                 }
+                out
             } else if let Some(kanji) = &self.kanji
                 && let Some(reading) = kanji.transliterate(token)
             {
-                syllables.extend(self.resolve_kana(&reading)?);
+                self.resolve_kana(&reading)?
             } else {
+                let mut out = Vec::new();
                 for reading in self.words.resolve(token)? {
-                    syllables.extend(self.resolve_kana(&reading)?);
+                    out.extend(self.resolve_kana(&reading)?);
                 }
+                out
+            };
+            if std::mem::take(&mut carried_sokuon)
+                && let Some(first) = syllables.first_mut()
+                && first.first().map(String::as_str) != Some("cl")
+            {
+                first.insert(0, "cl".to_owned());
             }
             result.extend(syllables::attach_codas(syllables, &self.codas));
+        }
+        if carried_sokuon {
+            if let Some(last) = result.last_mut() {
+                last.push("cl".to_owned());
+            } else {
+                result.push(vec!["cl".to_owned()]);
+            }
         }
         if result.is_empty() {
             return Err(unknown(lyrics));
         }
         Ok(result)
+    }
+
+    /// Segments romaji while preserving sokuon + yōon clusters (`kkya` -> `cl ky a`)
+    /// rather than splitting bare geminated onset consonants.
+    fn segment_romaji(&self, token: &str) -> Result<Vec<Phones>> {
+        let mut rest = token;
+        let mut output = Vec::new();
+        while !rest.is_empty() {
+            let bytes = rest.as_bytes();
+            let direct_multi = (2..=rest.len())
+                .rev()
+                .filter(|&end| rest.is_char_boundary(end) && self.phones.contains(&rest[..end]))
+                .find_map(|end| self.phones.get(&rest[..end]).ok());
+            if bytes.len() >= 3
+                && bytes[0].is_ascii_alphabetic()
+                && bytes[0] == bytes[1]
+                && !matches!(bytes[0], b'a' | b'e' | b'i' | b'o' | b'u' | b'n')
+                && direct_multi.is_none()
+            {
+                let mut tail = self.segment_romaji(&rest[1..])?;
+                let first = tail.first_mut().ok_or_else(|| unknown(rest))?;
+                first.insert(0, "cl".to_owned());
+                output.extend(tail);
+                break;
+            }
+            let end = rest
+                .char_indices()
+                .map(|(index, _)| index)
+                .chain(std::iter::once(rest.len()))
+                .filter(|&end| end > 0 && self.phones.contains(&rest[..end]))
+                .max()
+                .ok_or_else(|| unknown(rest))?;
+            let phones = self.phones.get(&rest[..end])?;
+            if !phones.is_empty() {
+                output.push(phones);
+            }
+            rest = &rest[end..];
+        }
+        Ok(output)
     }
 
     fn resolve_kana(&self, text: &str) -> Result<Vec<Phones>> {
@@ -288,5 +348,39 @@ mod tests {
             assert!(!resolved.is_empty(), "{lyric}");
         }
         assert!(frontend.resolve(Language::Japanese, "彁", false).is_err());
+    }
+
+    #[test]
+    fn resolves_sokuon_followed_by_yoon_in_kana_and_romaji() {
+        use super::Japanese;
+        use crate::model::PhonemeCatalog;
+        let dir = TempDir::new("ja-sokuon-yoon");
+        let tsv = concat!(
+            "Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\n",
+            "japanese\ta\ta\tvowel\n",
+            "japanese\ti\ti\tvowel\n",
+            "japanese\tu\tu\tvowel\n",
+            "japanese\tk\tk\tstop\n",
+            "japanese\tky\tky\tstop\n",
+            "japanese\tpy\tpy\tstop\n",
+            "japanese\tcl\tcl\tsilence\n",
+        );
+        fs::write(dir.0.join("phoneme-table.tsv"), tsv).unwrap();
+        fs::write(
+            dir.0.join("japanese-romaji-dict.txt"),
+            "cl cl\na a\nki k i\nkya ky a\nkyu ky u\npyu py u\nkka cl k a\n",
+        )
+        .unwrap();
+        fs::write(dir.0.join("japanese-hira2romaji-dict.txt"), "き ki\nぴ pi\n").unwrap();
+        fs::write(dir.0.join("japanese-kata2romaji-dict.txt"), "キ ki\n").unwrap();
+        fs::write(dir.0.join("japanese-sute2romaji-dict.txt"), "ゃ ya\nゅ yu\n").unwrap();
+        fs::write(dir.0.join("edict.txt"), "愛 愛 [あい]\n").unwrap();
+        let catalog = PhonemeCatalog::load(&dir.0).unwrap();
+        let ja = Japanese::load(&dir.0, &catalog).unwrap();
+
+        assert_eq!(ja.resolve("っきゃ").unwrap(), vec![vec!["cl", "ky", "a"]]);
+        assert_eq!(ja.resolve("っ きゃ").unwrap(), vec![vec!["cl", "ky", "a"]]);
+        assert_eq!(ja.resolve("kkya").unwrap(), vec![vec!["cl", "ky", "a"]]);
+        assert_eq!(ja.resolve("ppyu").unwrap(), vec![vec!["cl", "py", "u"]]);
     }
 }

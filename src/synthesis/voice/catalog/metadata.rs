@@ -40,6 +40,10 @@ struct MetadataFile {
 }
 
 impl MetadataIndex {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub(crate) fn load(root: &Path) -> Self {
         let Ok(files) = fs::read_dir(root.join("meta")) else {
             return Self::default();

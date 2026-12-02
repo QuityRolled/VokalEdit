@@ -11,7 +11,7 @@ use eframe::egui::*;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, 4, CANVAS);
+    ui.painter().rect_filled(rect, 4, CANVAS());
     let gutter = 250.0_f32.min(rect.width() * 0.36);
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), 42.0));
     ui.painter().rect_filled(
@@ -26,10 +26,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 se: 0,
             }
         },
-        PANEL,
+        PANEL(),
     );
     ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER), StrokeKind::Inside);
+        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
     let mut bar = child(
         ui,
         Rect::from_min_max(
@@ -71,7 +71,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         .size(vec2(24.0, 24.0))
                         .icon_size(17.0)
                         .selected(app.show_time_tracks)
-                        .background(PANEL),
+                        .background(PANEL()),
                 )
                 .clicked()
             {
@@ -89,7 +89,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.painter().hline(
         header.left()..=ruler.left(),
         header.bottom(),
-        Stroke::new(1.0, EDGE),
+        Stroke::new(1.0, EDGE()),
     );
     let time_height = if app.show_time_tracks {
         super::time_tracks::ROW_HEIGHT * 2.0
@@ -190,9 +190,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 && !app.view_pan.is_active()
                 && app.group_gesture.is_none();
             let fill = if row_hovered {
-                Color32::from_rgb(56, 54, 58)
+                crate::ui::theme::BORDER()
             } else {
-                PANEL
+                PANEL()
             };
             ui.painter().rect_filled(
                 Rect::from_min_size(pos2(rect.left(), y), vec2(gutter, 28.0)),
@@ -203,10 +203,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui,
                 pos2(rect.left() + 14.0, y + 14.0),
                 text,
-                if row_hovered { TEXT } else { MUTED },
+                if row_hovered { TEXT() } else { MUTED() },
             );
             ui.painter()
-                .hline(rect.x_range(), y + 28.0, Stroke::new(1.0, EDGE));
+                .hline(rect.x_range(), y + 28.0, Stroke::new(1.0, EDGE()));
         }
         super::time_tracks::show(app, ui, time_rect);
     }
@@ -221,7 +221,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         scroll,
     );
     ui.painter()
-        .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE));
+        .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE()));
     super::scrollbars::horizontal(
         ui,
         "arrangement-scrollbar",

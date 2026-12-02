@@ -63,7 +63,9 @@ impl PreparedRender {
         )?;
         let pcm_origin = phrase.start_seconds + timbre.first_frame() as f64 * FRAME_SECONDS;
         let setup_timbre_ms = started.elapsed().as_secs_f64() * 1000.0;
-        let effects=(voice.family==crate::synthesis::voice::VoiceFamily::Sv2)
+        let effects=(voice.family==crate::synthesis::voice::VoiceFamily::Sv2
+            || (voice.family==crate::synthesis::voice::VoiceFamily::Sv1
+                && crate::synthesis::parameters::needs_dds_effects(phrase)))
             .then(||crate::synthesis::stages::vocoder::effects::EffectTimeline::new(phrase,pcm_origin));
         let seeds=if voice.family==crate::synthesis::voice::VoiceFamily::Sv2 {
             Some(crate::synthesis::stages::vocoder::noise_seeds::for_phrase(phrase,timbre.first_frame())?.into())

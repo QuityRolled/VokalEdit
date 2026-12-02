@@ -45,15 +45,16 @@ pub(super) fn note_frame_counts(notes: &[FrontendNote], step: f32) -> Result<Vec
 
 pub(super) fn phone_frame_counts(seconds: &[f64], step: f32) -> Result<Vec<usize>> {
     let mut elapsed = 0.0_f32;
+    let inverse = 1.0_f32 / step;
     seconds
         .iter()
         .map(|&duration| {
             if !duration.is_finite() || duration < 0.0 || duration > f64::from(f32::MAX) {
                 return Err(VoiceError::new("Invalid native DDS phone duration"));
             }
-            let left = frame(f64::from((elapsed / step).round()))?;
+            let left = frame(f64::from((elapsed * inverse).round()))?;
             elapsed += duration as f32;
-            let right = frame(f64::from((elapsed / step).round()))?;
+            let right = frame(f64::from((elapsed * inverse).round()))?;
             right
                 .checked_sub(left)
                 .ok_or_else(|| VoiceError::new("Native DDS phone clock moved backwards"))
@@ -68,4 +69,18 @@ fn frame(value: f64) -> Result<usize> {
         ));
     }
     Ok(value as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_frame_counts_uses_exact_inverse_step() {
+        let half_steps = phone_frame_counts(&[0.0025, 0.005], 0.005).unwrap();
+        assert_eq!(half_steps, vec![1, 1]);
+
+        let bpm137 = phone_frame_counts(&[16.400, 0.088], 0.005).unwrap();
+        assert_eq!(bpm137.iter().sum::<usize>(), 3298);
+    }
 }

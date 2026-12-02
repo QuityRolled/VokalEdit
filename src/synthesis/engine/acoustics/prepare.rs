@@ -62,18 +62,11 @@ pub(super) fn prepare_acoustics_with_host(
                 ));
             }
             let native = Sv1DurationStage::prepare(voice.model("duration")?)?
-                .predict_explicit(&phrase.records)?;
+                .predict_explicit_with_scales(&phrase.records, phrase.sv1_controls.as_ref().map(|controls| controls.duration_scales.as_slice()))?;
             if native.record_seconds.len() != prepared_phrase.notes.len() {
                 return Err(VoiceError::new(
                     "SV1 derived note durations differ from the phrase",
                 ));
-            }
-
-            for (note, seconds) in prepared_phrase.notes.iter_mut().zip(native.record_seconds) {
-                note.duration_seconds = seconds;
-                note.parts = 1;
-                note.part_index = 0;
-                note.appended_durations.clear();
             }
             native.result
         }
@@ -88,8 +81,8 @@ pub(super) fn prepare_acoustics_with_host(
         )?,
     };
     if voice.family==VoiceFamily::Sv2 {
-        crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
         crate::synthesis::engine::articulation::restore(&mut prepared_phrase, &mut duration)?;
+        crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
     }
     let phrase = &prepared_phrase;
     if duration
@@ -150,12 +143,13 @@ pub(super) fn prepare_acoustics_with_host(
                 stage.note_frames(&prepared_phrase.notes)?.iter().sum(),
             )?;
             (
-                stage.predict_native(
+                stage.predict_native_with_expression(
                     &prepared_phrase.notes,
                     &phones,
                     &seconds,
                     &dds_pitch_seeds,
                     expressiveness.as_deref(),
+                    prepared_phrase.sv1_controls.as_ref().map(|controls| controls.pitch_expression.as_slice()),
                 )?,
                 None,
             )

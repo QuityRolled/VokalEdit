@@ -45,20 +45,20 @@ pub fn root() -> Result<PathBuf, String> {
     crate::platform::config_directory().map(|directory| directory.join("Library"))
 }
 
+/// RynthV's single default voices folder (`Library/Voices`), created on demand.
+pub fn voices_root() -> Result<PathBuf, String> {
+    let path = root()?.join("Voices");
+    std::fs::create_dir_all(&path)
+        .map_err(|error| format!("Cannot create library folder {}: {error}", path.display()))?;
+    Ok(path)
+}
+
 /// The install folder for `kind`, created on demand.
 pub fn folder(kind: Kind) -> Result<PathBuf, String> {
     let path = root()?.join(kind.relative());
     std::fs::create_dir_all(&path)
         .map_err(|error| format!("Cannot create library folder {}: {error}", path.display()))?;
     Ok(path)
-}
-
-/// Every voice install folder, labelled like the configured voice roots.
-pub fn voice_folders() -> Vec<(&'static str, PathBuf)> {
-    Kind::VOICES
-        .into_iter()
-        .filter_map(|kind| folder(kind).ok().map(|path| (kind.label(), path)))
-        .collect()
 }
 
 /// A fresh scratch folder for assembling an install before it is moved into place.

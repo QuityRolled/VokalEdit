@@ -20,18 +20,12 @@ impl Runtime {
             return None;
         }
         let snapshot = self.playback.snapshot();
-        if snapshot.ready {
-
-            return (snapshot.playing || snapshot.buffering)
-                .then_some(snapshot.position_seconds)
-                .flatten();
+        if !snapshot.ready {
+            return None;
         }
-
-        (!self.planner.plan().requests.is_empty()
-            || self.recordings.end > 0
-            || self.metronome_enabled()
-            || self.loop_range.is_some())
-        .then_some(self.desired_seconds)
+        (snapshot.playing || snapshot.buffering)
+            .then_some(snapshot.position_seconds)
+            .flatten()
     }
 
     pub fn sync_transport(&mut self, playing: bool, seconds: f64, seek: bool) {

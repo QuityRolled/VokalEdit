@@ -57,6 +57,9 @@ pub struct App {
     pub path: Option<PathBuf>,
     pub error: Option<String>,
     pub settings: bool,
+    pub appearance: ui::settings::Appearance,
+    /// GPU of the main window, shared with offscreen rendering.
+    pub gpu: Option<eframe::egui_wgpu::RenderState>,
     pub voice_manager: bool,
     pub instrument_manager: bool,
     pub library_install: library_install::LibraryInstall,
@@ -104,6 +107,52 @@ pub struct App {
     window_title: String,
 }
 impl App {
+    /// Menu, transport, workspace and status bar filling `ui`. Also used to render
+    /// theme thumbnails into an offscreen context.
+    pub fn draw_layout(&mut self, ui: &mut Ui, seeked: bool) {
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND());
+        let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 27.0));
+        ui::chrome::menus(self, &mut ui::child(ui, menu, "menu"));
+        let transport = Rect::from_min_max(
+            pos2(rect.left(), menu.bottom()),
+            pos2(rect.right(), menu.bottom() + 44.0),
+        );
+        ui::transport::show(self, &mut ui::child(ui, transport, "transport"));
+        let status_height = if self.preferences.show_status_bar {
+            23.0
+        } else {
+            0.0
+        };
+        let status = Rect::from_min_max(pos2(rect.left(), rect.bottom() - status_height), rect.max);
+        let work = Rect::from_min_max(
+            pos2(rect.left() + 5.0, transport.bottom()),
+            pos2(rect.right() - 5.0, status.top() - 4.0),
+        );
+        ui::workspace::show(self, &mut ui::child(ui, work, "workspace"),seeked);
+        if self.preferences.show_status_bar {
+            let mut status_ui = ui::child(ui, status.shrink2(vec2(8.0, 1.0)), "status");
+            status_ui.horizontal(|ui| {
+                let hint = if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchAnchor {
+                    crate::i18n::t("双击创建控制点 · 拖动框选 / 移动 · 四边手柄缩放 · Delete 删除 · Esc 取消 · Ctrl+Z 撤销")
+                } else if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchDraw {
+                    crate::i18n::t("左键拖动绘制音高 · 右键拖动擦除 · Esc 取消本次绘制 · Ctrl+Z 撤销 · 中键拖动视野")
+                } else if self.status.is_empty() {
+                    crate::i18n::t("双击创建音符 · 拖动框选 · 中键拖动视野 · Shift+滚轮水平移动 · Ctrl+滚轮缩放")
+                } else {
+                    &self.status
+                };
+                ui.label(RichText::new(crate::i18n::message(hint)).size(11.0).color(ui::theme::MUTED()));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(crate::i18n::message(ui::synthesis::status(self)))
+                            .size(11.0)
+                            .color(ui::theme::MUTED()),
+                    );
+                });
+            });
+        }
+    }
     pub fn new(cc: &eframe::CreationContext<'_>, path: Option<PathBuf>) -> Self {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         ui::theme::install(&cc.egui_ctx);
@@ -160,6 +209,8 @@ impl App {
             path: None,
             error,
             settings: false,
+            appearance: Default::default(),
+            gpu: cc.wgpu_render_state.clone(),
             voice_manager: false,
             instrument_manager: false,
             library_install: Default::default(),
@@ -435,11 +486,7 @@ impl App {
 }
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        ui::theme::set_accent(ui, if self.editor.current_track().is_instrument() {
-            self.preferences.instrument_accent
-        } else {
-            self.preferences.voice_accent
-        });
+        ui::theme::set_accent(ui, self.editor.current_track().is_instrument());
         let ctx = ui.ctx().clone();
         ui::instruments::rewrite::poll(self,&ctx);
         if let Some(provider) = self.rocoflex.poll(&self.preferences.rocoflex, &ctx) {
@@ -525,54 +572,13 @@ impl eframe::App for App {
             self.window_title.clone_from(&title);
             ctx.send_viewport_cmd(ViewportCommand::Title(title));
         }
-        let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND);
-        let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 27.0));
-        ui::chrome::menus(self, &mut ui::child(ui, menu, "menu"));
-        let transport = Rect::from_min_max(
-            pos2(rect.left(), menu.bottom()),
-            pos2(rect.right(), menu.bottom() + 44.0),
-        );
-        ui::transport::show(self, &mut ui::child(ui, transport, "transport"));
-        let status_height = if self.preferences.show_status_bar {
-            23.0
-        } else {
-            0.0
-        };
-        let status = Rect::from_min_max(pos2(rect.left(), rect.bottom() - status_height), rect.max);
-        let work = Rect::from_min_max(
-            pos2(rect.left() + 5.0, transport.bottom()),
-            pos2(rect.right() - 5.0, status.top() - 4.0),
-        );
         let seeked=transport_position!=self.editor.transport.position;
-        ui::workspace::show(self, &mut ui::child(ui, work, "workspace"),seeked);
+        self.draw_layout(ui, seeked);
         ui::instrumental::update_drag(self, &ctx);
         if self.group_gesture.is_some()
             && ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
         {
             ui::group_edit::finish(self);
-        }
-        if self.preferences.show_status_bar {
-            let mut status_ui = ui::child(ui, status.shrink2(vec2(8.0, 1.0)), "status");
-            status_ui.horizontal(|ui| {
-                let hint = if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchAnchor {
-                    crate::i18n::t("双击创建控制点 · 拖动框选 / 移动 · 四边手柄缩放 · Delete 删除 · Esc 取消 · Ctrl+Z 撤销")
-                } else if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchDraw {
-                    crate::i18n::t("左键拖动绘制音高 · 右键拖动擦除 · Esc 取消本次绘制 · Ctrl+Z 撤销 · 中键拖动视野")
-                } else if self.status.is_empty() {
-                    crate::i18n::t("双击创建音符 · 拖动框选 · 中键拖动视野 · Shift+滚轮水平移动 · Ctrl+滚轮缩放")
-                } else {
-                    &self.status
-                };
-                ui.label(RichText::new(crate::i18n::message(hint)).size(11.0).color(ui::theme::MUTED));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(crate::i18n::message(ui::synthesis::status(self)))
-                            .size(11.0)
-                            .color(ui::theme::MUTED),
-                    );
-                });
-            });
         }
         self.dialogs(&ctx);
         ui::rename::show(self, &ctx);

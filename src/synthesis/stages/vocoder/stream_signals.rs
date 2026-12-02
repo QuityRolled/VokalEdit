@@ -85,7 +85,7 @@ impl SignalStream {
             noise: FrameQueue::new(hop),
             filtered: std::array::from_fn(|_| FrameQueue::new(hop)),
             independent:stage.independent_branches,
-            gain_clock:FrameQueue::new(2),
+            gain_clock:FrameQueue::new(3),
             gain_parameters:FrameQueue::new(gain_channels),
             diagnostic:diagnostic_active().then(SignalDiagnostic::default),
         })
@@ -120,27 +120,36 @@ impl SignalStream {
             .iter()
             .map(|frame| frame.f0_hz)
             .collect::<Vec<_>>();
-        let phases = excited
-            .phase_cycles
-            .iter()
-            .map(|phase| *phase as f32)
-            .collect::<Vec<_>>();
+        let phase_cycles = &excited.phase_cycles;
         let excitation = Sequence::from_values(self.hop, excited.samples)?;
         if let Some(trace)=&mut self.diagnostic {
             trace.source.extend_from_slice(&excitation.values);
-            trace.phase.extend_from_slice(&phases);
+            trace.phase.extend(phase_cycles.iter().map(|&phase| phase as f32));
         }
         self.source_harmonic.push(excitation.clone())?;
         self.source_modulated.push(excitation.clone())?;
         self.source_postfilter.push(excitation)?;
         let harmonic=if self.independent {
-            self.gain_clock.push(Sequence::from_values(2,fundamental.iter().zip(&phases).flat_map(|(&f,&p)|[f,p]).collect())?)?;
+            let clock_values = fundamental
+                .iter()
+                .zip(phase_cycles)
+                .flat_map(|(&f, &p)| {
+                    let hi = p as f32;
+                    let lo = (p - f64::from(hi)) as f32;
+                    [f, hi, lo]
+                })
+                .collect();
+            self.gain_clock.push(Sequence::from_values(3, clock_values)?)?;
             self.gain_parameters.push(parameters.harmonic_parameters)?;
             let (clock,controls)=paired(&mut self.gain_clock,&mut self.gain_parameters,end)?;
-            let frequency=clock.values.chunks_exact(2).map(|row|row[0]).collect::<Vec<_>>();
-            let phase=clock.values.chunks_exact(2).map(|row|row[1]).collect::<Vec<_>>();
+            let frequency=clock.values.chunks_exact(3).map(|row|row[0]).collect::<Vec<_>>();
+            let phase = clock
+                .values
+                .chunks_exact(3)
+                .map(|row| f64::from(row[1]) + f64::from(row[2]))
+                .collect::<Vec<_>>();
             self.gain.render(&frequency,&phase,&controls,end)?
-        }else{self.gain.render(&fundamental,&phases,&parameters.harmonic_parameters,end)?};
+        }else{self.gain.render(&fundamental,phase_cycles,&parameters.harmonic_parameters,end)?};
         self.harmonic.push(harmonic)?;
 
         let (source, gain) = paired(&mut self.source_modulated, &mut self.harmonic, end)?;

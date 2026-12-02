@@ -191,16 +191,31 @@ impl Phonetics {
         let maximum = self.direct.keys().map(String::len).max().unwrap_or(0);
         let mut next = vec![None; word.len()+1];
         next[word.len()] = Some(word.len());
+        let mut sokuon = vec![false; word.len()];
         for start in (0..word.len()).rev() {
             if word[start..].starts_with("nn") && next[start+1].is_some()
                 && self.direct.get("n").is_some_and(|row| !row.is_empty()) {
                 next[start] = Some(start+1); continue;
             }
-            next[start] = (1..=maximum.min(word.len()-start)).rev().find_map(|length| {
+            let direct_end = (1..=maximum.min(word.len()-start)).rev().find_map(|length| {
                 let end = start+length;
                 (next[end].is_some() && self.direct.get(&word[start..end])
                     .is_some_and(|row| !row.is_empty())).then_some(end)
             });
+            if let Some(end) = direct_end {
+                next[start] = Some(end);
+            } else {
+                let b = word.as_bytes();
+                if start + 2 < word.len()
+                    && b[start].is_ascii_alphabetic()
+                    && b[start] == b[start + 1]
+                    && !matches!(b[start], b'a' | b'e' | b'i' | b'o' | b'u' | b'n')
+                    && next[start + 1].is_some()
+                {
+                    next[start] = next[start + 1];
+                    sokuon[start] = true;
+                }
+            }
         }
         if next[0].is_none() { return Err(missing()); }
         let mut output = Vec::new();
@@ -208,10 +223,17 @@ impl Phonetics {
         let mut count = 0;
         while at < word.len() {
             let end = next[at].ok_or_else(missing)?;
-            let phones = &self.direct[&word[at..end]];
+            let mut phones = if sokuon[at] {
+                let mut combined = vec!["cl".to_owned()];
+                combined.extend(self.direct[&word[at + 1..end]].iter().cloned());
+                combined
+            } else {
+                self.direct[&word[at..end]].clone()
+            };
             count += phones.len();
             if count > 4096 { return Err(missing()); }
-            output.push(phones.clone()); at = end;
+            output.push(std::mem::take(&mut phones));
+            at = end;
         }
         Ok(output)
     }
@@ -327,4 +349,33 @@ fn table(text: &str, cedict: bool) -> Result<Table> {
         return Err(Error::Format("empty dictionary"));
     }
     Ok(table)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Phonetics;
+    use std::collections::HashMap;
+
+    #[test]
+    fn r2_romaji_splits_geminated_sokuon_yoon_as_cl_plus_yoon() {
+        let mut direct = HashMap::new();
+        for (k, v) in [
+            ("kya", vec!["ky", "a"]),
+            ("pyu", vec!["py", "u"]),
+            ("k", vec!["k"]),
+            ("ma", vec!["m", "a"]),
+        ] {
+            direct.insert(k.to_owned(), v.into_iter().map(str::to_owned).collect());
+        }
+        let phonetics = Phonetics {
+            japanese: true,
+            direct,
+            kana: HashMap::new(),
+            small: HashMap::new(),
+            words: HashMap::new(),
+            known_japanese: None,
+        };
+        assert_eq!(phonetics.japanese_romaji("kkya").unwrap(), vec![vec!["cl", "ky", "a"]]);
+        assert_eq!(phonetics.japanese_romaji("mappyu").unwrap(), vec![vec!["m", "a"], vec!["cl", "py", "u"]]);
+    }
 }

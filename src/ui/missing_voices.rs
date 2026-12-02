@@ -21,7 +21,7 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
     let modal = Modal::new(Id::new("missing-voices"))
         .frame(
             Frame::new()
-                .fill(Color32::from_rgb(55, 55, 57))
+                .fill(crate::ui::theme::DIALOG())
                 .corner_radius(4)
                 .inner_margin(24),
         )
@@ -38,7 +38,7 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);
                 let replace = Button::new(
-                    RichText::new(crate::i18n::t("Replace and Open")).color(crate::ui::theme::CANVAS),
+                    RichText::new(crate::i18n::t("Replace and Open")).color(crate::ui::theme::CANVAS()),
                 )
                 .corner_radius(4);
                 if crate::ui::prompt::action_button(ui, replace, vec2(148.0, 30.0), can_replace, accent)
@@ -67,7 +67,7 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
 
 fn table(ui: &mut Ui, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]) {
     let header = |ui: &mut Ui, text: &str| {
-        ui.label(RichText::new(text).color(crate::ui::theme::MUTED));
+        ui.label(RichText::new(text).color(crate::ui::theme::MUTED()));
     };
     ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
         Grid::new("missing-voices-table")

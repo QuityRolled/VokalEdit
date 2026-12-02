@@ -1,4 +1,4 @@
-use super::{Result, fail, tensor::{Tensor, affine}};
+use super::{Result, fail, tensor::{Tensor, affine, affine_accumulate}};
 use rayon::prelude::*;
 use std::borrow::Cow;
 
@@ -54,6 +54,11 @@ pub fn run(x:&Tensor,w:&[f32],bias:Option<&[f32]>,shape:&[usize],stride:usize,
             Cow::Owned(q)
         };
         let mat=&w[(j*o+g*per)*c..(j*o+(g+1)*per)*c];
+        if !transpose && groups==1 {
+            // Product rows map one-to-one onto output rows: accumulate in place.
+            affine_accumulate(&q,rows,c,mat,per,&mut y);
+            continue;
+        }
         let z=affine(&q,rows,c,mat,per,None);
         for b in 0..batch {for ti in 0..if transpose{t}else{frames} {
             let yt=if transpose{j*dilation+ti*stride}else{ti};

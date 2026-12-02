@@ -203,8 +203,6 @@ pub(super) fn parse(b: &[u8]) -> Result<Vec<Node>> {
     }
     Ok(nodes)
 }
-pub static PROBE: std::sync::Mutex<Vec<(String,u64,f64)>> = std::sync::Mutex::new(Vec::new());
-pub fn probe_add(key:String,secs:f64){let mut p=PROBE.lock().unwrap();if let Some(e)=p.iter_mut().find(|e|e.0==key){e.1+=1;e.2+=secs;}else{p.push((key,1,secs));}}
 pub struct Program {
     archive: Arc<Archive>,
     nodes: Arc<[Node]>,
@@ -350,7 +348,6 @@ impl Program {
                 }
             }
             let module_clock=module.clone();
-            let probe_t=std::time::Instant::now();
             let result=match n.opcode {
                 2 => {
                     let x = &args[0];
@@ -418,7 +415,6 @@ impl Program {
                 }
                 _ => kernels::execute(&n, &args)?,
             };
-            probe_add(format!("op {:04x} in{:?} out{:?}",n.opcode,args.first().map(|a|a.shape.clone()),result.shape),probe_t.elapsed().as_secs_f64());
             if self.stable.is_some() {
                 let conditional=module_clock.as_ref().and_then(|(i,_)|self.conditional.get(i))
                     .map(|c|c.stable_frames(arg_ready[0],arg_ready.get(1).copied().unwrap_or(usize::MAX)));

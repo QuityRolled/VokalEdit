@@ -7,7 +7,11 @@ use super::{AudioError, LiveAudio, PianoControl, PlaybackSource, RenderedAudio};
 use controls::{Controls, DeviceState};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 pub(crate) use looping::LoopControl;
-use std::sync::{Arc, RwLock, atomic::Ordering};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+    mpsc::{self, Receiver, SyncSender},
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputFormat {
@@ -54,21 +58,32 @@ impl PlaybackControl {
 }
 
 struct Session {
-    audio: Arc<PlaybackSource>,
+    audio: Mutex<Arc<PlaybackSource>>,
+    audio_seq: AtomicU64,
     controls: Arc<Controls>,
 }
 
-type SharedSource = RwLock<Option<Session>>;
+#[allow(dead_code)]
+enum Retired {
+    Session(Arc<Session>),
+    Source(Arc<PlaybackSource>),
+    Block(Arc<super::live::LiveBlock>),
+    Morph(Arc<super::source::MorphAudio>),
+}
+
+type SharedSource = Mutex<Option<Arc<Session>>>;
 
 pub struct Player {
-
     stream: Option<cpal::Stream>,
     source: Arc<SharedSource>,
+    drop_tx: SyncSender<Retired>,
+    drop_rx: Mutex<Receiver<Retired>>,
     state: Arc<DeviceState>,
     piano: PianoControl,
     looping: LoopControl,
     device: cpal::Device,
     config: cpal::StreamConfig,
+    fallback_config: cpal::StreamConfig,
     sample_format: cpal::SampleFormat,
     gain: f32,
 }
@@ -93,7 +108,14 @@ impl Player {
             AudioError::Device(format!("Cannot query output configuration: {error}"))
         })?;
         let sample_format = supported.sample_format();
-        let config = supported.config();
+        let fallback_config = supported.config();
+        let mut config = fallback_config;
+        if let cpal::SupportedBufferSize::Range { min, max } = *supported.buffer_size() {
+            let preferred = 1024.clamp(min, max);
+            if preferred > min {
+                config.buffer_size = cpal::BufferSize::Fixed(preferred);
+            }
+        }
         if !matches!(
             sample_format,
             cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16
@@ -107,14 +129,18 @@ impl Player {
                 "Invalid default output configuration".into(),
             ));
         }
+        let (drop_tx, drop_rx) = mpsc::sync_channel(128);
         Ok(Self {
             stream: None,
-            source: Arc::new(RwLock::new(None)),
+            source: Arc::new(Mutex::new(None)),
+            drop_tx,
+            drop_rx: Mutex::new(drop_rx),
             state: Arc::new(DeviceState::default()),
             piano,
             looping,
             device,
             config,
+            fallback_config,
             sample_format,
             gain: 1.0,
         })
@@ -129,7 +155,7 @@ impl Player {
 
     pub fn control(&self) -> Option<PlaybackControl> {
         self.source
-            .read()
+            .lock()
             .ok()?
             .as_ref()
             .map(|session| PlaybackControl {
@@ -139,6 +165,12 @@ impl Player {
 
     pub fn piano_control(&self) -> PianoControl {
         self.piano.clone()
+    }
+
+    pub fn drain_retired(&self) {
+        if let Ok(rx) = self.drop_rx.lock() {
+            while rx.try_recv().is_ok() {}
+        }
     }
 
     pub fn load(&mut self, audio: Arc<RenderedAudio>) -> Result<(), AudioError> {
@@ -155,6 +187,7 @@ impl Player {
     }
 
     pub fn load_project(&mut self, audio: Arc<PlaybackSource>) -> Result<(), AudioError> {
+        self.drain_retired();
         self.start_output()?;
         let controls = Arc::new(Controls::new(
             self.gain,
@@ -162,16 +195,77 @@ impl Player {
             self.config.sample_rate,
             self.looping.clone(),
         )?);
+        let session = Arc::new(Session {
+            audio: Mutex::new(audio),
+            audio_seq: AtomicU64::new(0),
+            controls,
+        });
         let previous = {
             let mut source = self
                 .source
-                .write()
+                .lock()
                 .map_err(|_| AudioError::Device("Playback source lock poisoned".into()))?;
-            source.replace(Session { audio, controls })
+            source.replace(session)
         };
 
         drop(previous);
         Ok(())
+    }
+
+    /// Replaces the active `PlaybackSource` in place without pausing, seeking, or resetting playback position.
+    pub fn update_project(&mut self, audio: Arc<PlaybackSource>) -> Result<(), AudioError> {
+        self.drain_retired();
+        let current = self
+            .source
+            .lock()
+            .map_err(|_| AudioError::Device("Playback source lock poisoned".into()))?
+            .as_ref()
+            .map(Arc::clone);
+        let Some(session) = current else {
+            return self.load_project(audio);
+        };
+        session.controls.update_length(audio.total_frames())?;
+        let previous = {
+            let mut guard = session
+                .audio
+                .lock()
+                .map_err(|_| AudioError::Device("Playback audio lock poisoned".into()))?;
+            let old = std::mem::replace(&mut *guard, audio);
+            session.audio_seq.fetch_add(1, Ordering::Release);
+            old
+        };
+        drop(previous);
+        Ok(())
+    }
+
+    fn build_stream(&self, config: cpal::StreamConfig) -> Result<cpal::Stream, cpal::Error> {
+        match self.sample_format {
+            cpal::SampleFormat::F32 => callback::build::<f32>(
+                &self.device,
+                config,
+                self.source.clone(),
+                self.state.clone(),
+                self.piano.clone(),
+                self.drop_tx.clone(),
+            ),
+            cpal::SampleFormat::I16 => callback::build::<i16>(
+                &self.device,
+                config,
+                self.source.clone(),
+                self.state.clone(),
+                self.piano.clone(),
+                self.drop_tx.clone(),
+            ),
+            cpal::SampleFormat::U16 => callback::build::<u16>(
+                &self.device,
+                config,
+                self.source.clone(),
+                self.state.clone(),
+                self.piano.clone(),
+                self.drop_tx.clone(),
+            ),
+            _ => unreachable!("new_default validates sample formats"),
+        }
     }
 
     pub fn start_output(&mut self) -> Result<(), AudioError> {
@@ -181,31 +275,19 @@ impl Player {
         if self.stream.is_some() {
             return Ok(());
         }
-        let stream = match self.sample_format {
-            cpal::SampleFormat::F32 => callback::build::<f32>(
-                &self.device,
-                self.config,
-                self.source.clone(),
-                self.state.clone(),
-                self.piano.clone(),
-            ),
-            cpal::SampleFormat::I16 => callback::build::<i16>(
-                &self.device,
-                self.config,
-                self.source.clone(),
-                self.state.clone(),
-                self.piano.clone(),
-            ),
-            cpal::SampleFormat::U16 => callback::build::<u16>(
-                &self.device,
-                self.config,
-                self.source.clone(),
-                self.state.clone(),
-                self.piano.clone(),
-            ),
-            _ => unreachable!("new_default validates sample formats"),
-        }
-        .map_err(|error| AudioError::Device(format!("Cannot create output stream: {error}")))?;
+        let stream = match self.build_stream(self.config) {
+            Ok(stream) => stream,
+            Err(_) if self.config != self.fallback_config => {
+                self.config = self.fallback_config;
+                self.build_stream(self.config)
+                    .map_err(|error| AudioError::Device(format!("Cannot create output stream: {error}")))?
+            }
+            Err(error) => {
+                return Err(AudioError::Device(format!(
+                    "Cannot create output stream: {error}"
+                )));
+            }
+        };
         stream
             .play()
             .map_err(|error| AudioError::Device(format!("Cannot start output stream: {error}")))?;
@@ -277,9 +359,10 @@ impl Player {
         self.pause();
         let previous = self
             .source
-            .write()
+            .lock()
             .ok()
             .and_then(|mut source| source.take());
         drop(previous);
+        self.drain_retired();
     }
 }
