@@ -22,7 +22,7 @@ const MEMORY_BYTES: usize = 512 << 20;
 const DISK_BYTES: u64 = 4 << 30;
 const MAGIC: &[u8; 4] = b"RVI1";
 /// Bump whenever instrument rendering changes its output, so older cached renders stop matching.
-const RENDER_VERSION: u32 = 3;
+const RENDER_VERSION: u32 = 4;
 
 #[derive(Clone)]
 pub(super) struct Rendered {

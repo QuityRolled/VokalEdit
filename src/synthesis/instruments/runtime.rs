@@ -23,6 +23,8 @@ struct Request {
     hash: u64,
     entry: Entry,
     notes: Vec<Value>,
+    /// Per-model-frame tone-shift ratio (empty: none).
+    tone: Vec<f32>,
     ambient: u32,
     players: usize,
     offset: i64,
@@ -352,7 +354,7 @@ impl Instruments {
                 if request.prepared.is_none(){
                     let waveform = request.waveform.as_ref().map_err(Clone::clone)?
                         .as_ref().map(|source| source.path.as_path());
-                    let prepared=backend::prepare(&settings,&request.entry,std::mem::take(&mut request.notes),request.ambient,request.players,stop.clone(),waveform)?;
+                    let prepared=backend::prepare(&settings,&request.entry,std::mem::take(&mut request.notes),&request.tone,request.ambient,request.players,stop.clone(),waveform)?;
                     tx.send(Ok(Update::Prepared(prepared.pitch.clone(),prepared.member_pitch.clone(),prepared.controls.clone()))).map_err(|_|"Instrument render cancelled")?;wake.request_repaint();
                     request.prepared=Some(Box::new(prepared));
                 }
@@ -497,6 +499,7 @@ impl Instruments {
                         "vibrato_hz":n.attributes.get("fF0Vbr").cloned(),
                         "vibrato_phase":n.attributes.get("pF0Vbr").cloned(),
                         "vibrato_envelope":super::vibrato::envelope(group.parameters.get("vibratoEnv"),n,length.max(1) as usize),
+                        "dynamics_curve":super::note_dynamics::frames(n,length.max(1) as usize),
                         "pitch":(n.pitch+reference.pitch_offset) as f64+n.extra.get("detune").and_then(Value::as_f64).unwrap_or(0.0)/100.0+transpose,
                         "pitch_seed":take.and_then(|t|t.get("seedPitch")).and_then(Value::as_u64).unwrap_or(0),
                         "timbre_seed":take.and_then(|t|t.get("seedTimbre")).and_then(Value::as_u64).unwrap_or(0)
@@ -519,6 +522,16 @@ impl Instruments {
                 for n in &mut notes {
                     n["start"] = json!(n["start"].as_i64().unwrap() - first + 100);
                 }
+                let frames = notes.last().map_or(0, |n| n["start"].as_i64().unwrap_or(0) + n["length"].as_i64().unwrap_or(0) + 100).max(0) as usize;
+                let tone = match super::performance::tone_shift(&project.time, group, reference, offset, frames) {
+                    Ok(tone) => tone,
+                    Err(error) => {
+                        self.outputs.remove(&id);self.pending.remove(&id);self.requests.remove(&id);
+                        self.hashes.remove(&id);self.jobs.remove(&id);
+                        self.errors.insert(id, error);
+                        continue;
+                    }
+                };
                 let note_ids: Vec<u64> = notes.iter().map(|n| n["id"].as_u64().unwrap_or(0)).collect();
                 let anonymous: Vec<Value> = notes.iter().cloned().map(|mut n| {
                     if let Some(note) = n.as_object_mut() { note.remove("id"); }
@@ -528,6 +541,7 @@ impl Instruments {
                     selected,
                     offset,
                     notes,
+                    &tone,
                     config.ambient_seed,
                     players,
                     self.settings.key(selected),
@@ -597,6 +611,7 @@ impl Instruments {
                         hash,
                         entry: entry.clone(),
                         notes,
+                        tone,
                         ambient: config.ambient_seed,
                         players,
                         offset,

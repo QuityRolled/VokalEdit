@@ -150,14 +150,18 @@ pub fn extra(a: &Archive) -> Result<BTreeMap<String, Value>> {
     }
     mapping(&b[12..], true, 0)
 }
-pub fn name(root: &Value, nonce: u64) -> Result<String> {
-    let mut b = id("e091377ac9797061a2f235693211d62f").to_vec();
+/// Field names in the description are keyed by xxh3-128 of the field identifier and the description nonce.
+pub(super) fn key(field: &str, nonce: u64) -> String {
+    let mut b = id(field).to_vec();
     b.extend(nonce.to_le_bytes());
-    let k = xxhash_rust::xxh3::xxh3_128(&b)
+    xxhash_rust::xxh3::xxh3_128(&b)
         .to_le_bytes()
         .iter()
         .map(|x| format!("{x:02x}"))
-        .collect::<String>();
+        .collect()
+}
+pub fn name(root: &Value, nonce: u64) -> Result<String> {
+    let k = key("e091377ac9797061a2f235693211d62f", nonce);
     let mut names = Vec::new();
     if let Value::Map(m) = root {
         for v in m.values() {

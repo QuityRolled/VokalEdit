@@ -33,6 +33,9 @@ pub struct Note {
     pub vibrato_phase: Option<f32>,
     #[serde(default)]
     pub vibrato_envelope: Vec<f32>,
+    /// Per-frame per-note dynamics curve value (already scaled by 0.25); empty without a curve.
+    #[serde(default)]
+    pub dynamics_curve: Vec<f32>,
     #[serde(default = "four")]
     pub articulation_in: u32,
     #[serde(default = "four")]
@@ -85,6 +88,10 @@ pub fn records(notes: &[Note]) -> Result<Vec<Record>> {
         if !note.vibrato_envelope.is_empty() && (note.vibrato_envelope.len()!=note.length
             || note.vibrato_envelope.iter().any(|value|!value.is_finite())) {
             return fail("Invalid instrument vibrato envelope");
+        }
+        if !note.dynamics_curve.is_empty() && (note.dynamics_curve.len()!=note.length
+            || note.dynamics_curve.iter().any(|value|!value.is_finite())) {
+            return fail("Invalid instrument note dynamics curve");
         }
     }
     if notes.is_empty()

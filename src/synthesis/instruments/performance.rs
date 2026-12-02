@@ -1,4 +1,5 @@
-use crate::model::{Automation, Group, GroupRef, TimeAxis};
+use super::parameter_series::Series;
+use crate::model::{Group, GroupRef, TimeAxis};
 use serde::Serialize;
 
 pub(super) fn model_gain(gain_db: f32) -> f32 {
@@ -17,11 +18,8 @@ pub fn transpose(reference:&GroupRef)->Result<f64,String> {
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Performance {
-    loudness: f32,
-    noise: f32,
-    curves: [Option<Automation>; 2],
-    time: TimeAxis,
-    offset: i64,
+    loudness: Series,
+    noise: Series,
     model_gain: f32,
 }
 
@@ -34,18 +32,21 @@ impl Performance {
             })
         };
         let curves = ["loudness", "breathiness"].map(|key| group.parameters.get(key)
-            .filter(|c| !c.points.is_empty()).cloned());
+            .filter(|c| !c.points.is_empty()));
         for curve in curves.iter().flatten() { curve.validate()?; }
-        Ok(Self { loudness: read("paramLoudness")?, noise: read("paramBreathiness")?,
-            curves, time: time.clone(), offset: reference.blick_offset,
+        let span = rendered_span(group, reference);
+        let series = |curve, key, range| -> Result<Series, String> {
+            Ok(Series::sample(curve, read(key)?, range, span, time, reference.blick_offset))
+        };
+        Ok(Self { loudness: series(curves[0], "paramLoudness", (-48., 24.))?,
+            noise: series(curves[1], "paramBreathiness", (-2., 2.))?,
             model_gain: model_gain(gain_db) })
     }
 
     fn gains(&self, frame: usize, origin: i64) -> [f32; 2] {
-        let position = self.time.position_at((origin as f64 + frame as f64 * 240.) / 48000.)
-            .saturating_sub(self.offset);
-        let loudness = self.loudness + self.curves[0].as_ref().map_or(0., |c| c.sample(position, 0.));
-        let noise = self.noise + self.curves[1].as_ref().map_or(0., |c| c.sample(position, 0.));
+        let seconds = (origin as f64 + frame as f64 * 240.) / 48000.;
+        let loudness = self.loudness.at(seconds);
+        let noise = self.noise.at(seconds);
         [10f32.powf((f64::from(loudness - noise.max(0.) * 5.5) / 20.) as f32),
          10f32.powf((f64::from(loudness + noise * 7.5) / 20.) as f32)]
     }
@@ -85,4 +86,37 @@ impl Performance {
             }
         }
     }
+}
+
+/// Group-local blick span of the notes the renderer plays (same filter as the runtime note list).
+fn rendered_span(group: &Group, reference: &GroupRef) -> Option<(i64, i64)> {
+    let issues = crate::synthesis::plan::note_issues::timeline(
+        group.notes.iter().map(|note| (note.id, note.onset, note.duration, note.pitch, note.muted())));
+    group.notes.iter()
+        .filter(|note| !note.muted() && !issues.contains_key(&note.id))
+        .filter(|note| {
+            let onset = note.onset + reference.blick_offset;
+            onset + note.duration > reference.blick_absolute_begin && onset < reference.visible_end()
+        })
+        .map(|note| (note.onset, note.onset + note.duration))
+        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+}
+
+/// Per-model-frame tone-shift ratio, clamp(2^(toneShift/1200), 0.7071, 1.4142), for frames starting at
+/// sample `origin`; empty when every frame is unshifted.
+pub(super) fn tone_shift(time: &TimeAxis, group: &Group, reference: &GroupRef, origin: i64, frames: usize)
+    -> Result<Vec<f32>, String> {
+    let base = reference.extra.get("voice").and_then(|v| v.get("paramToneShift")).map_or(Ok(0.), |v| {
+        v.as_f64().filter(|v| v.is_finite() && v.abs() <= 1_000_000.).map(|v| v as f32)
+            .ok_or_else(|| "Invalid instrument parameter paramToneShift".to_string())
+    })?;
+    let curve = group.parameters.get("toneShift").filter(|c| !c.points.is_empty());
+    if let Some(curve) = curve { curve.validate()?; }
+    let series = Series::sample(curve, base, (-800., 800.), rendered_span(group, reference), time,
+        reference.blick_offset);
+    let ratios: Vec<f32> = (0..frames).map(|frame| {
+        let ratio = 2f32.powf(series.at((origin as f64 + frame as f64 * 240.) / 48000.) / 1200.);
+        if ratio >= 0.7071 { ratio.min(1.4142) } else { 0.7071 }
+    }).collect();
+    Ok(if ratios.iter().all(|&r| r == 1.) { Vec::new() } else { ratios })
 }

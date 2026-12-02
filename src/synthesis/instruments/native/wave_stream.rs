@@ -24,7 +24,9 @@ pub struct WaveStream {
     features: super::score::latent::Features,
     seeds: Tensor,
     pitch_tensor: Tensor,
-    phase: Option<Tensor>,
+    /// Pitch with the tone-shift ratio applied: conditions the latent and physical programmes only.
+    conditioning_pitch: Tensor,
+    vibrato: Option<(Tensor, super::resonance::Resonance)>,
     published: usize,
     pub pitch: Vec<f32>,
     pub controls: Vec<super::super::EffectiveNote>,
@@ -37,6 +39,7 @@ impl WaveStream {
         features: super::score::latent::Features,
         seeds: Tensor,
         pitch: Tensor,
+        tone: &[f32],
         ambient: u32,
         cancel: Arc<AtomicBool>,
     ) -> Result<Self> {
@@ -52,19 +55,23 @@ impl WaveStream {
         let width = latent.shape(420)?[2] + latent.shape(430)?[2] + 1;
         let inputs = HashMap::from([(500, vec![1, frames, width])]);
         let physical = Graph::new(
-            Program::new(main, id(PROGRAMS[6]), cancel.clone())?,
+            Program::new(main.clone(), id(PROGRAMS[6]), cancel.clone())?,
             &inputs,
             &[520, 530, 540],
             BLOCK,
             cancel.clone(),
         )?;
         let explicit_phase = super::protocol::Protocol::waveform(&wave_archive)?.explicit_vibrato();
-        let phase = explicit_phase.then(|| super::features::phase(&pitch, ambient));
+        let vibrato = if explicit_phase {
+            Some((super::features::phase(&pitch, ambient), super::resonance::Resonance::read(&main, ambient)?))
+        } else {
+            None
+        };
         let width = physical.shape(520)?[2]
             + physical.shape(530)?[2]
             + physical.shape(540)?[2]
             + 2
-            + if explicit_phase { 65 } else { 0 };
+            + vibrato.as_ref().map_or(0, |(_, resonance)| resonance.width() + 1);
         let inputs = HashMap::from([(900, vec![1, frames, width]), (910, seeds.shape.clone())]);
         let waveform = Graph::new(
             Program::new(wave_archive, id(WAVE_PROGRAM), cancel.clone())?,
@@ -80,8 +87,9 @@ impl WaveStream {
             features,
             seeds,
             pitch: pitch.dense(),
+            conditioning_pitch: tone_shifted(&pitch, tone),
             pitch_tensor: pitch,
-            phase,
+            vibrato,
             published: 0,
             controls: Vec::new(),
         })
@@ -110,8 +118,9 @@ impl WaveStream {
         let latent = &mut self.latent;
         let physical = &mut self.physical;
         let pitch = &self.pitch_tensor;
+        let conditioning_pitch = &self.conditioning_pitch;
         let features = &self.features;
-        let phase = &self.phase;
+        let vibrato = &self.vibrato;
         let seeds = &self.seeds;
         let mut input = |tag, range: Range<usize>| {
             if tag == 910 {
@@ -124,10 +133,10 @@ impl WaveStream {
                 if tag != 500 {
                     return Err("Unknown instrument physical input".into());
                 }
-                let mut input = |tag, range: Range<usize>| features.read(tag, range, pitch);
+                let mut input = |tag, range: Range<usize>| features.read(tag, range, conditioning_pitch);
                 let excitation = latent.read(420, range.clone(), &mut input)?;
                 let conditioning = latent.read(430, range.clone(), &mut input)?;
-                Tensor::concat(&[&excitation, &conditioning, &slice(pitch, range)?], 2)
+                Tensor::concat(&[&excitation, &conditioning, &slice(conditioning_pitch, range)?], 2)
             };
             let excitation = physical.read(520, range.clone(), &mut input)?;
             let timbre = physical.read(540, range.clone(), &mut input)?;
@@ -137,8 +146,8 @@ impl WaveStream {
                 range.clone().map(|v| v as f32).collect(),
             );
             let pitch = slice(pitch, range.clone())?;
-            if let Some(phase) = phase {
-                let resonance = Tensor::new(vec![1, range.len(), 64], vec![0.; range.len() * 64]);
+            if let Some((phase, resonance)) = vibrato {
+                let resonance = resonance.block(range.clone());
                 Tensor::concat(
                     &[
                         &excitation,
@@ -170,4 +179,16 @@ impl WaveStream {
         self.latent.release_consumed();
         Ok(end == total)
     }
+}
+
+/// Exe 91e88 multiplies the pitch column (field 16) of the latent and physical inputs by the
+/// per-frame record ratio clamp(2^(toneShift/1200), 0.7071, 1.4142); the waveform pitch is untouched.
+fn tone_shifted(pitch: &Tensor, tone: &[f32]) -> Tensor {
+    if tone.is_empty() {
+        return pitch.clone();
+    }
+    let frames = pitch.shape[1];
+    Tensor::new(pitch.shape.clone(), (0..frames)
+        .map(|frame| pitch.get(frame) * tone[frame.min(tone.len() - 1)])
+        .collect())
 }

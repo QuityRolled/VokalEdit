@@ -43,7 +43,8 @@ fn pitch_offsets(notes:&[Note],member:u32)->Result<Vec<f64>> {
     }).collect())
 }
 
-pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::Value>,
+/// `tone` holds the per-model-frame tone-shift ratio (empty: no shift).
+pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::Value>,tone:&[f32],
     ambient:u32,players:usize,cancel:Arc<AtomicBool>,
     waveform:Option<&std::path::Path>)->Result<EnsembleStream> {
     if !(1..=128).contains(&players){return Err("Invalid instrument player count".into());}
@@ -75,7 +76,7 @@ pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::V
                 }
             }
         }
-        let stream=render::prepare_member(settings,entry,input,
+        let stream=render::prepare_member(settings,entry,input,tone,
             ambient.wrapping_add((member as u32).wrapping_mul(3)),players,cancel.clone(),&main,auxiliary.as_ref(),wave_archive.clone())?;
         if member==0 {controls=stream.controls.clone();}
         if member_pitch.first().is_some_and(|p:&Vec<f32>|p.len()!=stream.pitch.len()) {

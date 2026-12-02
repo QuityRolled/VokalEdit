@@ -32,6 +32,7 @@ mod program_lifetime;
 mod model_cache;
 mod random;
 mod render;
+mod resonance;
 pub(super) mod score;
 mod tensor;
 mod vocabulary;

@@ -54,7 +54,7 @@ pub fn preview_with_progress(
         object.insert("linked_before".into(),serde_json::Value::Bool(start.is_some_and(|s|ends.contains(&s))));
         object.insert("linked_after".into(),serde_json::Value::Bool(end.is_some_and(|e|onsets.contains(&e))));
     }
-    let mut source = native::prepare(settings,entry,notes,0,1,cancel.clone(),None)?;
+    let mut source = native::prepare(settings,entry,notes,&[],0,1,cancel.clone(),None)?;
     let mut mic_names = entry.microphones.clone();
     mic_names.sort();
     let mic_gains = microphones::Configuration::read(None,&entry.microphones,entry.room.as_deref())?
@@ -146,4 +146,6 @@ pub struct Catalog {
     pub unavailable: Vec<UnavailableRevision>,
 }
 pub mod articulation;
+mod note_dynamics;
+mod parameter_series;
 mod vibrato;

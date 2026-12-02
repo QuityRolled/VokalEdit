@@ -35,6 +35,7 @@ pub(super) fn prepare_member(
     settings: &InstrumentSettings,
     entry: &Entry,
     mut notes: Vec<Note>,
+    tone: &[f32],
     ambient: u32,
     players: usize,
     cancel: Arc<AtomicBool>,
@@ -107,7 +108,7 @@ pub(super) fn prepare_member(
     let features = score::latent::Features::new(notes, recs, latent_encoded, timing, frames, players, protocol.explicit_vibrato());
     let mut stream = WaveStream::new(
         main.clone(), wave_archive,
-        features, waveform_seeds, pitch, ambient, cancel,
+        features, waveform_seeds, pitch, tone, ambient, cancel,
     )?;
     stream.controls = effective_controls;
     Ok(stream)

@@ -159,7 +159,8 @@ pub fn execute(n: &Node, a: &[Tensor]) -> Result<Tensor> {
         0xb00 => if let Some(phase) = a.get(1) {
             super::oscillators::harmonics(x, phase, n.p(0), n.p(1))?
         } else { fourier::harmonics(x, n.p(0), n.p(1))? },
-        0xb02 => super::oscillators::bank(x, &a[1], &a[2], n.p(0), n.p(1), n.p(2) != 0)?,
+        // Ports: amplitude, phase, frequency (waveform resonance fields 69 and 71 feed phase and frequency).
+        0xb02 => super::oscillators::bank(&a[2], x, &a[1], n.p(0), n.p(1), n.p(2) != 0)?,
         0xa00 => {
             if x.shape.len() != 4 || x.shape[3] % 2 != 0 {
                 return fail("Rotary position shape");

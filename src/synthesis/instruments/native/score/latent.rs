@@ -9,6 +9,7 @@ pub(crate) struct Features {
     encoded: Tensor,
     timing: Tensor,
     seeds: Tensor,
+    dynamics: Option<Vec<f32>>,
     frames: usize,
     players: usize,
     explicit_vibrato: bool,
@@ -25,12 +26,14 @@ impl Features {
         explicit_vibrato: bool,
     ) -> Self {
         let seeds = clock_seeds(&notes, frames, 7, 4);
+        let dynamics = dynamics_curve(&notes, frames);
         Self {
             notes,
             records,
             encoded,
             timing,
             seeds,
+            dynamics,
             frames,
             players,
             explicit_vibrato,
@@ -73,6 +76,16 @@ impl Features {
                             super::super::naturalness::timbre(self.players);
                     }
                 }
+                // Field 29: the per-note dynamics curve, averaged over the four frames of each row
+                // (record +0xc in exe 91e88; field 68 carries record +0x10, which is always zero).
+                if let Some(curve) = &self.dynamics {
+                    for (row, index) in range.clone().enumerate() {
+                        let sum: f32 = (index * 4..index * 4 + 4)
+                            .map(|frame| curve[frame.min(curve.len() - 1)])
+                            .sum();
+                        data[row * width + 1] = sum / 4.;
+                    }
+                }
                 Ok(Tensor::new(vec![1, range.len(), width], data))
             }
             400 => {
@@ -107,4 +120,20 @@ impl Features {
             _ => Err("Unknown instrument latent input".into()),
         }
     }
+}
+
+/// Frame values of every note's dynamics curve (later notes overwrite overlapping frames); `None` without curves.
+fn dynamics_curve(notes: &[Note], frames: usize) -> Option<Vec<f32>> {
+    if frames == 0 || notes.iter().all(|note| note.dynamics_curve.is_empty()) {
+        return None;
+    }
+    let mut curve = vec![0.; frames];
+    for note in notes {
+        for (offset, value) in note.dynamics_curve.iter().enumerate() {
+            if let Some(slot) = curve.get_mut(note.start + offset) {
+                *slot = *value;
+            }
+        }
+    }
+    Some(curve)
 }
