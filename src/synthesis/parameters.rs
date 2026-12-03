@@ -1,6 +1,11 @@
 use crate::model::Extra;
 use super::{plan::VoiceInput, voice::{Result, VoiceError}};
 
+#[expect(clippy::approx_constant, reason = "Native tone-shift bounds use four decimal places.")]
+pub(crate) const TONE_RATIO_MIN: f32 = 0.7071;
+#[expect(clippy::approx_constant, reason = "Native tone-shift bounds use four decimal places.")]
+pub(crate) const TONE_RATIO_MAX: f32 = 1.4142;
+
 #[derive(Clone,Copy)]
 pub struct ParameterSpec {
     pub key:&'static str,
@@ -84,7 +89,7 @@ pub fn sample(p:VoiceParameters,curves:Option<&crate::synthesis::score::Prepared
         primary_gain:curve("voicing",1.0).max(0.0)*10.0_f32.powf((f64::from(primary_db)/20.0) as f32),
         secondary_gain:10.0_f32.powf((f64::from(secondary_db)/20.0) as f32),
         gender_ratio:(-gender*0.5).exp(),
-        tone_ratio:2.0_f32.powf(tone/1200.0).clamp(0.707_1,1.414_2),
+        tone_ratio:2.0_f32.powf(tone/1200.0).clamp(TONE_RATIO_MIN, TONE_RATIO_MAX),
     }
 }
 

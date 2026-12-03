@@ -1,4 +1,6 @@
 use super::{Result,ensure,score::Score};
+#[expect(clippy::approx_constant, reason = "R1's pitch producer uses this rounded value.")]
+const VIBRATO_PI: f64 = 3.14159;
 #[derive(Clone,Copy)]
 struct Segment {kind:u8,f:f64,start:f64,end:f64}
 pub(super) struct Pitch {rows:Vec<(f32,f32)>}
@@ -33,7 +35,7 @@ impl Pitch {
   }
   let count=((body_start+cursor)/hop)as usize-first;let mut vibrato=vec![0.;size];let mut start=0.;
   for n in notes{let end=start+n.duration;let begin=start+0.25;if !n.silence&&end-start>0.25{for(i,out)in vibrato.iter_mut().enumerate().take((end/hop)as usize).skip((begin/hop)as usize){let t=i as f64*hop-residual-begin;let remaining=end-begin-t;
-     let envelope=1_f64.min(remaining/0.15).min(t/0.15);let factor=((2.*t*3.14159*5.5).sin()*envelope)*0.025+1.;*out=factor.ln();}}start=end;}
+     let envelope=1_f64.min(remaining/0.15).min(t/0.15);let factor=((2.*t*VIBRATO_PI*5.5).sin()*envelope)*0.025+1.;*out=factor.ln();}}start=end;}
   let mut rows=Vec::new();for i in 0..count{let f=base.get(i).copied().unwrap_or(0.)as f32;let v=vibrato.get(i).copied().unwrap_or(0.)as f32;let frequency=(v as f64).exp()as f32*f;
    ensure(frequency.is_finite(),"R1 pitch producer returned nonfinite frequency")?;if frequency>0.{rows.push((((first+i)as f64*hop-score.origin)as f32,frequency));}}
   ensure(!rows.is_empty(),"R1 pitch has no positive interpolation rows")?;Ok(Self{rows})

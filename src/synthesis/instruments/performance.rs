@@ -1,6 +1,7 @@
 use super::parameter_series::Series;
 use crate::model::{Group, GroupRef, TimeAxis};
 use serde::Serialize;
+use crate::synthesis::parameters::{TONE_RATIO_MIN, TONE_RATIO_MAX};
 
 pub(super) fn model_gain(gain_db: f32) -> f32 {
     if gain_db > -100. { 10f32.powf(gain_db * 0.05) } else { 0. }
@@ -116,7 +117,11 @@ pub(super) fn tone_shift(time: &TimeAxis, group: &Group, reference: &GroupRef, o
         reference.blick_offset);
     let ratios: Vec<f32> = (0..frames).map(|frame| {
         let ratio = 2f32.powf(series.at((origin as f64 + frame as f64 * 240.) / 48000.) / 1200.);
-        if ratio >= 0.7071 { ratio.min(1.4142) } else { 0.7071 }
+        if ratio >= TONE_RATIO_MIN {
+            ratio.min(TONE_RATIO_MAX)
+        } else {
+            TONE_RATIO_MIN
+        }
     }).collect();
     Ok(if ratios.iter().all(|&r| r == 1.) { Vec::new() } else { ratios })
 }

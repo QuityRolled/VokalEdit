@@ -1,5 +1,8 @@
 use super::Automation;
 
+#[expect(clippy::approx_constant, reason = "Preserve the cosine interpolator's existing precision.")]
+const COSINE_PI: f64 = 3.1415926535;
+
 impl Automation {
     pub fn sample(&self, position: i64, default: f32) -> f32 {
         let n = self.points.len();
@@ -15,7 +18,7 @@ impl Automation {
         let t = (i128::from(position)-i128::from(x0)) as f32 / span;
         if self.mode != "cubic" || n <= 2 {
             let t = if self.mode == "cosine" {
-                ((1.0 - (f64::from(t)*3.1415926535).cos()) * 0.5) as f32
+                ((1.0 - (f64::from(t)*COSINE_PI).cos()) * 0.5) as f32
             } else { t };
             return (1.0-t)*y0 + t*y1;
         }

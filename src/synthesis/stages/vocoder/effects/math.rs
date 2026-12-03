@@ -3,10 +3,10 @@ pub(super) fn log(value:f32)->f32 {
     let mantissa=f32::from_bits((bits&0x7f_ffff)|0x3f00_0000);
     let exponent=bits as f32*1.192_092_9e-7_f32-124.225_52_f32;
     let numerator=-1.498_030_3_f32*mantissa+exponent;
-    (numerator+(-1.725_88_f32)/(mantissa+0.352_088_72_f32))*0.693_147_2_f32
+    (numerator+(-1.725_88_f32)/(mantissa+0.352_088_72_f32))*std::f32::consts::LN_2
 }
 pub(super) fn exp(value:f32)->f32 {
-    pow2(value*1.442_695_f32)
+    pow2(value*std::f32::consts::LOG2_E)
 }
 pub(super) fn pow2(power:f32)->f32 {
     let clipped=power.max(-126.0);
