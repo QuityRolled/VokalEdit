@@ -44,7 +44,10 @@ pub fn cycle(app:&mut App,kind:Kind,direction:isize)->bool {
     app.control_presets=state;
     match result {Ok(v)=>v,Err(e)=>{app.error=Some(e);false}}
 }
-pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
+pub fn show(app: &mut App, ui: &mut Ui, kind: Kind) -> bool {
+    show_sized(app, ui, kind, 28.0)
+}
+pub fn show_sized(app: &mut App, ui: &mut Ui, kind: Kind, height: f32) -> bool {
     let target=match Target::read(app,kind){Ok(v)=>v,Err(_)=>return false};
     let mut state=std::mem::take(&mut app.control_presets);let mut applied=false;
     let result=(||->Result<(),String>{
@@ -55,9 +58,9 @@ pub fn show(app:&mut App,ui:&mut Ui,kind:Kind)->bool {
         let text=format!("{}{}",if name.is_empty(){crate::i18n::t("Default")}else{name},if modified{"*"}else{""});
         let mut action=None;
         ui.scope(|ui|{
-            ui.spacing_mut().interact_size.y=28.;ui.visuals_mut().widgets.inactive.bg_fill=BORDER();
+            ui.spacing_mut().interact_size.y=height;ui.visuals_mut().widgets.inactive.bg_fill=BORDER();
             crate::ui::theme::set_widget_corner_radius(ui, 4);
-            crate::ui::theme::dropdown(("control-preset",kind)).width(ui.available_width()).selected_text(text)
+            crate::ui::theme::dropdown(("control-preset",kind)).width(ui.available_width()).wrap_mode(TextWrapMode::Truncate).selected_text(text)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside).show_ui(ui,|ui|{
                 ui.set_min_width(ui.available_width().max(180.));
                 for (id,label) in [(0,"Save"),(1,"Save to New Preset")] {

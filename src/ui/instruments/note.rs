@@ -1,53 +1,15 @@
 use crate::{
     app::App,
     model::RetakeComponent,
-    ui::{retakes, theme::*},
+    ui::retakes,
 };
 use eframe::egui::*;
 
-fn cards(ui: &mut Ui, labels: [(&str, &'static [u8]); 3]) -> Option<usize> {
-    let w = (ui.available_width() - 8.0) / 3.0;
-    let mut click = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for (i, (label, svg)) in labels.into_iter().enumerate() {
-            let (r, response) = ui.allocate_exact_size(vec2(w, w * 56.0 / 68.0), Sense::click());
-            response.widget_info(|| {
-                WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), crate::i18n::t(label))
-            });
-            ui.painter().rect_filled(
-                r,
-                3,
-                if response.hovered() && ui.is_enabled() {
-                    BUTTON_HOVER()
-                } else {
-                    BORDER()
-                },
-            );
-            Image::from_bytes(format!("bytes://rinstx-retake-{label}.svg"), svg)
-                .tint(
-                    crate::ui::theme::accent(ui).gamma_multiply(if ui.is_enabled() {
-                        0.45
-                    } else {
-                        0.16
-                    }),
-                )
-                .fit_to_exact_size(r.size())
-                .paint_at(ui, r);
-            ui.painter().text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                crate::i18n::t(label),
-                FontId::proportional(12.0),
-                if ui.is_enabled() { TEXT() } else { MUTED() },
-            );
-            if response.clicked() {
-                click = Some(i);
-            }
-        }
-    });
-    click
-}
+mod cards;
+mod header;
+mod takes;
+pub(in crate::ui) use header::{HEIGHT as HEADER_HEIGHT, show as show_header};
+use cards::show as cards;
 pub fn show(app: &mut App, ui: &mut Ui) {
     super::section(ui, crate::i18n::t("AI Retakes"), |ui| {
         let enabled = !app.editor.selected.is_empty()
@@ -84,14 +46,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ][i],
             );
         }
-        if let Ok(Some(selection)) = app.editor.retake_selection() {
-            retakes::selector(app, ui, &selection);
-        } else {
-            ui.add_enabled(
-                false,
-                Button::new(crate::i18n::t("Default")).min_size(vec2(ui.available_width(), 28.0)),
-            );
-        }
+        takes::show(app, ui);
     });
     super::section(ui, crate::i18n::t("AI Rewrites"), |ui| {
         let choice = ui
@@ -130,7 +85,5 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     super::section(ui, crate::i18n::t("Vibrato"), |ui| {
         super::controls::vibrato(app, ui);
     });
-    super::section(ui, crate::i18n::t("Articulation"), |ui| {
-        super::articulation::panel(app, ui);
-    });
+    super::articulation::panels(app, ui);
 }

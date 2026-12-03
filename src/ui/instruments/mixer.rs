@@ -1,4 +1,5 @@
 mod header;
+mod layout;
 mod plan;
 mod strip;
 mod strip_header;

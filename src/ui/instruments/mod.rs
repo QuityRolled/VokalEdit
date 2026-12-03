@@ -26,6 +26,7 @@ pub use manager::content as manager_content;
 pub use mixer::dialog as mixer_dialog;
 pub use mixer::show as mixer_panel;
 pub use note::show as note_panel;
+pub(super) use note::{HEADER_HEIGHT as NOTES_HEADER_HEIGHT, show_header as notes_header};
 pub use panel::show as track_panel;
 pub use selector::{popup, waveform_picker};
 pub use settings::show as settings;
@@ -33,7 +34,7 @@ pub use settings::show as settings;
 pub fn label(column: Column) -> &'static str {
     crate::i18n::t(match column {
         Column::Voice => "Track",
-        Column::Note => "Note",
+        Column::Note => "Notes",
         Column::Dictionary => "Mic Mixer",
         Column::Effects => "Effects",
         Column::Render => "Render",

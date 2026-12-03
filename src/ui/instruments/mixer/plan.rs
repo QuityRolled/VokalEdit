@@ -50,24 +50,51 @@ pub(super) fn show(
             });
     });
     let fit = scale / 0.75;
-    let to_screen = |p: Vec2| rect.min + p * fit;
-    let center = to_screen(vec2(190.5, 74.));
-    let radius = 38. * scale;
-    let mut pin = vec![center + vec2(0., radius + 10. * scale)];
+    let plan = super::layout::Plan::new(
+        entry,
+        pack.and_then(|pack| pack.room(&config.room.name)),
+        rect.size() / fit,
+    );
+    let to_screen = |point: Pos2| rect.min + point.to_vec2() * fit;
+    let mut groups = std::collections::BTreeMap::<&str, Vec<Pos2>>::new();
+    for mic in &plan.microphones {
+        let (group, _) = split(mic.channels[0]);
+        if group != "Close" {
+            groups.entry(group).or_default().push(to_screen(mic.point));
+        }
+    }
+    // 113e550 connects the outer microphones, then joins interior mics to its midpoint.
+    for points in groups.values_mut() {
+        points.sort_by(|left, right| left.x.total_cmp(&right.x));
+        if points.len() < 2 {
+            continue;
+        }
+        let left = points[0];
+        let right = points[points.len() - 1];
+        let stroke = Stroke::new(scale, MUTED().gamma_multiply(0.5));
+        ui.painter().line_segment([left, right], stroke);
+        let midpoint = left + (right - left) * 0.5;
+        for &point in &points[1..points.len() - 1] {
+            ui.painter().line_segment([midpoint, point], stroke);
+        }
+    }
+    let center = to_screen(plan.pin) - vec2(0.0, 3.75 * fit);
+    let radius = 38.0 * scale;
+    let mut pin = vec![center + vec2(0.0, radius + 10.0 * scale)];
     pin.extend((0..=72).map(|i| {
         let angle =
-            std::f32::consts::FRAC_PI_2 + 0.18 + (std::f32::consts::TAU - 0.36) * i as f32 / 72.;
+            std::f32::consts::FRAC_PI_2 + 0.18 + (std::f32::consts::TAU - 0.36) * i as f32 / 72.0;
         center + vec2(angle.cos(), angle.sin()) * radius
     }));
     ui.painter()
-        .add(Shape::closed_line(pin, Stroke::new(3. * scale, color)));
+        .add(Shape::closed_line(pin, Stroke::new(3.0 * scale, color)));
     let abbreviation = if entry.name == "Orchestral Flute 1" {
         "Fl".to_owned()
     } else {
         entry
             .name
             .split_whitespace()
-            .filter_map(|w| w.chars().next())
+            .filter_map(|word| word.chars().next())
             .take(2)
             .collect::<String>()
     };
@@ -75,101 +102,42 @@ pub(super) fn show(
         center,
         Align2::CENTER_CENTER,
         abbreviation,
-        FontId::proportional(12. * font_scale),
+        FontId::proportional(12.0 * font_scale),
         color,
     );
     let active = config.mix(&entry.microphones);
-    let mut groups = std::collections::BTreeMap::<String, Vec<Pos2>>::new();
-    for name in &entry.microphones {
-        let (group, side) = split(name);
-        let Some((offset, angle)) = position(group, side) else {
-            continue;
-        };
-        let point = to_screen(offset);
-        groups.entry(group.into()).or_default().push(point);
-        let tint = if active.iter().any(|v| v.name == *name) {
+    for mic in &plan.microphones {
+        let tint = if active
+            .iter()
+            .any(|value| mic.channels.contains(&value.name.as_str()))
+        {
             color
         } else {
             MUTED().gamma_multiply(0.4)
         };
         microphone(
             ui,
-            point,
-            angle,
-            matches!(group, "Wide" | "Ambi"),
+            mic.channels[0],
+            to_screen(mic.point),
+            mic.angle,
             tint,
-            font_scale,
-        );
-    }
-    for points in groups.values() {
-        if points.len() > 1 {
-            let left = points.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
-            let right = points.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
-            let y = points.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
-            ui.painter().line_segment(
-                [pos2(left + 14. * scale, y), pos2(right - 14. * scale, y)],
-                Stroke::new(scale, MUTED().gamma_multiply(0.5)),
-            );
-            for point in points.iter().filter(|p| p.y < y - 24. * scale) {
-                ui.painter().line_segment(
-                    [*point + vec2(0., 24. * scale), pos2(point.x, y)],
-                    Stroke::new(scale, MUTED().gamma_multiply(0.5)),
-                );
-            }
-        }
-    }
-    let count = entry.close_microphones.len();
-    for (index, (name, mic)) in entry.close_microphones.iter().enumerate() {
-        let point = to_screen(vec2(
-            190.5 + (index as f32 - (count.saturating_sub(1)) as f32 / 2.) * 18.,
-            137.5,
-        ));
-        microphone(
-            ui,
-            point,
-            0.,
-            mic.kind == "condenser",
-            if active.iter().any(|v| v.name == *name) {
-                color
-            } else {
-                MUTED().gamma_multiply(0.4)
-            },
-            font_scale,
+            fit,
         );
     }
 }
 
-fn position(group: &str, side: &str) -> Option<(Vec2, f32)> {
-    Some(match (group, side) {
-        ("Decca", "L") => (vec2(138.5, 312.5), 0.25),
-        ("Decca", "C") => (vec2(190.5, 273.5), 0.),
-        ("Decca", "R") => (vec2(242.5, 312.5), -0.25),
-        ("Wide", "L") => (vec2(86., 355.), 0.4),
-        ("Wide", "R") => (vec2(295., 355.), -0.4),
-        ("Ambi", "L") => (vec2(175., 366.), 0.05),
-        ("Ambi", "R") => (vec2(206., 366.), -0.05),
-        _ => return None,
-    })
-}
-
-fn microphone(ui: &Ui, point: Pos2, angle: f32, large: bool, color: Color32, scale: f32) {
-    let (image, size) = if large {
-        (
-            Image::new(include_image!(
-                "../../../../assets/icons/rinstx/microphone-condenser.svg"
-            )),
-            vec2(12., 29.),
-        )
+fn microphone(ui: &Ui, name: &str, point: Pos2, angle: f32, color: Color32, scale: f32) {
+    let image = if split(name).0 == "Decca" {
+        Image::new(include_image!(
+            "../../../../assets/icons/rinstx/microphone-pencil.svg"
+        ))
     } else {
-        (
-            Image::new(include_image!(
-                "../../../../assets/icons/rinstx/microphone-pencil.svg"
-            )),
-            vec2(8., 32.),
-        )
+        Image::new(include_image!(
+            "../../../../assets/icons/rinstx/microphone-condenser.svg"
+        ))
     };
-    image
-        .tint(color)
-        .rotate(angle, vec2(0.5, 0.5))
-        .paint_at(ui, Rect::from_center_size(point, size * scale));
+    image.tint(color).rotate(angle, vec2(0.5, 0.5)).paint_at(
+        ui,
+        Rect::from_center_size(point, super::layout::microphone_size(name) * scale),
+    );
 }

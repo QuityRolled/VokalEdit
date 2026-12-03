@@ -3,8 +3,11 @@ use eframe::egui::*;
 use std::collections::{BTreeMap, HashSet};
 
 mod dock;
+mod grid;
+mod panel;
 mod rules;
 pub use dock::toolbar;
+pub(super) use panel::show as panels;
 use rules::{GROUPS, Group, TOGGLES};
 
 fn label(name: &'static str) -> &'static str {
@@ -177,35 +180,6 @@ fn interval(app: &mut App, ui: &mut Ui) {
             write(n, values);
         });
     }
-}
-
-pub(super) fn panel(app: &mut App, ui: &mut Ui) {
-    let supported = supported(app);
-    for group in visible_groups(app) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(super::native_label(group.label)).color(MUTED()));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { technique(app, ui, group, 120.0); });
-        });
-    }
-    for (name, icon, description) in TOGGLES.into_iter().filter(|(name, ..)| shown(&supported, name)) {
-        let is_enabled = enabled(app, name);
-        let is_chosen = chosen(app, name);
-        let response = ui.add_enabled_ui(is_enabled, |ui| {
-            let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
-            if response.hovered() || is_chosen { ui.painter().rect_filled(rect, 3, BUTTON()); }
-            let color = crate::ui::track_color::TrackColors::new(app.editor.current_track()).accent
-                .gamma_multiply(if is_enabled {1.0} else {0.35});
-            icon.paint(ui, Rect::from_center_size(rect.left_center()+vec2(16.0,0.0),vec2(24.0,24.0)),color);
-            ui.painter().text(rect.min+vec2(45.0,8.0),Align2::LEFT_TOP,
-                label(name),FontId::proportional(13.0),
-                if is_enabled {TEXT()} else {MUTED()});
-            ui.painter().text(rect.min+vec2(45.0,29.0),Align2::LEFT_TOP,
-                crate::i18n::t(description),FontId::proportional(12.0),MUTED());
-            response
-        }).inner;
-        if response.clicked() { toggle(app, name); }
-    }
-    if trill_supported(app) { interval(app, ui); }
 }
 
 pub fn note_symbols(app:&App, reference:u64, ui: &Ui, note: &Note, rect: Rect, clip: Rect, start_x: f32, color: Color32) {

@@ -16,24 +16,37 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
     let instrument=app.editor.current_track().is_instrument();
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 4, PANEL());
-    let header = Rect::from_min_size(rect.min, vec2(rect.width(), 42.0));
-    let mut header_ui = child(
-        ui,
-        header.shrink2(vec2(14.0, 2.0)),
-        ("panel-header", column),
-    );
-    header_ui.spacing_mut().interact_size.y = header.height() - 4.0;
-    header_ui.horizontal(|ui| {
-        let (icon, _) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
-        (if instrument{super::instruments::icon(column)}else{column.icon()}).paint(
+    let instrument_notes = instrument && column == Column::Note;
+    let header_height = if instrument_notes {
+        super::instruments::NOTES_HEADER_HEIGHT
+    } else {
+        42.0
+    };
+    let header = Rect::from_min_size(rect.min, vec2(rect.width(), header_height));
+    if instrument_notes {
+        let mut notes_header = child(ui, header, "instrument-notes-header");
+        super::instruments::notes_header(app, &mut notes_header);
+    } else {
+        let mut header_ui = child(
             ui,
-            Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
-            MUTED(),
+            header.shrink2(vec2(14.0, 2.0)),
+            ("panel-header", column),
         );
-        super::section_title(ui, if instrument{super::instruments::label(column)}else{column.label()}, DragPayload::Column(column));
-    });
-    ui.interact(header,Id::new(("panel-header-drag",column)),Sense::drag())
-        .dnd_set_drag_payload(DragPayload::Column(column));
+        header_ui.spacing_mut().interact_size.y = header.height() - 4.0;
+        header_ui.horizontal(|ui| {
+            let (icon, _) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
+            (if instrument{super::instruments::icon(column)}else{column.icon()}).paint(
+                ui,
+                Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
+                MUTED(),
+            );
+            super::section_title(ui, if instrument{super::instruments::label(column)}else{column.label()}, DragPayload::Column(column));
+        });
+    }
+    if !instrument_notes {
+        ui.interact(header,Id::new(("panel-header-drag",column)),Sense::drag())
+            .dnd_set_drag_payload(DragPayload::Column(column));
+    }
     ui.painter()
         .hline(header.x_range(), header.bottom(), Stroke::new(1.0, EDGE()));
     let mut content = child(

@@ -1,5 +1,9 @@
 {
   "keys": {
+    "Next Note": "Next Note",
+    "Previous Note": "Previous Note",
+    "Articulation Layout": "Articulation Layout",
+    "Technique": "Technique",
     "使用共享时长 DNNI": "Using shared duration DNNI",
     "使用备用时长模型": "Using fallback duration model",
     " · 不可用": " · unavailable",
@@ -19761,6 +19765,10 @@
       "{} new tracks will be created.": "將建立 {} 條新音軌。"
     },
     "en-us": {
+      "Next Note": "Next Note",
+      "Previous Note": "Previous Note",
+      "Articulation Layout": "Articulation Layout",
+      "Technique": "Technique",
       " · overlapping notes split into {} parts": " · overlapping notes split into {0} parts",
       " · unavailable": " · unavailable",
       "(default)": "(default)",
@@ -21068,7 +21076,7 @@
       "Attack": "Attack",
       "Automatic": "Automatic",
       "Auxiliary Model": "Auxiliary Model",
-      "BOTH": "All",
+      "BOTH": "BOTH",
       "Ballad": "Ballad",
       "Browse...": "Browse...",
       "Close": "Close",
@@ -21117,7 +21125,7 @@
       "Open or Import Project": "Open or Import Project",
       "Override auxiliary key": "Override auxiliary key",
       "Override this version's auxiliary key": "Override this version's auxiliary key",
-      "PITCH": "Pitch",
+      "PITCH": "PITCH",
       "Performance Direction": "Performance Direction",
       "Player": "Player",
       "Players": "Players",
@@ -21140,7 +21148,7 @@
       "Short, detached": "Short, detached",
       "Smooth, connected": "Smooth, connected",
       "Strong attack": "Strong attack",
-      "TIMBRE": "Timbre",
+      "TIMBRE": "TIMBRE",
       "Thresh.": "Thresh.",
       "Track": "Track",
       "Use on Current Track": "Use on Current Track",
