@@ -262,7 +262,11 @@ impl Runtime {
         self.voices.values().any(|v| v.audio.is_some()) || !self.recordings.layers.is_empty()
     }
     pub fn is_synthesizing(&self) -> bool {
-        self.effects.busy() || self.instruments.busy() || self.voices.values().any(|voice|voice.ready && (voice.waiting || voice.stats.running>0 || voice.stats.queued>0))
+        self.effects.busy()
+            || self.instruments.busy()
+            || self.voices.values().any(|voice| {
+                voice.ready && (voice.stats.running > 0 || voice.stats.queued > 0)
+            })
     }
     pub fn visuals(&self, owner: OwnerId) -> impl Iterator<Item = &VisualTimeline> {
         self.visuals.range(owner.reference()..=owner.reference().section(u64::MAX)).map(|(_, visuals)| visuals)

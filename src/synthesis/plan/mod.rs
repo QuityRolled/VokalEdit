@@ -143,7 +143,7 @@ impl Planner {
                     OwnerOutputControls {
                         track_id: track.id,
                         reference_muted: reference.mute,
-                        mixer: track.mixer.clone(),
+                        mixer: crate::synthesis::mixing_options::voice_mixer(&track.mixer),
                         rocoflex: self.rocoflex_available && track.rocoflex.as_ref().is_some_and(|rfx| rfx.enabled),
                     },
                 );

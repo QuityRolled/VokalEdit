@@ -243,9 +243,7 @@ impl Runtime {
                 .filter(|(id, _)| requests.contains_key(id))
                 .map(|(&id, c)| (id, c.clone()))
                 .collect();
-            let unchanged = voice.solo == self.solo_tracks
-                && voice.plan.output_controls == output_controls
-                && voice.plan.requests.len() == requests.len()
+            let requests_unchanged = voice.plan.requests.len() == requests.len()
                 && requests.iter().all(|(id, r)| {
                     voice
                         .plan
@@ -253,6 +251,9 @@ impl Runtime {
                         .get(id)
                         .is_some_and(|old| old.epoch == r.epoch)
                 });
+            let unchanged = requests_unchanged
+                && voice.solo == self.solo_tracks
+                && voice.plan.output_controls == output_controls;
             if unchanged {
                 continue;
             }
@@ -277,12 +278,16 @@ impl Runtime {
             };
             voice.revision = self.request_serial;
             voice.solo = self.solo_tracks.clone();
-            voice.live = None;
-            voice.audio = None;
-            voice.owners.clear();
-            voice.failures.clear();
-            voice.stats = Default::default();
-            voice.progress = None;
+            // Output changes still need a worker acknowledgement for export, but
+            // the existing render and its progress remain valid until it arrives.
+            if !requests_unchanged {
+                voice.live = None;
+                voice.audio = None;
+                voice.owners.clear();
+                voice.failures.clear();
+                voice.stats = Default::default();
+                voice.progress = None;
+            }
             if voice.ready {
                 voice.error = None;
             }

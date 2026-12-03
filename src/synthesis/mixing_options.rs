@@ -21,8 +21,8 @@ pub(super) fn validate_mixer(mixer: &Extra) -> Result<(), String> {
             "gainDecibel" | "pan" => value.as_f64().is_some_and(f64::is_finite),
             "mute" | "solo" | "display" => value.is_boolean(),
             "fxPresetName" => value.is_string(),
-            "micPresetName" => value.as_str()==Some(""),
-            "micParams" => value==&serde_json::json!({"instrumentMics":{"mics":[],"mute":false,"solo":false,"link":false},"room":{"name":"","micArrays":[]}}),
+            // Microphone settings belong to the inactive instrument source on voice tracks.
+            "micPresetName" | "micParams" => true,
             "fxParams" => {
                 super::effects::Configuration::read(value)?;
                 true
@@ -36,6 +36,14 @@ pub(super) fn validate_mixer(mixer: &Extra) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub(super) fn voice_mixer(mixer: &Extra) -> Extra {
+    mixer.iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "micParams" | "micPresetName"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
 pub(super) fn validate_track_mixer(track: &Track) -> Result<(), String> {
     if track.is_instrument() {
         validate_instrument_mixer(&track.mixer)
