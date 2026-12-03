@@ -1,14 +1,117 @@
-use super::{Event, state::equivalent_owners};
+use super::{
+    Event,
+    state::{WorkState, equivalent_owners},
+};
 use crate::synthesis::{
     audio::RenderedAudio,
+    disk_cache::{self, vocal::VocalCacheHit},
     engine::progressive::PreparedRender,
     plan::{OwnerId, OwnerInput, RenderPlan},
-    rendered::{PitchTrack, RenderVisuals, VisualPatch, Waveform},
+    render_cache::{Completion, RenderJob},
+    rendered::{PhonemeSnapshot, PitchTrack, RenderVisuals, RenderedClip, VisualPatch, Waveform},
     runtime::events::Events,
     score::SAMPLE_RATE,
     voice::Result,
 };
 use std::{ops::Range, sync::Arc};
+
+pub(super) enum DiskLookup {
+    /// Full audio + visuals restored from disk; job already completed and published.
+    FullHit,
+    /// Needs synthesis (either cache miss or pitch/phonemes pre-populated from disk).
+    Continue(Option<u64>),
+}
+
+/// Checks disk cache for `job`. On full hit publishes completion immediately; on Pitch-only hit
+/// publishes phonemes + pitch visuals upfront before synthesis proceeds.
+pub(super) fn try_load_disk_cache(
+    state: &mut WorkState<'_, '_>,
+    events: &Events,
+    job: &RenderJob,
+    voice_tag: &str,
+) -> DiskLookup {
+    let key = disk_cache::vocal::cache_key(voice_tag, &job.request.input);
+    let Some(cache_key) = key else {
+        return DiskLookup::Continue(None);
+    };
+    match disk_cache::vocal::load(cache_key, &job.request.input.notes) {
+        Some(VocalCacheHit::Full(clip)) => {
+            let mirrors = equivalent_owners(&state.plan, job.request.owner);
+            let phones = clip.visuals.phonemes.clone();
+            match state.cache.finish(job, Ok(clip)) {
+                Completion::Published => {
+                    for mirror in mirrors {
+                        let _ = events.send(Event::Phonemes {
+                            revision: state.revision,
+                            owner: mirror,
+                            snapshot: PhonemeSnapshot {
+                                input: Arc::clone(&job.request.input),
+                                phones: phones.clone(),
+                            },
+                        });
+                    }
+                    state.rebuild_source = true;
+                }
+                Completion::Failed(error) => {
+                    state.rebuild_source = true;
+                    let _ = events.send(Event::Error {
+                        revision: Some(state.revision),
+                        error: format!("Note group synthesis failed: {error}"),
+                    });
+                }
+                Completion::Discarded => {}
+            }
+            DiskLookup::FullHit
+        }
+        Some(VocalCacheHit::Pitch {
+            pitch,
+            phonemes,
+            waveform,
+        }) => {
+            let mirrors = equivalent_owners(&state.plan, job.request.owner);
+            let range = job.request.input.publication_range();
+            let visuals = Arc::new(RenderVisuals {
+                pitch,
+                waveform,
+                phonemes: phonemes.clone(),
+            });
+            let mut patches = Vec::with_capacity(mirrors.len());
+            for mirror in mirrors {
+                let _ = events.send(Event::Phonemes {
+                    revision: state.revision,
+                    owner: mirror,
+                    snapshot: PhonemeSnapshot {
+                        input: Arc::clone(&job.request.input),
+                        phones: phonemes.clone(),
+                    },
+                });
+                patches.push((
+                    mirror,
+                    VisualPatch {
+                        input: Arc::clone(&job.request.input),
+                        range: range.clone(),
+                        data: Some(Arc::clone(&visuals)),
+                        highlight: false,
+                    },
+                ));
+            }
+            if !patches.is_empty() {
+                let _ = events.send(Event::VisualPatches {
+                    revision: state.revision,
+                    patches,
+                });
+            }
+            DiskLookup::Continue(Some(cache_key))
+        }
+        None => DiskLookup::Continue(Some(cache_key)),
+    }
+}
+
+pub(super) fn persist_disk_cache(key: Option<u64>, input: &OwnerInput, clip: &RenderedClip) {
+    if let Some(cache_key) = key {
+        disk_cache::vocal::enqueue_write(cache_key, input, clip);
+    }
+}
 
 pub(super) struct SessionVisuals {
     input: Arc<OwnerInput>,

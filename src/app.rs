@@ -101,6 +101,7 @@ pub struct App {
     pub fill_lyrics: Option<ui::fill_lyrics::FillLyrics>,
     pub modify_dialog: Option<ui::modify_dialogs::ModifyDialog>,
     pub pending: Option<FileAction>,
+    pub confirm_clear_cache: bool,
     pub allow_close: bool,
     pub status: String,
     context: Context,
@@ -282,6 +283,7 @@ impl App {
             fill_lyrics: None,
             modify_dialog: None,
             pending: None,
+            confirm_clear_cache: false,
             allow_close: false,
             status: String::new(),
             context: cc.egui_ctx.clone(),
@@ -294,6 +296,7 @@ impl App {
             window_title: String::new(),
         };
         app.restore_transport_choices();
+        app.sync_rendering_preferences(true);
         app.synthesis.set_metronome(app.preferences.metronome);
         app.synthesis.configure_output(&app.preferences.audio);
         if let Err(error) = app.synthesis.set_midi_input(&app.preferences.midi_input) {
@@ -460,6 +463,16 @@ impl App {
             else {self.editor.set_lyric(lyric.id, lyric.text);}
         }
     }
+    pub fn sync_rendering_preferences(&mut self, prune_now: bool) {
+        self.synthesis.configure_rendering(
+            self.preferences.render_threads,
+            self.preferences.render_cache_level,
+            self.preferences.render_cache_max_gb,
+            self.preferences.render_cache_location.clone(),
+            prune_now,
+        );
+    }
+
     fn persist_layout(&mut self) {
         self.last_persist = Instant::now();
         let Some(settings_path) = self.settings_path.as_ref() else {
@@ -501,6 +514,33 @@ impl App {
                 Some(ui::prompt::Choice::Discard)=>{self.pending=None;self.perform_file(action,ctx);}
                 Some(ui::prompt::Choice::Cancel)=>{self.pending=None;}
                 _=>{}
+            }
+        }
+        if self.confirm_clear_cache {
+            match ui::prompt::confirm(
+                ctx,
+                "clear-render-cache",
+                crate::i18n::t("Clear Render Cache"),
+                crate::i18n::t(
+                    "Are you sure you want to clear all cached data? This will free up disk space but projects will need to be re-processed when opened.",
+                ),
+                crate::i18n::t("Cancel"),
+                crate::i18n::t("Clear Render Cache"),
+                true,
+            ) {
+                Some(true) => {
+                    self.confirm_clear_cache = false;
+                    ctx.data_mut(|data| {
+                        data.remove::<(u64, std::time::Instant)>(Id::new("settings-render-cache-size"));
+                    });
+                    if let Err(error) = self.synthesis.clear_render_cache() {
+                        self.error = Some(error);
+                    }
+                }
+                Some(false) => {
+                    self.confirm_clear_cache = false;
+                }
+                None => {}
             }
         }
         if let Some(error) = self.error.clone() {
@@ -653,9 +693,11 @@ impl eframe::App for App {
             self.stop_midi_recording(true);
         }
         self.synthesis.sync_mixer(&self.editor.project);
-        if !self.editor.is_editing() {
-            self.synthesis
-                .sync_project(&self.editor.project, self.editor.revision);
+        if let Some(revision) = self.editor.sync_revision(
+            self.preferences.live_preview_max_notes,
+            self.preferences.live_preview_max_quarters,
+        ) {
+            self.synthesis.sync_project(&self.editor.project, revision);
         }
         if self.editor.transport.playing {
             self.editor.transport.constrain_to_loop();

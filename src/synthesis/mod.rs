@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod disk_cache;
 pub(crate) mod dnni_kind;
 pub(crate) mod duration_models;
 pub(crate) mod japanese_kanji;

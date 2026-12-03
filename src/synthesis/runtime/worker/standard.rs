@@ -1,9 +1,10 @@
 use std::{sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::{Receiver,RecvTimeoutError}},time::{Instant,Duration}};
-use super::{Command,Event,state::WorkState};
-use crate::synthesis::{voice::VoiceInventory,runtime::{VoiceState,events::Events,control::Control},render_cache::Completion,rendered::PhonemeSnapshot,execution,engine::standard::StandardRenderer};
+use super::{Command,Event,state::WorkState,visuals::{self,DiskLookup}};
+use crate::synthesis::{disk_cache,voice::VoiceInventory,runtime::{VoiceState,events::Events,control::Control},render_cache::Completion,rendered::PhonemeSnapshot,execution,engine::standard::StandardRenderer};
 
 pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Events,alive:Arc<AtomicBool>,control:Arc<Control>,started:Instant) {
     let descriptor=inventory.standard.as_ref().expect("STD inventory").clone();
+    let voice_tag = format!("std:{}:{}:{}:{}", descriptor.database_id, descriptor.configuration.name, descriptor.configuration.version, inventory.source_identity);
     if !alive.load(Ordering::Acquire) { return; }
     let mut renderer=match StandardRenderer::from_voice(descriptor) {Ok(renderer)=>renderer,Err(error)=>{let _=events.send(Event::Voice {state:VoiceState::Failed(error.to_string()),elapsed:started.elapsed()});return;}};
     if !alive.load(Ordering::Acquire) { return; }
@@ -18,6 +19,13 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
         };
         let Some(job)=state.cache.take_owner(owner)else{continue;};
         let _active=control.register(&job,state.reset_generation);
+        let disk_key = match visuals::try_load_disk_cache(&mut state, &events, &job, &voice_tag) {
+            DiskLookup::FullHit => {
+                state.publish(&events);
+                continue;
+            }
+            DiskLookup::Continue(key) => key.or_else(|| disk_cache::vocal::cache_key(&voice_tag, &job.request.input)),
+        };
         let _=events.send(Event::Progress {revision:state.revision,owner,stage:crate::i18n::t("Synthesizing voice").into()});
         let zero = job.request.input.experiments.settings.zero_gru_weights;
         let rendered=execution::render_scope(job.cancellation(),zero,||{
@@ -54,6 +62,9 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
         });
         state.drain(&commands);
         if !job.is_cancelled() {
+            if let Ok(clip) = &rendered {
+                visuals::persist_disk_cache(disk_key, &job.request.input, clip);
+            }
             let phones=rendered.as_ref().ok().map(|clip|clip.visuals.phonemes.clone());
             match state.cache.finish(&job,rendered.map_err(|error|error.to_string())) {
                 Completion::Published=>{if let Some(phones)=phones {

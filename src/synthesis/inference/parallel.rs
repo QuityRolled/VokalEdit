@@ -1,22 +1,56 @@
 use rayon::{ThreadPool, ThreadPoolBuilder};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex};
 
-const MAX_THREADS: usize = 8;
+const DEFAULT_AUTO_MAX_THREADS: usize = 8;
 
-static POOL: OnceLock<Result<ThreadPool, String>> = OnceLock::new();
+static POOL: Mutex<Option<(usize, Arc<ThreadPool>)>> = Mutex::new(None);
 
-pub(super) fn pool() -> Result<&'static ThreadPool, String> {
-    POOL.get_or_init(|| {
-        let threads = std::thread::available_parallelism()
-            .map_err(|error| format!("Cannot determine synthesis concurrency: {error}"))?
-            .get()
-            .min(MAX_THREADS);
+pub(super) fn target_thread_count() -> Result<usize, String> {
+    let configured = crate::synthesis::disk_cache::render_threads();
+    if configured > 0 {
+        return Ok(configured.clamp(1, crate::synthesis::disk_cache::MAX_RENDER_THREADS));
+    }
+    Ok(std::thread::available_parallelism()
+        .map_err(|error| format!("Cannot determine synthesis concurrency: {error}"))?
+        .get()
+        .min(DEFAULT_AUTO_MAX_THREADS))
+}
+
+pub(super) fn pool() -> Result<Arc<ThreadPool>, String> {
+    let desired = target_thread_count()?;
+    let mut guard = POOL
+        .lock()
+        .map_err(|_| "Synthesis thread pool lock poisoned".to_string())?;
+    if let Some((threads, existing)) = guard.as_ref()
+        && *threads == desired
+    {
+        return Ok(Arc::clone(existing));
+    }
+    let created = Arc::new(
         ThreadPoolBuilder::new()
-            .num_threads(threads)
+            .num_threads(desired)
             .thread_name(|index| format!("synthesis-compute-{index}"))
             .build()
-            .map_err(|error| format!("Cannot prepare synthesis compute pool: {error}"))
-    })
-    .as_ref()
-    .map_err(Clone::clone)
+            .map_err(|error| format!("Cannot prepare synthesis compute pool: {error}"))?,
+    );
+    *guard = Some((desired, Arc::clone(&created)));
+    Ok(created)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pool_reconfigures_thread_count_dynamically() {
+        crate::synthesis::disk_cache::configure(2, crate::synthesis::disk_cache::RenderCacheLevel::All, 4, None);
+        let p2 = pool().unwrap();
+        assert_eq!(p2.current_num_threads(), 2);
+
+        crate::synthesis::disk_cache::configure(1, crate::synthesis::disk_cache::RenderCacheLevel::All, 4, None);
+        let p1 = pool().unwrap();
+        assert_eq!(p1.current_num_threads(), 1);
+
+        crate::synthesis::disk_cache::configure(0, crate::synthesis::disk_cache::RenderCacheLevel::All, 4, None);
+    }
 }

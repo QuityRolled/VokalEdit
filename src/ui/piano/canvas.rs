@@ -122,6 +122,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.editor.project.time,
         app.view.step(),
     );
+    crate::ui::render_progress::paint_ruler(app, ui, ruler, &app.view.piano);
     let mut groups = scene::snapshot(app, ui.ctx());
     let scene_key = (app.editor.revision, app.editor.track, app.editor.reference);
     if !app.editor.current_track().is_instrumental()

@@ -21,6 +21,9 @@ impl History {
     pub fn is_editing(&self) -> bool {
         self.pending.is_some()
     }
+    pub(super) fn pending_project(&self) -> Option<&Project> {
+        self.pending.as_ref().map(|entry| &entry.project)
+    }
     pub fn begin(&mut self, project: &Project, selection: SelectionState, label: &str) {
         if self.pending.is_none() {
             self.pending = Some(Entry {

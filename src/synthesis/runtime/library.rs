@@ -279,6 +279,27 @@ impl Runtime {
         settings.audio_converter = path;
         self.library.update(settings);
     }
+    pub fn configure_rendering(
+        &mut self,
+        threads: usize,
+        level: crate::synthesis::disk_cache::RenderCacheLevel,
+        max_gb: usize,
+        location: Option<PathBuf>,
+        prune_now: bool,
+    ) {
+        crate::synthesis::disk_cache::configure(threads, level, max_gb, location);
+        if prune_now {
+            let _ = std::thread::Builder::new()
+                .name("render-cache-janitor".into())
+                .spawn(crate::synthesis::disk_cache::janitor_prune);
+        }
+    }
+    pub fn clear_render_cache(&self) -> Result<(), String> {
+        crate::synthesis::disk_cache::clear_all()
+    }
+    pub fn render_cache_size_bytes(&self) -> u64 {
+        crate::synthesis::disk_cache::cache_size_bytes()
+    }
     pub fn set_phoneme_data(&mut self,version:crate::synthesis::settings::PhonemeVersion,path:Option<PathBuf>) {
         let mut settings=self.library.settings.clone();settings.phoneme_data.set(version,path);
         if settings!=self.library.settings && self.library.update(settings){self.rescan_voices();}

@@ -173,6 +173,14 @@ pub fn show(app: &mut App, ctx: &Context) {
     ctx.data_mut(|data| data.insert_temp(id, page));
     if app.preferences != before {
         app.preferences.apply(ctx);
+        let limit_or_location_changed = app.preferences.render_cache_max_gb != before.render_cache_max_gb
+            || app.preferences.render_cache_location != before.render_cache_location;
+        if limit_or_location_changed
+            || app.preferences.render_threads != before.render_threads
+            || app.preferences.render_cache_level != before.render_cache_level
+        {
+            app.sync_rendering_preferences(limit_or_location_changed);
+        }
     }
     if close || (modal.is_top_modal && !modal.any_popup_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
         app.settings = false;

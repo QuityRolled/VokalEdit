@@ -5,6 +5,7 @@ mod groups;
 mod group_tools;
 mod tracks;
 mod track_type;
+pub mod live_preview;
 pub mod note_movement;
 mod history;
 mod instrumental;
@@ -78,6 +79,7 @@ pub struct Editor {
     pub transport: Transport,
     history: History,
     performance_edit: Option<performance::PerformanceEdit>,
+    live_preview: live_preview::LivePreviewTracker,
 }
 impl Editor {
     pub fn new(project: Project) -> Self {
@@ -103,6 +105,7 @@ impl Editor {
             transport: Transport::default(),
             history: History::default(),
             performance_edit: None,
+            live_preview: live_preview::LivePreviewTracker::default(),
         }
     }
     pub fn current_track(&self) -> &Track {
@@ -168,6 +171,22 @@ impl Editor {
     }
     pub fn is_editing(&self) -> bool {
         self.history.is_editing()
+    }
+    /// Returns the revision to feed synthesis: `self.revision` when idle, or a live preview
+    /// synthetic revision during an edit gesture when changes stay within `max_notes` / `max_quarters`.
+    pub fn sync_revision(&mut self, max_notes: usize, max_quarters: usize) -> Option<u64> {
+        if !self.is_editing() {
+            self.live_preview.reset();
+            return Some(self.revision);
+        }
+        let baseline = self.history.pending_project()?;
+        if *baseline == self.project {
+            return None;
+        }
+        let impact = live_preview::evaluate_edit_impact(baseline, &self.project);
+        impact
+            .within_limits(max_notes, max_quarters)
+            .then(|| self.live_preview.revision_for(&self.project))
     }
     pub fn finish(&mut self) {
         self.performance_edit = None;

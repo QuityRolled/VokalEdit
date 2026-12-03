@@ -8,7 +8,7 @@ pub(super) fn row(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn row_with_hint(
+pub(super) fn row_with_hint(
     ui: &mut Ui,
     label: &str,
     hint: Option<&str>,
@@ -82,6 +82,11 @@ pub(super) fn section(ui: &mut Ui, title: &str) {
             .hline(rect.x_range(), rect.center().y, Stroke::new(1.0, DIVIDER()));
     });
     ui.add_space(5.0);
+}
+
+pub(super) fn description(ui: &mut Ui, text: &str) {
+    ui.add(Label::new(RichText::new(text).size(12.0).color(MUTED())).selectable(false).wrap());
+    ui.add_space(4.0);
 }
 
 pub(super) fn speaker(ui: &Ui, rect: Rect) {

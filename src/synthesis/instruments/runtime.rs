@@ -135,6 +135,13 @@ struct CompletedSnapshot {
 }
 
 enum Update {
+    CachedPitch {
+        frames: usize,
+        players: usize,
+        controls: Vec<super::EffectiveNote>,
+        pitch: Vec<f32>,
+        member_pitch: Vec<Vec<f32>>,
+    },
     Prepared {
         frames: usize,
         players: usize,
@@ -177,6 +184,7 @@ struct Job {
     cancel: Arc<AtomicBool>,
     yield_now: Arc<AtomicBool>,
     awaiting_prepare: bool,
+    preserve_pitch: bool,
     rx: Receiver<Result<Update, String>>,
 }
 struct Scan {
@@ -394,14 +402,36 @@ impl Instruments {
                 let current = self.jobs.get(&reference).is_some_and(|job| self.hashes.get(&reference) == Some(&job.hash));
                 if current {
                     match result {
+                        Ok(Update::CachedPitch {
+                            frames,
+                            players,
+                            controls,
+                            pitch,
+                            member_pitch,
+                        }) => {
+                            if let Some(job) = self.jobs.get_mut(&reference) {
+                                job.preserve_pitch = true;
+                            }
+                            if let Some(output) = self.outputs.get_mut(&reference) {
+                                output.source.players = players;
+                                output.source.control_frames = frames;
+                                output.pitch = pitch;
+                                output.member_pitch = member_pitch;
+                                output.controls = controls.into_iter().map(|c| (c.id, c)).collect();
+                            }
+                        }
                         Ok(Update::Prepared {
                             frames,
                             players,
                             controls,
                         }) => {
-                            if let Some(job) = self.jobs.get_mut(&reference) {
-                                job.awaiting_prepare = false;
-                            }
+                            let preserve_pitch = self
+                                .jobs
+                                .get_mut(&reference)
+                                .is_some_and(|job| {
+                                    job.awaiting_prepare = false;
+                                    std::mem::take(&mut job.preserve_pitch)
+                                });
                             if let Some(output) = self.outputs.get_mut(&reference) {
                                 let track_id = output.track;
                                 let expected_end = output.source.origin + (frames * HOP_SAMPLES) as i64;
@@ -411,8 +441,13 @@ impl Instruments {
                                 output.source.players = players;
                                 output.source.chunks.clear();
                                 output.source.control_frames = frames;
-                                output.pitch = vec![0.0; frames];
-                                output.member_pitch = vec![vec![0.0; frames]; players];
+                                if !preserve_pitch
+                                    || output.pitch.len() != frames
+                                    || output.member_pitch.len() != players
+                                {
+                                    output.pitch = vec![0.0; frames];
+                                    output.member_pitch = vec![vec![0.0; frames]; players];
+                                }
                                 output.controls = controls.into_iter().map(|c| (c.id, c)).collect();
                                 let full_pending = output.source.origin.max(0) as usize..expected_end.max(0) as usize;
                                 self.pending.insert(reference, full_pending.clone());
@@ -653,48 +688,63 @@ impl Instruments {
                 {
                     let frames = hit.pitch.len();
                     let players = hit.member_pitch.len();
-                    let waveform_path = request.waveform.as_ref().ok().and_then(|w| w.as_ref().map(|s| s.path.clone()));
-                    tx.send(Ok(Update::Prepared { frames, players, controls })).map_err(|_|"Instrument render cancelled")?;
-                    for (member, values) in hit.member_pitch.into_iter().enumerate() {
-                        if !values.is_empty() {
-                            tx.send(Ok(Update::Pitch { member, at: 0, values })).map_err(|_|"Instrument render cancelled")?;
-                        }
-                    }
-                    let mut at = 0;
-                    for chunk in hit.chunks {
-                        let chunk_frames = chunk.len() / (8 * request.players.max(1));
-                        tx.send(Ok(Update::Source(at, chunk))).map_err(|_|"Instrument render cancelled")?;
-                        at += chunk_frames;
-                    }
-                    wake.request_repaint();
-                    return Ok(Update::Complete {
-                        persist: false,
-                        snapshot: Some(CompletedSnapshot {
-                            raw_notes: std::mem::take(&mut request.raw_notes),
-                            tone: std::mem::take(&mut request.tone),
-                            prepared: None,
-                            block_hashes: Vec::new(),
-                            entry: request.entry.clone(),
-                            waveform: waveform_path,
-                            ambient: request.ambient,
-                            players: request.players,
-                            offset: request.offset,
+                    if hit.pitch_only {
+                        tx.send(Ok(Update::CachedPitch {
                             frames,
-                        }),
-                    });
+                            players,
+                            controls,
+                            pitch: hit.pitch,
+                            member_pitch: hit.member_pitch,
+                        }))
+                        .map_err(|_| "Instrument render cancelled")?;
+                        wake.request_repaint();
+                    } else {
+                        let waveform_path = request.waveform.as_ref().ok().and_then(|w| w.as_ref().map(|s| s.path.clone()));
+                        tx.send(Ok(Update::Prepared { frames, players, controls })).map_err(|_|"Instrument render cancelled")?;
+                        for (member, values) in hit.member_pitch.into_iter().enumerate() {
+                            if !values.is_empty() {
+                                tx.send(Ok(Update::Pitch { member, at: 0, values })).map_err(|_|"Instrument render cancelled")?;
+                            }
+                        }
+                        let mut at = 0;
+                        for chunk in hit.chunks {
+                            let chunk_frames = chunk.len() / (8 * request.players.max(1));
+                            tx.send(Ok(Update::Source(at, chunk))).map_err(|_|"Instrument render cancelled")?;
+                            at += chunk_frames;
+                        }
+                        wake.request_repaint();
+                        return Ok(Update::Complete {
+                            persist: false,
+                            snapshot: Some(CompletedSnapshot {
+                                raw_notes: std::mem::take(&mut request.raw_notes),
+                                tone: std::mem::take(&mut request.tone),
+                                prepared: None,
+                                block_hashes: Vec::new(),
+                                entry: request.entry.clone(),
+                                waveform: waveform_path,
+                                ambient: request.ambient,
+                                players: request.players,
+                                offset: request.offset,
+                                frames,
+                            }),
+                        });
+                    }
                 }
+                let compute_pool = crate::synthesis::inference::compute_pool()?;
                 if request.session.is_none() {
                     let waveform_file = request.waveform.as_ref().map_err(Clone::clone)?.as_ref();
                     let waveform_path = waveform_file.map(|source| source.path.as_path());
-                    let prepared_group = Arc::new(backend::prepare_group(
-                        &settings,
-                        &request.entry,
-                        std::mem::take(&mut request.notes),
-                        request.ambient,
-                        request.players,
-                        stop.clone(),
-                        waveform_path,
-                    )?);
+                    let prepared_group = Arc::new(compute_pool.install(|| {
+                        backend::prepare_group(
+                            &settings,
+                            &request.entry,
+                            std::mem::take(&mut request.notes),
+                            request.ambient,
+                            request.players,
+                            stop.clone(),
+                            waveform_path,
+                        )
+                    })?);
                     let frames = prepared_group.frames;
                     let players = prepared_group.players;
                     let controls = prepared_group.controls.clone();
@@ -1030,7 +1080,7 @@ impl Instruments {
                         (s.splice_in_frame, s.splice_out_frame)
                     });
                     let eval_begin_sample = session.splice.as_ref().map_or(0, |s| s.eval_begin_sample);
-                    let finished = session.stream.advance_with_pitch(
+                    let finished = compute_pool.install(|| session.stream.advance_with_pitch(
                         stop.clone(),
                         &mut |at, pcm: Vec<f32>| {
                             if let Some(splice) = &mut session.splice {
@@ -1065,7 +1115,7 @@ impl Instruments {
                             }
                             Ok(())
                         },
-                    )?;
+                    ))?;
                     if finished {
                         if let Some(mut splice) = session.splice.take() {
                             for (emit_at, out_pcm) in splice.finish_pending() {
@@ -1116,6 +1166,7 @@ impl Instruments {
             cancel,
             yield_now,
             awaiting_prepare,
+            preserve_pitch: false,
             rx,
         }
     }
@@ -1131,6 +1182,7 @@ impl Instruments {
             controls,
             frames: output.source.frames,
             chunks: output.source.chunks.clone(),
+            pitch_only: false,
         };
         self.cache.put(job.key, rendered, persist);
     }

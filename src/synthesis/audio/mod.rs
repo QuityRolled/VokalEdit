@@ -118,6 +118,12 @@ impl RenderedAudio {
         self.components=Some(ComponentSamples {primary,aspiration,offset});Ok(self)
     }
 
+    pub(crate) fn components_parts(&self) -> Option<(&[f32], &[f32], usize)> {
+        self.components
+            .as_ref()
+            .map(|c| (c.primary.as_ref(), c.aspiration.as_ref(), c.offset))
+    }
+
     pub(crate) fn voice_sample(&self, frame:usize)->[f32;2] {
         if let Some(c)=&self.components {[c.primary[c.offset+frame],c.aspiration[c.offset+frame]]}
         else {[self.samples[frame*self.layout.channels()],0.0]}

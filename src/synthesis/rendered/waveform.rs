@@ -20,11 +20,20 @@ impl Peak {
     }
 }
 
+#[derive(Clone, Debug)]
+struct PitchVisibilityMask {
+    start_seconds: f64,
+    end_seconds: f64,
+    frame_seconds: f64,
+    visible: Vec<bool>,
+}
+
 #[derive(Debug)]
 pub struct Waveform {
     audio: RenderedAudio,
     levels: Vec<Vec<Peak>>,
     channel: Option<usize>,
+    pitch_mask: Option<PitchVisibilityMask>,
 }
 
 impl Waveform {
@@ -35,6 +44,34 @@ impl Waveform {
     pub fn new_channel(audio: &RenderedAudio, channel: usize) -> Self {
         assert!(channel < audio.layout().channels());
         Self::build(audio, Some(channel))
+    }
+
+    /// Creates a pitch-only visual placeholder that drives pitch visibility without PCM waveform data.
+    pub(crate) fn from_pitch_mask(
+        sample_rate: u32,
+        start_seconds: f64,
+        end_seconds: f64,
+        frame_seconds: f64,
+        visible: Vec<bool>,
+    ) -> Self {
+        let dummy = RenderedAudio::new(
+            sample_rate.max(1),
+            start_seconds.max(0.0),
+            crate::synthesis::audio::ChannelLayout::Mono,
+            vec![0.0],
+        )
+        .expect("dummy mono audio is valid");
+        Self {
+            audio: dummy,
+            levels: Vec::new(),
+            channel: None,
+            pitch_mask: Some(PitchVisibilityMask {
+                start_seconds,
+                end_seconds: end_seconds.max(start_seconds),
+                frame_seconds,
+                visible,
+            }),
+        }
     }
 
     fn build(audio: &RenderedAudio, channel: Option<usize>) -> Self {
@@ -60,18 +97,34 @@ impl Waveform {
             audio: audio.clone(),
             levels,
             channel,
+            pitch_mask: None,
         }
     }
 
     pub fn start_seconds(&self) -> f64 {
-        self.audio.start_seconds()
+        self.pitch_mask
+            .as_ref()
+            .map_or_else(|| self.audio.start_seconds(), |m| m.start_seconds)
     }
 
     pub fn end_seconds(&self) -> f64 {
-        self.audio.end_seconds()
+        self.pitch_mask
+            .as_ref()
+            .map_or_else(|| self.audio.end_seconds(), |m| m.end_seconds)
     }
 
     pub fn pitch_visible(&self, seconds: f64) -> bool {
+        if let Some(mask) = &self.pitch_mask {
+            if mask.frame_seconds <= 0.0 || !seconds.is_finite() {
+                return false;
+            }
+            let offset = (seconds - mask.start_seconds) / mask.frame_seconds;
+            if offset < -0.5 {
+                return false;
+            }
+            let index = offset.round().max(0.0) as usize;
+            return mask.visible.get(index).copied().unwrap_or(false);
+        }
         let window = super::pitch_visibility::PITCH_WINDOW_SECONDS;
         self.peak_range(seconds - window, seconds + window)
             .is_some_and(|(minimum, maximum)| {
@@ -80,6 +133,9 @@ impl Waveform {
     }
 
     pub fn peak_range(&self, start_seconds: f64, end_seconds: f64) -> Option<(f32, f32)> {
+        if self.pitch_mask.is_some() || self.levels.is_empty() {
+            return None;
+        }
         if !start_seconds.is_finite() || !end_seconds.is_finite() || end_seconds <= start_seconds {
             return None;
         }

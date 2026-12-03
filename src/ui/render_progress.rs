@@ -38,3 +38,49 @@ pub fn paint(app: &App, ui: &Ui, track: u64, reference: u64, region: Rect, canva
         painter.add(mesh);
     }
 }
+
+/// Paints pending synthesis ranges and an active progress indicator along the timeline axis.
+pub fn paint_ruler(app: &App, ui: &Ui, ruler: Rect, view: &super::state::Viewport) {
+    if !app.preferences.show_rendering_animation {
+        return;
+    }
+    let clip = ruler.intersect(ui.clip_rect());
+    if !clip.is_positive() {
+        return;
+    }
+    let time = &app.editor.project.time;
+    let start_sec = time.seconds_at(ticks(timeline::beat_at(ruler, view, clip.left())));
+    let end_sec = time.seconds_at(ticks(timeline::beat_at(ruler, view, clip.right())));
+    let painter = ui.painter().with_clip_rect(clip);
+    let accent = super::theme::accent(ui);
+    let mut painted = false;
+    for track in &app.editor.project.tracks {
+        for reference in track.visible_references() {
+            if reference.mute {
+                continue;
+            }
+            for range in app
+                .synthesis
+                .rendering_ranges(track.id, reference.id, start_sec..end_sec)
+            {
+                let left = timeline::x_at(ruler, view, beats(time.position_at(range.start)));
+                let right = if range.end.is_finite() {
+                    timeline::x_at(ruler, view, beats(time.position_at(range.end)))
+                } else {
+                    ruler.right()
+                };
+                let bar = Rect::from_min_max(
+                    pos2(left.max(ruler.left()), (ruler.bottom() - 3.0).max(ruler.top())),
+                    pos2(right.min(ruler.right()), ruler.bottom()),
+                );
+                if bar.is_positive() {
+                    painter.rect_filled(bar, 0.0, accent.gamma_multiply(0.85));
+                    painted = true;
+                }
+            }
+        }
+    }
+    if painted {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}

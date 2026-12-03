@@ -83,6 +83,19 @@ pub fn unsaved(ctx: &Context, title: &str) -> Option<Choice> {
     .map(|i| [Choice::Cancel, Choice::Discard, Choice::Save][i])
 }
 
+pub fn confirm(
+    ctx: &Context,
+    id: &str,
+    title: &str,
+    message: &str,
+    cancel_label: &str,
+    confirm_label: &str,
+    destructive: bool,
+) -> Option<bool> {
+    choices_inner(ctx, id, title, message, &[cancel_label, confirm_label], destructive)
+        .map(|index| index == 1)
+}
+
 pub fn choices(
     ctx: &Context,
     id: &str,
@@ -91,7 +104,19 @@ pub fn choices(
     labels: [&str; 3],
     destructive_middle: bool,
 ) -> Option<usize> {
+    choices_inner(ctx, id, title, message, &labels, destructive_middle)
+}
+
+fn choices_inner(
+    ctx: &Context,
+    id: &str,
+    title: &str,
+    message: &str,
+    labels: &[&str],
+    destructive: bool,
+) -> Option<usize> {
     let mut choice = None;
+    let last_index = labels.len().saturating_sub(1);
     let response = Modal::new(Id::new(id))
         .frame(
             Frame::NONE
@@ -101,15 +126,20 @@ pub fn choices(
         )
         .show(ctx, |ui| {
             let font = FontId::new(14.0, FontFamily::Name("SectionTitle".into()));
-            let widths = labels.map(|s| {
-                (ui.painter()
-                    .layout_no_wrap(s.to_owned(), font.clone(), TEXT())
-                    .size()
-                    .x
-                    + 24.0)
-                    .max(100.0)
-            });
-            let width = (widths.iter().sum::<f32>() + 120.0).max(420.0);
+            let widths: Vec<f32> = labels
+                .iter()
+                .map(|s| {
+                    (ui.painter()
+                        .layout_no_wrap((*s).to_owned(), font.clone(), TEXT())
+                        .size()
+                        .x
+                        + 24.0)
+                        .max(100.0)
+                })
+                .collect();
+            let gap = 8.0;
+            let total_buttons: f32 = widths.iter().sum::<f32>() + gap * (labels.len().saturating_sub(1) as f32);
+            let width = (total_buttons + 120.0).max(420.0);
             let (r, _) = ui.allocate_exact_size(vec2(width, 172.0), Sense::hover());
             let p = ui.painter();
             p.rect_filled(
@@ -139,24 +169,26 @@ pub fn choices(
             let body = Rect::from_min_max(r.min + vec2(64.0, 52.0), r.max - vec2(24.0, 64.0));
             let mut text = super::child(ui, body, (id, "message"));
             text.add(Label::new(RichText::new(message).size(12.0).color(MUTED())).wrap());
-            let mut x = r.right() - 24.0 - widths.iter().sum::<f32>() - 16.0;
-            for (i, label) in labels.into_iter().enumerate() {
+            let mut x = r.right() - 24.0 - total_buttons;
+            for (i, label) in labels.iter().enumerate() {
                 let rect = Rect::from_min_size(pos2(x, r.top() + 116.0), vec2(widths[i], 32.0));
-                x += widths[i] + 8.0;
+                x += widths[i] + gap;
                 let mut button = super::child(ui, rect, (id, "choice", i));
-                let color = if i == 2 {
+                let is_confirm = i == last_index && (labels.len() > 2 || !destructive);
+                let is_destructive = destructive && ((labels.len() == 2 && i == 1) || (labels.len() == 3 && i == 1));
+                let color = if is_confirm {
                     Color32::from_rgb(30, 30, 30)
-                } else if i == 1 && destructive_middle {
+                } else if is_destructive {
                     Color32::from_rgb(255, 91, 38)
                 } else {
                     TEXT()
                 };
-                let fill = if i == 2 {
+                let fill = if is_confirm {
                     accent(&button)
                 } else {
                     BUTTON()
                 };
-                let action = Button::new(RichText::new(label).font(font.clone()).color(color)).corner_radius(4);
+                let action = Button::new(RichText::new(*label).font(font.clone()).color(color)).corner_radius(4);
                 if action_button(&mut button, action, rect.size(), true, fill).clicked() {
                     choice = Some(i);
                 }

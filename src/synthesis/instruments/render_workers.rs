@@ -2,8 +2,14 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 type Task = Box<dyn FnOnce() + Send + 'static>;
 
+const MAX_WORKERS: usize = 3;
+
 pub(super) fn count() -> usize {
-    std::thread::available_parallelism().map_or(1, |threads| (threads.get() / 8).clamp(1, 3))
+    let configured = crate::synthesis::disk_cache::render_threads();
+    if configured > 0 {
+        return (configured / 2).clamp(1, configured.min(MAX_WORKERS));
+    }
+    std::thread::available_parallelism().map_or(1, |threads| (threads.get() / 8).clamp(1, MAX_WORKERS))
 }
 
 /// Render contexts move between work units; the operating-system workers stay alive.
@@ -12,7 +18,7 @@ pub(super) fn spawn(task: impl FnOnce() + Send + 'static) {
     let queue = QUEUE.get_or_init(|| {
         let (sender, receiver) = mpsc::channel::<Task>();
         let receiver = Arc::new(Mutex::new(receiver));
-        for index in 0..count() {
+        for index in 0..MAX_WORKERS {
             let receiver = receiver.clone();
             std::thread::Builder::new()
                 .name(format!("instrument-render-{index}"))

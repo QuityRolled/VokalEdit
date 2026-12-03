@@ -1,6 +1,7 @@
 use super::{
     Command, Event,
     state::{Session, WorkState},
+    visuals::{self, DiskLookup},
 };
 use crate::synthesis::{
     engine::{self, RenderStage, progressive},
@@ -95,6 +96,7 @@ pub(super) fn run(
         inventory.source_identity.push_str(":phone-conversion:");
         inventory.source_identity.push_str(identity);
     }
+    let source_identity = inventory.source_identity.clone();
     if events
         .send(Event::Voice {
             state: VoiceState::Loaded(Box::new(inventory)),
@@ -131,6 +133,16 @@ pub(super) fn run(
             return;
         }
     };
+    let voice_tag = format!(
+        "{}:{}:{}:{}:{:?}:{}:{}",
+        name,
+        version,
+        database_id,
+        source_identity,
+        identity,
+        r2_vocoder_required,
+        r2_vocoder_source.as_ref().map_or_else(String::new, |s| format!("{s:?}"))
+    );
     let _ = events.send(Event::Ready);
     let mut state = WorkState::new();
     while alive.load(Ordering::Acquire) {
@@ -148,6 +160,13 @@ pub(super) fn run(
         if !state.sessions.contains_key(&owner) {
             if let Some(job) = state.cache.take_owner(owner) {
                 let _active = control.register(&job, state.reset_generation);
+                if matches!(
+                    visuals::try_load_disk_cache(&mut state, &events, &job, &voice_tag),
+                    DiskLookup::FullHit
+                ) {
+                    state.publish(&events);
+                    continue;
+                }
                 let zero = job.request.input.experiments.settings.zero_gru_weights;
                 let result = execution::render_scope(job.cancellation(), zero, || {
                     execution::checkpoint()?;
@@ -184,7 +203,15 @@ pub(super) fn run(
             }
         } else {
             advance(
-                &mut state, &network, &voice, &commands, &events, &control, owner, target,
+                &mut state,
+                &network,
+                &voice,
+                &voice_tag,
+                &commands,
+                &events,
+                &control,
+                owner,
+                target,
             );
         }
         state.publish(&events);
@@ -196,6 +223,7 @@ fn advance<'network, 'tree>(
     state: &mut WorkState<'network, 'tree>,
     network: &'network progressive::Network<'tree>,
     voice: &'tree PreparedVoice,
+    voice_tag: &str,
     commands: &Receiver<Command>,
     events: &Events,
     control: &Control,
@@ -257,7 +285,7 @@ fn advance<'network, 'tree>(
                     .as_ref()
                     .is_none_or(|cursor| cursor.is_finished())
             {
-                finish(state, events, &session.job, session.prepared.finish());
+                finish(state, events, &session.job, voice_tag, session.prepared.finish());
             } else {
                 state.sessions.insert(owner, session);
             }
@@ -287,6 +315,7 @@ fn finish(
     state: &mut WorkState<'_, '_>,
     events: &Events,
     job: &RenderJob,
+    voice_tag: &str,
     result: voice::Result<engine::RenderResult>,
 ) {
     let rendered = result
@@ -298,6 +327,10 @@ fn finish(
             })
         })
         .map_err(|error| error.to_string());
+    if let Ok(clip) = &rendered {
+        let key = crate::synthesis::disk_cache::vocal::cache_key(voice_tag, &job.request.input);
+        visuals::persist_disk_cache(key, &job.request.input, clip);
+    }
     if let Completion::Failed(error) = state.cache.finish(job, rendered) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),

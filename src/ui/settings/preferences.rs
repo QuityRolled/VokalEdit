@@ -13,6 +13,12 @@ pub struct Preferences {
     pub control_hints: bool,
     pub show_silence_indicators: bool,
     pub show_rendering_animation: bool,
+    pub render_threads: usize,
+    pub render_cache_location: Option<std::path::PathBuf>,
+    pub render_cache_max_gb: usize,
+    pub render_cache_level: crate::synthesis::disk_cache::RenderCacheLevel,
+    pub live_preview_max_notes: usize,
+    pub live_preview_max_quarters: usize,
     pub theme: crate::ui::theme::Palette,
     /// Name of the built-in or custom theme the palette was last picked from.
     pub theme_preset: String,
@@ -50,6 +56,12 @@ impl Default for Preferences {
             control_hints: false,
             show_silence_indicators: true,
             show_rendering_animation: true,
+            render_threads: 0,
+            render_cache_location: None,
+            render_cache_max_gb: crate::synthesis::disk_cache::DEFAULT_CACHE_MAX_GB,
+            render_cache_level: crate::synthesis::disk_cache::RenderCacheLevel::All,
+            live_preview_max_notes: 8,
+            live_preview_max_quarters: 8,
             theme: crate::ui::theme::Palette::DEFAULT,
             theme_preset: crate::ui::theme::library::DEFAULT_PRESET.into(),
             display_background_image: true,
@@ -94,7 +106,7 @@ impl Preferences {
             }
             Err(error) => return Err(crate::lformat!("Could not read interface preferences: {error}")),
         };
-        let value: Self =
+        let mut value: Self =
             serde_json::from_slice(&bytes).map_err(|e| crate::lformat!("Could not read interface preferences: {e}"))?;
         if !value.zoom.is_finite() || !(0.25..=2.0).contains(&value.zoom) {
             return Err(crate::i18n::t("Interface scaling must be between 25% and 200%").into());
@@ -108,6 +120,17 @@ impl Preferences {
                 .iter().any(|value| !value.is_finite() || !(50.0..=150.0).contains(value)) {
             return Err("Invalid note processing preferences".into());
         }
+        value.render_threads = value.render_threads.min(crate::synthesis::disk_cache::MAX_RENDER_THREADS);
+        value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
+        value.live_preview_max_notes = value.live_preview_max_notes.clamp(1, 16);
+        value.live_preview_max_quarters = value.live_preview_max_quarters.clamp(1, 16);
+        if value
+            .render_cache_location
+            .as_ref()
+            .is_some_and(|p| p.as_os_str().is_empty())
+        {
+            value.render_cache_location = None;
+        }
         Ok(value)
     }
 
@@ -118,5 +141,28 @@ impl Preferences {
         ctx.style_mut_of(eframe::egui::Theme::Dark, |style| {
             style.explanation_tooltips = self.control_hints
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_clamps_rendering_bounds() {
+        let dir = std::env::temp_dir().join(format!("rynthv-prefs-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preferences.json");
+        std::fs::write(
+            &path,
+            br#"{"render_threads":999,"render_cache_max_gb":9999,"live_preview_max_notes":0,"live_preview_max_quarters":99}"#,
+        )
+        .unwrap();
+        let prefs = Preferences::load(&path).unwrap();
+        assert_eq!(prefs.render_threads, 32);
+        assert_eq!(prefs.render_cache_max_gb, 500);
+        assert_eq!(prefs.live_preview_max_notes, 1);
+        assert_eq!(prefs.live_preview_max_quarters, 16);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

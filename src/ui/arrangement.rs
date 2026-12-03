@@ -166,6 +166,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.editor.project.time,
         ARRANGEMENT_GRID,
     );
+    super::render_progress::paint_ruler(app, ui, ruler, &app.view.arrangement);
     grid(
         ui,
         Rect::from_min_max(

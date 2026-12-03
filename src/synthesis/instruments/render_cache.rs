@@ -7,10 +7,14 @@
 //! like must bump [`RENDER_VERSION`].
 
 use super::{EffectiveNote, mixing::Source};
+use crate::synthesis::disk_cache::{
+    self, atomic_write_file, clear_generation, janitor_prune, read_f32_vec, touch_mtime,
+    write_f32_slice,
+};
 use std::{
     collections::VecDeque,
     fs,
-    io::{BufReader, BufWriter, Read, Write},
+    io::{BufReader, Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::SystemTime,
@@ -19,7 +23,6 @@ use std::{
 /// Renders kept after their group stops using them (undo/redo, toggling back). Long groups
 /// run to hundreds of megabytes each, so this stays modest.
 const MEMORY_BYTES: usize = 512 << 20;
-const DISK_BYTES: u64 = 4 << 30;
 const MAGIC: &[u8; 4] = b"RVI1";
 /// Bump whenever instrument rendering changes its output, so older cached renders stop matching.
 const RENDER_VERSION: u32 = 4;
@@ -32,6 +35,7 @@ pub(super) struct Rendered {
     pub controls: Vec<EffectiveNote>,
     pub frames: usize,
     pub chunks: Vec<Arc<[f32]>>,
+    pub pitch_only: bool,
 }
 
 impl Rendered {
@@ -94,8 +98,11 @@ impl RenderCache {
             let (_, old) = self.memory.pop_front().expect("non-empty");
             self.bytes -= old.bytes();
         }
-        if persist && let Some(path) = disk_path(key) {
-            writer(path, rendered);
+        if persist
+            && disk_cache::level().allows_write()
+            && let Some(path) = disk_path_for_write(key)
+        {
+            writer(path, rendered, disk_cache::level().caches_audio(), clear_generation());
         }
     }
 }
@@ -110,11 +117,18 @@ fn file_identity(path: &Path) -> Option<(u64, Option<u128>)> {
     Some((metadata.len(), modified))
 }
 
-/// Disk location for `key`, or `None` when the cache folder is unavailable.
+/// Disk location for `key`, or `None` when disk cache reading is disabled or unavailable.
 pub(super) fn disk_path(key: u64) -> Option<PathBuf> {
+    if !disk_cache::level().allows_read() {
+        return None;
+    }
+    disk_path_for_write(key)
+}
+
+fn disk_path_for_write(key: u64) -> Option<PathBuf> {
     let controller = super::controller::path().ok().as_deref().and_then(file_identity);
     let name = xxhash_rust::xxh3::xxh3_64(&serde_json::to_vec(&(key, RENDER_VERSION, controller)).ok()?);
-    let folder = crate::platform::config_directory().ok()?.join("cache").join("instruments");
+    let folder = disk_cache::instruments_dir()?;
     Some(folder.join(format!("{name:016x}.bin")))
 }
 
@@ -125,89 +139,83 @@ struct Header {
     frames: usize,
     samples: usize,
     controls: Vec<EffectiveNote>,
+    #[serde(default)]
+    pitch_only: bool,
+}
+
+struct WriteRequest {
+    path: PathBuf,
+    rendered: Arc<Rendered>,
+    caches_audio: bool,
+    generation: u64,
 }
 
 /// Queues `rendered` for the single background writer, so entries are written one at a time.
-fn writer(path: PathBuf, rendered: Arc<Rendered>) {
-    static QUEUE: OnceLock<Mutex<mpsc::Sender<(PathBuf, Arc<Rendered>)>>> = OnceLock::new();
+fn writer(path: PathBuf, rendered: Arc<Rendered>, caches_audio: bool, generation: u64) {
+    static QUEUE: OnceLock<Mutex<mpsc::Sender<WriteRequest>>> = OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
-        let (sender, receiver) = mpsc::channel::<(PathBuf, Arc<Rendered>)>();
+        let (sender, receiver) = mpsc::channel::<WriteRequest>();
         let _ = std::thread::Builder::new()
             .name("instrument-cache-write".into())
             .spawn(move || {
-                for (path, rendered) in receiver {
-                    if write(&path, &rendered).is_ok() {
-                        prune(path.parent().expect("cache file has a folder"));
+                for job in receiver {
+                    if job.generation == clear_generation()
+                        && write(&job.path, &job.rendered, job.caches_audio).is_ok()
+                    {
+                        janitor_prune();
                     }
                 }
             });
         Mutex::new(sender)
     });
     if let Ok(sender) = queue.lock() {
-        let _ = sender.send((path, rendered));
+        let _ = sender.send(WriteRequest {
+            path,
+            rendered,
+            caches_audio,
+            generation,
+        });
     }
-}
-
-fn floats(out: &mut impl Write, values: &[f32]) -> std::io::Result<()> {
-    let mut buffer = [0u8; 64 * 1024];
-    for block in values.chunks(buffer.len() / 4) {
-        for (bytes, value) in buffer.chunks_exact_mut(4).zip(block) {
-            bytes.copy_from_slice(&value.to_le_bytes());
-        }
-        out.write_all(&buffer[..block.len() * 4])?;
-    }
-    Ok(())
 }
 
 /// Streams the entry to disk without building a copy in memory.
-fn write(path: &Path, rendered: &Rendered) -> Result<(), String> {
-    let folder = path.parent().ok_or("Cache path has no folder")?;
-    fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let samples = rendered.chunks.iter().map(|chunk| chunk.len()).sum();
+fn write(path: &Path, rendered: &Rendered, caches_audio: bool) -> Result<(), String> {
+    let samples = if caches_audio {
+        rendered.chunks.iter().map(|chunk| chunk.len()).sum()
+    } else {
+        0
+    };
     let header = serde_json::to_vec(&Header {
         pitch: rendered.pitch.len(),
         members: rendered.member_pitch.iter().map(Vec::len).collect(),
         frames: rendered.frames,
         samples,
         controls: rendered.controls.clone(),
+        pitch_only: !caches_audio,
     })
     .map_err(|e| e.to_string())?;
-    let temporary = path.with_extension("tmp");
-    let result = (|| -> std::io::Result<()> {
-        let mut out = BufWriter::with_capacity(1 << 20, fs::File::create(&temporary)?);
+    atomic_write_file(path, |out| {
         out.write_all(MAGIC)?;
         out.write_all(&(header.len() as u32).to_le_bytes())?;
         out.write_all(&header)?;
-        floats(&mut out, &rendered.pitch)?;
+        write_f32_slice(out, &rendered.pitch)?;
         for member in &rendered.member_pitch {
-            floats(&mut out, member)?;
+            write_f32_slice(out, member)?;
         }
-        for chunk in &rendered.chunks {
-            floats(&mut out, chunk)?;
+        if caches_audio {
+            for chunk in &rendered.chunks {
+                write_f32_slice(out, chunk)?;
+            }
         }
-        out.into_inner().map_err(|e| e.into_error())?.sync_all()
-    })();
-    match result {
-        Ok(()) => fs::rename(&temporary, path).map_err(|e| e.to_string()),
-        Err(error) => {
-            let _ = fs::remove_file(&temporary);
-            Err(error.to_string())
-        }
-    }
-}
-
-fn read_floats(input: &mut impl Read, count: usize) -> std::io::Result<Vec<f32>> {
-    let mut values = Vec::with_capacity(count);
-    let mut buffer = [0u8; 64 * 1024];
-    while values.len() < count {
-        let take = (count - values.len()).min(buffer.len() / 4);
-        input.read_exact(&mut buffer[..take * 4])?;
-        values.extend(buffer[..take * 4].chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().expect("four bytes"))));
-    }
-    Ok(values)
+        Ok(())
+    })
 }
 
 pub(super) fn load(path: &Path) -> Result<Rendered, String> {
+    let level = disk_cache::level();
+    if !level.allows_read() {
+        return Err("Render cache disabled".into());
+    }
     let damaged = || "Damaged instrument cache entry".to_owned();
     let file = fs::File::open(path).map_err(|e| e.to_string())?;
     let length = file.metadata().map_err(|e| e.to_string())?.len();
@@ -225,41 +233,54 @@ pub(super) fn load(path: &Path) -> Result<Rendered, String> {
     if length != (8 + header_length + 4 * expected) as u64 {
         return Err(damaged());
     }
-    let pitch = read_floats(&mut input, header.pitch).map_err(|_| damaged())?;
-    let member_pitch = header.members.iter()
-        .map(|n| read_floats(&mut input, *n))
+    let pitch = read_f32_vec(&mut input, header.pitch).map_err(|_| damaged())?;
+    let member_pitch = header
+        .members
+        .iter()
+        .map(|n| read_f32_vec(&mut input, *n))
         .collect::<std::io::Result<_>>()
         .map_err(|_| damaged())?;
-    let samples = read_floats(&mut input, header.samples).map_err(|_| damaged())?;
+    let include_audio = !header.pitch_only && level.caches_audio();
+    let chunks = if include_audio {
+        vec![Arc::from(read_f32_vec(&mut input, header.samples).map_err(|_| damaged())?)]
+    } else {
+        Vec::new()
+    };
     // Touch the entry so pruning keeps recently used renders.
-    let _ = fs::File::options().write(true).open(path).and_then(|file| file.set_modified(SystemTime::now()));
+    touch_mtime(path);
     Ok(Rendered {
         pitch,
         member_pitch,
         controls: header.controls,
         frames: header.frames,
-        chunks: vec![Arc::from(samples)],
+        chunks,
+        pitch_only: !include_audio,
     })
 }
 
-/// Deletes the least recently used entries beyond the disk budget.
-fn prune(folder: &Path) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
-    let mut files: Vec<_> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let metadata = entry.metadata().ok()?;
-            metadata.is_file().then(|| (metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH), metadata.len(), entry.path()))
-        })
-        .collect();
-    let mut total: u64 = files.iter().map(|(_, len, _)| len).sum();
-    files.sort();
-    for (_, len, path) in files {
-        if total <= DISK_BYTES {
-            break;
-        }
-        if fs::remove_file(&path).is_ok() {
-            total -= len;
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_and_load_respects_pitch_only_header() {
+        let dir = std::env::temp_dir().join(format!("rynthv-inst-cache-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("entry.bin");
+        let rendered = Rendered {
+            pitch: vec![60.0, 61.0],
+            member_pitch: vec![vec![60.0, 61.0]],
+            controls: Vec::new(),
+            frames: 2,
+            chunks: vec![Arc::from(vec![0.25_f32; 2 * 240 * 8])],
+            pitch_only: false,
+        };
+        disk_cache::configure(0, disk_cache::RenderCacheLevel::All, 4, None);
+        write(&path, &rendered, false).unwrap();
+        let loaded = load(&path).unwrap();
+        assert!(loaded.pitch_only);
+        assert!(loaded.chunks.is_empty());
+        assert_eq!(loaded.pitch, vec![60.0, 61.0]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
