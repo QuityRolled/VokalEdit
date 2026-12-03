@@ -1,5 +1,6 @@
 mod draw;
 mod interaction;
+mod label;
 mod preview;
 use crate::{
     app::App,
@@ -97,17 +98,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     painter.vline(r.left(),canvas.y_range(),Stroke::new(1.0,TEXT()));
                     painter.vline(r.right(),canvas.y_range(),Stroke::new(1.0,TEXT()));
                 }
-                let label = r.intersect(labels);
-                painter
-                    .with_clip_rect(label.intersect(ui.clip_rect()))
-                    .text(
-                        label.center(),
-                        Align2::CENTER_CENTER,
-                        &phone.token,
-                        FontId::proportional(12.0),
-                        if note.phoneme_edited(source.phone_index) { GREEN }
-                            else if active { TEXT() } else { MUTED() },
-                    );
+                let label_rect = Rect::from_min_max(
+                    pos2(r.left(), labels.top()), pos2(r.right(), labels.bottom()),
+                );
+                label::paint(
+                    &painter.with_clip_rect(labels.intersect(ui.clip_rect())),
+                    label_rect,
+                    &phone.token,
+                    if note.phoneme_edited(source.phone_index) { GREEN }
+                        else if active { TEXT() } else { MUTED() },
+                );
                 let cell = Cell {
                     phone,
                     input: input.clone(),
