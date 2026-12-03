@@ -133,6 +133,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         let opus = file_format == "opus";
         let mp3 = file_format == "mp3";
         config.insert("audioFormat".into(), file_format.into());
+        let mut labels = config.get("exportLabels").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        ui.checkbox(&mut labels, crate::i18n::t("Export phoneme timing (.lab)"))
+            .on_hover_text(crate::i18n::t("Save one phoneme label file per audible vocal track beside the audio. Mixdown exports keep each vocal track's labels separate."));
+        config.insert("exportLabels".into(), labels.into());
         if flac && config.get("bitDepth").and_then(serde_json::Value::as_u64) == Some(32) {
             config.insert("bitDepth".into(), 24.into());
         }
@@ -205,14 +209,13 @@ fn start_export(app: &mut App) {
         }
     };
     let existing: Vec<_> = request
-        .outputs
-        .iter()
-        .filter(|(path, _)| path.exists())
-        .map(|(path, _)| path.display().to_string())
+        .paths()
+        .filter(|path| path.exists())
+        .map(|path| path.display().to_string())
         .collect();
     if !existing.is_empty()
         && rfd::MessageDialog::new()
-            .set_title(crate::i18n::t("Overwrite Audio Files"))
+            .set_title(crate::i18n::t("Overwrite Export Files"))
             .set_description(crate::lformat!(
                 "These files already exist. Overwrite them?\n{}",
                 existing.join("\n")
