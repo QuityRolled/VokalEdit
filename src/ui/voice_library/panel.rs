@@ -23,6 +23,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Vocal Mode"), |ui| vocal_modes::show(app, ui));
     section(ui, crate::i18n::t("Parameters"), |ui| super::parameters::show(app, ui));
     section(ui, crate::i18n::t("Tuning"), |ui| super::tuning::show(app,ui));
+    if let Some(features) = super::sv1_defaults::features(app) {
+        section(ui, crate::i18n::t("Defaults - Sing Mode"), |ui| super::sv1_defaults::sing_mode(app, ui, &features));
+        section(ui, crate::i18n::t("Defaults - Manual Mode"), |ui| super::sv1_defaults::manual_mode(app, ui));
+    }
     if super::experiments::available(app) {
         section(ui,crate::i18n::t("Experimental controls"),|ui|super::experiments::show(app,ui));
     }

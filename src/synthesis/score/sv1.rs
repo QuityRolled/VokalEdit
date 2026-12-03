@@ -27,6 +27,21 @@ pub(super) fn inherit_voice_properties(voice: &mut crate::synthesis::plan::Voice
     }
 }
 
+/// R2 notes without their own vibrato modulation use the Sing Mode default of
+/// their group, then their track (RVA 56e0c0). Writing it onto the note lets
+/// every vibrato reader see the same resolved value.
+pub(super) fn inherit_note_defaults(owner: &mut OwnerInput) {
+    let key = crate::synthesis::sv1_defaults::VIBRATO_MODULATION.key;
+    let Some(value) = owner.voice.voice_property(key).filter(|value| !value.is_null()).cloned() else {
+        return;
+    };
+    for note in &mut owner.notes {
+        if note.attributes.get(key).is_none_or(Value::is_null) {
+            note.attributes.insert(key.into(), value.clone());
+        }
+    }
+}
+
 use super::{PreparedPhrase, retakes};
 use crate::synthesis::{
     plan::{NoteInput, OwnerInput},
@@ -44,6 +59,8 @@ pub struct Sv1Controls {
     pub group_pitch_enhancement: Option<f32>,
     pub pitch_enhancement_deltas: Vec<f32>,
     pub timbre_expression: Vec<f32>,
+    /// Improvisation input of the pitch model for this note group.
+    pub improvise: bool,
 }
 
 impl Sv1Controls {
@@ -58,6 +75,9 @@ impl Sv1Controls {
             group_pitch_enhancement: group_pitch.enhancement,
             pitch_enhancement_deltas: Vec::with_capacity(phrase.notes.len()),
             timbre_expression: Vec::with_capacity(phrase.notes.len()),
+            improvise: crate::synthesis::sv1_defaults::improvise(
+                input.voice.voice_property(crate::synthesis::sv1_defaults::IMPROVISE_KEY),
+            ),
         };
         for source in &phrase.source_note_ids {
             let note = source.and_then(|id| notes.get(&id).copied());
@@ -167,6 +187,7 @@ mod tests {
             group_pitch_enhancement: None,
             pitch_enhancement_deltas: vec![0.0, -1.0, -0.35, 0.5],
             timbre_expression: Vec::new(),
+            improvise: true,
         };
         assert_eq!(controls.f0_enhancements(1.0), vec![1.0, 0.0, 0.65, 1.0]);
 

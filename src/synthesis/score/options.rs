@@ -284,6 +284,8 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
                 .is_some_and(|v|v.is_finite() && (-1.0..=1.0).contains(&v)),
             "relaxedPronunciation" | "europeanPronunciation" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2 | VoiceFamily::R1Std) =>
                 matches!(value.as_str(), Some("default" | "true" | "false")),
+            crate::synthesis::sv1_defaults::IMPROVISE_KEY if family == VoiceFamily::Sv1 =>
+                matches!(value.as_str(), Some("default" | "true" | "false")),
             "paramLoudness" | "paramTension" | "paramBreathiness" | "paramGender"
             | "paramToneShift" => {
                 value.as_f64() == Some(0.0)
@@ -293,6 +295,16 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
             | "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "fF0Vbr" | "pF0Vbr"
                 if family == VoiceFamily::Sv1 => value.is_null()
                     || value.as_f64().is_some_and(|value| (value as f32).is_finite()),
+            "dF0VbrMod" if family == VoiceFamily::Sv1 => value.is_null()
+                || value.as_f64().is_some_and(|value| crate::synthesis::sv1_defaults::VIBRATO_MODULATION.contains(value)),
+            // R3 keeps R2 note defaults in the project but does not render them,
+            // matching its handling of the per-note R2 pitch controls.
+            "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right"
+            | "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "fF0Vbr" | "pF0Vbr" | "dF0VbrMod"
+                if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) => true,
+            crate::synthesis::sv1_defaults::IMPROVISE_KEY
+                if matches!(family, VoiceFamily::Sv2 | VoiceFamily::Sv2Compatible) =>
+                matches!(value.as_str(), Some("default" | "true" | "false")),
             // UI preset label string (e.g. "Customized"); the weights live in vocalModeParams.
             "vocalModePreset" => value.is_string(),
             "vocalModeParams" if matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {

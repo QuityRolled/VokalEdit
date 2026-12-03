@@ -3,9 +3,9 @@ use crate::model::Language;
 use crate::synthesis::voice::{VoiceFamily, VoiceRevision};
 
 impl Editor {
-    pub fn pronunciation_option(&self, key: &str, default: bool, inherit: bool) -> Result<(crate::model::EntityId, bool), String> {
-        pronunciation_label(key)?;
-        if self.current_track().is_instrumental() {return Err("Instrumental tracks have no voice pronunciation settings".into());}
+    pub fn voice_toggle(&self, key: &str, default: bool, inherit: bool) -> Result<(crate::model::EntityId, bool), String> {
+        toggle_label(key)?;
+        if self.current_track().is_instrumental() {return Err("Instrumental tracks have no voice settings".into());}
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
         let value = match reference.extra.get("voice").and_then(|v|v.get(key))
             .or_else(|| inherit.then(|| self.current_track().main_ref.extra.get("voice").and_then(|voice| voice.get(key))).flatten()) {
@@ -14,17 +14,17 @@ impl Editor {
                 Some("default") => default,
                 Some("true") => true,
                 Some("false") => false,
-                _ => return Err("Invalid saved pronunciation settings".into()),
+                _ => return Err("Invalid saved voice setting".into()),
             },
         };
         Ok((reference.id, value))
     }
 
-    pub fn set_pronunciation_option(&mut self, reference_id: crate::model::EntityId, key: &str, enabled: bool)
+    pub fn set_voice_toggle(&mut self, reference_id: crate::model::EntityId, key: &str, enabled: bool)
         -> Result<(), String> {
-        let label=pronunciation_label(key)?;
+        let label=toggle_label(key)?;
         if self.is_editing() {return Err("Finish the current edit first".into());}
-        if self.current_track().is_instrumental() {return Err("Instrumental tracks have no voice pronunciation settings".into());}
+        if self.current_track().is_instrumental() {return Err("Instrumental tracks have no voice settings".into());}
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
         if reference.id != reference_id {return Err("The selected note group has changed".into());}
         let mut next = reference.extra.clone();
@@ -111,11 +111,12 @@ impl Editor {
     }
 }
 
-fn pronunciation_label(key: &str) -> Result<&'static str,String> {
+fn toggle_label(key: &str) -> Result<&'static str,String> {
     match key {
         "relaxedPronunciation" => Ok("Toggle Relaxed Consonants"),
         "europeanPronunciation" => Ok("Toggle European Pronunciation"),
-        _ => Err("Unknown voice pronunciation settings".into()),
+        crate::synthesis::sv1_defaults::IMPROVISE_KEY => Ok("Toggle Improvise Note Attack and Release"),
+        _ => Err("Unknown voice setting".into()),
     }
 }
 

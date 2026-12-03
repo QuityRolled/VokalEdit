@@ -27,7 +27,8 @@ pub struct Sv1F0Stage<'a> {
     frontend: Frontend<'a>,
     features: usize,
     sampler: usize,
-    style: Vec<f32>,
+    /// Style with the pitch model's improvisation input on, then off.
+    styles: [Vec<f32>; 2],
     contract: Contract,
     defaults: controls::Defaults,
     sv1_features: Sv1VoiceFeatures,
@@ -92,23 +93,24 @@ impl<'a> Sv1F0Stage<'a> {
             ));
         }
         let frontend = Frontend::prepare(tree, root.children[0])?;
-        let mut style = tree
+        let stored = tree
             .tensor(root.children[1])?
             .vector()
-            .ok_or_else(|| VoiceError::new("Compatible F0 style is not a float vector"))?
-            .to_vec();
-
+            .ok_or_else(|| VoiceError::new("Compatible F0 style is not a float vector"))?;
+        // R2 projects the improvisation switch (1 or 0) onto the stored style
+        // before each pitch request (RVA 3396d0).
         let mut runtime = ModelRuntime::new(tree);
-        let projection =
-            runtime.execute(root.children[2], &Sequence::new(1, 1, vec![1.0])?, true)?;
-        if projection.frames != 1 || projection.channels != style.len() {
-            return Err(VoiceError::new(
-                "Compatible F0 style projection width differs from the stored style",
-            ));
-        }
-        for (style, &projected) in style.iter_mut().zip(&projection.values) {
-            *style += projected;
-        }
+        let mut style = |input: f32| -> Result<Vec<f32>> {
+            let projection =
+                runtime.execute(root.children[2], &Sequence::new(1, 1, vec![input])?, true)?;
+            if projection.frames != 1 || projection.channels != stored.len() {
+                return Err(VoiceError::new(
+                    "Compatible F0 style projection width differs from the stored style",
+                ));
+            }
+            Ok(stored.iter().zip(&projection.values).map(|(stored, projected)| stored + projected).collect())
+        };
+        let styles = [style(1.0)?, style(0.0)?];
         let (resolved_temp, resolved_pos_scale, resolved_flagged_scale) = match contract {
             Contract::Compatible => (1.0, 1.0, parameters[2]),
             Contract::Native { .. } => sv1_features
@@ -120,7 +122,7 @@ impl<'a> Sv1F0Stage<'a> {
             frontend,
             features: root.children[3],
             sampler: root.children[4],
-            style,
+            styles,
             contract,
             defaults: controls::Defaults {
                 temperature: resolved_temp,
@@ -170,7 +172,7 @@ impl<'a> Sv1F0Stage<'a> {
         }
 
         let phone_frames: Vec<_> = phones.iter().map(|phone| phone.frames).collect();
-        self.predict(notes, None, phones, &phone_frames, pitch_seeds, vibrato, None, None)
+        self.predict(notes, None, phones, &phone_frames, pitch_seeds, vibrato, None, None, true)
     }
 
     pub fn predict_native(
@@ -202,6 +204,7 @@ impl<'a> Sv1F0Stage<'a> {
             vibrato,
             expression,
             None,
+            true,
         )
     }
 
@@ -216,6 +219,7 @@ impl<'a> Sv1F0Stage<'a> {
         vibrato: Option<&[f32]>,
         expression: Option<&[f32]>,
         enhancements: Option<&[f32]>,
+        improvise: bool,
     ) -> Result<PitchResult> {
         self.predict_native_impl(
             notes,
@@ -226,6 +230,7 @@ impl<'a> Sv1F0Stage<'a> {
             vibrato,
             expression,
             enhancements,
+            improvise,
         )
     }
 
@@ -240,6 +245,7 @@ impl<'a> Sv1F0Stage<'a> {
         vibrato: Option<&[f32]>,
         expression: Option<&[f32]>,
         enhancements: Option<&[f32]>,
+        improvise: bool,
     ) -> Result<PitchResult> {
         if !matches!(self.contract, Contract::Native { .. }) || phone_seconds.len() != phones.len()
         {
@@ -257,6 +263,7 @@ impl<'a> Sv1F0Stage<'a> {
             vibrato,
             expression,
             enhancements,
+            improvise,
         )
     }
 
@@ -271,6 +278,7 @@ impl<'a> Sv1F0Stage<'a> {
         vibrato: Option<&[f32]>,
         expression: Option<&[f32]>,
         enhancements: Option<&[f32]>,
+        improvise: bool,
     ) -> Result<PitchResult> {
         if notes.is_empty() || phones.is_empty() {
             return Err(VoiceError::new(
@@ -326,7 +334,7 @@ impl<'a> Sv1F0Stage<'a> {
             &encoded,
             &note_frames,
             phone_frames,
-            &self.style,
+            &self.styles[usize::from(!improvise)],
         )?;
         let controls = controls::prepare_with_rap_flags(
             notes,

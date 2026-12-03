@@ -147,8 +147,9 @@ impl NotePerformance {
         write_number(&mut note.attributes, "expValueY", y, 0.0);
     }
 
-    pub fn write_vibrato(note: &mut Note, value: f64) {
-        write_number(&mut note.attributes, "dF0VbrMod", value, 1.0);
+    /// `inherited` is the voice default the note uses when it has no value.
+    pub fn write_vibrato(note: &mut Note, value: f64, inherited: f64) {
+        write_number(&mut note.attributes, "dF0VbrMod", value, inherited);
     }
 
     pub fn write_choir_spread(note: &mut Note, key: &str, value: f32) {
@@ -185,7 +186,7 @@ fn read_optional(attributes: &Extra, key: &str) -> Result<Option<f32>, String> {
 
 fn write_number(attributes: &mut Extra, key: &str, value: f64, default: f64) {
     let value = f64::from(value as f32);
-    if value == default {
+    if value == f64::from(default as f32) {
         attributes.remove(key);
     } else {
         attributes.insert(key.into(), value.into());

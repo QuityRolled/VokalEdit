@@ -96,11 +96,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     };
     if pronunciation_supported && let Some((key,label,default)) = pronunciation {
         ui.add_space(6.0);
-        match app.editor.pronunciation_option(key,default,true) {
+        match app.editor.voice_toggle(key,default,true) {
             Ok((reference, mut enabled)) => {
                 if ui.checkbox(&mut enabled, label).changed() {
                     app.commit_lyric();
-                    if let Err(error) = app.editor.set_pronunciation_option(reference,key,enabled) {
+                    if let Err(error) = app.editor.set_voice_toggle(reference,key,enabled) {
                         app.error = Some(error);
                     }
                 }

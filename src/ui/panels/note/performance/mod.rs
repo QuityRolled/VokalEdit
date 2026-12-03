@@ -146,12 +146,15 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
 }
 
 fn vibrato(app: &mut App, ui: &mut Ui, selection: Option<&PerformanceSelection>, enabled: bool) {
-    let defaults = NotePerformance::default();
+    let inherited = app
+        .editor
+        .inherited_vibrato_modulation()
+        .unwrap_or(NotePerformance::default().vibrato);
     let current = selection.and_then(|selection| selection.vibrato);
     let mixed = selection.is_some() && current.is_none();
     let minimum = NotePerformance::VIBRATO_MIN;
     let span = NotePerformance::VIBRATO_MAX - minimum;
-    let mut value = (current.unwrap_or(defaults.vibrato) - minimum) / span;
+    let mut value = (current.unwrap_or(inherited) - minimum) / span;
     let response = ui
         .add_enabled_ui(enabled, |ui| {
             widgets::labeled_slider(
@@ -160,11 +163,11 @@ fn vibrato(app: &mut App, ui: &mut Ui, selection: Option<&PerformanceSelection>,
                 if mixed {
                     crate::i18n::t("Multiple Values").into()
                 } else {
-                    format!("{:.0}%", current.unwrap_or(defaults.vibrato) * 100.0)
+                    format!("{:.0}%", current.unwrap_or(inherited) * 100.0)
                 },
                 &mut value,
                 mixed,
-                (defaults.vibrato - minimum) / span,
+                (inherited - minimum) / span,
             )
         })
         .inner;

@@ -1,9 +1,12 @@
+mod evaluator;
+
 use crate::model::{
-    Automation, Extra, Group, Note, PitchControl, PitchCurve, PitchPoint, Project, QUARTER,
-    TakeSet, TimeAxis,
+    Automation, Extra, Group, GroupRef, Note, PitchControl, PitchCurve, PitchPoint, Project,
+    QUARTER, TakeSet, TimeAxis,
 };
-use serde_json::Value;
-use std::collections::BTreeMap;
+use evaluator::{GroupContext, Sv1PitchEvaluator, TrackCurves};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Maximum `.svp` project format version created by R2 (`< 180`).
 pub const SV1_VERSION_MAX: i32 = 179;
@@ -69,13 +72,52 @@ pub fn apply_sv1_migration(
         }
     }
 
-    for group in project
-        .library
-        .iter_mut()
-        .chain(project.tracks.iter_mut().map(|track| &mut track.main_group))
-    {
-        migrate_group(group, &time, default_manual, options);
+    // R3 converts each track's main group, then the groups its references
+    // place, each group once through the first reference it meets (RVA ac7c70).
+    let mut converted = BTreeSet::new();
+    for track in 0..project.tracks.len() {
+        let main_ref = &project.tracks[track].main_ref;
+        let track_voice = voice(main_ref);
+        let track_offset = main_ref.blick_offset;
+        if converted.insert(project.tracks[track].main_group.uuid.clone()) {
+            let context = GroupContext {
+                voices: [track_voice.clone(), None],
+                offset: track_offset,
+                track: None,
+            };
+            migrate_group(&mut project.tracks[track].main_group, &time, &context, default_manual, options);
+        }
+        let main_group = &project.tracks[track].main_group;
+        let curves = |name: &str| main_group.parameters.get(name).cloned();
+        let (pitch_delta, vibrato_env) = (curves("pitchDelta"), curves("vibratoEnv"));
+        let references: Vec<_> = project.tracks[track]
+            .groups
+            .iter()
+            .map(|reference| (reference.group_id.clone(), voice(reference), reference.blick_offset))
+            .collect();
+        for (group_id, group_voice, offset) in references {
+            let Some(group) = project.library.iter_mut().find(|group| group.uuid == group_id) else {
+                continue;
+            };
+            if !converted.insert(group_id) {
+                continue;
+            }
+            let context = GroupContext {
+                voices: [group_voice, track_voice.clone()],
+                offset,
+                track: Some(TrackCurves {
+                    pitch_delta: pitch_delta.clone(),
+                    vibrato_env: vibrato_env.clone(),
+                    offset: track_offset,
+                }),
+            };
+            migrate_group(group, &time, &context, default_manual, options);
+        }
     }
+}
+
+fn voice(reference: &GroupRef) -> Option<Map<String, Value>> {
+    reference.extra.get("voice").and_then(Value::as_object).cloned()
 }
 
 fn is_manual_note(note: &Note, default_manual: bool) -> bool {
@@ -91,6 +133,7 @@ fn is_manual_note(note: &Note, default_manual: bool) -> bool {
 fn migrate_group(
     group: &mut Group,
     time: &TimeAxis,
+    context: &GroupContext,
     default_manual: bool,
     options: Sv1MigrationOptions,
 ) {
@@ -111,14 +154,15 @@ fn migrate_group(
         Vec::new()
     };
 
-    if !manual_intervals.is_empty() || !deviation_spans.is_empty() {
-        let evaluator = Sv1PitchEvaluator::new(group, time, default_manual);
-        if !manual_intervals.is_empty() {
-            convert_manual_intervals(group, &evaluator, &manual_intervals);
-        }
-        if !deviation_spans.is_empty() {
-            convert_deviation_spans(group, &evaluator, &deviation_spans);
-        }
+    // R3 samples the deviation spans after the manual intervals have cleared
+    // their part of the pitch deviation (RVA ac84c0).
+    if !manual_intervals.is_empty() {
+        let points = manual_points(&Sv1PitchEvaluator::new(group, time, context), &manual_intervals);
+        apply_manual_points(group, points, &manual_intervals);
+    }
+    if !deviation_spans.is_empty() {
+        let curves = deviation_curves(&Sv1PitchEvaluator::new(group, time, context), group, &deviation_spans);
+        apply_deviation_curves(group, curves);
     }
 
     if options.convert_manual_mode {
@@ -286,54 +330,53 @@ fn split_span_by_notes(start: i64, end: i64, notes: &[Note], out: &mut Vec<(i64,
     }
 }
 
-fn convert_manual_intervals(
-    group: &mut Group,
-    evaluator: &Sv1PitchEvaluator,
-    intervals: &[(i64, i64)],
-) {
-    const SAMPLE_STEP: i64 = QUARTER / 64;
-    const CLEAR_PAD: i64 = QUARTER / 32;
+const MANUAL_SAMPLE_STEP: i64 = QUARTER / 64;
+const MANUAL_CLEAR_PAD: i64 = QUARTER / 32;
+const DEVIATION_SAMPLE_STEP: i64 = QUARTER / 64;
+const DEVIATION_CLEAR_PAD: i64 = QUARTER / 256;
+
+fn manual_points(evaluator: &Sv1PitchEvaluator, intervals: &[(i64, i64)]) -> Vec<PitchPoint> {
     const VERTICAL_TOLERANCE: f64 = 0.2;
     const HORIZONTAL_TOLERANCE: i64 = QUARTER / 32;
     const COMPARISON_STEP: i64 = QUARTER / 512;
 
     if !evaluator.has_notes() {
-        return;
+        return Vec::new();
     }
-
-    let delta_curve = group.parameters.get("pitchDelta").cloned();
+    let mut points = Vec::new();
     for &(span_start, span_end) in intervals {
         let mut samples = Vec::new();
         let mut t = span_start;
         while t <= span_end {
-            if let Some(base) = evaluator.baseline_pitch(t) {
-                let delta = delta_curve
-                    .as_ref()
-                    .map_or(0.0, |curve| f64::from(curve.sample(t, 0.0)))
-                    / 100.0;
-                samples.push((t, base + delta));
+            if let Some(pitch) = evaluator.pitch(t) {
+                samples.push((t, pitch));
             }
             if t == span_end {
                 break;
             }
-            t = t.saturating_add(SAMPLE_STEP).min(span_end);
+            t = t.saturating_add(MANUAL_SAMPLE_STEP).min(span_end);
         }
-        for point in simplify_control_points(
+        points.extend(simplify_control_points(
             &samples,
             VERTICAL_TOLERANCE,
             HORIZONTAL_TOLERANCE,
             COMPARISON_STEP,
-        ) {
-            group.pitch_controls.push(PitchControl::Point(point));
-        }
+        ));
     }
+    points
+}
 
+fn apply_manual_points(group: &mut Group, points: Vec<PitchPoint>, intervals: &[(i64, i64)]) {
+    if points.is_empty() {
+        return;
+    }
+    group.pitch_controls.extend(points.into_iter().map(PitchControl::Point));
     if let Some(curve) = group.parameters.get_mut("pitchDelta") {
         let clear_ranges: Vec<(i64, i64)> = intervals
             .iter()
             .filter_map(|&(s, e)| {
-                let l = s.saturating_add(CLEAR_PAD);
-                let r = e.saturating_sub(CLEAR_PAD);
+                let l = s.saturating_add(MANUAL_CLEAR_PAD);
+                let r = e.saturating_sub(MANUAL_CLEAR_PAD);
                 (l < r).then_some((l, r))
             })
             .collect();
@@ -341,27 +384,25 @@ fn convert_manual_intervals(
     }
 }
 
-fn convert_deviation_spans(
-    group: &mut Group,
+/// Mean-centred curves for the deviation spans, with the ranges they replace.
+fn deviation_curves(
     evaluator: &Sv1PitchEvaluator,
+    group: &Group,
     spans: &[(i64, i64)],
-) {
-    const SAMPLE_STEP: i64 = QUARTER / 64;
-    const CLEAR_PAD: i64 = QUARTER / 256;
+) -> Vec<(PitchCurve, (i64, i64))> {
     if !evaluator.has_notes() {
-        return;
+        return Vec::new();
     }
-    let Some(delta_curve) = group.parameters.get("pitchDelta").cloned() else {
-        return;
+    let Some(delta_curve) = group.parameters.get("pitchDelta") else {
+        return Vec::new();
     };
-
-    let mut converted_ranges = Vec::new();
+    let mut curves = Vec::new();
     for &(seg_start, seg_end) in spans {
         let mut times = vec![seg_start, seg_end];
         let mut t = seg_start;
         while t < seg_end {
             times.push(t);
-            t = t.saturating_add(SAMPLE_STEP);
+            t = t.saturating_add(DEVIATION_SAMPLE_STEP);
         }
         for &(pt, _) in &delta_curve.points {
             if pt > seg_start && pt < seg_end {
@@ -371,16 +412,11 @@ fn convert_deviation_spans(
         times.sort_unstable();
         times.dedup();
 
-        let mut samples = Vec::with_capacity(times.len());
-        for time in times {
-            let Some(base) = evaluator.baseline_pitch(time) else {
-                continue;
-            };
-            let val = base + f64::from(delta_curve.sample(time, 0.0)) / 100.0;
-            if val.is_finite() {
-                samples.push((time, val));
-            }
-        }
+        let samples: Vec<(i64, f64)> = times
+            .into_iter()
+            .filter_map(|time| Some((time, evaluator.pitch(time)?)))
+            .filter(|(_, pitch)| pitch.is_finite())
+            .collect();
         if samples.len() < 2 {
             continue;
         }
@@ -390,25 +426,35 @@ fn convert_deviation_spans(
             .iter()
             .map(|&(time, val)| Some((time.checked_sub(first_time)?, val - mean)))
             .collect();
-        if let Some(points) = points {
-            let curve = PitchCurve {
-                pos: first_time,
-                pitch: mean,
-                id: fresh_pitch_id(),
-                points,
-                extra: Extra::new(),
-            };
-            if curve.valid() {
-                group.pitch_controls.push(PitchControl::Curve(curve));
-                let clear_left = seg_start.saturating_add(CLEAR_PAD);
-                let clear_right = seg_end.saturating_sub(CLEAR_PAD);
-                if clear_left < clear_right {
-                    converted_ranges.push((clear_left, clear_right));
-                }
-            }
+        let Some(points) = points else {
+            continue;
+        };
+        let curve = PitchCurve {
+            pos: first_time,
+            pitch: mean,
+            id: fresh_pitch_id(),
+            points,
+            extra: Extra::new(),
+        };
+        if curve.valid() {
+            let clear = (
+                seg_start.saturating_add(DEVIATION_CLEAR_PAD),
+                seg_end.saturating_sub(DEVIATION_CLEAR_PAD),
+            );
+            curves.push((curve, clear));
         }
     }
+    curves
+}
 
+fn apply_deviation_curves(group: &mut Group, curves: Vec<(PitchCurve, (i64, i64))>) {
+    let mut converted_ranges = Vec::new();
+    for (curve, (left, right)) in curves {
+        group.pitch_controls.push(PitchControl::Curve(curve));
+        if left < right {
+            converted_ranges.push((left, right));
+        }
+    }
     if let Some(curve) = group.parameters.get_mut("pitchDelta") {
         clear_pitch_delta_ranges(curve, &converted_ranges);
     }
@@ -515,207 +561,6 @@ fn point_residual(
 
 fn fresh_pitch_id() -> String {
     (uuid::Uuid::new_v4().as_u128() as u64).to_string()
-}
-
-#[derive(Clone, Copy)]
-struct PitchEvalNote {
-    start: i64,
-    end: i64,
-    pitch: f64,
-    offset: f64,
-    left: f64,
-    right: f64,
-    left_depth: f64,
-    right_depth: f64,
-    vbr_start: i64,
-    vbr_left: i64,
-    vbr_right: i64,
-    vbr_depth: f64,
-    vbr_hz: f64,
-    vbr_phase: f64,
-    manual: bool,
-    ticks_per_second: f64,
-}
-
-struct Sv1PitchEvaluator {
-    notes: Vec<PitchEvalNote>,
-    vibrato_env: Option<Automation>,
-}
-
-impl Sv1PitchEvaluator {
-    fn new(group: &Group, time: &TimeAxis, default_manual: bool) -> Self {
-        let mut sorted: Vec<&Note> = group
-            .notes
-            .iter()
-            .filter(|note| !note.muted() && note.lyrics != "br")
-            .collect();
-        sorted.sort_by_key(|note| (note.onset, note.id));
-        let mut notes = Vec::with_capacity(sorted.len());
-        for note in sorted {
-            let Some(end) = note.onset.checked_add(note.duration) else {
-                continue;
-            };
-            let bpm = time
-                .tempo
-                .iter()
-                .rev()
-                .find(|row| row.position <= note.onset)
-                .or_else(|| time.tempo.first())
-                .map_or(120.0, |row| row.bpm);
-            let ticks_per_second = (bpm * QUARTER as f64 / 60.0).max(1.0);
-            let generated = note
-                .extra
-                .get("systemAttributes")
-                .and_then(Value::as_object);
-            let read = |key: &str| -> Option<f64> {
-                note.attributes
-                    .get(key)
-                    .or_else(|| generated.and_then(|g| g.get(key)))
-                    .and_then(Value::as_f64)
-                    .filter(|v| v.is_finite())
-            };
-            let window = |key: &str| -> f64 {
-                let width = read(key).map_or(QUARTER as f64 / 5.0, |s| s * ticks_per_second);
-                (width * 0.3).max(QUARTER as f64 / 256.0)
-            };
-            let detune = note
-                .extra
-                .get("detune")
-                .and_then(Value::as_f64)
-                .filter(|v| v.is_finite())
-                .unwrap_or(0.0);
-            let vbr_depth = read("dF0Vbr").unwrap_or(0.0) * read("dF0VbrMod").unwrap_or(1.0);
-            notes.push(PitchEvalNote {
-                start: note.onset,
-                end,
-                pitch: f64::from(note.pitch) + detune / 100.0,
-                offset: read("tF0Offset").unwrap_or(0.0) * ticks_per_second,
-                left: window("tF0Left"),
-                right: window("tF0Right"),
-                left_depth: read("dF0Left").unwrap_or(0.5),
-                right_depth: read("dF0Right").unwrap_or(0.5),
-                vbr_start: (read("tF0VbrStart").unwrap_or(0.25) * ticks_per_second) as i64,
-                vbr_left: (read("tF0VbrLeft").unwrap_or(0.2) * ticks_per_second) as i64,
-                vbr_right: (read("tF0VbrRight").unwrap_or(0.2) * ticks_per_second) as i64,
-                vbr_depth,
-                vbr_hz: read("fF0Vbr").unwrap_or(5.5),
-                vbr_phase: read("pF0Vbr").unwrap_or(0.0),
-                manual: is_manual_note(note, default_manual),
-                ticks_per_second,
-            });
-        }
-        Self {
-            notes,
-            vibrato_env: group.parameters.get("vibratoEnv").cloned(),
-        }
-    }
-
-    fn has_notes(&self) -> bool {
-        !self.notes.is_empty()
-    }
-
-    fn baseline_pitch(&self, tick: i64) -> Option<f64> {
-        if self.notes.is_empty() {
-            return None;
-        }
-        let after = self.notes.partition_point(|note| note.start <= tick);
-        let index = after.saturating_sub(1);
-        let note = &self.notes[index];
-        let previous = index.checked_sub(1).map(|i| &self.notes[i]);
-        let next = self.notes.get(index + 1);
-        let base = if tick >= note.end {
-            match next {
-                Some(next) if tick < next.start => transition(note, next, tick),
-                _ => note.pitch,
-            }
-        } else if tick < note.start {
-            note.pitch
-        } else {
-            let left_pitch = previous
-                .filter(|p| p.end == note.start)
-                .map_or(note.pitch, |p| transition(p, note, tick));
-            let right_pitch = next
-                .filter(|n| n.start == note.end)
-                .map_or(note.pitch, |n| transition(note, n, tick));
-            if previous.is_none() && next.is_some_and(|n| n.start == note.end) {
-                right_pitch
-            } else {
-                blend(
-                    left_pitch,
-                    right_pitch,
-                    ease(distance(tick, note.start) / distance(note.end, note.start)),
-                )
-            }
-        };
-        let vibrato = if note.manual && note.vbr_depth != 0.0 && tick >= note.start && tick <= note.end
-        {
-            self.eval_note_vibrato(note, tick)
-        } else {
-            0.0
-        };
-        Some(base + vibrato)
-    }
-
-    fn eval_note_vibrato(&self, note: &PitchEvalNote, tick: i64) -> f64 {
-        let from_start = tick - note.start - note.vbr_start;
-        if from_start <= 0 {
-            return 0.0;
-        }
-        let rise = if note.vbr_left > 0 {
-            (from_start as f64 / note.vbr_left as f64).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-        let to_end = note.end - tick;
-        let fall = if note.vbr_right > 0 {
-            (to_end as f64 / note.vbr_right as f64).clamp(0.0, 1.0)
-        } else {
-            1.0
-        };
-        let env_param = self
-            .vibrato_env
-            .as_ref()
-            .map_or(1.0, |curve| f64::from(curve.sample(tick, 1.0)));
-        let seconds = from_start as f64 / note.ticks_per_second;
-        let phase = 2.0 * std::f64::consts::PI * note.vbr_hz * seconds + note.vbr_phase;
-        0.5 * note.vbr_depth * env_param * rise.min(fall) * phase.sin()
-    }
-}
-
-fn distance(a: i64, b: i64) -> f64 {
-    (i128::from(a) - i128::from(b)) as f64
-}
-
-fn blend(a: f64, b: f64, weight: f64) -> f64 {
-    a + (b - a) * weight
-}
-
-fn ease(value: f64) -> f64 {
-    (1.0 - (std::f64::consts::PI * value.clamp(0.0, 1.0)).cos()) * 0.5
-}
-
-fn transition(left: &PitchEvalNote, right: &PitchEvalNote, tick: i64) -> f64 {
-    let gap = distance(right.start, left.end);
-    if gap > 0.0 {
-        let phase = (distance(tick, left.end) / gap - 0.5) * 20.0;
-        return blend(left.pitch, right.pitch, 1.0 / (1.0 + (-phase).exp()));
-    }
-    let t = distance(tick, left.end) - right.offset;
-    let phase = t * 3.0 / (left.right + right.left);
-    let base = blend(left.pitch, right.pitch, 1.0 / (1.0 + (-phase).exp()));
-    let u = t / left.right + 1.5;
-    let v = t / right.left - 1.5;
-    let left_depth = if right.pitch > left.pitch {
-        -left.right_depth
-    } else {
-        left.right_depth
-    };
-    let right_depth = if right.pitch > left.pitch {
-        right.left_depth
-    } else {
-        -right.left_depth
-    };
-    base + (-0.5 * u * u).exp() * left_depth + (-0.5 * v * v).exp() * right_depth
 }
 
 #[cfg(test)]

@@ -42,6 +42,7 @@ fn prepare_owner_with_features(
     let mut clean=input.clone();
     if family == VoiceFamily::Sv1 {
         super::sv1::inherit_voice_properties(&mut clean.voice);
+        super::sv1::inherit_note_defaults(&mut clean);
     }
     if family == VoiceFamily::Sv2 {
         // Native R3 import constructs a new performance; R2's generated cache
@@ -97,7 +98,7 @@ fn prepare_owner_with_features(
         super::PreparedAutomation::add_growl(input,&mut clean.automation)?;
     }
     phrase.automation = super::PreparedAutomation::new(&clean);
-    phrase.performance_controls = super::PreparedPerformanceControls::new(input)?;
+    phrase.performance_controls = super::PreparedPerformanceControls::new(&clean)?;
     phrase.voice_parameters=crate::synthesis::parameters::VoiceParameters::from_input(&clean.voice)?;
     phrase.experimental_dds_expression=family==VoiceFamily::Sv1
         || (family!=VoiceFamily::Sv2 && input.experiments.settings.active(input.experiments.settings.dds_controls));

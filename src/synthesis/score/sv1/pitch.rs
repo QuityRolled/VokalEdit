@@ -94,10 +94,12 @@ impl LegacyPitch {
                 .extensions
                 .get("systemAttributes")
                 .and_then(serde_json::Value::as_object);
+            // The note's own value, then its group and track voice defaults,
+            // then R2's initial voice defaults.
             let read = |name: &str| {
                 let local = read_control(&note.attributes, generated, name)?;
-                match local {
-                    Some(value) => Ok(Some(value)),
+                let resolved = match local {
+                    Some(value) => Some(value),
                     None => input
                         .voice
                         .voice_property(name)
@@ -110,11 +112,12 @@ impl LegacyPitch {
                                     VoiceError::new(format!("Invalid SV1 default {name}"))
                                 })
                         })
-                        .transpose(),
-                }
+                        .transpose()?,
+                };
+                Ok(resolved.or_else(|| crate::synthesis::sv1_defaults::initial(name)))
             };
             let window = |name| {
-                let width = read(name)?.map_or(QUARTER as f64 / 5.0, |v| v * ticks_per_second);
+                let width = read(name)?.unwrap_or_default() * ticks_per_second;
                 Ok::<_, VoiceError>((width * 0.3).max(QUARTER as f64 / 256.0))
             };
             let detune = note
@@ -130,8 +133,8 @@ impl LegacyPitch {
                 offset: read("tF0Offset")?.unwrap_or(0.0) * ticks_per_second,
                 left: window("tF0Left")?,
                 right: window("tF0Right")?,
-                left_depth: read("dF0Left")?.unwrap_or(0.5),
-                right_depth: read("dF0Right")?.unwrap_or(0.5),
+                left_depth: read("dF0Left")?.unwrap_or_default(),
+                right_depth: read("dF0Right")?.unwrap_or_default(),
                 start_seconds,
                 end_seconds: input.tempo.seconds_at(GlobalBlick(
                     end.checked_add(input.content_offset.0)

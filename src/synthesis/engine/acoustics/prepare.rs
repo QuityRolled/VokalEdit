@@ -168,6 +168,7 @@ pub(super) fn prepare_acoustics_with_host(
                     expressiveness.as_deref(),
                     prepared_phrase.sv1_controls.as_ref().map(|controls| controls.pitch_expression.as_slice()),
                     sv1_enhancements.as_deref(),
+                    prepared_phrase.sv1_controls.as_ref().is_none_or(|controls| controls.improvise),
                 )?,
                 None,
             )

@@ -31,6 +31,7 @@ mod unison_split;
 mod phonemes;
 mod automation;
 mod retakes;
+mod sv1_defaults;
 mod time_events;
 mod transport;
 mod voice;

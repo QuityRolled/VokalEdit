@@ -25,6 +25,7 @@ pub mod runtime;
 pub mod score;
 pub mod settings;
 pub mod stages;
+pub mod sv1_defaults;
 pub mod voice;
 pub mod vocal_modes;
 pub mod unison;

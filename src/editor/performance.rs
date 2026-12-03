@@ -38,9 +38,17 @@ pub(super) struct PerformanceEdit {
 impl Editor {
     pub fn performance_selection(&self) -> Result<Option<PerformanceSelection>, String> {
         let notes = self.performance_notes();
+        let inherited = self.inherited_vibrato_modulation()?;
         let values = notes
             .iter()
-            .map(|note| NotePerformance::from_note(note))
+            .map(|note| {
+                NotePerformance::from_note(note).map(|mut value| {
+                    if !note.attributes.contains_key("dF0VbrMod") {
+                        value.vibrato = inherited;
+                    }
+                    value
+                })
+            })
             .collect::<Result<Vec<_>, _>>()?;
         let Some(first) = values.first() else {
             return Ok(None);
@@ -143,8 +151,11 @@ impl Editor {
         if !NotePerformance::valid_vibrato(value) {
             return false;
         }
+        let Ok(inherited) = self.inherited_vibrato_modulation() else {
+            return false;
+        };
         self.update_performance(PerformanceParameter::Vibrato, |note| {
-            NotePerformance::write_vibrato(note, value);
+            NotePerformance::write_vibrato(note, value, inherited);
         })
     }
 

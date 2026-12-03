@@ -7,6 +7,7 @@ mod parameters;
 pub(crate) use parameters::control as parameter_control;
 mod unison;
 mod tuning;
+mod sv1_defaults;
 mod paths;
 mod duration_key;
 pub(crate) mod selector;

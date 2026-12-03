@@ -11,14 +11,16 @@ pub(crate) struct Vibrato {
 }
 
 impl Vibrato {
+    /// `read` resolves R2 voice defaults, so only the phase can be unset.
     pub(crate) fn new(read: impl Fn(&str) -> Result<Option<f64>>) -> Result<Self> {
+        let read = |name: &str| read(name).map(Option::unwrap_or_default);
         Ok(Self {
-            onset: read("tF0VbrStart")?.unwrap_or(0.25),
-            fade_in: read("tF0VbrLeft")?.unwrap_or(0.2).max(0.0),
-            fade_out: read("tF0VbrRight")?.unwrap_or(0.2).max(0.0),
-            depth: read("dF0Vbr")?.unwrap_or(0.0) * read("dF0VbrMod")?.unwrap_or(1.0),
-            frequency: read("fF0Vbr")?.unwrap_or(5.5),
-            phase: read("pF0Vbr")?.unwrap_or(0.0),
+            onset: read("tF0VbrStart")?,
+            fade_in: read("tF0VbrLeft")?.max(0.0),
+            fade_out: read("tF0VbrRight")?.max(0.0),
+            depth: read("dF0Vbr")? * read("dF0VbrMod")?,
+            frequency: read("fF0Vbr")?,
+            phase: read("pF0Vbr")?,
         })
     }
 
