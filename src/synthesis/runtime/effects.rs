@@ -33,6 +33,12 @@ impl Effects {
         let track=self.tracks.get(&id)?;
         (track.error.is_none()&&track.rendered_until<track.range.end).then_some(track.rendered_until..track.range.end)
     }
+    #[cfg(test)]
+    pub(super) fn advance_rendered_until(&mut self,id:u64,frame:usize) {
+        if let Some(track)=self.tracks.get_mut(&id) {
+            track.rendered_until=track.rendered_until.max(frame).min(track.range.end);
+        }
+    }
     pub fn contains(&self,id:u64)->bool {self.tracks.contains_key(&id)}
     pub fn source(&mut self,id:OwnerId,epoch:RunEpoch,pcm:Option<&Arc<RenderedAudio>>,start:Option<i64>,complete:bool) {
         let Some(input)=self.inputs.get_mut(&id).filter(|i|i.spec.epoch==epoch)else{return};

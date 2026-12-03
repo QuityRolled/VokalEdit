@@ -685,4 +685,17 @@ mod tests {
         assert_eq!(suffix.stems[0].len(), suffix_keep.len());
         assert!(Arc::ptr_eq(&suffix.stems[0][0], &suffix_keep[0]));
     }
+
+    #[test]
+    fn advance_pending_end_is_monotonic_and_clamps_end() {
+        let mut pending = Some(48_000..96_000);
+        advance_pending_end(&mut pending, 0.5);
+        assert_eq!(pending, Some(48_000..96_000));
+
+        advance_pending_end(&mut pending, 1.5);
+        assert_eq!(pending, Some(72_000..96_000));
+
+        advance_pending_end(&mut pending, 2.5);
+        assert_eq!(pending, Some(120_000..120_000));
+    }
 }

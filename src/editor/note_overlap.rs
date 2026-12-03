@@ -252,3 +252,102 @@ pub fn resolve_create(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk(onset: i64, duration: i64, pitch: i32) -> Note {
+        Note::new(onset, duration, pitch)
+    }
+
+    #[test]
+    fn move_right_pushes_neighbor_onset_and_drag_back_restores() {
+        let a = mk(0, QUARTER, 60);
+        let b = mk(QUARTER, QUARTER, 62);
+        let a_id = a.id;
+        let b_id = b.id;
+
+        let baseline_neighbors = vec![b.clone()];
+        let baseline_selected = vec![a.clone()];
+        let mut live = vec![a.clone(), b.clone()];
+
+        // Drag note A rightward by +0.5 beat so it overlaps B [QUARTER..2*QUARTER].
+        live[0].onset = QUARTER / 2;
+        resolve_move(&mut live, &baseline_neighbors, &baseline_selected, QUARTER / 2, false);
+        let live_b = live.iter().find(|n| n.id == b_id).unwrap();
+        assert_eq!(live_b.onset, QUARTER + QUARTER / 2);
+        assert_eq!(live_b.duration, QUARTER / 2);
+
+        // Dragging A all the way onto C's range or back left to 0 restores B cleanly.
+        live[0].onset = 0;
+        resolve_move(&mut live, &baseline_neighbors, &baseline_selected, 0, false);
+        let live_b = live.iter().find(|n| n.id == b_id).unwrap();
+        assert_eq!(live_b.onset, QUARTER);
+        assert_eq!(live_b.duration, QUARTER);
+        assert_eq!(live.iter().find(|n| n.id == a_id).unwrap().onset, 0);
+    }
+
+    #[test]
+    fn move_left_shortens_previous_neighbor_down_to_min_duration() {
+        let a = mk(0, QUARTER, 60);
+        let b = mk(QUARTER, QUARTER, 64);
+        let a_id = a.id;
+        let baseline_neighbors = vec![a.clone()];
+        let baseline_selected = vec![b.clone()];
+        let mut live = vec![a, b];
+
+        // Drag note B left nearly all the way to t = 0.
+        live[1].onset = 10;
+        resolve_move(&mut live, &baseline_neighbors, &baseline_selected, -QUARTER + 10, false);
+        let live_a = live.iter().find(|n| n.id == a_id).unwrap();
+        assert_eq!(live_a.onset, 0);
+        assert_eq!(live_a.duration, MIN_OVERLAPLESS_DURATION);
+    }
+
+    #[test]
+    fn polyphonic_tracks_allow_different_pitch_overlap_and_resolve_same_pitch() {
+        let chord_lo = mk(QUARTER, QUARTER, 60);
+        let chord_hi = mk(QUARTER, QUARTER, 64);
+        let moving = mk(0, QUARTER, 60);
+        let lo_id = chord_lo.id;
+        let hi_id = chord_hi.id;
+
+        let baseline_neighbors = vec![chord_lo.clone(), chord_hi.clone()];
+        let baseline_selected = vec![moving.clone()];
+        let mut live = vec![moving, chord_lo, chord_hi];
+        live[0].onset = QUARTER / 2;
+
+        resolve_move(&mut live, &baseline_neighbors, &baseline_selected, QUARTER / 2, true);
+        let live_lo = live.iter().find(|n| n.id == lo_id).unwrap();
+        let live_hi = live.iter().find(|n| n.id == hi_id).unwrap();
+        assert_eq!(live_lo.onset, QUARTER + QUARTER / 2, "same-pitch note yields space");
+        assert_eq!(live_hi.onset, QUARTER, "different-pitch harmony stays intact");
+    }
+
+    #[test]
+    fn resize_right_shortens_next_neighbor_and_clamps_before_erasing() {
+        let mut a = mk(0, QUARTER, 60);
+        let b = mk(QUARTER, QUARTER, 60);
+        let a_id = a.id;
+        let b_id = b.id;
+        let baseline_neighbors = vec![b.clone()];
+        let baseline_selected = vec![a.clone()];
+
+        a.duration = QUARTER * 3;
+        let mut live = vec![a, b];
+        resolve_resize(
+            &mut live,
+            &baseline_neighbors,
+            &baseline_selected,
+            false,
+            MIN_OVERLAPLESS_DURATION,
+            false,
+        );
+        let live_a = live.iter().find(|n| n.id == a_id).unwrap();
+        let live_b = live.iter().find(|n| n.id == b_id).unwrap();
+        assert_eq!(live_a.onset + live_a.duration, QUARTER * 2 - MIN_OVERLAPLESS_DURATION);
+        assert_eq!(live_b.onset, live_a.onset + live_a.duration);
+        assert_eq!(live_b.duration, MIN_OVERLAPLESS_DURATION);
+    }
+}

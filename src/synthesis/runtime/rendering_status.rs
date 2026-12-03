@@ -108,3 +108,168 @@ impl Runtime {
         merged
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        model::{Note, Project, QUARTER},
+        synthesis::rendered::{PhonemeTrack, PitchTrack, RenderVisuals, VisualPatch, Waveform},
+    };
+    use std::sync::Arc;
+
+    fn dummy_visuals() -> Arc<RenderVisuals> {
+        Arc::new(RenderVisuals {
+            pitch: PitchTrack {
+                start_seconds: 0.0,
+                frame_seconds: 0.005,
+                values: Arc::from([]),
+                segments: Vec::new(),
+                rap_controls: Arc::from([]),
+                unison_range: None,
+            },
+            waveform: Waveform::from_pitch_mask(48_000, 0.0, 0.01, 0.005, vec![false]),
+            phonemes: PhonemeTrack::from_phones(Arc::from([])),
+        })
+    }
+
+    #[test]
+    fn vocal_loading_highlight_shrinks_partially_without_live_mixer() {
+        let mut project = Project::default();
+        project.time.tempo[0].bpm = 120.0;
+        let track_id = project.tracks[0].id;
+        let ref_id = project.tracks[0].main_ref.id;
+        project.tracks[0].main_group.notes.push(Note::new(0, 8 * QUARTER, 60));
+
+        let mut runtime = Runtime::new(eframe::egui::Context::default());
+        runtime.sync_project(&project, 1);
+
+        let (&owner, request) = runtime.planner.plan().requests.iter().next().unwrap();
+        let owner_input = Arc::clone(&request.input);
+        let start = request.coverage.sample_start.0 as f64 / f64::from(request.coverage.sample_rate);
+        let end = request.coverage.sample_end.0 as f64 / f64::from(request.coverage.sample_rate);
+        assert!(end - start >= 4.0);
+
+        // Initially the whole clip is highlighted.
+        assert_eq!(
+            runtime.rendering_ranges(track_id, ref_id, 0.0..10.0),
+            vec![start..end]
+        );
+
+        let mid_sec = (start + end) * 0.5;
+        let mid_blick = owner_input.tempo.position_at(mid_sec).0;
+        let end_blick = owner_input.tempo.position_at(end).0;
+        let visuals = dummy_visuals();
+
+        // Pitch-only disk cache hit does not clear the loading highlight yet.
+        runtime.patch_visuals(vec![(
+            owner,
+            VisualPatch {
+                input: Arc::clone(&owner_input),
+                range: 0..mid_blick,
+                data: Some(Arc::clone(&visuals)),
+                highlight: false,
+                audio_ready: false,
+            },
+        )]);
+        assert_eq!(
+            runtime.rendering_ranges(track_id, ref_id, 0.0..10.0),
+            vec![start..end]
+        );
+
+        // First half renders into VisualTimeline while live mixer is absent.
+        runtime.patch_visuals(vec![(
+            owner,
+            VisualPatch {
+                input: Arc::clone(&owner_input),
+                range: 0..mid_blick,
+                data: Some(Arc::clone(&visuals)),
+                highlight: true,
+                audio_ready: true,
+            },
+        )]);
+
+        let partial = runtime.rendering_ranges(track_id, ref_id, 0.0..10.0);
+        assert_eq!(partial.len(), 1);
+        assert!((partial[0].start - mid_sec).abs() < 1e-4);
+        assert!((partial[0].end - end).abs() < 1e-4);
+
+        // Remaining half finishes -> highlight disappears completely.
+        runtime.patch_visuals(vec![(
+            owner,
+            VisualPatch {
+                input: owner_input,
+                range: mid_blick..end_blick,
+                data: Some(visuals),
+                highlight: true,
+                audio_ready: true,
+            },
+        )]);
+        assert!(runtime.rendering_ranges(track_id, ref_id, 0.0..10.0).is_empty());
+    }
+
+    #[test]
+    fn fx_track_highlight_waits_for_effects_and_shrinks_incrementally() {
+        let mut project = Project::default();
+        project.time.tempo[0].bpm = 120.0;
+        let track_id = project.tracks[0].id;
+        let ref_id = project.tracks[0].main_ref.id;
+        project.tracks[0].mixer.insert(
+            "fxParams".into(),
+            serde_json::json!({ "reverb": { "enabled": true, "decay": 0.5 } }),
+        );
+        project.tracks[0].main_group.notes.push(Note::new(0, 8 * QUARTER, 60));
+
+        let mut runtime = Runtime::new(eframe::egui::Context::default());
+        runtime.sync_project(&project, 1);
+
+        let (&owner, request) = runtime.planner.plan().requests.iter().next().unwrap();
+        let owner_input = Arc::clone(&request.input);
+        let start = request.coverage.sample_start.0 as f64 / f64::from(request.coverage.sample_rate);
+        let end = request.coverage.sample_end.0 as f64 / f64::from(request.coverage.sample_rate);
+        let mid_sec = (start + end) * 0.5;
+        let mid_blick = owner_input.tempo.position_at(mid_sec).0;
+        let end_blick = owner_input.tempo.position_at(end).0;
+        let visuals = dummy_visuals();
+
+        runtime.patch_visuals(vec![(
+            owner,
+            VisualPatch {
+                input: Arc::clone(&owner_input),
+                range: 0..mid_blick,
+                data: Some(Arc::clone(&visuals)),
+                highlight: true,
+                audio_ready: true,
+            },
+        )]);
+
+        // Voice first half finished, but FX has not processed it yet -> full highlight remains.
+        assert_eq!(
+            runtime.rendering_ranges(track_id, ref_id, 0.0..10.0),
+            vec![start..end]
+        );
+
+        // Once FX processes through mid_sec, the highlight shrinks to the remaining second half.
+        runtime
+            .effects
+            .advance_rendered_until(track_id, (mid_sec * 48_000.0).round() as usize);
+        let partial = runtime.rendering_ranges(track_id, ref_id, 0.0..10.0);
+        assert_eq!(partial.len(), 1);
+        assert!((partial[0].start - mid_sec).abs() < 1e-4);
+        assert!((partial[0].end - end).abs() < 1e-4);
+
+        // Complete both visuals and FX -> highlight disappears.
+        runtime.patch_visuals(vec![(
+            owner,
+            VisualPatch {
+                input: owner_input,
+                range: mid_blick..end_blick,
+                data: Some(visuals),
+                highlight: true,
+                audio_ready: true,
+            },
+        )]);
+        runtime.effects.advance_rendered_until(track_id, usize::MAX);
+        assert!(runtime.rendering_ranges(track_id, ref_id, 0.0..10.0).is_empty());
+    }
+}

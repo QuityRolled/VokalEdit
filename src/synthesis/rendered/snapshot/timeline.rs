@@ -219,3 +219,101 @@ impl VisualTimeline {
         self.flashes = flashes;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        model::{Note, Project, QUARTER},
+        synthesis::rendered::{PhonemeTrack, PitchTrack, RenderVisuals, Waveform},
+    };
+
+    fn test_input(lyrics: &str) -> Arc<OwnerInput> {
+        let mut project = Project::default();
+        let track = &mut project.tracks[0];
+        let mut note = Note::new(0, 4 * QUARTER, 60);
+        note.lyrics = lyrics.into();
+        track.main_group.notes.push(note);
+        let mut planner = crate::synthesis::plan::Planner::default();
+        let plan = planner.update(&project, 1, |_| None);
+        Arc::clone(&plan.requests.values().next().unwrap().input)
+    }
+
+    fn dummy_visuals() -> Arc<RenderVisuals> {
+        Arc::new(RenderVisuals {
+            pitch: PitchTrack {
+                start_seconds: 0.0,
+                frame_seconds: 0.005,
+                values: Arc::from([]),
+                segments: Vec::new(),
+                rap_controls: Arc::from([]),
+                unison_range: None,
+            },
+            waveform: Waveform::from_pitch_mask(48_000, 0.0, 0.01, 0.005, vec![false]),
+            phonemes: PhonemeTrack::from_phones(Arc::from([])),
+        })
+    }
+
+    #[test]
+    fn pending_ranges_tracks_partial_audio_and_ignores_pitch_only_patches() {
+        let input = test_input("la");
+        let now = Instant::now();
+        let mut timeline = VisualTimeline::default();
+        timeline.begin(Arc::clone(&input));
+
+        // Pitch-only disk cache hit must not clear the pending range.
+        timeline.apply(
+            VisualPatch {
+                input: Arc::clone(&input),
+                range: 0..4 * QUARTER,
+                data: Some(dummy_visuals()),
+                highlight: false,
+                audio_ready: false,
+            },
+            now,
+        );
+        assert_eq!(timeline.pending_ranges(0..4 * QUARTER), vec![0..4 * QUARTER]);
+
+        // Streamed audio chunk in the middle/prefix clears only rendered portion.
+        timeline.apply(
+            VisualPatch {
+                input: Arc::clone(&input),
+                range: 0..QUARTER,
+                data: Some(dummy_visuals()),
+                highlight: true,
+                audio_ready: true,
+            },
+            now,
+        );
+        assert_eq!(timeline.pending_ranges(0..4 * QUARTER), vec![QUARTER..4 * QUARTER]);
+
+        // Out-of-order demand chunk near playhead splits remaining pending spans.
+        timeline.apply(
+            VisualPatch {
+                input: Arc::clone(&input),
+                range: 2 * QUARTER..3 * QUARTER,
+                data: Some(dummy_visuals()),
+                highlight: true,
+                audio_ready: true,
+            },
+            now,
+        );
+        assert_eq!(
+            timeline.pending_ranges(0..4 * QUARTER),
+            vec![QUARTER..2 * QUARTER, 3 * QUARTER..4 * QUARTER]
+        );
+
+        // Completion clears everything, and editing resets ready ranges.
+        timeline.complete(VisualSnapshot {
+            data: dummy_visuals(),
+            input: Arc::clone(&input),
+        });
+        assert!(timeline.is_complete());
+        assert!(timeline.pending_ranges(0..4 * QUARTER).is_empty());
+
+        let edited = test_input("ba");
+        timeline.begin(edited);
+        assert!(!timeline.is_complete());
+        assert_eq!(timeline.pending_ranges(0..4 * QUARTER), vec![0..4 * QUARTER]);
+    }
+}
