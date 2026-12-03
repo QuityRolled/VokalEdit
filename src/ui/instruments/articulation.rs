@@ -208,9 +208,9 @@ pub(super) fn panel(app: &mut App, ui: &mut Ui) {
     if trill_supported(app) { interval(app, ui); }
 }
 
-pub fn note_symbols(app:&App, reference:u64, ui: &Ui, note: &Note, rect: Rect, clip: Rect, color: Color32) {
+pub fn note_symbols(app:&App, reference:u64, ui: &Ui, note: &Note, rect: Rect, clip: Rect, start_x: f32, color: Color32) {
     let names = super::smart::articulations(app,reference,note);
-    let mut x=rect.left()+3.0;
+    let mut x = start_x;
     for (name,icon,_) in TOGGLES {
         if contains(&names,name) && x+14.0 < rect.right() {
             let icon_rect=Rect::from_center_size(pos2(x+7.0,rect.center().y),vec2(14.0,14.0));

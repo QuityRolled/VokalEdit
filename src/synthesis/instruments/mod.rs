@@ -5,6 +5,7 @@ mod runtime;
 mod mixing;
 mod render_cache;
 mod render_workers;
+mod stitch;
 mod performance;
 pub use performance::transpose as tuning_transposition;
 pub fn players(reference:&crate::model::GroupRef)->Result<usize,String> {

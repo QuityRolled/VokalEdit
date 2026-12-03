@@ -373,28 +373,20 @@ impl<'a> Sv1F0Stage<'a> {
                 .map_err(|error| VoiceError::new(error.to_string()))
         };
         let mut pitch = Vec::with_capacity(sampled.pitch.len());
-        match self.contract {
-            Contract::Compatible => {
-                for frame in 0..sampled.pitch.len() {
-                    let left = if frame > 1 {
-                        sampled.pitch[frame - 1] * 0.25
-                    } else {
-                        0.0
-                    };
-                    let center = if frame > 0 {
-                        sampled.pitch[frame] * 0.5
-                    } else {
-                        0.0
-                    };
-                    let right = sampled.pitch.get(frame + 1).copied().unwrap_or(0.0) * 0.25;
-                    pitch.push(inverse(left + center + right)? - transpose);
-                }
-            }
-            Contract::Native { .. } => {
-                for &raw in &sampled.pitch {
-                    pitch.push(inverse(raw)? - transpose);
-                }
-            }
+        // Both DDS contracts smooth normalized F0 before converting to MIDI.
+        for frame in 0..sampled.pitch.len() {
+            let left = if frame > 1 {
+                sampled.pitch[frame - 1] * 0.25
+            } else {
+                0.0
+            };
+            let center = if frame > 0 {
+                sampled.pitch[frame] * 0.5
+            } else {
+                0.0
+            };
+            let right = sampled.pitch.get(frame + 1).copied().unwrap_or(0.0) * 0.25;
+            pitch.push(inverse(left + center + right)? - transpose);
         }
         let note_total: usize = note_frames.iter().sum();
         pitch.truncate(note_total);

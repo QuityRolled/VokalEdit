@@ -1,4 +1,4 @@
-use super::{Microphones, Result, archive::Archive};
+use super::{Microphones, Result};
 use crate::synthesis::instruments::rooms::{self, hall::{Hall, MICROPHONE_NAMES}};
 use std::{collections::VecDeque, path::Path, sync::atomic::{AtomicBool, Ordering}};
 
@@ -79,8 +79,7 @@ impl RoomStream {
         let close = if close_names.is_empty() {
             None
         } else {
-            let archive = Archive::open(path, accept)?;
-            Some(Microphones::new(&archive, &close_names)?)
+            Some(Microphones::from_room(path, &close_names, None, None, accept)?)
         };
         let close_pending = vec![VecDeque::new(); close_names.len()];
         Ok(Self::Spatial(Box::new(Spatial {

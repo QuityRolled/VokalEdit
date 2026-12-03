@@ -120,7 +120,12 @@ impl<'a> Frontend<'a> {
             row[1] = f32::from(note.kind == 2);
             row[2] = pitch;
             row[3] = (duration + 0.001).min(5.0).ln() as f32;
-            row[4] = f32::from(note.flag);
+            // Native note flags mark rest context, not this model feature.
+            // Keep the unused native lane zero before normalization.
+            row[4] = match contract {
+                Contract::Compatible => f32::from(note.flag),
+                Contract::Native { .. } => 0.0,
+            };
             let tones_enabled = tones_enabled(contract, sv1_context, index);
             if tones_enabled
                 && let Some(tag) = note.tag.as_deref()

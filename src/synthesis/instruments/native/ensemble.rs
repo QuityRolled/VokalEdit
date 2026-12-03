@@ -1,6 +1,6 @@
-use super::{Result, render, score::Note, wave_stream::WaveStream};
+use super::{Result, archive::Archive, render, score::Note, wave_stream::WaveStream};
 use super::super::{EffectiveNote, Entry, InstrumentSettings};
-use std::{collections::VecDeque, sync::{Arc, atomic::AtomicBool}};
+use std::{collections::VecDeque, ops::Range, sync::{Arc, atomic::AtomicBool}};
 
 struct Member {
     stream: WaveStream,
@@ -10,9 +10,8 @@ struct Member {
 pub struct EnsembleStream {
     members: Vec<Member>,
     published: usize,
-    pub pitch: Vec<f32>,
-    pub member_pitch: Vec<Vec<f32>>,
-    pub controls: Vec<EffectiveNote>,
+    pub(crate) frames: usize,
+    pub(crate) eval_begin: usize,
 }
 
 fn fnv(bytes: &[u8], mut state: u64) -> u64 {
@@ -43,13 +42,56 @@ fn pitch_offsets(notes:&[Note],member:u32)->Result<Vec<f64>> {
     }).collect())
 }
 
-/// `tone` holds the per-model-frame tone-shift ratio (empty: no shift).
-pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::Value>,tone:&[f32],
-    ambient:u32,players:usize,cancel:Arc<AtomicBool>,
-    waveform:Option<&std::path::Path>)->Result<EnsembleStream> {
-    if !(1..=128).contains(&players){return Err("Invalid instrument player count".into());}
-    let notes=notes.into_iter().map(serde_json::from_value)
-        .collect::<std::result::Result<Vec<Note>,_>>().map_err(|e|format!("Instrument score: {e}"))?;
+pub(crate) struct PreparedGroup {
+    pub main: Arc<Archive>,
+    pub wave_archive: Arc<Archive>,
+    pub members: Vec<render::PreparedMember>,
+    pub frames: usize,
+    pub players: usize,
+    pub controls: Vec<EffectiveNote>,
+}
+
+pub(crate) fn prepare_group(
+    settings: &InstrumentSettings,
+    entry: &Entry,
+    notes: Vec<serde_json::Value>,
+    ambient: u32,
+    players: usize,
+    cancel: Arc<AtomicBool>,
+    waveform: Option<&std::path::Path>,
+) -> Result<PreparedGroup> {
+    let (main, wave_archive, members) =
+        prepare_inputs(settings, entry, notes, ambient, players, cancel, waveform)?;
+    let frames = members.first().map_or(0, |m| m.frames);
+    let players = members.len();
+    let controls = members.first().map_or_else(Vec::new, |m| m.controls.clone());
+    Ok(PreparedGroup {
+        main,
+        wave_archive,
+        members,
+        frames,
+        players,
+        controls,
+    })
+}
+
+pub(crate) fn prepare_inputs(
+    settings: &InstrumentSettings,
+    entry: &Entry,
+    notes: Vec<serde_json::Value>,
+    ambient: u32,
+    players: usize,
+    cancel: Arc<AtomicBool>,
+    waveform: Option<&std::path::Path>,
+) -> Result<(Arc<Archive>, Arc<Archive>, Vec<render::PreparedMember>)> {
+    if !(1..=128).contains(&players) {
+        return Err("Invalid instrument player count".into());
+    }
+    let notes = notes
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<std::result::Result<Vec<Note>, _>>()
+        .map_err(|e| format!("Instrument score: {e}"))?;
     let main = super::archive::Archive::open(&entry.main, settings.accept_any_v4_signature)?;
     let auxiliary = if settings.local_performance {
         None
@@ -60,63 +102,140 @@ pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::V
         Some(path) => super::open_waveform(path, settings.accept_any_v4_signature)?,
         None => main.clone(),
     };
-    let mut members=Vec::with_capacity(players);
-    let mut member_pitch=Vec::with_capacity(players);
-    let mut controls=Vec::new();
+    let mut prepared = Vec::with_capacity(players);
     for member in 0..players {
-        let mut input=notes.clone();
-        if players>1 {
-            let offsets=pitch_offsets(&notes,member as u32)?;
-            for (note,offset) in input.iter_mut().zip(offsets) {
-                note.pitch=((note.pitch as f32 as f64+offset) as f32) as f64;
-                let delta=(member as u32).wrapping_mul(7919);
-                for seed in [&mut note.pitch_seed,&mut note.timbre_seed,
-                    &mut note.articulation_seed,&mut note.dynamics_seed] {
-                    *seed=seed.wrapping_add(delta);
+        let mut input = notes.clone();
+        if players > 1 {
+            let offsets = pitch_offsets(&notes, member as u32)?;
+            for (note, offset) in input.iter_mut().zip(offsets) {
+                note.pitch = ((note.pitch as f32 as f64 + offset) as f32) as f64;
+                let delta = (member as u32).wrapping_mul(7919);
+                for seed in [
+                    &mut note.pitch_seed,
+                    &mut note.timbre_seed,
+                    &mut note.articulation_seed,
+                    &mut note.dynamics_seed,
+                ] {
+                    *seed = seed.wrapping_add(delta);
                 }
             }
         }
-        let stream=render::prepare_member(settings,entry,input,tone,
-            ambient.wrapping_add((member as u32).wrapping_mul(3)),players,cancel.clone(),&main,auxiliary.as_ref(),wave_archive.clone())?;
-        if member==0 {controls=stream.controls.clone();}
-        if member_pitch.first().is_some_and(|p:&Vec<f32>|p.len()!=stream.pitch.len()) {
+        prepared.push(render::prepare_member_inputs(
+            settings,
+            entry,
+            input,
+            ambient.wrapping_add((member as u32).wrapping_mul(3)),
+            players,
+            cancel.clone(),
+            &main,
+            auxiliary.as_ref(),
+        )?);
+    }
+    Ok((main, wave_archive, prepared))
+}
+
+pub(crate) fn start_window(
+    main: Arc<Archive>,
+    wave_archive: Arc<Archive>,
+    prepared: &[render::PreparedMember],
+    tone: &[f32],
+    eval_window: Range<usize>,
+    cancel: Arc<AtomicBool>,
+) -> Result<EnsembleStream> {
+    let frames = prepared.first().map_or(0, |m| m.frames);
+    let players = prepared.len();
+    let mut members = Vec::with_capacity(players);
+    for member in prepared {
+        if member.frames != frames {
             return Err("Instrument member frame clocks disagree".into());
         }
-        member_pitch.push(stream.pitch.clone());
-        members.push(Member {stream,pending:VecDeque::new(),complete:false});
+        let stream = render::build_member_stream(
+            member,
+            tone,
+            eval_window.clone(),
+            cancel.clone(),
+            main.clone(),
+            wave_archive.clone(),
+        )?;
+        members.push(Member {
+            stream,
+            pending: VecDeque::new(),
+            complete: false,
+        });
     }
-    Ok(EnsembleStream {pitch:member_pitch[0].clone(),member_pitch,controls,
-        members,published:0})
+    Ok(EnsembleStream {
+        members,
+        published: 0,
+        frames,
+        eval_begin: eval_window.start,
+    })
+}
+
+/// `tone` holds the per-model-frame tone-shift ratio (empty: no shift).
+pub fn prepare(settings:&InstrumentSettings,entry:&Entry,notes:Vec<serde_json::Value>,tone:&[f32],
+    ambient:u32,players:usize,cancel:Arc<AtomicBool>,
+    waveform:Option<&std::path::Path>)->Result<EnsembleStream> {
+    let (main, wave_archive, prepared) =
+        prepare_inputs(settings, entry, notes, ambient, players, cancel.clone(), waveform)?;
+    let frames = prepared.first().map_or(0, |m| m.frames);
+    start_window(main, wave_archive, &prepared, tone, 0..frames, cancel)
 }
 impl EnsembleStream {
-    pub fn ready(&self)->usize {self.published}
-    pub fn advance(&mut self,cancel:Arc<AtomicBool>,
-        emit:&mut impl FnMut(usize,Vec<f32>)->Result<()>)->Result<bool> {
-        let count=self.members.len();
-        let index=self.members.iter().enumerate().filter(|(_,m)|!m.complete)
-            .min_by_key(|(_,m)|m.stream.ready()).map(|(i,_)|i);
-        if let Some(index)=index {
-            let member=&mut self.members[index];
-            member.complete=member.stream.advance(cancel,&mut |at,data| {
-                if at!=self.published+member.pending.len()/8 {
+    pub fn ready(&self) -> usize {
+        self.eval_begin * 240 + self.published
+    }
+
+    pub fn advance(
+        &mut self,
+        cancel: Arc<AtomicBool>,
+        emit: &mut impl FnMut(usize, Vec<f32>) -> Result<()>,
+    ) -> Result<bool> {
+        self.advance_with_pitch(cancel, emit, &mut |_, _, _| Ok(()))
+    }
+
+    pub fn advance_with_pitch(
+        &mut self,
+        cancel: Arc<AtomicBool>,
+        emit: &mut impl FnMut(usize, Vec<f32>) -> Result<()>,
+        emit_pitch: &mut impl FnMut(usize, usize, &[f32]) -> Result<()>,
+    ) -> Result<bool> {
+        let count = self.members.len();
+        let index = self
+            .members
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| !m.complete)
+            .min_by_key(|(_, m)| m.stream.ready())
+            .map(|(i, _)| i);
+        if let Some(index) = index {
+            let member = &mut self.members[index];
+            member.complete = member.stream.advance(cancel, &mut |at, data| {
+                if at != self.published + member.pending.len() / 8 {
                     return Err("Discontinuous instrument member stream".into());
                 }
-                member.pending.extend(data);Ok(())
+                member.pending.extend(data);
+                Ok(())
             })?;
+            let (at, new_pitch) = member.stream.take_new_pitch();
+            if !new_pitch.is_empty() {
+                emit_pitch(index, at, new_pitch)?;
+            }
         }
-        let available=self.members.iter().map(|m|m.pending.len()/8).min().unwrap_or(0);
-        if available>0 {
-            let mut output=Vec::with_capacity(available*8*count);
+        let available = self.members.iter().map(|m| m.pending.len() / 8).min().unwrap_or(0);
+        if available > 0 {
+            let mut output = Vec::with_capacity(available * 8 * count);
             for _ in 0..available {
                 for member in &mut self.members {
-                    for _ in 0..8 {output.push(member.pending.pop_front().unwrap());}
+                    for _ in 0..8 {
+                        output.push(member.pending.pop_front().unwrap());
+                    }
                 }
             }
-            emit(self.published,output)?;
-            self.published+=available;
+            emit(self.published, output)?;
+            self.published += available;
         }
-        let complete=self.members.iter().all(|m|m.complete);
-        if complete&&self.members.iter().any(|m|!m.pending.is_empty()) {
+        let complete = self.members.iter().all(|m| m.complete);
+        if complete && self.members.iter().any(|m| !m.pending.is_empty()) {
             return Err("Instrument member source lengths disagree".into());
         }
         Ok(complete)

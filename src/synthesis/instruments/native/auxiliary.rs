@@ -14,8 +14,15 @@ pub fn open(entry:&Entry, accept_any_v4_signature: bool)->Result<Arc<Archive>> {
 
 pub fn execute(archive:&Arc<Archive>, program:&str, inputs:Vec<(u32,Tensor)>, output:u32,
     cancel:Arc<AtomicBool>)->Result<Tensor> {
-    Program::new(archive.clone(),id(program),cancel)?.run(inputs,&[])?.remove(&output)
-        .ok_or_else(||format!("Instrument output {output} absent"))
+    let key_inputs: Vec<(u32, &Tensor)> = inputs.iter().map(|(tag, t)| (*tag, t)).collect();
+    let cache_key = super::model_cache::ModelCache::stage_key(program, &key_inputs);
+    if let Some(hit) = archive.model_cache.get_stage(cache_key) {
+        return Ok(hit);
+    }
+    let result = Program::new(archive.clone(),id(program),cancel)?.run(inputs,&[])?.remove(&output)
+        .ok_or_else(||format!("Instrument output {output} absent"))?;
+    archive.model_cache.put_stage(cache_key, result.clone());
+    Ok(result)
 }
 
 pub fn embedding(settings:&InstrumentSettings,entry:&Entry,aux:&Arc<Archive>,
@@ -27,8 +34,13 @@ pub fn embedding(settings:&InstrumentSettings,entry:&Entry,aux:&Arc<Archive>,
         for bit in 0..64 {input[row*72+bit]=((key>>(63-bit))&1)as f32;}
         input[row*72+64..(row+1)*72].copy_from_slice(&basic.data[row*8..(row+1)*8]);
     }
+    let input_tensor = Tensor::new(vec![1, records.len(), 72], input);
+    let cache_key = super::model_cache::ModelCache::stage_key("emb16", &[(700, &input_tensor)]);
+    if let Some(hit) = aux.model_cache.get_stage(cache_key) {
+        return Ok(hit);
+    }
     let embedded=execute(aux,"6995abb671c2e5f5b08621023e47c736",
-        vec![(700,Tensor::new(vec![1,records.len(),72],input))],710,cancel)?;
+        vec![(700,input_tensor)],710,cancel)?;
     if embedded.shape!=[1,records.len(),512]{return Err("Instrument auxiliary embedding shape".into());}
     let mut data=vec![0.;records.len()*512];
     for (row,record) in records.iter().enumerate() {
@@ -36,7 +48,9 @@ pub fn embedding(settings:&InstrumentSettings,entry:&Entry,aux:&Arc<Archive>,
             for column in 0..512 {data[row*512+column]=half::f16::from_f32(embedded.get(row*512+column)).to_f32();}
         }
     }
-    Ok(Tensor::new(vec![1,records.len(),512],data))
+    let out = Tensor::new(vec![1,records.len(),512],data);
+    aux.model_cache.put_stage(cache_key, out.clone());
+    Ok(out)
 }
 
 pub fn timing_input(entry:&Entry,notes:&[Note],records:&[Record],embedded:&Tensor)->Result<Tensor> {

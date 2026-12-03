@@ -62,6 +62,7 @@ fn four() -> u32 {
 }
 fn half() -> f32 { 0.5 }
 fn one() -> f32 { 1.0 }
+#[derive(Clone, PartialEq)]
 pub struct Record {
     pub start: usize,
     pub length: usize,
@@ -291,17 +292,82 @@ pub fn wave_seeds(notes: &[Note], frames: usize, source_seed: u32) -> Tensor {
     }
     Tensor::new(vec![1, frames, 4], output)
 }
-pub fn expand(encoded: &Tensor, recs: &[Record], frames: usize) -> Tensor {
-    expand_range(encoded, recs, 0..frames)
+pub(super) fn note_to_row(notes_len: usize, recs: &[Record]) -> Vec<usize> {
+    let mut map = vec![0; notes_len];
+    for (row, r) in recs.iter().enumerate() {
+        if let Some(i) = r.note {
+            map[i] = row;
+        }
+    }
+    map
 }
+
+fn expand_table_512() -> &'static [f32] {
+    static TABLE: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        const WIDTH: usize = 512;
+        const QUARTER: usize = 128;
+        let mut table = vec![0f32; 101 * WIDTH];
+        for pos in 0..=100 {
+            let p = pos as f32;
+            for c in 0..WIDTH {
+                let j = c % QUARTER;
+                let freq = (1. + (j as f32 * 7.) / (QUARTER - 1) as f32).round_ties_even();
+                let angle = (((freq / 100.) * p) * 2.) * std::f32::consts::PI;
+                table[pos * WIDTH + c] = if (c / QUARTER) % 2 == 0 {
+                    angle.sin()
+                } else {
+                    angle.cos()
+                };
+            }
+        }
+        table
+    })
+}
+
 pub(super) fn expand_range(encoded: &Tensor, recs: &[Record], range: std::ops::Range<usize>) -> Tensor {
     let width = encoded.shape[2];
     let quarter = width / 4;
     let mut out = vec![0.; range.len() * width];
-    for (i, r) in recs.iter().enumerate() {
+    let first_record = recs.partition_point(|r| r.start + r.length <= range.start);
+    if width == 512 {
+        let table = expand_table_512();
+        let mut row_buf = [0f32; 512];
+        for (idx, r) in recs[first_record..].iter().enumerate() {
+            if r.start >= range.end {
+                break;
+            }
+            if r.note.is_none() {
+                continue;
+            }
+            let i = first_record + idx;
+            for (c, dst) in row_buf.iter_mut().enumerate() {
+                *dst = encoded.get(i * 512 + c);
+            }
+            for frame in range.start.max(r.start)..range.end.min(r.start + r.length) {
+                let t = frame - r.start;
+                let first_half = &table[t.min(100) * 512..t.min(100) * 512 + 256];
+                let second_half =
+                    &table[(r.length - 1 - t).min(100) * 512 + 256..(r.length - 1 - t).min(100) * 512 + 512];
+                let dst = &mut out[(frame - range.start) * 512..(frame - range.start + 1) * 512];
+                for ((d, &b), &e) in dst[..256].iter_mut().zip(first_half).zip(&row_buf[..256]) {
+                    *d = half::f16::from_f32(b * e).to_f32();
+                }
+                for ((d, &b), &e) in dst[256..].iter_mut().zip(second_half).zip(&row_buf[256..]) {
+                    *d = half::f16::from_f32(b * e).to_f32();
+                }
+            }
+        }
+        return Tensor::new(vec![1, range.len(), width], out);
+    }
+    for (idx, r) in recs[first_record..].iter().enumerate() {
+        if r.start >= range.end {
+            break;
+        }
         if r.note.is_none() {
             continue;
         }
+        let i = first_record + idx;
         for frame in range.start.max(r.start)..range.end.min(r.start + r.length) {
             let t = frame - r.start;
             for c in 0..width {
@@ -321,116 +387,98 @@ pub(super) fn expand_range(encoded: &Tensor, recs: &[Record], range: std::ops::R
     }
     Tensor::new(vec![1, range.len(), width], out)
 }
-pub fn pitch_features(
-    notes: &[Note],
-    recs: &[Record],
-    encoded: &Tensor,
-    timing: &Tensor,
-    trill_vibrato: bool,
-    players: usize,
-) -> (Tensor, Tensor) {
-    let frames = recs.last().unwrap().start + recs.last().unwrap().length;
-    let e = expand(encoded, recs, frames);
-    let mut x = vec![0.; frames * 522];
-    let mut seeds = vec![0.; frames * 4];
-    for t in 0..frames {
-        x[t * 522..t * 522 + 512].copy_from_slice(&e.data[t * 512..(t + 1) * 512]);
-        x[t * 522 + 512] = 0.5;
-        x[t * 522 + 517] = super::naturalness::pitch(players);
-    }
-    for (begin, end, i, context) in segments(notes, frames) {
-        let row = recs.iter().position(|r| r.note == Some(i)).unwrap();
-        let q = segment_seeds(notes, i, context, 5, end - begin);
-        for t in begin..end {
-            x[t * 522 + 512] = notes[i].dynamic;
-            let note = &notes[i];
-            let envelope = if note.vibrato_envelope.is_empty() { 1.0 } else {
-                note.vibrato_envelope[t.saturating_sub(note.start).min(note.length - 1)]
-            };
-            let trill = note.articulations.iter().any(|name| name.starts_with("Trill "));
-            if !trill || trill_vibrato {
-                x[t * 522 + 518] = note.vibrato_depth * envelope - 1.0;
-                x[t * 522 + 519] = notes[i].vibrato_frequency;
-            }
-            x[t * 522 + 513] = timing.get(row * 2 + 1);
-            let p = if context == 1 { end - 1 - t } else { t - begin };
-            seeds[t * 4..(t + 1) * 4].copy_from_slice(&q[p * 4..(p + 1) * 4]);
-            if context == 0 {
-                x[t * 522 + 514] = 1.;
-                x[t * 522 + 520] = (t - begin) as f32;
-                x[t * 522 + 521] = (end - t - 1) as f32;
-            }
-        }
-    }
-    (
-        Tensor::new(vec![1, frames, 522], x),
-        Tensor::new(vec![1, frames, 4], seeds),
-    )
+pub(super) struct PitchAssembler {
+    notes: Vec<Note>,
+    frames: usize,
+    offset: usize,
+    raw_midi: Vec<f32>,
+    fallback: Vec<f32>,
 }
-pub fn assemble(raw: &Tensor, notes: &[Note], frames: usize) -> Tensor {
-    let midi: Vec<f32> = (0..raw.len())
-        .map(|i| (((raw.get(i) as f64 / 440.).log2() * 12.) + 69.) as f32)
-        .collect();
-    let mut smooth = midi.clone();
-    let weights = [
-        0.1464466154575348f32,
-        0.4999999701976776,
-        0.8535534143447876,
-        0.8535534143447876,
-        0.4999999701976776,
-        0.1464466154575348,
-    ];
-    for (i, v) in midi.iter().copied().enumerate() {
-        if !v.is_finite() {
-            continue;
+
+impl PitchAssembler {
+    pub fn new(notes: Vec<Note>, frames: usize, offset: usize) -> Self {
+        let fallback = fallback_pitch(&notes, frames);
+        Self {
+            notes,
+            frames,
+            offset,
+            raw_midi: Vec::new(),
+            fallback,
         }
-        let (mut sum, mut total) = (0f32, 0f32);
-        for (delta, w) in [-3isize, -2, -1, 1, 2, 3].into_iter().zip(weights) {
-            let j = i as isize + delta;
-            if j < 0 || j >= midi.len() as isize || !midi[j as usize].is_finite() {
-                continue;
-            }
-            let mut diff = midi[j as usize] - v;
-            let mag = diff.abs();
-            if mag > 0.06 {
-                diff = if mag >= 0.14999999105930328 {
-                    0.
+    }
+
+    pub fn raw_len(&self) -> usize {
+        self.raw_midi.len()
+    }
+
+    pub fn push_raw(&mut self, raw: &Tensor) {
+        self.raw_midi.extend((0..raw.len()).map(|i| (((raw.get(i) as f64 / 440.).log2() * 12.) + 69.) as f32));
+    }
+
+    pub fn assemble_until(&self, assembled_end_local: usize, out_pitch: &mut Vec<f32>) {
+        const WEIGHTS: [f32; 6] = [
+            0.1464466154575348f32,
+            0.4999999701976776,
+            0.8535534143447876,
+            0.8535534143447876,
+            0.4999999701976776,
+            0.1464466154575348,
+        ];
+        let raw_len = self.raw_midi.len();
+        let start_local = out_pitch.len();
+        out_pitch.reserve(assembled_end_local.saturating_sub(start_local));
+        for local_t in start_local..assembled_end_local {
+            let v = self.raw_midi[local_t];
+            let smoothed = if !v.is_finite() {
+                v
+            } else {
+                let (mut sum, mut total) = (0f32, 0f32);
+                for (delta, w) in [-3isize, -2, -1, 1, 2, 3].into_iter().zip(WEIGHTS) {
+                    let j = local_t as isize + delta;
+                    if j < 0 || j >= raw_len as isize || !self.raw_midi[j as usize].is_finite() {
+                        continue;
+                    }
+                    let mut diff = self.raw_midi[j as usize] - v;
+                    let mag = diff.abs();
+                    if mag > 0.06 {
+                        diff = if mag >= 0.14999999105930328 {
+                            0.
+                        } else {
+                            (((0.14999999105930328 - mag) * 0.06) / 0.08999998867511749).copysign(diff)
+                        };
+                    }
+                    sum += w * diff;
+                    total += w;
+                }
+                if total > 0. { v + sum / total } else { v }
+            };
+            let global_t = (self.offset + local_t).min(self.frames.saturating_sub(1));
+            let first_note = self
+                .notes
+                .partition_point(|n| n.start + n.length + 100 <= global_t);
+            let (mut sums, mut ws) = (0f64, 0f64);
+            for n in &self.notes[first_note..] {
+                if n.start.saturating_sub(100) > global_t {
+                    break;
+                }
+                let w = if global_t < n.start {
+                    ((global_t as f64 - (n.start as f64 - 100.)) / 100.).powi(4)
+                } else if global_t >= n.start + n.length {
+                    ((n.start + n.length + 100 - global_t) as f64 / 100.).powi(4)
                 } else {
-                    (((0.14999999105930328 - mag) * 0.06) / 0.08999998867511749).copysign(diff)
+                    1.
                 };
+                let relative = smoothed - n.pitch as f32;
+                let restored = relative + n.pitch as f32;
+                sums += restored as f64 * w;
+                ws += w;
             }
-            sum += w * diff;
-            total += w;
-        }
-        smooth[i] = if total > 0. { v + sum / total } else { v };
-    }
-    let mut sums = vec![0f64; frames];
-    let mut ws = vec![0f64; frames];
-    for n in notes {
-        for t in n.start.saturating_sub(100)..frames.min(n.start + n.length + 100) {
-            let w = if t < n.start {
-                ((t as f64 - (n.start as f64 - 100.)) / 100.).powi(4)
-            } else if t >= n.start + n.length {
-                ((n.start + n.length + 100 - t) as f64 / 100.).powi(4)
+            let p = if ws > 1e-5 {
+                (sums / ws.max(1e-5)) as f32
             } else {
-                1.
+                self.fallback[global_t]
             };
-            let relative = smooth[t.min(smooth.len() - 1)] - n.pitch as f32;
-            let restored = relative + n.pitch as f32;
-            sums[t] += restored as f64 * w;
-            ws[t] += w;
+            out_pitch.push((((p as f64 - 69.) / 12.).exp2() * 440.) as f32);
         }
     }
-    let fallback = fallback_pitch(notes, frames);
-    let out = (0..frames)
-        .map(|t| {
-            let p = if ws[t] > 1e-5 {
-                (sums[t] / ws[t].max(1e-5)) as f32
-            } else {
-                fallback[t]
-            };
-            (((p as f64 - 69.) / 12.).exp2() * 440.) as f32
-        })
-        .collect();
-    Tensor::new(vec![1, frames, 1], out)
 }

@@ -1,4 +1,4 @@
-use super::layout::Key;
+use super::{KeyLabels, layout::Key};
 use crate::ui::scale::ScaleGuide;
 use eframe::egui::*;
 
@@ -7,11 +7,16 @@ const MARKER_WIDTH: f32 = 4.0;
 pub(super) struct KeyboardDecoration {
     scale: ScaleGuide,
     accent: Color32,
+    key_labels: KeyLabels,
 }
 
 impl KeyboardDecoration {
-    pub fn new(scale: ScaleGuide, accent: Color32) -> Self {
-        Self { scale, accent }
+    pub fn new(scale: ScaleGuide, accent: Color32, key_labels: KeyLabels) -> Self {
+        Self {
+            scale,
+            accent,
+            key_labels,
+        }
     }
 
     pub fn draw(&self, painter: &Painter, key: &Key, black: bool, rounding: CornerRadius) {
@@ -26,12 +31,24 @@ impl KeyboardDecoration {
                 .with_clip_rect(marker.intersect(key_painter.clip_rect()))
                 .rect_filled(key.rect, rounding, self.accent);
         }
-        let name = if self.scale.enabled {
-            self.scale
-                .is_tonic(key.pitch)
-                .then(|| self.scale.tonic.short_label())
-        } else {
-            (key.pitch.rem_euclid(12) == 0).then_some("C")
+        let name = match self.key_labels {
+            KeyLabels::None => None,
+            KeyLabels::AllNotes => {
+                if self.scale.enabled && self.scale.is_tonic(key.pitch) {
+                    Some(self.scale.tonic.short_label())
+                } else {
+                    Some(crate::ui::pitch_class_name(key.pitch))
+                }
+            }
+            KeyLabels::RootNotes => {
+                if self.scale.enabled {
+                    self.scale
+                        .is_tonic(key.pitch)
+                        .then(|| self.scale.tonic.short_label())
+                } else {
+                    (key.pitch.rem_euclid(12) == 0).then_some("C")
+                }
+            }
         };
         if let Some(name) = name {
             self.label(&key_painter, key, name, black);

@@ -256,7 +256,9 @@ fn interaction(
         } else if let Some((reference, note)) = hit {
             app.editor.select_reference(app.editor.track, reference.id);
             app.editor.selected = BTreeSet::from([note.id]);
-            app.edit_lyric();
+            if !app.editor.current_track().is_instrument() {
+                app.edit_lyric();
+            }
         } else {
             app.editor.begin(crate::i18n::t("Create Notes"));
             let at = ticks(app.view.snap_beat(beat_at(canvas, &app.view.piano, p.x))).max(0);
@@ -370,6 +372,21 @@ fn interaction(
             app.commit_lyric();
             app.editor.delete_selected();
             ui.close();
+        }
+        ui.separator();
+        let accent = crate::ui::track_color::TrackColors::new(app.editor.current_track()).accent;
+        let submenu = ui.menu_button(crate::i18n::t("Key Labels"), |ui| {
+            let anim_id = Id::new("piano-canvas-key-labels-slide");
+            let slide = ui.ctx().animate_bool_responsive(anim_id, true);
+            ui.multiply_opacity(slide);
+            ui.set_min_width(136.0);
+            if super::keyboard::key_labels_rows(app, ui, accent) {
+                ui.close();
+            }
+        });
+        if submenu.inner.is_none() {
+            ui.ctx()
+                .animate_bool_responsive(Id::new("piano-canvas-key-labels-slide"), false);
         }
     });
     if response.drag_started_by(PointerButton::Primary) {

@@ -39,7 +39,8 @@ mod vocabulary;
 
 pub(super) use catalog::scan;
 pub(super) use wave_replacement::open_waveform;
-pub(super) use ensemble::{prepare, EnsembleStream};
+pub(super) use ensemble::{EnsembleStream, PreparedGroup, prepare, prepare_group, start_window};
+pub(super) use render::{PartialPlan, block_hashes, partial_eval_window};
 pub(super) use microphone::Microphones;
 type Result<T> = std::result::Result<T, String>;
 fn fail<T>(message: &str) -> Result<T> {

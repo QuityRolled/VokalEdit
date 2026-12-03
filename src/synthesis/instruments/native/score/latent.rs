@@ -1,11 +1,14 @@
 use super::super::{Result, stream::buffer::slice, tensor::Tensor};
-use super::{Note, Record, clock_seeds, expand_range, segments};
+use super::{Note, Record, clock_seeds, expand_range, note_to_row, segments};
 use std::{collections::HashMap, ops::Range};
 
 /// Note-level data is retained; frame features are materialized only as the stream asks for them.
 pub(crate) struct Features {
     notes: Vec<Note>,
     records: Vec<Record>,
+    segments: Vec<(usize, usize, usize, u32)>,
+    note_to_row: Vec<usize>,
+    linked_ranges: Vec<(usize, usize)>,
     encoded: Tensor,
     timing: Tensor,
     seeds: Tensor,
@@ -27,9 +30,19 @@ impl Features {
     ) -> Self {
         let seeds = clock_seeds(&notes, frames, 7, 4);
         let dynamics = dynamics_curve(&notes, frames);
+        let note_to_row = note_to_row(notes.len(), &records);
+        let segments = segments(&notes, frames);
+        let linked_ranges = notes
+            .iter()
+            .filter(|n| n.linked_before && n.linked_after)
+            .map(|n| (n.start / 4, (n.start + n.length) / 4))
+            .collect();
         Self {
             notes,
             records,
+            segments,
+            note_to_row,
+            linked_ranges,
             encoded,
             timing,
             seeds,
@@ -40,22 +53,22 @@ impl Features {
         }
     }
 
-    pub fn shapes(&self) -> HashMap<u32, Vec<usize>> {
+    pub fn shapes(&self, win_frames: usize) -> HashMap<u32, Vec<usize>> {
         HashMap::from([
-            (400, vec![1, self.frames, 518]),
+            (400, vec![1, win_frames, 518]),
             (
                 410,
                 vec![
                     1,
-                    self.frames / 4,
+                    win_frames / 4,
                     if self.explicit_vibrato { 3 } else { 2 },
                 ],
             ),
-            (411, self.seeds.shape.clone()),
+            (411, vec![1, win_frames / 4, 4]),
         ])
     }
 
-    pub fn read(&self, tag: u32, range: Range<usize>, pitch: &Tensor) -> Result<Tensor> {
+    pub fn read(&self, tag: u32, range: Range<usize>, conditioning_pitch: &[f32]) -> Result<Tensor> {
         match tag {
             411 => slice(&self.seeds, range),
             410 => {
@@ -64,13 +77,15 @@ impl Features {
                 for row in data.chunks_mut(width) {
                     row[0] = 0.5;
                 }
-                for note in self
-                    .notes
-                    .iter()
-                    .filter(|n| n.linked_before && n.linked_after)
-                {
-                    let begin = (note.start / 4).max(range.start);
-                    let end = ((note.start + note.length) / 4).min(range.end);
+                let first_linked = self
+                    .linked_ranges
+                    .partition_point(|&(_, end)| end <= range.start);
+                for &(start, stop) in &self.linked_ranges[first_linked..] {
+                    if start >= range.end {
+                        break;
+                    }
+                    let begin = start.max(range.start);
+                    let end = stop.min(range.end);
                     for frame in begin..end {
                         data[(frame - range.start) * width] =
                             super::super::naturalness::timbre(self.players);
@@ -91,18 +106,20 @@ impl Features {
             400 => {
                 let encoded = expand_range(&self.encoded, &self.records, range.clone());
                 let mut data = vec![0.; range.len() * 518];
-                for (row, frame) in range.clone().enumerate() {
+                for (row, &p) in conditioning_pitch.iter().enumerate() {
                     data[row * 518..row * 518 + 512]
                         .copy_from_slice(&encoded.data[row * 512..(row + 1) * 512]);
                     data[row * 518 + 512] = 0.5;
-                    data[row * 518 + 515] = pitch.get(frame);
+                    data[row * 518 + 515] = p;
                 }
-                for (begin, end, index, context) in segments(&self.notes, self.frames) {
-                    let row = self
-                        .records
-                        .iter()
-                        .position(|r| r.note == Some(index))
-                        .unwrap();
+                let first_seg = self
+                    .segments
+                    .partition_point(|&(_, end, _, _)| end <= range.start);
+                for &(begin, end, index, context) in &self.segments[first_seg..] {
+                    if begin >= range.end {
+                        break;
+                    }
+                    let row = self.note_to_row[index];
                     let end = end.min(self.frames);
                     for frame in begin.max(range.start)..end.min(range.end) {
                         let at = (frame - range.start) * 518;

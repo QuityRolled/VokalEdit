@@ -6,7 +6,7 @@ use std::{
     time::SystemTime,
 };
 
-const CAPACITY: usize = 8;
+const CAPACITY: usize = 32;
 struct Entry {
     path: PathBuf,
     length: u64,

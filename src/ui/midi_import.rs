@@ -208,17 +208,14 @@ fn track_label(track: &MidiTrack) -> String {
     let mut details = crate::lformat!("{} notes", track.notes.len());
     if let Some(low) = track.notes.iter().map(|note| note.pitch).min() {
         let high = track.notes.iter().map(|note| note.pitch).max().unwrap();
-        details.push_str(&format!("，{} – {}", pitch_name(low), pitch_name(high)));
+        details.push_str(&format!(
+            "，{} – {}",
+            crate::ui::pitch_name(low),
+            crate::ui::pitch_name(high)
+        ));
     }
     if !track.instrument.is_empty() {
         details.push_str(&format!("，{}", track.instrument));
     }
     format!("{}（{details}）", track.name)
-}
-
-fn pitch_name(pitch: i32) -> String {
-    let name = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ][pitch.rem_euclid(12) as usize];
-    format!("{name}{}", pitch.div_euclid(12) - 1)
 }

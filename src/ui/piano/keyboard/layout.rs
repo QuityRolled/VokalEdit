@@ -85,12 +85,19 @@ impl KeyboardLayout {
             .map(|key| key.pitch as u8)
     }
 
-    pub fn draw(&self, ui: &Ui, active: Option<u8>, scale: ScaleGuide, accent: Color32) {
+    pub fn draw(
+        &self,
+        ui: &Ui,
+        active: Option<u8>,
+        scale: ScaleGuide,
+        accent: Color32,
+        key_labels: super::KeyLabels,
+    ) {
         let painter = ui
             .painter()
             .with_clip_rect(self.rect.intersect(ui.clip_rect()));
         painter.rect_filled(self.rect, 0, WHITE_KEY());
-        let decoration = KeyboardDecoration::new(scale, accent);
+        let decoration = KeyboardDecoration::new(scale, accent, key_labels);
         let fill = |key: &Key, normal| {
             if active.is_some_and(|pitch| i32::from(pitch) == key.pitch) {
                 accent

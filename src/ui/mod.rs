@@ -89,6 +89,18 @@ pub fn label(ui: &Ui, pos: Pos2, text: impl ToString, color: Color32) {
     );
 }
 
+const NOTE_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+
+pub fn pitch_class_name(pitch: i32) -> &'static str {
+    NOTE_NAMES[pitch.rem_euclid(12) as usize]
+}
+
+pub fn pitch_name(pitch: i32) -> String {
+    format!("{}{}", pitch_class_name(pitch), pitch.div_euclid(12) - 1)
+}
+
 pub fn section_title(ui: &mut Ui, text: &str, payload: state::DragPayload) -> Response {
     let response = ui.add(
         Label::new(

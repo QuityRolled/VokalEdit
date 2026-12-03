@@ -153,26 +153,39 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                     StrokeKind::Inside,
                 );
             }
-            if app.editor.current_track().is_instrument(){
-                crate::ui::instruments::articulation::note_symbols(app,g.reference.id,ui,note,r,painter.clip_rect(),
-                    if active { foreground(color) } else { MUTED() });
+            let text_color = if drawing_pitch || (note.muted() && active) {
+                TEXT()
+            } else if active {
+                foreground(color)
+            } else {
+                MUTED()
+            };
+            let note_clip = r.intersect(painter.clip_rect());
+            if app.editor.current_track().is_instrument() {
+                let label = crate::ui::pitch_name(note.pitch + g.reference.pitch_offset);
+                let galley = painter.layout_no_wrap(label, FontId::proportional(11.0), text_color);
+                let label_pos = pos2(r.left() + 5.0, r.center().y - galley.size().y * 0.5);
+                let symbols_start = label_pos.x + galley.size().x + 3.0;
+                painter.with_clip_rect(note_clip).galley(label_pos, galley, text_color);
+                crate::ui::instruments::articulation::note_symbols(
+                    app,
+                    g.reference.id,
+                    ui,
+                    note,
+                    r,
+                    painter.clip_rect(),
+                    symbols_start,
+                    text_color,
+                );
                 continue;
             }
-            painter
-                .with_clip_rect(r.intersect(painter.clip_rect()))
-                .text(
-                    r.left_center() + vec2(6.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    &note.lyrics,
-                    FontId::proportional(12.0),
-                    if drawing_pitch || (note.muted() && active) {
-                        TEXT()
-                    } else if active {
-                        foreground(color)
-                    } else {
-                        MUTED()
-                    },
-                );
+            painter.with_clip_rect(note_clip).text(
+                r.left_center() + vec2(6.0, 0.0),
+                Align2::LEFT_CENTER,
+                &note.lyrics,
+                FontId::proportional(12.0),
+                text_color,
+            );
         }
     }
 }

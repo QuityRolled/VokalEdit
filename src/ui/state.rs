@@ -108,6 +108,8 @@ pub struct ViewState {
     pub instrument_lanes: super::instruments::lanes::InstrumentLanes,
     #[serde(default="dock_position")]
     pub instrument_dock: [f32; 2],
+    #[serde(default)]
+    pub key_labels: super::piano::KeyLabels,
 }
 impl Default for ViewState {
     fn default() -> Self {
@@ -141,6 +143,7 @@ impl Default for ViewState {
             phonemes: false,
             instrument_lanes: Default::default(),
             instrument_dock: dock_position(),
+            key_labels: Default::default(),
         }
     }
 }
