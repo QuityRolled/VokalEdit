@@ -18,7 +18,6 @@ fn alphabet(lyrics:&str,phonemes:&str,attributes:&crate::model::Extra,
 
 pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
     source_dictionary:Option<&PronunciationDictionary>,token:&str)->Result<String,String> {
-    if !super::phoneme_candidates::xsampa_enabled(app) {return Ok(token.to_owned())}
     if app.synthesis.resolve_voice(app.editor.current_track(),reference).ok().flatten()
         .and_then(|key|app.synthesis.library.entry(&key)).and_then(|entry|entry.family)
         .is_some_and(|family|family.is_standard()) {return Ok(token.to_owned());}
@@ -27,8 +26,7 @@ pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
     let xsampa=alphabet(&note.lyrics,&note.phonemes,&note.attributes,dictionary,language,note.has_legacy_phonemes());
     let previous_legacy = source.extensions.get("rynthvLegacyPhonemes").and_then(serde_json::Value::as_str)==Some(source.phonemes.as_str());
     let previous=alphabet(&source.lyrics,&source.phonemes,&source.attributes,source_dictionary,language,previous_legacy);
-    if previous==xsampa {return Ok(token.to_owned());}
+    if previous==xsampa || !super::phoneme_candidates::xsampa_enabled(app) {return Ok(token.to_owned());}
     let language=language.ok_or_else(||"No phoneme language selected".to_owned())?;
-    let (path,format)=super::phoneme_candidates::resources(app)?;
-    crate::model::PhonemeCatalog::cached(&path,format)?.convert(language,token,xsampa)
+    super::phoneme_candidates::catalog(app,app.egui_context())?.convert(language,token,xsampa)
 }

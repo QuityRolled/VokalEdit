@@ -1,39 +1,13 @@
-use crate::{app::App, model::{Language, Note, PhonemeCatalog, database_language}};
+use crate::{app::App, model::{Language, Note, database_language}};
 use eframe::egui::{self, *};
-use std::sync::Arc;
 mod support;
+mod resources;
+pub(super) use resources::{catalog, resources, xsampa_enabled};
 pub(super) use support::{spell_check, validate_text, manual_text, dictionary_text};
 
 pub(super) fn standard_voice(app:&App)->bool {
     app.voice_selection().and_then(|key|app.synthesis.library.entry(&key))
         .and_then(|entry|entry.family).is_some_and(|family|family.is_standard())
-}
-
-pub(super) fn xsampa_enabled(app:&App)->bool {
-    if standard_voice(app) {return false}
-    resources(app).ok().and_then(|(path,format)|PhonemeCatalog::cached(&path,format).ok())
-        .is_some_and(|catalog|catalog.uses_system_symbols())
-}
-
-pub(super) fn resources(app:&App)->Result<(std::path::PathBuf,crate::model::PhonemeFormat),String> {
-    let voice=app.voice_selection().ok_or(crate::i18n::t("PHONEME_DATA_REQUIRED"))?;
-    let entry=app.synthesis.library.entry(&voice).ok_or("No voice loaded")?;
-    let version=app.synthesis.library.settings.phoneme_version(entry).ok_or("No voice loaded")?;
-    let path=app.synthesis.dictionaries_for(&voice).ok_or(crate::i18n::t("PHONEME_DATA_REQUIRED"))?;
-    Ok((path,version.format()))
-}
-
-pub(super) fn catalog(app: &App, ctx: &Context) -> Result<Arc<PhonemeCatalog>, String> {
-    let (path,format)=resources(app)?;
-    let stamp = PhonemeCatalog::source_stamp(&path,format)?;
-    let inventory=app.voice_inventory().ok_or("No voice loaded")?;
-    let id = Id::new(("phoneme-table", path.clone(), format, stamp, &inventory.source_identity));
-    ctx.data_mut(|data| {
-        if let Some(value) = data.get_temp::<Result<Arc<PhonemeCatalog>, String>>(id) { return value; }
-        let value = PhonemeCatalog::cached(&path,format);
-        data.insert_temp(id, value.clone());
-        value
-    })
 }
 
 pub(super) fn inherited_language(app: &App) -> Option<Language> {

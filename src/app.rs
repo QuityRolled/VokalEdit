@@ -113,6 +113,10 @@ pub struct App {
     window_title: String,
 }
 impl App {
+    pub(crate) fn egui_context(&self) -> &Context {
+        &self.context
+    }
+
     fn poll_agent_bridge(&mut self, ctx: &Context) {
         if let Err(e) = self.bridge.configure(self.preferences.agent_bridge, ctx) {
             self.error = Some(e);

@@ -24,8 +24,8 @@ impl Support {
         let entry = app.synthesis.library.entry(&key).ok_or("No voice loaded")?;
         let inventory = app.voice_inventory().ok_or("No voice loaded")?;
         let configuration = inventory.configuration.as_ref().ok_or("No voice loaded")?;
-        let (directory, format) = super::resources(app)?;
-        let stamp = crate::model::PhonemeCatalog::source_stamp(&directory, format)?;
+        let (directory, _) = super::resources(app)?;
+        let stamp = super::resources::source_stamp(app)?;
         let conversion = app.synthesis.library.settings.converter_for(entry)?;
         let id = Id::new((
             "phoneme-support",
