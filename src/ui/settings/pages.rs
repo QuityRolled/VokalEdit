@@ -90,6 +90,19 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
             });
     });
     toggle(ui, crate::i18n::t("Triplet Grid"), &mut app.view.triplet);
+    toggle(
+        ui,
+        crate::i18n::t("Prevent Note Overlap During Dragging/Note Creation"),
+        &mut app.preferences.prevent_note_overlap_drag,
+    );
+    toggle_hint(
+        ui,
+        crate::i18n::t("Prevent Note Overlap During Resizing"),
+        Some(crate::i18n::t(
+            "Automatically resize the neighboring note when you extend the head or tail of a note, to prevent notes from overlapping.",
+        )),
+        &mut app.preferences.prevent_note_overlap_resize,
+    );
     section(ui, crate::i18n::t("Display"));
     toggle(ui, crate::i18n::t("Show Pitch Curve"), &mut app.show_pitch);
     toggle(ui, crate::i18n::t("Show Waveform"), &mut app.show_waveform);

@@ -66,6 +66,7 @@ pub enum Gesture {
         origin_beat: f64,
         origin_pitch: f32,
         notes: Vec<Note>,
+        baseline_neighbors: Vec<Note>,
         kind: NoteDrag,
         anchor: i64,
         movement: Option<Box<crate::editor::note_movement::NoteMovement>>,
@@ -74,6 +75,7 @@ pub enum Gesture {
         origin_beat: f64,
         id: EntityId,
         onset: i64,
+        baseline_neighbors: Vec<Note>,
     },
     Select {
         origin_beat: f64,

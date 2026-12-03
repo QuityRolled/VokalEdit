@@ -7,6 +7,7 @@ mod tracks;
 mod track_type;
 pub mod live_preview;
 pub mod note_movement;
+pub mod note_overlap;
 mod history;
 mod instrumental;
 mod audio_tempo;
