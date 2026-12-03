@@ -12,6 +12,7 @@ mod time;
 mod track_color;
 mod track_type;
 mod vocal_modes;
+mod vietnamese;
 
 pub use automation::*;
 pub use dictionary::*;
@@ -26,6 +27,7 @@ pub use retakes::*;
 pub use time::*;
 pub use track_color::*;
 pub use vocal_modes::*;
+pub use vietnamese::*;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 pub type EntityId = u64;

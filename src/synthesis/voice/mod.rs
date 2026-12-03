@@ -24,6 +24,7 @@ mod prepared;
 mod revision;
 #[cfg(windows)]
 mod runtime_config;
+mod singing_languages;
 pub mod session_identity;
 pub(crate) mod speakers;
 mod stream;

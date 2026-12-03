@@ -18,6 +18,7 @@ pub(super) struct Key {
 struct Note {
     id:u64,lyrics:String,phonemes:String,language:std::result::Result<Language,String>,
     xsampa:bool,even:bool,dictionary:Option<(String,bool)>,duration:Option<i64>,
+    dialect:crate::model::VietnameseDialect,
 }
 impl Key {
     pub fn new(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Result<Language>],input:&OwnerInput,
@@ -33,7 +34,8 @@ impl Key {
             Note {id:note.id,lyrics:note.lyrics.clone(),phonemes:note.phonemes.clone(),language:lang,
                 xsampa:note.attributes.get("phoneset").and_then(|v|v.as_str())==Some("xsampa"),
                 even:note.attributes.get("evenSyllableDuration").and_then(|v|v.as_bool())!=Some(false),
-                dictionary,duration:(settings.relaxed && language.as_ref().is_ok_and(|l|*l==Language::English)).then_some(note.duration)}
+                dictionary,duration:(settings.relaxed && language.as_ref().is_ok_and(|l|*l==Language::English)).then_some(note.duration),
+                dialect:crate::model::VietnameseDialect::of(&note.attributes)}
         }).collect();
         let links=notes.windows(2).map(|pair|pair[0].onset.0.checked_add(pair[0].duration)==Some(pair[1].onset.0)).collect();
         Self {notes:rows,links,settings,inherited,start,len}

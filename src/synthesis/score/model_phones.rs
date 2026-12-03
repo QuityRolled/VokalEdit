@@ -14,23 +14,31 @@ pub(super) fn materialize(
                 && frontend.unmapped_phone_class(language, &token)?.is_some();
             changed |= missing;
             let display=if missing {token.clone()}else{frontend.display_token(language,&token,xsampa,tree)?};
+            // A Vietnamese phone may sing with another language's accent.
+            let accented = (language == Language::Vietnamese)
+                .then(|| super::lyrics::vietnamese::model_phone(&token)).flatten();
+            let (phone_language, global) = match accented {
+                Some((accent, symbol)) => (accent, Some(symbol)),
+                None => (language.model_language(), token.strip_prefix("xsampa:")),
+            };
             // Noise identity follows pronunciation, not the selected UI alphabet.
             let seed = if missing { token.clone() }
-                else if let Some(symbol) = token.strip_prefix("xsampa:") { format!("xsampa:{symbol}") }
+                else if let Some(symbol) = global { format!("xsampa:{symbol}") }
                 else { frontend.display_token(language, &token, false, tree)? };
-            let global=token.strip_prefix("xsampa:");
             let stored=global.unwrap_or(&token);
             phones.push(ScorePhone {
                 separator:false,
                 xsampa:global.is_some(),
-                language: language.id().to_owned(),
+                language: phone_language.id().to_owned(),
                 token: if missing { "sil".into() } else { stored.to_owned() },
                 display_token: (missing || display!=stored).then_some(display),
                 vocoder_token: (!missing && seed!=stored).then_some(seed),
                 onset_offset_seconds: None,
             });
         }
-        if !partition {
+        // Vietnamese spelling gives one syllable per written syllable; its
+        // second vowels and codas belong to that syllable.
+        if !partition || language == Language::Vietnamese {
             output.push(phones);
             continue;
         }
@@ -40,7 +48,7 @@ pub(super) fn materialize(
         // allocated 217/216, not left to the duration model.
         let mut nuclei = Vec::new();
         for (i, phone) in phones.iter().enumerate() {
-            let resolved = tree.resolve_phone_alphabet(language.id(), &phone.token,phone.xsampa)?;
+            let resolved = tree.resolve_phone_alphabet(language.model_language().id(), &phone.token,phone.xsampa)?;
             let silent = changed && (matches!(phone.token.as_str(), "sil" | "pau")
                 || matches!(resolved.source_class, Some("silence" | "breath")));
             // Raw lexicon codas carry no class until phone conversion.

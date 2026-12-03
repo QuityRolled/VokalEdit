@@ -72,6 +72,7 @@ fn language_name(language: &str) -> &str {
         "french" | "french-xsampa" => crate::i18n::t("French"),
         "german" | "german-xsampa" => crate::i18n::t("German"),
         "portuguese" | "portuguese-xsampa" => crate::i18n::t("Portuguese"),
+        "vietnamese" | "vietnamese-xsampa" | "vi" | "VI" => crate::i18n::t("Vietnamese"),
         other => other,
     }
 }

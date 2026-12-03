@@ -2,6 +2,7 @@ mod performance;
 mod retake_buttons;
 mod retakes;
 mod blend;
+mod dialect;
 use super::controls::*;
 use crate::{
     app::App,
@@ -55,7 +56,7 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
     let languages: Vec<_> = config
         .map(|config| {
             config
-                .supported_languages
+                .singing_languages()
                 .iter()
                 .filter_map(|s| Language::parse(s))
                 .collect()
@@ -106,6 +107,7 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
         app.commit_lyric();
         app.editor.set_note_language(Language::parse(&selected));
     }
+    dialect::show(app, ui, notes, inherited);
 }
 
 fn phonemes(app: &mut App, ui: &mut Ui) {

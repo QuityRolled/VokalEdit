@@ -11,6 +11,9 @@ impl LyricFrontend {
         token: &str,
         tree: &'a PreparedTree,
     ) -> Result<crate::synthesis::voice::ResolvedPhone<'a>> {
+        if language == Language::Vietnamese {
+            return self.vietnamese_resolve(token, tree);
+        }
         match token.strip_prefix("xsampa:") {
             Some(symbol) => tree.resolve_phone_alphabet(language.id(), symbol, true),
             None => tree.resolve_phone(language.id(), token),
@@ -22,6 +25,9 @@ impl LyricFrontend {
         token: &str,
         tree: &PreparedTree,
     ) -> Result<String> {
+        if language == Language::Vietnamese {
+            return self.vietnamese_model_token(token, tree);
+        }
         if let Some(symbol) = token.strip_prefix("xsampa:") {
             tree.resolve_phone_alphabet(language.id(), symbol, true)?;
             return Ok(token.to_owned());
@@ -63,6 +69,9 @@ impl LyricFrontend {
         xsampa: bool,
         tree: &PreparedTree,
     ) -> Result<String> {
+        if language == Language::Vietnamese {
+            return self.vietnamese_input_token(token, xsampa, tree);
+        }
         if self.conversion.is_some() {
             if let Some(entry) = if xsampa {
                 self.catalog.xsampa(language, token)
@@ -97,6 +106,9 @@ impl LyricFrontend {
         xsampa: bool,
         tree: &PreparedTree,
     ) -> Result<String> {
+        if language == Language::Vietnamese {
+            return self.vietnamese_display_token(token, xsampa, tree);
+        }
         if let Some(symbol) = token.strip_prefix("xsampa:") {
             return if self.xsampa(xsampa) {
                 Ok(symbol.to_owned())

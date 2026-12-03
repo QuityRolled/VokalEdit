@@ -1,5 +1,7 @@
 mod assembly;
 mod growl;
+mod tones;
+pub(super) use tones::apply as apply_tones;
 pub(super) use growl::apply as apply_growl;
 pub(super) use assembly::assemble as assemble_note_curves;
 

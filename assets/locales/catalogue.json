@@ -2920,7 +2920,14 @@
     "Shuffle Members": "Shuffle Members",
     "Click to shuffle the choir members and their positions. This can affect the sound texture.": "Click to shuffle the choir members and their positions. This can affect the sound texture.",
     "More Voice Actions": "More Voice Actions",
-    "Reload": "Reload"
+    "Reload": "Reload",
+    "Vietnamese": "Vietnamese",
+    "Sing tone inflections": "Sing tone inflections",
+    "Toggle Vietnamese Tone Inflections": "Toggle Vietnamese Tone Inflections",
+    "Change Vietnamese Dialect": "Change Vietnamese Dialect",
+    "Northern (Hà Nội)": "Northern (Hà Nội)",
+    "Southern (Sài Gòn)": "Southern (Sài Gòn)",
+    "Dialect": "Dialect"
   },
   "locales": {
     "de-de": {
@@ -4578,7 +4585,14 @@
       "Number of Voices per Track": "Stimmen pro Spur",
       "Split Unison into Tracks": "Unisono in Spuren aufteilen",
       "Unload voices on new tracks": "Stimmen auf neuen Spuren entladen",
-      "{} new tracks will be created.": "{} neue Spuren werden erstellt."
+      "{} new tracks will be created.": "{} neue Spuren werden erstellt.",
+      "Vietnamese": "Vietnamesisch",
+      "Sing tone inflections": "Toninflektionen singen",
+      "Toggle Vietnamese Tone Inflections": "Vietnamesische Toninflektionen umschalten",
+      "Change Vietnamese Dialect": "Vietnamesischen Dialekt ändern",
+      "Northern (Hà Nội)": "Nördlich (Hà Nội)",
+      "Southern (Sài Gòn)": "Südlich (Sài Gòn)",
+      "Dialect": "Dialekt"
     },
     "es-la": {
       "DNNI v4 signatures": "Firmas DNNI v4",
@@ -6235,7 +6249,14 @@
       "Number of Voices per Track": "Número de voces por pista",
       "Split Unison into Tracks": "Separar unísono en pistas",
       "Unload voices on new tracks": "Quitar las voces de las pistas nuevas",
-      "{} new tracks will be created.": "Se crearán {} pistas nuevas."
+      "{} new tracks will be created.": "Se crearán {} pistas nuevas.",
+      "Vietnamese": "Vietnamita",
+      "Sing tone inflections": "Cantar inflexiones tonales",
+      "Toggle Vietnamese Tone Inflections": "Alternar inflexiones tonales vietnamitas",
+      "Change Vietnamese Dialect": "Cambiar dialecto vietnamita",
+      "Northern (Hà Nội)": "Norte (Hà Nội)",
+      "Southern (Sài Gòn)": "Sur (Sài Gòn)",
+      "Dialect": "Dialecto"
     },
     "fr-fr": {
       "DNNI v4 signatures": "Signatures DNNI v4",
@@ -7892,7 +7913,14 @@
       "Number of Voices per Track": "Nombre de voix par piste",
       "Split Unison into Tracks": "Diviser l’unisson en pistes",
       "Unload voices on new tracks": "Décharger les voix sur les nouvelles pistes",
-      "{} new tracks will be created.": "{} nouvelles pistes seront créées."
+      "{} new tracks will be created.": "{} nouvelles pistes seront créées.",
+      "Vietnamese": "Vietnamien",
+      "Sing tone inflections": "Chanter les inflexions tonales",
+      "Toggle Vietnamese Tone Inflections": "Activer/désactiver les inflexions tonales vietnamiennes",
+      "Change Vietnamese Dialect": "Changer le dialecte vietnamien",
+      "Northern (Hà Nội)": "Nord (Hà Nội)",
+      "Southern (Sài Gòn)": "Sud (Sài Gòn)",
+      "Dialect": "Dialecte"
     },
     "ja-jp": {
       "DNNI v4 signatures": "DNNI v4 署名",
@@ -9570,7 +9598,14 @@
       "Number of Voices per Track": "トラックごとのボイス数",
       "Split Unison into Tracks": "ユニゾンをトラックに分割",
       "Unload voices on new tracks": "新規トラックのボイスをアンロード",
-      "{} new tracks will be created.": "{} 個の新規トラックが作成されます。"
+      "{} new tracks will be created.": "{} 個の新規トラックが作成されます。",
+      "Vietnamese": "ベトナム語",
+      "Sing tone inflections": "声調の抑揚を歌う",
+      "Toggle Vietnamese Tone Inflections": "ベトナム語の声調抑揚を切り替え",
+      "Change Vietnamese Dialect": "ベトナム語の方言を切り替え",
+      "Northern (Hà Nội)": "北部（ハノイ）",
+      "Southern (Sài Gòn)": "南部（サイゴン）",
+      "Dialect": "方言"
     },
     "ko-kr": {
       "DNNI v4 signatures": "DNNI v4 서명",
@@ -11227,7 +11262,14 @@
       "Number of Voices per Track": "트랙당 보이스 수",
       "Split Unison into Tracks": "유니즌을 트랙으로 분리",
       "Unload voices on new tracks": "새 트랙의 보이스 언로드",
-      "{} new tracks will be created.": "새 트랙 {}개가 생성됩니다."
+      "{} new tracks will be created.": "새 트랙 {}개가 생성됩니다.",
+      "Vietnamese": "베트남어",
+      "Sing tone inflections": "성조 억양 노래하기",
+      "Toggle Vietnamese Tone Inflections": "베트남어 성조 억양 전환",
+      "Change Vietnamese Dialect": "베트남어 방언 변경",
+      "Northern (Hà Nội)": "북부 (하노이)",
+      "Southern (Sài Gòn)": "남부 (사이공)",
+      "Dialect": "방언"
     },
     "pt-br": {
       "DNNI v4 signatures": "Assinaturas DNNI v4",
@@ -12884,7 +12926,14 @@
       "Number of Voices per Track": "Número de vozes por faixa",
       "Split Unison into Tracks": "Dividir uníssono em faixas",
       "Unload voices on new tracks": "Remover as vozes das novas faixas",
-      "{} new tracks will be created.": "Serão criadas {} novas faixas."
+      "{} new tracks will be created.": "Serão criadas {} novas faixas.",
+      "Vietnamese": "Vietnamita",
+      "Sing tone inflections": "Cantar inflexões tonais",
+      "Toggle Vietnamese Tone Inflections": "Alternar inflexões tonais vietnamitas",
+      "Change Vietnamese Dialect": "Alterar dialeto vietnamita",
+      "Northern (Hà Nội)": "Norte (Hà Nội)",
+      "Southern (Sài Gòn)": "Sul (Sài Gòn)",
+      "Dialect": "Dialeto"
     },
     "ru-ru": {
       "DNNI v4 signatures": "Подписи DNNI v4",
@@ -14541,7 +14590,14 @@
       "Number of Voices per Track": "Количество голосов на дорожку",
       "Split Unison into Tracks": "Разделить унисон на дорожки",
       "Unload voices on new tracks": "Выгрузить голоса новых дорожек",
-      "{} new tracks will be created.": "Будет создано новых дорожек: {}."
+      "{} new tracks will be created.": "Будет создано новых дорожек: {}.",
+      "Vietnamese": "Вьетнамский",
+      "Sing tone inflections": "Петь тональные интонации",
+      "Toggle Vietnamese Tone Inflections": "Переключить вьетнамские тональные интонации",
+      "Change Vietnamese Dialect": "Изменить вьетнамский диалект",
+      "Northern (Hà Nội)": "Северный (Ханой)",
+      "Southern (Sài Gòn)": "Южный (Сайгон)",
+      "Dialect": "Диалект"
     },
     "vi-vn": {
       "DNNI v4 signatures": "Chữ ký DNNI v4",
@@ -16198,7 +16254,14 @@
       "Number of Voices per Track": "Số giọng trên mỗi rãnh",
       "Split Unison into Tracks": "Tách đồng âm thành các rãnh",
       "Unload voices on new tracks": "Gỡ giọng khỏi các rãnh mới",
-      "{} new tracks will be created.": "Sẽ tạo {} rãnh mới."
+      "{} new tracks will be created.": "Sẽ tạo {} rãnh mới.",
+      "Vietnamese": "Tiếng Việt",
+      "Sing tone inflections": "Hát luyến theo thanh điệu",
+      "Toggle Vietnamese Tone Inflections": "Bật/tắt luyến thanh điệu tiếng Việt",
+      "Change Vietnamese Dialect": "Đổi phương ngữ tiếng Việt",
+      "Northern (Hà Nội)": "Miền Bắc (Hà Nội)",
+      "Southern (Sài Gòn)": "Miền Nam (Sài Gòn)",
+      "Dialect": "Phương ngữ"
     },
     "zh-cn": {
       " · overlapping notes split into {} parts": " · 重叠音符拆出 {0} 条声部",
@@ -18084,7 +18147,14 @@
       "Using fallback duration model": "使用备用时长模型",
       "Using shared duration DNNI": "使用共享时长 DNNI",
       "Prepared {affine} linear layers and {unary} elementwise modules; {other} modules use stage executors or are not prepared": "已装配 {affine} 个线性层、{unary} 个逐元素模块；{other} 个模块由阶段执行器处理或尚未装配",
-      "Filter · {count}": "筛选 · {count}"
+      "Filter · {count}": "筛选 · {count}",
+      "Vietnamese": "越南语",
+      "Sing tone inflections": "演唱声调变化",
+      "Toggle Vietnamese Tone Inflections": "切换越南语声调变化",
+      "Change Vietnamese Dialect": "切换越南语方言",
+      "Northern (Hà Nội)": "北部（河内）",
+      "Southern (Sài Gòn)": "南部（西贡）",
+      "Dialect": "方言"
     },
     "zh-tw": {
       " · overlapping notes split into {} parts": " · 重疊音符拆出 {0} 條聲部",
@@ -19762,7 +19832,14 @@
       "Number of Voices per Track": "每條音軌的成員數量",
       "Split Unison into Tracks": "將齊唱拆分為音軌",
       "Unload voices on new tracks": "卸載新音軌的歌聲",
-      "{} new tracks will be created.": "將建立 {} 條新音軌。"
+      "{} new tracks will be created.": "將建立 {} 條新音軌。",
+      "Vietnamese": "越南語",
+      "Sing tone inflections": "演唱聲調變化",
+      "Toggle Vietnamese Tone Inflections": "切換越南語聲調變化",
+      "Change Vietnamese Dialect": "切換越南語方言",
+      "Northern (Hà Nội)": "北部（河內）",
+      "Southern (Sài Gòn)": "南部（西貢）",
+      "Dialect": "方言"
     },
     "en-us": {
       "Next Note": "Next Note",
@@ -21442,7 +21519,14 @@
       "Number of Voices per Track": "Number of Voices per Track",
       "Split Unison into Tracks": "Split Unison into Tracks",
       "Unload voices on new tracks": "Unload voices on new tracks",
-      "{} new tracks will be created.": "{} new tracks will be created."
+      "{} new tracks will be created.": "{} new tracks will be created.",
+      "Vietnamese": "Vietnamese",
+      "Sing tone inflections": "Sing tone inflections",
+      "Toggle Vietnamese Tone Inflections": "Toggle Vietnamese Tone Inflections",
+      "Change Vietnamese Dialect": "Change Vietnamese Dialect",
+      "Northern (Hà Nội)": "Northern (Hà Nội)",
+      "Southern (Sài Gòn)": "Southern (Sài Gòn)",
+      "Dialect": "Dialect"
     }
   }
 }

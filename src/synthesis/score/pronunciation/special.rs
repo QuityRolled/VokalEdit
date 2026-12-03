@@ -28,6 +28,7 @@ fn fail(row: &mut ResolvedNote, message: impl Into<String>) {
     row.error = Some(message.into());
     row.kind = 1;
     row.syllables = vec![vec!["sil".into()]];
+    row.vietnamese.clear();
 }
 fn adjacent(notes: &[&NoteInput], rows: &[ResolvedNote], left: usize, right: usize) -> bool {
     notes[left].onset.0.checked_add(notes[left].duration) == Some(notes[right].onset.0)
@@ -36,18 +37,24 @@ fn adjacent(notes: &[&NoteInput], rows: &[ResolvedNote], left: usize, right: usi
 
 pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: &PreparedTree, frontend: &super::LyricFrontend, default_language: crate::model::Language) -> Result<()> {
 
-    let mut pending = std::collections::VecDeque::new();
+    let mut pending: std::collections::VecDeque<(
+        Vec<String>,
+        Option<bool>,
+        Option<crate::synthesis::score::vietnamese::Syllable>,
+    )> = std::collections::VecDeque::new();
     let mut previous_tail: Option<Vec<String>> = None;
     let mut previous_tail_alphabet=None;
+    let mut previous_tail_vietnamese = None;
     let mut previous_tail_owner:Option<usize>=None;
     for index in 0..rows.len() {
         let linked = index > 0 && adjacent(notes, rows, index-1, index);
-        if !linked { pending.clear(); previous_tail = None; previous_tail_owner=None;previous_tail_alphabet=None; }
+        if !linked { pending.clear(); previous_tail = None; previous_tail_owner=None;previous_tail_alphabet=None; previous_tail_vietnamese = None; }
         let reattack = notes[index].lyrics.trim().starts_with(['\'', '’']);
         match marker(&notes[index].lyrics) {
             Some(Marker::Syllable) => {
-                if let Some((syllable,alphabet)) = pending.pop_front() {
+                if let Some((syllable,alphabet,metadata)) = pending.pop_front() {
                     rows[index].syllables = vec![syllable];
+                    rows[index].vietnamese = metadata.into_iter().map(Some).collect();
                     rows[index].dictionary_alphabet=alphabet;
                     if let Some(xsampa)=alphabet {rows[index].xsampa=xsampa;}
                 } else if reattack {
@@ -72,6 +79,7 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                     } else {vec![Vec::new()]};
                     rows[index].kind = if reattack {0} else {2};
                     if reattack {
+                        rows[index].vietnamese = previous_tail_vietnamese.into_iter().map(Some).collect();
                         rows[index].dictionary_alphabet=previous_tail_alphabet;
                         if let Some(xsampa)=previous_tail_alphabet {rows[index].xsampa=xsampa;}
                     }
@@ -92,7 +100,15 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                 }
                 if pluses > 0 && rows[index].syllables.len()>1 {
                     let remaining = rows[index].syllables.split_off(1);
-                    pending.extend(remaining.into_iter().map(|syllable|(syllable,rows[index].dictionary_alphabet)));
+                    let metadata = if rows[index].vietnamese.len() > 1 {
+                        rows[index].vietnamese.split_off(1)
+                    } else {
+                        Vec::new()
+                    };
+                    let alphabet = rows[index].dictionary_alphabet;
+                    pending.extend(remaining.into_iter().enumerate().map(|(part, syllable)| {
+                        (syllable, alphabet, metadata.get(part).copied().flatten())
+                    }));
                 }
             }
         }
@@ -101,13 +117,14 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
         }
         if rows[index].kind != 2 && rows[index].error.is_none() {
             validate(&mut rows[index],tree,frontend)?;
-            if rows[index].error.is_some() {previous_tail=None;previous_tail_owner=None;previous_tail_alphabet=None;pending.clear();}
+            if rows[index].error.is_some() {previous_tail=None;previous_tail_owner=None;previous_tail_alphabet=None;previous_tail_vietnamese=None;pending.clear();}
             else {
                 let phones:Vec<_>=rows[index].syllables.iter().flatten().cloned().collect();
                 for (i,token) in phones.iter().enumerate() {
                     if matches!(frontend.phone_class(rows[index].language,token,tree)?,Some("vowel"|"diphthong")) {
                         previous_tail=Some(phones[i..].to_vec());
                         previous_tail_alphabet=rows[index].dictionary_alphabet;
+                        previous_tail_vietnamese=rows[index].vietnamese.last().copied().flatten();
                         previous_tail_owner=Some(index);
                     }
                 }

@@ -34,7 +34,7 @@ fn equivalent(a:&StylePreset,b:&StylePreset)->bool {
 
         if v.get("choirSeatingSeparation").and_then(serde_json::Value::as_f64)
             .is_some_and(|value|value as f32==0.7_f32) {v.remove("choirSeatingSeparation");}
-        for key in ["relaxedPronunciation","europeanPronunciation"] {
+        for key in ["relaxedPronunciation","europeanPronunciation",crate::model::VIETNAMESE_TONE_INFLECTION_PROPERTY] {
             if v.get(key).and_then(serde_json::Value::as_str)==Some("default") {v.remove(key);}
         }
         for (key,value) in [

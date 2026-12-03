@@ -82,7 +82,7 @@ impl PhonemeCatalog {
                 category: fields[3].into(), example: fields.get(4).copied().unwrap_or_default().into() });
         }
         if entries.is_empty() { return Err("Phoneme catalogue is empty".into()); }
-        Ok(Self { entries, system_symbols: true })
+        Ok(Self { entries: with_vietnamese(entries), system_symbols: true })
     }
 
     fn load_original(directory:&Path)->Result<Self,String> {
@@ -102,7 +102,7 @@ impl PhonemeCatalog {
             }
         }
         if entries.is_empty(){return Err("No supported phoneme table in the selected directory".into());}
-        Ok(Self{entries, system_symbols: false})
+        Ok(Self{entries: with_vietnamese(entries), system_symbols: false})
     }
 
     pub fn for_language(&self, language: Language) -> impl Iterator<Item=&PhonemeEntry> {
@@ -134,4 +134,16 @@ impl PhonemeCatalog {
     pub fn classes(&self, language: Language) -> HashMap<String, String> {
         self.for_language(language).map(|entry| (entry.symbol.clone(), entry.category.clone())).collect()
     }
+}
+
+/// Vietnamese has no installed phoneme table; RynthV defines its phonemes.
+fn with_vietnamese(mut entries: Vec<PhonemeEntry>) -> Vec<PhonemeEntry> {
+    entries.extend(super::VIETNAMESE_PHONEMES.iter().map(|phoneme| PhonemeEntry {
+        language: Some(Language::Vietnamese),
+        symbol: phoneme.symbol.into(),
+        xsampa: phoneme.xsampa.into(),
+        category: phoneme.category.into(),
+        example: phoneme.example.into(),
+    }));
+    entries
 }

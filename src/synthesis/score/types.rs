@@ -57,6 +57,17 @@ pub struct ScoreNote {
     pub parts: u32,
     #[serde(default)]
     pub part_index: u32,
+    /// Vietnamese tone sung over this syllable and the sustains after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<crate::model::SungTone>,
+    /// Vietnamese short ă or â, which hands its length to the final sound.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub short_vowel: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kh_onset: bool,
+    /// Vietnamese nh before a rounded medial needs an audible palatal transition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub palatal_medial: bool,
 }
 
 fn one() -> u32 {

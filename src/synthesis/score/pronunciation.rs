@@ -6,7 +6,7 @@ mod codas;
 pub(super) use incremental::Cache;
 pub(super) mod special;
 use crate::{
-    model::{Language, PronunciationDictionary},
+    model::{Language, PronunciationDictionary, VietnameseDialect},
     synthesis::{
         plan::NoteInput,
         voice::{PreparedTree, Result, VoiceError},
@@ -25,7 +25,11 @@ fn automatic(note: &NoteInput, language: Language, frontend: &LyricFrontend, eur
     if special::marker(&note.lyrics).is_some() {
         return Ok(vec![vec!["sil".into()]]);
     }
-    frontend.resolve_for_model(language, special::spelling(&note.lyrics), european,tree).map_err(|error| {
+    let regional = match language {
+        Language::Vietnamese => VietnameseDialect::of(&note.attributes) == VietnameseDialect::Southern,
+        _ => european,
+    };
+    frontend.resolve_for_model(language, special::spelling(&note.lyrics), regional,tree).map_err(|error| {
             VoiceError::new(format!("Note {} · {}: {error}", note.id, language.label()))
         })
 }
@@ -35,6 +39,7 @@ pub(super) struct ResolvedNote {
     pub language: Language,
     pub placeholder_language: Option<Language>,
     pub syllables: Vec<Vec<String>>,
+    pub vietnamese: Vec<Option<super::vietnamese::Syllable>>,
     pub kind: u32,
     pub xsampa: bool,
     pub dictionary_alphabet:Option<bool>,
@@ -43,8 +48,8 @@ pub(super) struct ResolvedNote {
 impl ResolvedNote {
     fn new(language: Language, result: Result<Vec<Vec<String>>>) -> Self {
         match result {
-            Ok(syllables) => Self {language, placeholder_language: None, syllables, kind: 0, xsampa:false,dictionary_alphabet:None, error: None},
-            Err(error) => Self {language, placeholder_language: None, syllables: vec![vec!["sil".into()]], kind: 1, xsampa:false,dictionary_alphabet:None, error: Some(error.to_string())},
+            Ok(syllables) => Self {language, placeholder_language: None, syllables, vietnamese: Vec::new(), kind: 0, xsampa:false,dictionary_alphabet:None, error: None},
+            Err(error) => Self {language, placeholder_language: None, syllables: vec![vec!["sil".into()]], vietnamese: Vec::new(), kind: 1, xsampa:false,dictionary_alphabet:None, error: Some(error.to_string())},
         }
     }
 }
@@ -195,18 +200,30 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             row.xsampa=xsampa;
             row.dictionary_alphabet=Some(xsampa);
         }
+        if row.error.is_none() {
+            row.vietnamese = super::vietnamese::metadata(note, row.language, row.syllables.len());
+        }
     }
     special::distribute(&notes, &mut output, tree, frontend, frontend.default_language())?;
     for ((note, row),language) in notes.iter().zip(&mut output).zip(resolved_languages) {
 
         if !note.phonemes.trim().is_empty() {
+            let metadata = std::mem::take(&mut row.vietnamese);
             let xsampa=frontend.xsampa(note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
             *row=ResolvedNote::new(row.language,split_syllables(&note.phonemes,row.language,tree,frontend,xsampa));
             row.xsampa=xsampa;
+            row.vietnamese = if metadata.len() == row.syllables.len() {
+                metadata
+            } else {
+                super::vietnamese::metadata(note, row.language, row.syllables.len())
+            };
             special::validate(row,tree,frontend)?;
         }
         if let Err(error)=language {*row=ResolvedNote::new(inherited,Err(error));}
         row.syllables = finish(note, std::mem::take(&mut row.syllables));
+        if row.vietnamese.len() != row.syllables.len() {
+            row.vietnamese.clear();
+        }
     }
     Ok(output)
 }
@@ -224,6 +241,13 @@ fn split_syllables(
     // Partition in the user's alphabet. Model aliases can spell a different sound.
     let nuclei=classes.iter().enumerate().filter_map(|(i,class)|
         matches!(class,Some("vowel"|"diphthong")).then_some(i)).collect::<Vec<_>>();
+    let nuclei = if language == Language::Vietnamese {
+        let written = model_tokens.iter().map(|token| frontend.display_token(language, token, false, tree))
+            .collect::<Result<Vec<_>>>()?;
+        super::lyrics::vietnamese::nuclei(&written, &nuclei)
+    } else {
+        nuclei
+    };
     let parts=if language==Language::English {
         super::lyrics::english::split(tokens,&classes)
     } else if !xsampa && matches!(language,Language::French|Language::German|Language::Portuguese|Language::Italian) {

@@ -148,6 +148,9 @@ fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
             .is_some_and(|id| id.is_empty() || Language::parse(id).is_some()),
 
         "phoneset" => value.is_string(),
+        crate::model::VIETNAMESE_DIALECT_ATTRIBUTE => value
+            .as_str()
+            .is_some_and(|id| crate::model::VietnameseDialect::parse(id).is_some()),
 
         "expValueX" | "expValueY" | "dF0VbrMod" | "rTone" | "rIntonation" => true,
         "tF0Offset" | "tF0Left" | "tF0Right" | "dF0Left" | "dF0Right" if family == VoiceFamily::Sv1 && value.is_null() => true,
@@ -283,6 +286,8 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
             "consonantStrength"|"consonantDuration" if family==VoiceFamily::Sv2 => value.as_f64()
                 .is_some_and(|v|v.is_finite() && (-1.0..=1.0).contains(&v)),
             "relaxedPronunciation" | "europeanPronunciation" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2 | VoiceFamily::R1Std) =>
+                matches!(value.as_str(), Some("default" | "true" | "false")),
+            crate::model::VIETNAMESE_TONE_INFLECTION_PROPERTY if family == VoiceFamily::Sv2 =>
                 matches!(value.as_str(), Some("default" | "true" | "false")),
             crate::synthesis::sv1_defaults::IMPROVISE_KEY if family == VoiceFamily::Sv1 =>
                 matches!(value.as_str(), Some("default" | "true" | "false")),

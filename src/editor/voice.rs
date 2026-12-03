@@ -115,6 +115,7 @@ fn toggle_label(key: &str) -> Result<&'static str,String> {
     match key {
         "relaxedPronunciation" => Ok("Toggle Relaxed Consonants"),
         "europeanPronunciation" => Ok("Toggle European Pronunciation"),
+        crate::model::VIETNAMESE_TONE_INFLECTION_PROPERTY => Ok("Toggle Vietnamese Tone Inflections"),
         crate::synthesis::sv1_defaults::IMPROVISE_KEY => Ok("Toggle Improvise Note Attack and Release"),
         _ => Err("Unknown voice setting".into()),
     }

@@ -9,6 +9,7 @@ mod cache;
 mod conversion;
 mod validation;
 pub(super) mod european;
+pub(in crate::synthesis::score) mod vietnamese;
 
 use crate::{
     model::Language,
@@ -36,6 +37,7 @@ pub struct LyricFrontend {
     pub(in crate::synthesis::score) pronunciation_cache: std::sync::Mutex<super::pronunciation::Cache>,
     pub(in crate::synthesis::score) incremental:bool,
     conversion: Option<std::sync::Arc<crate::synthesis::phone_conversion::PhoneConversion>>,
+    vietnamese: vietnamese::Realization,
 }
 
 enum Lexicon {
@@ -45,6 +47,7 @@ enum Lexicon {
     Dictionary(Dictionary),
     Spanish(spanish::Spanish),
     European(european::European),
+    Vietnamese,
 }
 
 impl LyricFrontend {
@@ -83,14 +86,15 @@ impl LyricFrontend {
         let legacy = matches!(version, crate::synthesis::settings::PhonemeVersion::R3Ai2Earlier
             | crate::synthesis::settings::PhonemeVersion::R3Ai2Beta2041
             | crate::synthesis::settings::PhonemeVersion::R3Ai);
+        let languages = config.singing_languages();
         if programme.is_some() || legacy && directory.join("phoneme-table.tsv").is_file() {
             let conversion = crate::synthesis::phone_conversion::PhoneConversion::discover(directory, programme)?;
             let mut frontend = Self::with_format(directory, &config.default_language,
-                &config.supported_languages, crate::model::PhonemeFormat::System)?;
+                &languages, crate::model::PhonemeFormat::System)?;
             frontend.conversion = Some(conversion);
             return Ok(frontend);
         }
-        Self::with_format(directory, &config.default_language, &config.supported_languages, version.format())
+        Self::with_format(directory, &config.default_language, &languages, version.format())
     }
     pub fn with_phone_conversion(directory:impl AsRef<Path>,default_language:&str,supported:&[String],path:&Path)->Result<Self> {
         let conversion=crate::synthesis::phone_conversion::PhoneConversion::discover(directory.as_ref(), Some(path))?;
@@ -151,6 +155,7 @@ impl LyricFrontend {
             pronunciation_cache: Default::default(),
             incremental:true,
             conversion:None,
+            vietnamese:Default::default(),
         })
     }
 
@@ -190,6 +195,7 @@ impl LyricFrontend {
                 Language::Spanish => spanish::Spanish::load(&self.catalog).map(Lexicon::Spanish),
                 Language::French | Language::German | Language::Portuguese | Language::Italian =>
                     european::European::load(&self.directory,language,&self.catalog,legacy).map(Lexicon::European),
+                Language::Vietnamese => Ok(Lexicon::Vietnamese),
                 _ => Dictionary::load(&self.directory, language,&self.catalog,legacy).map(Lexicon::Dictionary),
             }})
             .as_ref()
@@ -206,29 +212,36 @@ impl LyricFrontend {
         }
     }
 
-    pub(super) fn resolve(&self, language: Language, lyrics: &str, european: bool) -> Result<Vec<Vec<String>>> {
-        self.resolve_with_inventory(language,lyrics,european,!self.local_alphabet)
+    /// `regional` selects a language's regional pronunciation: European
+    /// Spanish, or Southern Vietnamese.
+    pub(super) fn resolve(&self, language: Language, lyrics: &str, regional: bool) -> Result<Vec<Vec<String>>> {
+        self.resolve_with_inventory(language,lyrics,regional,!self.local_alphabet)
     }
 
-    pub(super) fn resolve_for_model(&self,language:Language,lyrics:&str,european:bool,
+    pub(super) fn resolve_for_model(&self,language:Language,lyrics:&str,regional:bool,
         tree:&crate::synthesis::voice::PreparedTree)->Result<Vec<Vec<String>>> {
         let coda_l=language==Language::English && (self.conversion.is_some() || tree.native_phone_token(language.id(),"ll").is_ok());
-        self.resolve_with_inventory(language,lyrics,european,coda_l)
+        self.resolve_with_inventory(language,lyrics,regional,coda_l)
     }
 
-    fn resolve_with_inventory(&self,language:Language,lyrics:&str,european:bool,coda_l:bool)->Result<Vec<Vec<String>>> {
-        self.cached_lexical(language,lyrics,european,coda_l,||self.resolve_uncached(language,lyrics,european,coda_l))
+    fn resolve_with_inventory(&self,language:Language,lyrics:&str,regional:bool,coda_l:bool)->Result<Vec<Vec<String>>> {
+        self.cached_lexical(language,lyrics,regional,coda_l,||self.resolve_uncached(language,lyrics,regional,coda_l))
     }
 
-    fn resolve_uncached(&self,language:Language,lyrics:&str,european:bool,coda_l:bool)->Result<Vec<Vec<String>>> {
+    fn resolve_uncached(&self,language:Language,lyrics:&str,regional:bool,coda_l:bool)->Result<Vec<Vec<String>>> {
         let dictionary = self.dictionary(language)?;
         let result = match dictionary {
             Lexicon::Mandarin(dictionary) => dictionary.resolve(lyrics),
             Lexicon::Japanese(dictionary) => dictionary.resolve(lyrics),
             Lexicon::Korean(dictionary) => dictionary.resolve(lyrics),
             Lexicon::Dictionary(dictionary) => dictionary.resolve_with_coda(lyrics,coda_l),
-            Lexicon::Spanish(frontend) => frontend.resolve(lyrics, european),
+            Lexicon::Spanish(frontend) => frontend.resolve(lyrics, regional),
             Lexicon::European(frontend) => frontend.resolve(lyrics),
+            Lexicon::Vietnamese => vietnamese::resolve(lyrics, if regional {
+                crate::model::VietnameseDialect::Southern
+            } else {
+                crate::model::VietnameseDialect::Northern
+            }),
         }?;
         if result.is_empty() || result.iter().any(Vec::is_empty) {
             return Err(VoiceError::new(format!(
@@ -246,15 +259,15 @@ impl LyricFrontend {
         Ok(())
     }
 
-    pub fn lexical_group(&self,language:Language,lyrics:&[&str],european:bool)->Result<Vec<Vec<Vec<String>>>> {
-        let mut words=lyrics.iter().map(|text|self.resolve(language,text,european)).collect::<Result<Vec<_>>>()?;
+    pub fn lexical_group(&self,language:Language,lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
+        let mut words=lyrics.iter().map(|text|self.resolve(language,text,regional)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;
         Ok(words)
     }
 
     pub fn lexical_model_group(&self,tree:&crate::synthesis::voice::PreparedTree,language:Language,
-        lyrics:&[&str],european:bool)->Result<Vec<Vec<Vec<String>>>> {
-        let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,european,tree)).collect::<Result<Vec<_>>>()?;
+        lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
+        let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,regional,tree)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;
         let mut words=words.into_iter().map(|word|word.into_iter().map(|syllable|syllable.iter()
             .map(|token|self.model_token(language,token,tree)).collect()).collect()).collect::<Result<Vec<Vec<Vec<String>>>>>()?;

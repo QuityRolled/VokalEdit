@@ -46,7 +46,9 @@ impl LyricFrontend {
         token: &str,
         tree: &'a PreparedTree,
     ) -> Result<Option<&'a str>> {
+        // Vietnamese tokens are already unified model phones.
         if self.conversion.is_some()
+            && language != Language::Vietnamese
             && !voice::is_converted_phone(token)
             && !token.starts_with("xsampa:")
         {
@@ -63,7 +65,7 @@ impl LyricFrontend {
         language: Language,
         tokens: &[String],
     ) -> Result<Vec<String>> {
-        let Some(conversion) = &self.conversion else {
+        let Some(conversion) = self.conversion.as_ref().filter(|_| language != Language::Vietnamese) else {
             return Ok(tokens.to_vec());
         };
         let converted = conversion.convert(language.id(), tokens)?;

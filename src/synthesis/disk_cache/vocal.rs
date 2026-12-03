@@ -44,6 +44,8 @@ pub(crate) enum VocalCacheHit {
 #[derive(Serialize)]
 struct KeyPayload<'a> {
     version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vietnamese_revision: Option<u8>,
     voice_tag: &'a str,
     experiments: KeyExperiments<'a>,
     content_offset: i64,
@@ -144,6 +146,7 @@ struct WriteJob {
 pub(crate) fn cache_key(voice_tag: &str, input: &OwnerInput) -> Option<u64> {
     let payload = KeyPayload {
         version: VOCAL_CACHE_VERSION,
+        vietnamese_revision: crate::synthesis::score::vietnamese::cache_revision(input),
         voice_tag,
         experiments: KeyExperiments {
             settings: input.experiments.settings,

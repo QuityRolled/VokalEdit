@@ -22,7 +22,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         return;
     };
     let languages: Vec<_> = config
-        .supported_languages
+        .singing_languages()
         .iter()
         .filter_map(|id| Language::parse(id))
         .collect();
@@ -92,6 +92,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let pronunciation = match effective {
         Some(Language::English) => Some(("relaxedPronunciation", crate::i18n::t("Use relaxed consonants"), true)),
         Some(Language::Spanish) => Some(("europeanPronunciation", crate::i18n::t("Use European pronunciation"), false)),
+        Some(Language::Vietnamese) => Some((
+            crate::model::VIETNAMESE_TONE_INFLECTION_PROPERTY,
+            crate::i18n::t("Sing tone inflections"),
+            true,
+        )),
         _ => None,
     };
     if pronunciation_supported && let Some((key,label,default)) = pronunciation {

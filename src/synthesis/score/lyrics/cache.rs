@@ -11,9 +11,9 @@ pub(super) struct LexicalCache {
 }
 
 impl LyricFrontend {
-    pub(super) fn cached_lexical(&self,language:Language,lyrics:&str,european:bool,coda_l:bool,
+    pub(super) fn cached_lexical(&self,language:Language,lyrics:&str,regional:bool,coda_l:bool,
         derive:impl FnOnce()->Result<Vec<Vec<String>>>)->Result<Vec<Vec<String>>> {
-        let key=(language,lyrics.to_owned(),european,coda_l);
+        let key=(language,lyrics.to_owned(),regional,coda_l);
         let mut cache=self.lexical_cache.lock().map_err(|_|VoiceError::new("Pronunciation cache unavailable"))?;
         if let Some(result)=cache.entries.get(&key).cloned() {cache.hits+=1;return result}
         let result=derive();

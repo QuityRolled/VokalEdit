@@ -118,5 +118,9 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
         tag: None,
         parts: 1,
         part_index: 0,
+        tone: None,
+        short_vowel: false,
+        kh_onset: false,
+        palatal_medial: false,
     }
 }

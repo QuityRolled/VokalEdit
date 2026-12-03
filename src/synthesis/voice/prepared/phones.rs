@@ -46,6 +46,23 @@ impl PreparedTree {
         }))
     }
 
+    /// The language table and local symbol of a unified-table phone, looking
+    /// in `language`'s own table first. Descriptor encoders name phones this way.
+    pub fn xsampa_source(&self, language: &str, unified: &str) -> Result<(&str, &str)> {
+        let tables = &self.phone_tables()?.languages;
+        let own = |table: &&PhoneSet| !language.is_empty() && table.name.contains(language);
+        let ordered = tables.iter().map(|&node| self.phone_set(node)).filter(own)
+            .chain(tables.iter().map(|&node| self.phone_set(node)).filter(|table| !own(table)));
+        for table in ordered {
+            let Some(table_language) = table.name.split('-').next() else { continue };
+            let found = table.symbols.iter().zip(&table.mapped_symbols).find(|(_, mapped)| *mapped == unified);
+            if let Some((symbol, _)) = found {
+                return Ok((table_language, symbol));
+            }
+        }
+        Err(VoiceError::new(format!("Model has no language phone for X-SAMPA phoneme {unified}")))
+    }
+
     pub fn resolve_phone_alphabet(&self, language: &str, token: &str, xsampa: bool) -> Result<ResolvedPhone<'_>> {
         if !xsampa {return self.resolve_phone(language,token);}
         let (language_index,table)=self.language_phone_set(language)?

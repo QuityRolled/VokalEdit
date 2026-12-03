@@ -79,12 +79,18 @@ impl FeatureNetwork<'_> {
                         .ok_or_else(|| {
                             VoiceError::new("Phonetic language absent from original map")
                         })?;
-                    let row = map.encode(language.id(), &phone.token)?;
+                    // An X-SAMPA phone has descriptors under the language
+                    // phone it stands for; it keeps its own conditioning.
+                    let (descriptor_language, token) = if phone.xsampa {
+                        self.tree.xsampa_source(language.id(), &phone.token)?
+                    } else {
+                        (language.id(), phone.token.as_str())
+                    };
+                    let row = map.encode(descriptor_language, token)?;
 
                     let is_vowel = row[24] == 1.0 || row[25] == 1.0;
                     vowels.push(is_vowel);
-                    let raw = crate::synthesis::voice::model_phone_symbol(&phone.token)
-                        .unwrap_or(&phone.token);
+                    let raw = crate::synthesis::voice::model_phone_symbol(token).unwrap_or(token);
                     let is_coda = matches!(raw, "-i" | "-u" | "-N" | "-ii" | "-uu" | "-NN");
                     split_nuclei.push(is_vowel || is_coda);
                     values.extend(row);

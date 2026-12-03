@@ -110,6 +110,18 @@ impl Editor {
         });
     }
 
+    pub fn set_note_dialect(&mut self, dialect: crate::model::VietnameseDialect) {
+        self.edit_selected_notes("Change Vietnamese Dialect", |note| match dialect {
+            crate::model::VietnameseDialect::Northern => {
+                note.attributes.remove(crate::model::VIETNAMESE_DIALECT_ATTRIBUTE);
+            }
+            crate::model::VietnameseDialect::Southern => {
+                note.attributes
+                    .insert(crate::model::VIETNAMESE_DIALECT_ATTRIBUTE.into(), dialect.id().into());
+            }
+        });
+    }
+
     pub fn set_even_syllables(&mut self, even: bool) {
         self.edit_selected_notes("Adjust Syllable Distribution", |note| {
             note.attributes

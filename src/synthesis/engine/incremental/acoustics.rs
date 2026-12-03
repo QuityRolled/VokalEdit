@@ -110,6 +110,7 @@ pub fn recompute(
     let local = write_frames.start - work_frames.start..write_frames.end - work_frames.start;
     let mut pitch = base.pitch.clone();
     pitch.pitch[write_frames.clone()].copy_from_slice(&patch.pitch[local.clone()]);
+    crate::synthesis::engine::pitch::apply_tones(phrase, &mut pitch, write_frames.clone())?;
     pitch.predicted_controls.slope[write_frames.clone()]
         .copy_from_slice(&patch.predicted_controls.slope[local.clone()]);
     pitch.predicted_controls.offset[write_frames]

@@ -13,10 +13,11 @@ pub enum Language {
     German,
     Portuguese,
     Italian,
+    Vietnamese,
 }
 
 impl Language {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::English,
         Self::Mandarin,
         Self::Japanese,
@@ -27,6 +28,7 @@ impl Language {
         Self::German,
         Self::Portuguese,
         Self::Italian,
+        Self::Vietnamese,
     ];
 
     pub fn id(self) -> &'static str {
@@ -41,6 +43,7 @@ impl Language {
             Self::German => "german",
             Self::Portuguese => "portuguese",
             Self::Italian => "italian",
+            Self::Vietnamese => "vietnamese",
         }
     }
 
@@ -56,6 +59,7 @@ impl Language {
             Self::German => "german-xsampa",
             Self::Portuguese => "portuguese-xsampa",
             Self::Italian => "italian-xsampa",
+            Self::Vietnamese => "vietnamese-xsampa",
         }
     }
 
@@ -79,6 +83,16 @@ impl Language {
             Self::German => "German",
             Self::Portuguese => "Portuguese",
             Self::Italian => "Italian",
+            Self::Vietnamese => "Vietnamese",
+        }
+    }
+
+    /// The language whose conditioning a voice sings this language with.
+    /// Vietnamese has no voice data of its own; SV2 voices sing it as Cantonese.
+    pub fn model_language(self) -> Self {
+        match self {
+            Self::Vietnamese => Self::Cantonese,
+            language => language,
         }
     }
 

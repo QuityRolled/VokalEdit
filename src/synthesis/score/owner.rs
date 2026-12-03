@@ -205,7 +205,7 @@ impl ExplicitScore {
         let mut previous_end_seconds = start_seconds;
         let mut previous_pitch = 60.0;
         for ((begin, end, note), pronunciation) in sources.into_iter().zip(pronunciations) {
-            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, kind, error, xsampa,.. } = pronunciation;
+            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, vietnamese, kind, error, xsampa,.. } = pronunciation;
             let begin_seconds = seconds_at(&input.tempo, GlobalBlick(begin))?;
             let end_seconds = seconds_at(&input.tempo, GlobalBlick(end))?;
             let begin_time = if native_clock {begin_seconds} else {quantized_seconds(begin_seconds)?};
@@ -265,7 +265,7 @@ impl ExplicitScore {
                         separator:false,
                         vocoder_token:None,
                         xsampa:false,
-                        language: language.id().to_owned(),
+                        language: language.model_language().id().to_owned(),
                         token: "sil".to_owned(),
                         display_token: None,
                         onset_offset_seconds: None,
@@ -276,6 +276,10 @@ impl ExplicitScore {
                     tag: None,
                     parts: 1,
                     part_index: 0,
+                    tone: None,
+                    short_vowel: false,
+                    kh_onset: false,
+                    palatal_medial: false,
                 });
             }
             let mut syllables = super::model_phones::materialize(syllables, note_language, lexicon, duration_tree, xsampa,
@@ -291,6 +295,7 @@ impl ExplicitScore {
                 return Err(VoiceError::new(format!("Note {} has no phonemes", note.id)));
             }
             for (part_index, mut tokens) in syllables.into_iter().enumerate() {
+                let metadata = vietnamese.get(part_index).copied().flatten();
                 if absorbed && part_index==0 {
                     let separator=super::gaps::separator(&tokens[0].language);
                     tokens.insert(0,separator);
@@ -325,6 +330,14 @@ impl ExplicitScore {
                         .map(str::to_owned),
                     parts,
                     part_index: part_index as u32,
+                    tone: super::vietnamese::sung_tone(metadata, note_language, kind, input, family),
+                    short_vowel: super::vietnamese::short_vowel(note, note_language, kind, metadata),
+                    kh_onset: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.kh_onset),
+                    palatal_medial: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.palatal_medial),
                 });
             }
             previous_time = end_time;
