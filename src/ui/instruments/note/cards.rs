@@ -4,6 +4,23 @@ use eframe::egui::*;
 pub(super) fn show(ui: &mut Ui, labels: [(&str, &'static [u8]); 3]) -> Option<usize> {
     // Inst X 1.1.0b1, 111c1a0: three columns, four-pixel gaps, 56-pixel rows.
     let width = ((ui.available_width() - 8.0) / 3.0).max(1.0);
+    let label_size = 11.0;
+    let widest_label = labels
+        .iter()
+        .map(|(key, _)| {
+            ui.painter()
+                .layout_no_wrap(
+                    crate::i18n::t(key).to_owned(),
+                    FontId::proportional(label_size),
+                    TEXT(),
+                )
+                .size()
+                .x
+        })
+        .fold(1.0, f32::max);
+    // Use one compact font across the row, including longer translated labels.
+    let label_font =
+        FontId::proportional(label_size * ((width - 8.0).max(1.0) / widest_label).min(1.0));
     let mut clicked = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -26,21 +43,10 @@ pub(super) fn show(ui: &mut Ui, labels: [(&str, &'static [u8]); 3]) -> Option<us
                 .tint(accent(ui).gamma_multiply(if ui.is_enabled() { 0.3 } else { 0.15 }))
                 .fit_to_exact_size(rect.size())
                 .paint_at(&clipped, rect);
-            // 1119dc0 sets a 15-pixel font and draws centered text through
-            // 1267930/1267cf0 with ellipsis disabled. Clip to this card, never its neighbors.
             let color = if ui.is_enabled() { TEXT() } else { MUTED() };
-            let mut job = text::LayoutJob::simple_singleline(
-                text.to_owned(),
-                FontId::proportional(15.0),
-                color,
-            );
-            job.wrap = text::TextWrapping {
-                max_width: rect.width(),
-                max_rows: 1,
-                break_anywhere: true,
-                overflow_character: None,
-            };
-            let galley = ui.painter().layout_job(job);
+            let galley = ui
+                .painter()
+                .layout_no_wrap(text.to_owned(), label_font.clone(), color);
             clipped
                 .painter()
                 .galley(rect.center() - galley.size() * 0.5, galley, color);

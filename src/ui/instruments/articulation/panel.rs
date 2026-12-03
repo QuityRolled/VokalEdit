@@ -27,7 +27,7 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
         )
         .show_header(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let title_width = (ui.available_width() - 60.0).max(1.0);
+            let title_width = (ui.available_width() - 52.0).max(1.0);
             ui.add_sized(
                 vec2(title_width, 24.0),
                 Label::new(
@@ -42,7 +42,8 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
                         Icon::SmartArticulation,
                         crate::i18n::t("Smart Articulations"),
                     )
-                    .size(vec2(26.0, 24.0))
+                    .size(vec2(22.0, 24.0))
+                    .icon_size(16.0)
                     .tint(accent(ui))
                     .selected(super::super::smart::chosen(app)),
                 )
@@ -58,7 +59,8 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
             if ui
                 .add(
                     IconButton::new(icon, crate::i18n::t("Articulation Layout"))
-                        .size(vec2(26.0, 24.0)),
+                        .size(vec2(22.0, 24.0))
+                        .icon_size(16.0),
                 )
                 .clicked()
             {
@@ -92,11 +94,15 @@ fn technique_row(app: &mut App, ui: &mut Ui, group: &'static Group) {
     let mut others = active(app);
     others.retain(|value| !group.items.iter().any(|(name, _)| name == value));
     let blocked = rules::blocked(&others);
-    ui.label(RichText::new(super::super::native_label(group.label)).color(MUTED()));
+    ui.label(
+        RichText::new(super::super::native_label(group.label))
+            .size(11.0)
+            .color(MUTED()),
+    );
     let mut picked = None;
-    // 11204b0 builds one 32-pixel segmented row for each supported technique group.
+    // Each supported technique group uses one compact segmented row.
     ui.add_enabled_ui(can_edit(app), |ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
         ui.painter().rect_filled(rect, 4, BUTTON());
         let width = rect.width() / options.len().max(1) as f32;
         for (index, (name, description)) in options.iter().copied().enumerate() {
@@ -140,7 +146,7 @@ fn technique_row(app: &mut App, ui: &mut Ui, group: &'static Group) {
             };
             let mut job = text::LayoutJob::simple_singleline(
                 label(name).to_owned(),
-                FontId::proportional(12.0),
+                FontId::proportional(11.0),
                 color,
             );
             job.wrap = text::TextWrapping {
@@ -172,7 +178,7 @@ fn technique_row(app: &mut App, ui: &mut Ui, group: &'static Group) {
     {
         choose(app, group, name);
     }
-    ui.add_space(10.0);
+    ui.add_space(8.0);
 }
 
 fn articulation_row(app: &mut App, ui: &mut Ui, name: &'static str, icon: Icon, description: &str) {
@@ -181,7 +187,7 @@ fn articulation_row(app: &mut App, ui: &mut Ui, name: &'static str, icon: Icon, 
     let response = ui
         .add_enabled_ui(is_enabled, |ui| {
             let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
             if response.hovered() || selected {
                 ui.painter().rect_filled(rect, 3, BUTTON());
             }
@@ -189,17 +195,17 @@ fn articulation_row(app: &mut App, ui: &mut Ui, name: &'static str, icon: Icon, 
             clipped.set_clip_rect(rect.intersect(ui.clip_rect()));
             icon.paint(
                 &clipped,
-                Rect::from_center_size(rect.left_center() + vec2(28.0, 0.0), vec2(32.0, 32.0)),
+                Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(24.0, 24.0)),
                 accent(ui).gamma_multiply(if is_enabled { 1.0 } else { 0.35 }),
             );
             for (text, offset, font, color) in [
                 (
                     label(name),
-                    9.0,
-                    18.0,
+                    6.0,
+                    12.0,
                     if is_enabled { TEXT() } else { MUTED() },
                 ),
-                (crate::i18n::t(description), 28.0, 16.0, MUTED()),
+                (crate::i18n::t(description), 24.0, 11.0, MUTED()),
             ] {
                 let mut job = text::LayoutJob::simple_singleline(
                     text.to_owned(),
@@ -207,7 +213,7 @@ fn articulation_row(app: &mut App, ui: &mut Ui, name: &'static str, icon: Icon, 
                     color,
                 );
                 job.wrap = text::TextWrapping {
-                    max_width: (rect.width() - 60.0).max(1.0),
+                    max_width: (rect.width() - 40.0).max(1.0),
                     max_rows: 1,
                     break_anywhere: true,
                     overflow_character: Some('…'),
@@ -215,7 +221,7 @@ fn articulation_row(app: &mut App, ui: &mut Ui, name: &'static str, icon: Icon, 
                 let galley = ui.painter().layout_job(job);
                 clipped
                     .painter()
-                    .galley(rect.min + vec2(60.0, offset), galley, color);
+                    .galley(rect.min + vec2(40.0, offset), galley, color);
             }
             response
         })
