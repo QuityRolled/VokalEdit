@@ -33,7 +33,11 @@ impl ExperimentalSettings {
         (if self.enabled && self.negative_styles { -max } else { 0.0 }, max)
     }
     pub fn expression_factor(self) -> f32 {
-        if self.enabled && self.extended_expression { 2.0 } else { 1.0 }
+        if self.extended_expression { 2.0 } else { 1.0 }
+    }
+    pub fn style_coefficient_range(self) -> Option<(f32, f32)> {
+        let (minimum, maximum) = self.style_range();
+        self.enabled.then_some((minimum as f32 / 100.0, maximum as f32 / 100.0))
     }
     pub fn active(self, feature: bool) -> bool { self.enabled && feature }
     pub fn publish_ui(self) {

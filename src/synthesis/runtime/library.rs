@@ -227,11 +227,17 @@ impl Runtime {
     }
     pub fn set_experiments(&mut self, experiments:crate::synthesis::experiments::ExperimentalSettings) {
         let mut settings=self.library.settings.clone();
-        let reload=settings.experiments.active(settings.experiments.phone_conversion)!=experiments.active(experiments.phone_conversion)
+        let reload=settings.experiments.phone_conversion!=experiments.phone_conversion
             || settings.experiments.r2_vocoder!=experiments.r2_vocoder;
         settings.experiments=experiments;
+        let mut previous = self.library.settings.experiments;
+        previous.extended_expression = experiments.extended_expression;
+        let display_only = previous == experiments;
         if self.library.update(settings) {
             experiments.publish_ui();
+            if display_only {
+                return;
+            }
             if reload {crate::synthesis::voice::vocoder_override::clear();self.rescan_voices();self.visuals.clear();self.phonemes.clear();return;}
             self.request_serial=self.request_serial.wrapping_add(1);
             self.last_revision=None;

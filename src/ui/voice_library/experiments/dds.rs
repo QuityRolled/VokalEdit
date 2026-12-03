@@ -2,6 +2,7 @@ use crate::{app::App,synthesis::{experiments::{DdsControls,ComponentOutput,Phone
 use eframe::egui::*;
 
 pub(super) fn show(app:&App,ui:&mut Ui,c:&mut DdsControls) {
+    ui.label(crate::i18n::t("Vocoder, component output and phoneme mixing"));
     let family=app.voice_inventory().and_then(|v|v.configuration.as_ref()).map(|c|c.family);
     if family!=Some(VoiceFamily::Sv2) {ui.checkbox(&mut c.cross_model_vectors,crate::i18n::t("Allow cross-model speaker vectors"));}
     ui.checkbox(&mut c.default_as_style,crate::i18n::t("Treat default as a vocal mode"));

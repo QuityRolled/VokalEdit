@@ -49,7 +49,9 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
                 "dictionary" => value.is_string(),
                 "voicePresetName" => value.as_str() == Some(""),
                 "voice" => {
-                    validate_voice(value, label, family,input.experiments.settings.active(input.experiments.settings.dds_controls))?;
+                    validate_voice(value, label, family,
+                        input.experiments.settings.active(input.experiments.settings.dds_controls),
+                        input.experiments.settings.style_coefficient_range())?;
                     true
                 }
                 "takes" => {
@@ -267,7 +269,13 @@ pub(super) fn muted(attributes: &Extra) -> Result<bool> {
     }
 }
 
-fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> Result<()> {
+fn validate_voice(
+    value: &Value,
+    scope: &str,
+    family: VoiceFamily,
+    dds: bool,
+    style_range: Option<(f32, f32)>,
+) -> Result<()> {
     let Some(object) = value.as_object() else {
         return unsupported(format!("{scope} non-object voice"));
     };
@@ -315,7 +323,7 @@ fn validate_voice(value: &Value, scope: &str, family: VoiceFamily,dds:bool) -> R
             "vocalModeParams" if matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {
                 let controls: crate::model::PublicModeMap = serde_json::from_value(value.clone())
                     .map_err(|error| VoiceError::new(format!("Invalid {scope} vocal modes: {error}")))?;
-                crate::synthesis::vocal_modes::validate_public(&controls)?;
+                crate::synthesis::vocal_modes::validate_range(&controls, style_range)?;
                 true
             }
             "vocalModeParams" => empty_object(value),
@@ -387,8 +395,8 @@ mod tests {
             "paramLoudness": 3.0,
             "paramTension": 0.5,
         });
-        assert!(validate_voice(&voice, "voice", VoiceFamily::R1Std, false).is_ok());
+        assert!(validate_voice(&voice, "voice", VoiceFamily::R1Std, false, None).is_ok());
         let bad_tone = serde_json::json!({"paramToneShift": 100.0});
-        assert!(validate_voice(&bad_tone, "voice", VoiceFamily::R1Std, false).is_err());
+        assert!(validate_voice(&bad_tone, "voice", VoiceFamily::R1Std, false, None).is_err());
     }
 }

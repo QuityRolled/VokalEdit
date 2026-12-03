@@ -129,17 +129,16 @@ fn resolve_phoneme_directory(version: PhonemeVersion, configured: &Path) -> Path
     configured.to_path_buf()
 }
 impl SynthesisSettings {
-    pub fn converts_phones(&self,family:VoiceFamily,revision:VoiceRevision)->bool {
-        self.experiments.active(self.experiments.phone_conversion)
-            && (family==VoiceFamily::Sv2Compatible || family==VoiceFamily::Sv2
-                && matches!(PhonemeVersion::family(family,false,revision),Some(PhonemeVersion::R3Ai2Earlier|PhonemeVersion::R3Ai2Beta2041)))
-    }
     pub fn converter_for(&self,entry:&VoiceCatalogEntry)->Result<Option<&Path>,String> {
         let Some(family)=entry.family else {return Ok(None)};
         self.phone_conversion_for(family,entry.revision)
     }
     pub fn phone_conversion_for(&self,family:VoiceFamily,revision:VoiceRevision)->Result<Option<&Path>,String> {
-        if !self.converts_phones(family,revision) {return Ok(None)}
+        let supported = family == VoiceFamily::Sv2Compatible
+            || family == VoiceFamily::Sv2
+                && matches!(PhonemeVersion::family(family, false, revision),
+                    Some(PhonemeVersion::R3Ai2Earlier | PhonemeVersion::R3Ai2Beta2041));
+        if !supported {return Ok(None)}
         match self.phone_conversion.as_deref() {
             Some(path) if path.is_file() => Ok(Some(path)),
             Some(_) => Err(crate::i18n::t("PHONE_CONVERSION_REQUIRED").into()),
@@ -148,17 +147,22 @@ impl SynthesisSettings {
     }
     pub fn phoneme_version(&self,entry:&VoiceCatalogEntry)->Option<PhonemeVersion> {
         let version=PhonemeVersion::entry(entry)?;
-        if entry.family == Some(VoiceFamily::Sv2)
+        Some(entry.family.map_or(version, |family| self.phoneme_version_for(family, version)))
+    }
+    pub(crate) fn phoneme_version_for(&self, family: VoiceFamily, version: PhonemeVersion) -> PhonemeVersion {
+        if family == VoiceFamily::Sv2
             && matches!(version, PhonemeVersion::R3Ai2Earlier | PhonemeVersion::R3Ai2Beta2041 | PhonemeVersion::R3Ai2)
-            && self.phoneme_data.resolve(PhonemeVersion::R3Ai2).is_some_and(|path| path.join("phoneme-table.tsv").is_file())
+            && self.resolve_or_discover_phoneme_directory(PhonemeVersion::R3Ai2)
+                .is_some_and(|path| path.join("phoneme-table.tsv").is_file())
         {
-            return Some(PhonemeVersion::R3Ai2);
+            return PhonemeVersion::R3Ai2;
         }
-        if self.experiments.active(self.experiments.phone_conversion)
+        let force_unified = self.experiments.phone_conversion || self.phone_conversion.is_some();
+        if force_unified
             && matches!(version,PhonemeVersion::R3Ai|PhonemeVersion::R3Ai2Earlier|PhonemeVersion::R3Ai2
                 |PhonemeVersion::R3Ai2Beta2041|PhonemeVersion::R3Ai2Beta2051|PhonemeVersion::R3Ai2Beta2052) {
-            Some(PhonemeVersion::R3Ai2)
-        } else {Some(version)}
+            PhonemeVersion::R3Ai2
+        } else {version}
     }
     pub fn phoneme_directory(&self, entry: &VoiceCatalogEntry) -> Option<PathBuf> {
         let version = self.phoneme_version(entry)?;

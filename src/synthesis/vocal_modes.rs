@@ -22,6 +22,27 @@ pub fn validate_public(controls: &PublicModeMap) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn validate_range(controls: &PublicModeMap, range: Option<(f32, f32)>) -> Result<()> {
+    let Some((minimum, maximum)) = range else {
+        return validate_public(controls);
+    };
+    if !minimum.is_finite() || !maximum.is_finite()
+        || minimum < -3.0 || maximum > 3.0 || minimum > 0.0 || maximum < 1.5
+    {
+        return Err(VoiceError::new("Invalid experimental style range"));
+    }
+    let minimum = f64::from(minimum) * 100.0;
+    let maximum = f64::from(maximum) * 100.0;
+    for control in controls.values() {
+        for value in [control.pitch, control.timbre, control.pronunciation].into_iter().flatten() {
+            if !value.is_finite() || !(minimum..=maximum).contains(&value) {
+                return Err(VoiceError::new("Experimental style value is outside the selected range"));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn resolve_for_voice(voice: &PreparedVoice, controls: Option<&PublicModeMap>)
     -> Result<Option<VocalModeCoefficients>>
 {
@@ -55,12 +76,7 @@ fn resolve_registered(controls: &PublicModeMap, catalogue: &[String]) -> Result<
     resolve_registered_with_range(controls,catalogue,None)
 }
 fn resolve_registered_with_range(controls:&PublicModeMap,catalogue:&[String],range:Option<(f32,f32)>)->Result<VocalModeCoefficients> {
-    if let Some((minimum,maximum))=range {
-        if minimum < -3.0 || maximum>3.0 || minimum>0.0 || maximum<1.5 {return Err(VoiceError::new("Invalid experimental style range"));}
-        for value in controls.values().flat_map(|c|[c.pitch,c.timbre,c.pronunciation]).flatten() {
-            if !value.is_finite() || value<f64::from(minimum)*100.0 || value>f64::from(maximum)*100.0 {return Err(VoiceError::new("Experimental style value is outside the selected range"));}
-        }
-    } else {validate_public(controls)?;}
+    validate_range(controls, range)?;
     let mut values = BTreeMap::new();
     for (name, control) in controls {
         if !catalogue.contains(name) {
@@ -193,14 +209,24 @@ pub fn from_owner(input: &OwnerInput, family: VoiceFamily) -> Result<Option<Publ
         && input.voice.instance_options.get("voice").and_then(|voice| voice.get("vocalModeInherited"))
             .and_then(serde_json::Value::as_bool).unwrap_or(family == VoiceFamily::Sv1)
     {
-        return from_voice_options(&input.voice.track_default_options, family);
+        return from_voice_options(
+            &input.voice.track_default_options,
+            family,
+            input.experiments.settings.style_coefficient_range(),
+        );
     }
-    from_voice_options(&input.voice.instance_options, family)
+    from_voice_options(
+        &input.voice.instance_options,
+        family,
+        input.experiments.settings.style_coefficient_range(),
+    )
 }
 
-fn from_voice_options(instance: &crate::model::Extra,
-    family: VoiceFamily) -> Result<Option<PublicModeMap>>
-{
+fn from_voice_options(
+    instance: &crate::model::Extra,
+    family: VoiceFamily,
+    range: Option<(f32, f32)>,
+) -> Result<Option<PublicModeMap>> {
     let modes = |options: &crate::model::Extra| -> Result<Option<PublicModeMap>> {
         options.get("voice").and_then(|voice| voice.get("vocalModeParams"))
             .map(|value| serde_json::from_value(value.clone())
@@ -212,7 +238,7 @@ fn from_voice_options(instance: &crate::model::Extra,
         if !local.is_empty() && !matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
             return Err(VoiceError::new("Acoustic vocal modes require an AI voice"));
         }
-        validate_public(local)?;
+        validate_range(local, range)?;
     }
     Ok(local)
 }
@@ -287,10 +313,10 @@ mod acoustic_mode_tests {
             "vocalModeInherited": true,
             "vocalModeParams": {"Breathy": {"pitch":0,"timbre":25,"pronunciation":0}}
         }))]);
-        let actual = from_voice_options(&instance, VoiceFamily::Sv2).unwrap().unwrap();
+        let actual = from_voice_options(&instance, VoiceFamily::Sv2, None).unwrap().unwrap();
         assert_eq!(actual["Breathy"].timbre, Some(25.0));
-        assert_eq!(from_voice_options(&instance, VoiceFamily::Sv1).unwrap().unwrap(), actual);
-        assert_eq!(from_voice_options(&instance, VoiceFamily::Sv2Compatible).unwrap().unwrap(),actual);
+        assert_eq!(from_voice_options(&instance, VoiceFamily::Sv1, None).unwrap().unwrap(), actual);
+        assert_eq!(from_voice_options(&instance, VoiceFamily::Sv2Compatible, None).unwrap().unwrap(),actual);
     }
 
     #[test]
@@ -300,9 +326,9 @@ mod acoustic_mode_tests {
         let zero = BTreeMap::from([("voice".into(), serde_json::json!({
             "vocalModeParams":{"Breathy":{"timbre":0}}
         }))]);
-        assert_eq!(from_voice_options(&absent,VoiceFamily::Sv2).unwrap(), None);
-        assert_eq!(from_voice_options(&empty,VoiceFamily::Sv2).unwrap(), Some(BTreeMap::new()));
-        let actual = from_voice_options(&zero,VoiceFamily::Sv2).unwrap().unwrap();
+        assert_eq!(from_voice_options(&absent,VoiceFamily::Sv2, None).unwrap(), None);
+        assert_eq!(from_voice_options(&empty,VoiceFamily::Sv2, None).unwrap(), Some(BTreeMap::new()));
+        let actual = from_voice_options(&zero,VoiceFamily::Sv2, None).unwrap().unwrap();
         assert_eq!(actual["Breathy"].timbre, Some(0.0));
         assert_eq!(actual["Breathy"].pronunciation, None);
     }

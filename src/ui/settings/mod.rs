@@ -3,6 +3,8 @@ mod audio;
 mod checkbox;
 mod pages;
 mod experiments;
+mod diagnostics;
+mod phoneme_conversion;
 mod override_controls;
 mod vocoder;
 mod waveform;
@@ -38,11 +40,12 @@ enum Page {
     Rendering,
     Shortcuts,
     Experiments,
+    Diagnostics,
     Resources,
 }
 
 impl Page {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::General,
         Self::Appearance,
         Self::Audio,
@@ -52,6 +55,7 @@ impl Page {
         Self::Shortcuts,
         Self::Resources,
         Self::Experiments,
+        Self::Diagnostics,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -63,6 +67,7 @@ impl Page {
             Self::Recording => crate::i18n::t("Recording"),
             Self::Rendering => crate::i18n::t("Rendering"),
             Self::Experiments => crate::i18n::t("Experimental"),
+            Self::Diagnostics => crate::i18n::t("Diagnostics"),
             Self::Shortcuts => crate::i18n::t("Shortcuts"),
         }
     }
@@ -157,7 +162,9 @@ pub fn show(app: &mut App, ctx: &Context) {
                                 if ui.button(crate::i18n::t("Manage Voices")).clicked(){app.voice_manager=true;app.settings=false;}
                                 if ui.button(crate::i18n::t("Manage Instruments")).clicked(){app.instrument_manager=true;app.settings=false;}
                             });
-                            crate::ui::voice_library::settings(app,ui);ui.separator();crate::ui::instruments::settings(app,ui);
+                            crate::ui::voice_library::settings(app,ui);
+                            phoneme_conversion::show(app, ui);
+                            ui.separator();crate::ui::instruments::settings(app,ui);
                         },
                         Page::General => pages::general(app, ui),
                         Page::Appearance => appearance::show(app, ui),
@@ -165,7 +172,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         Page::Editing => pages::editing(app, ui),
                         Page::Recording => recording::show(app, ui),
                         Page::Rendering => pages::rendering(app, ui),
-        Page::Experiments => experiments::show(app,ui),
+                        Page::Experiments => experiments::show(app,ui),
+                        Page::Diagnostics => diagnostics::show(app, ui),
                         Page::Shortcuts => shortcuts::show(ui),
                     }
                 });
@@ -197,6 +205,7 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
     match page {
         Page::Resources=>Icon::Cloud.paint(ui,icon,MUTED()),
         Page::Experiments => Icon::Settings.paint(ui,icon,MUTED()),
+        Page::Diagnostics => Icon::Settings.paint(ui, icon, MUTED()),
         Page::General => Icon::Settings.paint(ui, icon, MUTED()),
         Page::Appearance => Icon::Palette.paint(ui, icon, MUTED()),
         Page::Editing => Icon::Notes.paint(ui, icon, MUTED()),

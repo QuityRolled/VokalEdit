@@ -126,6 +126,7 @@ impl Planner {
                 let identity = voice_identity(OwnerId::new(reference.id));
                 let mut input = OwnerInput::new(project, track, reference, group, identity.as_deref());
                 input.experiments.settings=self.experiments.settings;
+                input.experiments.settings.extended_expression = false;
                 if self.experiments.settings.enabled {
                     if let Ok(controls)=crate::synthesis::experiments::ExperimentControls::from_extra(&reference.extra) {
                         input.experiments.sources=self.experiments.sources.iter().filter(|source|

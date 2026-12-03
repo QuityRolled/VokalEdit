@@ -164,21 +164,22 @@ impl ExplicitScore {
         family: VoiceFamily,
         default_language: &str,
     ) -> Result<PreparedPhrase> {
-        self.prepare_with_sv1_vibmod(duration_tree, family, default_language, true)
+        self.prepare_with_controls(duration_tree, family, default_language, true, None)
     }
 
-    pub(crate) fn prepare_with_sv1_vibmod(
+    pub(crate) fn prepare_with_controls(
         &self,
         duration_tree: &PreparedTree,
         family: VoiceFamily,
         default_language: &str,
         sv1_f0_vibmod: bool,
+        style_range: Option<(f32, f32)>,
     ) -> Result<PreparedPhrase> {
         if let Some(modes) = &self.vocal_modes {
             if !modes.is_empty() && !matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {
                 return Err(VoiceError::new("Acoustic vocal modes require an AI voice"));
             }
-            crate::synthesis::vocal_modes::validate_public(modes)?;
+            crate::synthesis::vocal_modes::validate_range(modes, style_range)?;
         }
         if !self.start_seconds.is_finite()
             || !self.visible_begin_seconds.is_finite()
@@ -330,7 +331,7 @@ impl ExplicitScore {
             sv1_features: Default::default(),
             provider_source: source.clone(),
             experimental_dds_expression:false,
-            experimental_style_range: None,
+            experimental_style_range: style_range,
             unison_notes,
             unison:Default::default(),
             note_errors: source.iter().filter_map(|n| n.source_note_id.zip(n.note_error.clone())).collect(),

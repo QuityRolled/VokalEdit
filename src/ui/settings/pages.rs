@@ -74,6 +74,13 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
 }
 
 pub(super) fn editing(app: &mut App, ui: &mut Ui) {
+    section(ui, crate::i18n::t("Parameter Display"));
+    let mut settings = app.synthesis.library.settings.experiments;
+    let before = settings;
+    toggle(ui, crate::i18n::t("Double expression display range"), &mut settings.extended_expression);
+    if settings != before {
+        app.synthesis.set_experiments(settings);
+    }
     section(ui, crate::i18n::t("Piano Roll"));
     row(ui, crate::i18n::t("Semitone Row Height"), |ui| {
         crate::ui::slider::value(ui,"row-height",&mut app.view.row_height,12.,36.,crate::ui::state::ViewState::default().row_height,1.," px");

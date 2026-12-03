@@ -53,6 +53,7 @@ fn prepare_owner_with_features(
         }
     }
     clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("vocalModeComponent_")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
+    let (minimum_style, maximum_style) = input.experiments.settings.style_range();
     for options in [&mut clean.voice.instance_options,&mut clean.voice.track_default_options] {
         if let Some(voice)=options.get_mut("voice").and_then(serde_json::Value::as_object_mut) {
             if !matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) {
@@ -60,21 +61,16 @@ fn prepare_owner_with_features(
                     for spec in crate::synthesis::parameters::VOICE_CONTROLS {if voice.contains_key(spec.key) {voice.insert(spec.key.into(),serde_json::json!(0.0));}}
                 }
             }
-            if let Some(modes)=voice.get_mut("vocalModeParams").and_then(serde_json::Value::as_object_mut) {
+            if let Some(modes) = voice.get_mut("vocalModeParams").and_then(serde_json::Value::as_object_mut) {
                 for mode in modes.values_mut() {
-                    if let Some(value)=mode.as_f64() {*mode=serde_json::json!(value.clamp(0.0,150.0));}
-                    else if let Some(lanes)=mode.as_object_mut() {for value in lanes.values_mut() {
-                        if let Some(number)=value.as_f64() {*value=serde_json::json!(number.clamp(0.0,150.0));}
-                    }}
-                }
-            }
-            if input.voice.instance_options.get("rynthvExperiments")
-                .and_then(|v|v.get("extended_expression")).and_then(serde_json::Value::as_bool)==Some(true) {
-                let factor=input.experiments.settings.expression_factor();
-                for spec in crate::synthesis::parameters::VOICE_CONTROLS {
-                    if let Some(number)=voice.get(spec.key).and_then(serde_json::Value::as_f64) {
-                        let value=(number as f32).clamp(-spec.limit*factor,spec.limit*factor);
-                        voice.insert(spec.key.into(),serde_json::json!(value));
+                    if let Some(value) = mode.as_f64() {
+                        *mode = serde_json::json!(value.clamp(minimum_style, maximum_style));
+                    } else if let Some(components) = mode.as_object_mut() {
+                        for component in components.values_mut() {
+                            if let Some(value) = component.as_f64() {
+                                *component = serde_json::json!(value.clamp(minimum_style, maximum_style));
+                            }
+                        }
                     }
                 }
             }
@@ -82,7 +78,13 @@ fn prepare_owner_with_features(
     }
     let sv1_f0_vibmod = sv1_features.map_or(true, |features| features.f0_vibmod);
     let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
-        .prepare_with_sv1_vibmod(duration_tree, family, lexicon.default_language_key(), sv1_f0_vibmod)?;
+        .prepare_with_controls(
+            duration_tree,
+            family,
+            lexicon.default_language_key(),
+            sv1_f0_vibmod,
+            input.experiments.settings.style_coefficient_range(),
+        )?;
     if let Some(features) = sv1_features {
         phrase.sv1_features = features.clone();
     }
@@ -102,17 +104,6 @@ fn prepare_owner_with_features(
     phrase.voice_parameters=crate::synthesis::parameters::VoiceParameters::from_input(&clean.voice)?;
     phrase.experimental_dds_expression=family==VoiceFamily::Sv1
         || (family!=VoiceFamily::Sv2 && input.experiments.settings.active(input.experiments.settings.dds_controls));
-    if input.experiments.settings.enabled {
-        let (low,high)=input.experiments.settings.style_range();
-        phrase.experimental_style_range=Some((low as f32/100.0,high as f32/100.0));
-        if let Some(modes) = &mut phrase.vocal_modes {
-            for control in modes.values_mut() {
-                for value in [&mut control.pitch,&mut control.timbre,&mut control.pronunciation] {
-                    if let Some(value)=value {*value=value.clamp(low,high);}
-                }
-            }
-        }
-    }
     phrase.phoneme_controls=super::phonemes::from_owner(&clean)?;
     super::vietnamese::quiet_breaths(&mut phrase);
     phrase.unison=crate::synthesis::unison::UnisonSettings::from_input(&input.voice)?;
