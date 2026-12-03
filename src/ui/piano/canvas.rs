@@ -45,11 +45,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return;
     }
     super::navigation::reveal_after_layout_change(app, ui, canvas);
+    let vertical_zoom = super::zoom::input(app, ui, canvas, all);
     let pan = app.view_pan.drag(
         ui,
         crate::ui::view_pan::Target::Piano,
         Rect::from_min_max(all.min, canvas.max - vec2(6.0, 0.0)),
-        app.gesture.is_none() && app.group_gesture.is_none(),
+        app.gesture.is_none() && app.group_gesture.is_none() && !vertical_zoom,
     );
     app.view.piano.start =
         (app.view.piano.start - pan.x as f64 / app.view.piano.beat_width as f64).max(0.0);
@@ -59,7 +60,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         crate::ui::lanes::parameter_deactivate(app);
         crate::ui::phonemes::phoneme_deactivate(app);
     }
-    let vertical = if matches!(app.gesture, Some(Gesture::Pitch(_) | Gesture::Anchor(_))) {
+    let vertical = if vertical_zoom || matches!(app.gesture, Some(Gesture::Pitch(_) | Gesture::Anchor(_))) {
         0.0
     } else if app.view_pan.is_active() {
         pan.y
@@ -73,7 +74,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     } else {
         scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0)
     };
-    app.view.top_pitch = (app.view.top_pitch + vertical / app.view.row_height).clamp(12.0, 127.0);
+    app.view.top_pitch += vertical / app.view.row_height;
+    super::zoom::clamp_view(&mut app.view, canvas.height());
     if response.dragged_by(PointerButton::Primary) {
         super::gestures::edge_scroll_active(app, ui, canvas);
     }
@@ -373,21 +375,6 @@ fn interaction(
             app.commit_lyric();
             app.editor.delete_selected();
             ui.close();
-        }
-        ui.separator();
-        let accent = crate::ui::track_color::TrackColors::new(app.editor.current_track()).accent;
-        let submenu = ui.menu_button(crate::i18n::t("Key Labels"), |ui| {
-            let anim_id = Id::new("piano-canvas-key-labels-slide");
-            let slide = ui.ctx().animate_bool_responsive(anim_id, true);
-            ui.multiply_opacity(slide);
-            ui.set_min_width(136.0);
-            if super::keyboard::key_labels_rows(app, ui, accent) {
-                ui.close();
-            }
-        });
-        if submenu.inner.is_none() {
-            ui.ctx()
-                .animate_bool_responsive(Id::new("piano-canvas-key-labels-slide"), false);
         }
     });
     if response.drag_started_by(PointerButton::Primary) {

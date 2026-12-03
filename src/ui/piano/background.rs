@@ -15,6 +15,7 @@ pub fn draw(app: &App, ui: &Ui, canvas: Rect) {
         .painter()
         .with_clip_rect(canvas.intersect(ui.clip_rect()));
     let count = (canvas.height() / row_height).ceil() as i32 + 2;
+    let pixel = 1.0 / ui.ctx().pixels_per_point();
     for row in -2..count {
         let pitch = top_pitch.floor() as i32 - row;
         let y = canvas.top() + (top_pitch - pitch as f32) * row_height;
@@ -33,8 +34,8 @@ pub fn draw(app: &App, ui: &Ui, canvas: Rect) {
         painter.rect_filled(r, 0, fill);
         painter.hline(
             r.x_range(),
-            y,
-            Stroke::new(0.5, ROW_LINE()),
+            (y / pixel).floor() * pixel + pixel * 0.5,
+            Stroke::new(pixel, ROW_LINE()),
         );
     }
 }

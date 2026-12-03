@@ -194,7 +194,13 @@ impl Tokens {
             row: p(Slot::GridLight),
             black_row: grid_dark,
             grid: lines.lerp_to_gamma(grid_dark, 0.64),
-            row_line: lines.lerp_to_gamma(grid_dark, 0.84),
+            // FL's note separators sit just below the dark-row color, making
+            // adjacent natural-note rows distinct without bright grid stripes.
+            row_line: Color32::from_rgb(
+                grid_dark.r().saturating_sub(3),
+                grid_dark.g().saturating_sub(3),
+                grid_dark.b().saturating_sub(3),
+            ),
             bar_line: lines,
             beat_line: lines.lerp_to_gamma(grid_dark, 0.47),
             subdivision_line: lines.lerp_to_gamma(grid_dark, 0.70),

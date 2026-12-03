@@ -71,15 +71,7 @@ impl KeyboardDecoration {
         if fit < 1.0 {
             galley = painter.layout_no_wrap(text, FontId::proportional(10.0 * fit), color);
         }
-        let center_y = if black {
-            key.rect.center().y
-        } else {
-            key.label_y
-        };
-        let top = (center_y - galley.size().y * 0.5).clamp(
-            key.rect.top(),
-            (key.rect.bottom() - galley.size().y).max(key.rect.top()),
-        );
+        let top = key.rect.center().y - galley.size().y * 0.5;
         painter.galley(pos2(right - galley.size().x, top), galley, color);
     }
 }

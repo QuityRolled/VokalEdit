@@ -10,11 +10,16 @@ use eframe::egui::*;
 
 pub fn toolbar(app: &mut App, ui: &mut Ui) {
     ui.style_mut().always_scroll_the_only_direction = true;
+    let rect = ui.max_rect();
+    let zoom = Rect::from_center_size(pos2(rect.right() - 16.0, rect.center().y), vec2(24.0, 24.0));
+    let content_rect = Rect::from_min_max(rect.min, pos2((zoom.left() - 6.0).max(rect.left()), rect.bottom()));
+    let mut content = crate::ui::child(ui, content_rect, "piano-toolbar-content");
     ScrollArea::horizontal()
         .id_salt("piano-toolbar-scroll")
         .scroll_bar_visibility(scroll_area::ScrollBarVisibility::AlwaysHidden)
         .auto_shrink([false, false])
-        .show(ui, |ui| contents(app, ui));
+        .show(&mut content, |ui| contents(app, ui));
+    super::zoom::control(app, ui, zoom);
 }
 
 fn contents(app: &mut App, ui: &mut Ui) {

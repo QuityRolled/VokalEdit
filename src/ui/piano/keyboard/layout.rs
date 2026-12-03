@@ -5,6 +5,10 @@ use crate::ui::{
 };
 use eframe::egui::*;
 
+// FL's physical keyboard partitions an octave at 1.5/2-row white-key
+// boundaries. E/F and B/C meet directly; black keys straddle the other joins.
+const WHITE_BOUNDARIES: [f32; 8] = [0.0, 1.5, 3.5, 5.0, 6.5, 8.5, 10.5, 12.0];
+
 pub(in crate::ui::piano) fn white_index(pitch: i32) -> Option<i32> {
     match pitch.rem_euclid(12) {
         0 => Some(0),
@@ -21,7 +25,6 @@ pub(in crate::ui::piano) fn white_index(pitch: i32) -> Option<i32> {
 pub(super) struct Key {
     pub pitch: i32,
     pub rect: Rect,
-    pub label_y: f32,
 }
 
 pub(super) struct KeyboardLayout {
@@ -41,28 +44,24 @@ impl KeyboardLayout {
             white: Vec::new(),
             black: Vec::new(),
         };
-        let white_height = row_height * 12.0 / 7.0;
+        let black_width = ((rect.width() - 4.0) * (2.0 / 3.0)).max(1.0);
         let count = (canvas.height() / row_height).ceil() as i32 + 2;
         for row in -2..count {
             let pitch = top_pitch.floor() as i32 - row;
             let y = canvas.top() + (top_pitch - pitch as f32) * row_height;
             let index = white_index(pitch);
             let key = if let Some(index) = index {
-
                 let octave_c = pitch.div_euclid(12) * 12;
-                let bottom = canvas.top() + (top_pitch - octave_c as f32 + 1.0) * row_height
-                    - index as f32 * white_height;
-                Rect::from_min_max(
-                    pos2(all.left(), bottom - white_height),
-                    pos2(canvas.left(), bottom),
-                )
+                let octave_bottom = canvas.top() + (top_pitch - octave_c as f32 + 1.0) * row_height;
+                let bottom = octave_bottom - WHITE_BOUNDARIES[index as usize] * row_height;
+                let top = octave_bottom - WHITE_BOUNDARIES[index as usize + 1] * row_height;
+                Rect::from_min_max(pos2(all.left(), top), pos2(canvas.left(), bottom))
             } else {
-                Rect::from_min_size(pos2(all.left(), y + 0.5), vec2(22.0, row_height - 1.0))
+                Rect::from_min_size(pos2(all.left(), y), vec2(black_width, row_height.max(8.0)))
             };
             let key = Key {
                 pitch,
                 rect: key,
-                label_y: y + row_height * 0.5,
             };
             if index.is_some() {
                 keyboard.white.push(key);
@@ -98,6 +97,7 @@ impl KeyboardLayout {
             .with_clip_rect(self.rect.intersect(ui.clip_rect()));
         painter.rect_filled(self.rect, 0, WHITE_KEY());
         let decoration = KeyboardDecoration::new(scale, accent, key_labels);
+        let separator = WHITE_KEY_EDGE().lerp_to_gamma(BLACK_KEY(), 0.5);
         let fill = |key: &Key, normal| {
             if active.is_some_and(|pitch| i32::from(pitch) == key.pitch) {
                 accent
@@ -106,13 +106,12 @@ impl KeyboardLayout {
             }
         };
         for key in &self.white {
-            painter.rect_filled(key.rect, 2, fill(key, WHITE_KEY()));
-            decoration.draw(&painter, key, false, CornerRadius::same(2));
-            painter.rect_stroke(
-                key.rect,
-                2,
-                Stroke::new(0.6, WHITE_KEY_EDGE()),
-                StrokeKind::Inside,
+            painter.rect_filled(key.rect, 0, fill(key, WHITE_KEY()));
+            decoration.draw(&painter, key, false, CornerRadius::ZERO);
+            painter.hline(
+                key.rect.x_range(),
+                key.rect.bottom(),
+                Stroke::new(1.0, separator),
             );
         }
         for key in &self.black {
@@ -123,6 +122,12 @@ impl KeyboardLayout {
                 se: 2,
             };
             painter.rect_filled(key.rect, rounding, fill(key, BLACK_KEY()));
+            painter.rect_stroke(
+                key.rect,
+                rounding,
+                Stroke::new(1.0, separator),
+                StrokeKind::Inside,
+            );
             decoration.draw(&painter, key, true, rounding);
         }
     }

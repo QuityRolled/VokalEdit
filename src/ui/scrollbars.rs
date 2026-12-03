@@ -45,9 +45,11 @@ pub fn horizontal(
 
 pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
     let visible = rect.height() / row_height;
+    let minimum_top = (visible - 1.0).clamp(0.0, 127.0);
+    let pitch_span = 127.0 - minimum_top;
     let height = handle_length(rect.height() * visible / 128.0, 18.0, rect.height());
     let span = (rect.height() - height).max(1.0);
-    let y = rect.top() + (127.0 - *top_pitch) / 115.0 * span;
+    let y = rect.top() + (127.0 - *top_pitch) / pitch_span.max(1.0) * span;
     let handle = Rect::from_min_size(pos2(rect.center().x - 1.5, y), vec2(3.0, height));
     let response = ui
         .interact(rect, Id::new("pitch-scrollbar"), Sense::click_and_drag())
@@ -62,11 +64,11 @@ pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
         },
     );
     if response.dragged_by(PointerButton::Primary) {
-        *top_pitch = (*top_pitch - response.drag_delta().y / span * 115.0).clamp(12.0, 127.0);
+        *top_pitch = (*top_pitch - response.drag_delta().y / span * pitch_span).clamp(minimum_top, 127.0);
     } else if response.clicked()
         && let Some(p) = response.interact_pointer_pos()
     {
-        *top_pitch = (127.0 - (p.y - rect.top() - height / 2.0) / span * 115.0).clamp(12.0, 127.0);
+        *top_pitch = (127.0 - (p.y - rect.top() - height / 2.0) / span * pitch_span).clamp(minimum_top, 127.0);
     }
 }
 

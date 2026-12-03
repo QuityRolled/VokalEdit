@@ -83,7 +83,9 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
     }
     section(ui, crate::i18n::t("Piano Roll"));
     row(ui, crate::i18n::t("Semitone Row Height"), |ui| {
-        crate::ui::slider::value(ui,"row-height",&mut app.view.row_height,12.,36.,crate::ui::state::ViewState::default().row_height,1.," px");
+        crate::ui::slider::value(ui,"row-height",&mut app.view.row_height,
+            f64::from(crate::ui::piano::zoom::MIN_ROW_HEIGHT),f64::from(crate::ui::piano::zoom::MAX_ROW_HEIGHT),
+            crate::ui::piano::zoom::DEFAULT_ROW_HEIGHT,2.," px");
     });
     toggle(ui, crate::i18n::t("Snap Notes to Grid"), &mut app.view.snap);
     row(ui, crate::i18n::t("Grid Resolution"), |ui| {

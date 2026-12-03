@@ -15,6 +15,7 @@ mod scene;
 mod navigation;
 mod silence_indicators;
 mod toolbar;
+pub(crate) mod zoom;
 use crate::model::*;
 pub use canvas::show;
 pub use keyboard::{KeyLabels, KeyboardAudition, begin_keyboard_frame, cancel_audition, end_keyboard_frame};

@@ -81,6 +81,15 @@ pub struct Viewport {
     pub start: f64,
     pub beat_width: f32,
 }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ToolRailDock {
+    Left,
+    #[default]
+    Right,
+    Floating,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ViewState {
     pub columns: Vec<Column>,
@@ -91,6 +100,10 @@ pub struct ViewState {
     #[serde(default="panel_order")]
     pub panel_order: Vec<Column>,
     pub panel_width: f32,
+    #[serde(default)]
+    pub tool_rail_dock: ToolRailDock,
+    #[serde(default = "rail_position")]
+    pub tool_rail_position: [f32; 2],
     pub arrangement_first: bool,
     pub arrangement_height: f32,
     pub arrangement_collapsed: bool,
@@ -121,6 +134,8 @@ impl Default for ViewState {
             focused_panel: None,
             panel_order: panel_order(),
             panel_width: 234.0,
+            tool_rail_dock: ToolRailDock::Right,
+            tool_rail_position: rail_position(),
             arrangement_first: true,
             arrangement_height: 264.0,
             arrangement_collapsed: false,
@@ -133,7 +148,7 @@ impl Default for ViewState {
                 beat_width: 20.0,
             },
             top_pitch: 74.0,
-            row_height: 24.0,
+            row_height: super::piano::zoom::DEFAULT_ROW_HEIGHT,
             grid: 16,
             triplet: false,
             snap: true,
@@ -207,6 +222,7 @@ impl ViewState {
                 == self.columns.len()
             && self.panel_width.is_finite()
             && (120.0..=600.0).contains(&self.panel_width)
+            && self.tool_rail_position.iter().all(|value| value.is_finite() && (0.0..=1.0).contains(value))
             && self.arrangement_height.is_finite()
             && (28.0..=1000.0).contains(&self.arrangement_height)
             && [&self.piano, &self.arrangement].iter().all(|v| {
@@ -218,9 +234,9 @@ impl ViewState {
             && (2.0..=100.0).contains(&self.arrangement.beat_width)
             && (10.0..=500.0).contains(&self.piano.beat_width)
             && self.top_pitch.is_finite()
-            && (12.0..=127.0).contains(&self.top_pitch)
+            && (0.0..=127.0).contains(&self.top_pitch)
             && self.row_height.is_finite()
-            && (8.0..=48.0).contains(&self.row_height)
+            && (8.0..=super::piano::zoom::MAX_ROW_HEIGHT).contains(&self.row_height)
             && [4, 8, 16, 32, 64, 128].contains(&self.grid)
             && self.lanes.len() <= 16
             && self.instrument_lanes.valid()
@@ -237,6 +253,7 @@ fn panel_order()->Vec<Column> {
     vec![Column::Editor,Column::Voice,Column::Note,Column::Dictionary,Column::Effects,Column::Render,Column::Script]
 }
 fn dock_position()->[f32;2] {[0.5,0.94]}
+fn rail_position() -> [f32; 2] { [0.95, 0.1] }
 #[derive(Clone, Copy)]
 pub enum DragPayload {
     Column(Column),
