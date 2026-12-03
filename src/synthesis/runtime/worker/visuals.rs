@@ -28,7 +28,7 @@ pub(super) fn try_load_disk_cache(
     state: &mut WorkState<'_, '_>,
     events: &Events,
     job: &RenderJob,
-    voice_tag: &str,
+    voice_tag: Option<&str>,
 ) -> DiskLookup {
     let key = disk_cache::vocal::cache_key(voice_tag, &job.request.input);
     let Some(cache_key) = key else {

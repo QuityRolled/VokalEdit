@@ -161,6 +161,7 @@ impl Runtime {
             let config=inventory.configuration.as_ref()?;
             Some(crate::synthesis::experiments::BlendSource {
                 voice:key.clone(),source_identity:inventory.source_identity.clone(),name:config.name.clone(),
+                cache_identity: inventory.cache_identity.clone(),
                 default_language:config.default_language.clone(),supported_languages:config.supported_languages.clone(),
                 prepared:inventory.preparation()?.clone(),identity_override:self.library.settings.duration_key_override_for(key),
             })

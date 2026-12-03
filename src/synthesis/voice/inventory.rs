@@ -31,6 +31,9 @@ pub struct VoiceInventory {
     pub display_name: String,
     #[serde(skip)]
     pub source_identity: String,
+    /// Stable model and frontend fingerprint used only by persistent render caches.
+    #[serde(skip)]
+    pub(crate) cache_identity: Option<String>,
     pub resource_count: usize,
     pub graph_count: usize,
     pub tensor_count: usize,
@@ -98,7 +101,7 @@ impl VoiceInventory {
     fn from_prepared(path:&Path,configuration:VoiceConfiguration,voice:PreparedVoice)->Result<Self> {
         let ready=OnceLock::new();let _=ready.set(Ok(Arc::new(voice)));
         Ok(Self {standard:None,database_id:super::nofs::database_id(path)?.replacen("sv1:","flat:",1),directory:path.to_owned(),
-            display_name:configuration.name.clone(),source_identity:source_identity(path),resource_count:0,graph_count:4,tensor_count:0,
+            display_name:configuration.name.clone(),source_identity:source_identity(path),cache_identity:None,resource_count:0,graph_count:4,tensor_count:0,
             files:Vec::new(),configuration:Some(configuration),_models:Vec::new(),preparation:ready,vocoder_override:None})
     }
     pub fn prepare(&self) -> Result<Arc<PreparedVoice>> {
@@ -206,7 +209,7 @@ impl VoiceInventory {
         }else{super::standard::native_voice(directory)?};
         if let Some(standard)=standard {
             return Ok(Self {database_id:standard.database_id.clone(),directory:standard.profile.clone(),
-                display_name:standard.configuration.name.clone(),source_identity:source_identity(&standard.profile),
+                display_name:standard.configuration.name.clone(),source_identity:source_identity(&standard.profile),cache_identity:None,
                 resource_count:0,graph_count:0,tensor_count:0,files:Vec::new(),configuration:Some(standard.configuration.clone()),
                 _models:Vec::new(),preparation:OnceLock::new(),vocoder_override:None,standard:Some(standard)});
         }
@@ -278,6 +281,7 @@ impl VoiceInventory {
             configuration: None,
             display_name: String::new(),
             source_identity: source_identity(directory),
+            cache_identity: None,
             resource_count: 0,
             graph_count: 0,
             tensor_count: 0,

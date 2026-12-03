@@ -1,4 +1,5 @@
 mod archive;
+pub(crate) mod cache_identity;
 mod catalog;
 pub(crate) use catalog::metadata::MetadataIndex;
 mod config;

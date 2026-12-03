@@ -71,6 +71,7 @@ impl PartialEq for ExperimentalContext {
 pub struct BlendSource {
     pub voice: super::settings::VoiceSelection,
     pub source_identity: String,
+    pub cache_identity: Option<String>,
     pub name: String,
     pub default_language: String,
     pub supported_languages: Vec<String>,

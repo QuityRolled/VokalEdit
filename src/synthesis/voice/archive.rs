@@ -33,6 +33,13 @@ pub(super) struct Archive {
 }
 
 impl Archive {
+    pub(super) fn cache_fingerprint(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        // The authenticated index contains the digest of every resource.
+        let index_end = 0x148 + self.resources.len() * 56;
+        Sha256::digest(&self.bytes[..index_end]).into()
+    }
+
     pub fn load(path: &Path, context: &FormatContext) -> Result<Self> {
         Self::from_bytes(fs::read(path)?.into(), context)
     }

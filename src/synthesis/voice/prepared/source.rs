@@ -8,6 +8,21 @@ pub(super) enum ModelSource {
 }
 
 impl ModelSource {
+    pub(super) fn fingerprint(&self) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        match self {
+            Self::Indexed(archive) => archive.cache_fingerprint(),
+            Self::Inline(records) => {
+                let mut hash = Sha256::new();
+                for record in records {
+                    hash.update((record.len() as u64).to_le_bytes());
+                    hash.update(record);
+                }
+                hash.finalize().into()
+            }
+        }
+    }
+
     pub(super) fn read(&self, index: usize) -> Result<Cow<'_, [u8]>> {
         match self {
             Self::Indexed(archive) => archive.read(index, None),

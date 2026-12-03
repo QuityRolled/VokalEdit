@@ -29,7 +29,8 @@ use std::{
 };
 
 const MAGIC: &[u8; 4] = b"RVV1";
-const VOCAL_CACHE_VERSION: u32 = 1;
+// Bump when cached render behavior or the stored representation changes.
+const VOCAL_CACHE_VERSION: u32 = 2;
 
 #[derive(Debug)]
 pub(crate) enum VocalCacheHit {
@@ -59,7 +60,6 @@ struct KeyPayload<'a> {
     system_pitch_delta: Option<&'a Automation>,
     group_options: &'a Extra,
     track_default_is_self: bool,
-    model_source_identity: Option<&'a str>,
     database: &'a serde_json::Value,
     instance_options: &'a Extra,
     track_default_database: &'a serde_json::Value,
@@ -142,8 +142,9 @@ struct WriteJob {
     audio: Option<Arc<RenderedAudio>>,
 }
 
-/// Computes a stable 64-bit cache key for a vocal owner render request.
-pub(crate) fn cache_key(voice_tag: &str, input: &OwnerInput) -> Option<u64> {
+/// Computes a stable key from persistent voice fingerprints and render inputs.
+pub(crate) fn cache_key(voice_tag: Option<&str>, input: &OwnerInput) -> Option<u64> {
+    let voice_tag = voice_tag?;
     let payload = KeyPayload {
         version: VOCAL_CACHE_VERSION,
         vietnamese_revision: crate::synthesis::score::vietnamese::cache_revision(input),
@@ -154,8 +155,8 @@ pub(crate) fn cache_key(voice_tag: &str, input: &OwnerInput) -> Option<u64> {
                 .experiments
                 .sources
                 .iter()
-                .map(|s| (&s.voice, s.source_identity.as_str(), s.identity_override))
-                .collect(),
+                .map(|s| Some((&s.voice, s.cache_identity.as_deref()?, s.identity_override)))
+                .collect::<Option<Vec<_>>>()?,
         },
         content_offset: input.content_offset.0,
         visible_begin: input.visible_begin.0,
@@ -183,7 +184,6 @@ pub(crate) fn cache_key(voice_tag: &str, input: &OwnerInput) -> Option<u64> {
         system_pitch_delta: input.system_pitch_delta.as_deref(),
         group_options: &input.group_options,
         track_default_is_self: input.voice.track_default_is_self,
-        model_source_identity: input.voice.model_source_identity.as_deref(),
         database: &input.voice.database,
         instance_options: &input.voice.instance_options,
         track_default_database: &input.voice.track_default_database,

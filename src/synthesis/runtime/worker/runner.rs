@@ -96,7 +96,11 @@ pub(super) fn run(
         inventory.source_identity.push_str(":phone-conversion:");
         inventory.source_identity.push_str(identity);
     }
-    let source_identity = inventory.source_identity.clone();
+    inventory.cache_identity = inventory.configuration.as_ref().and_then(|config| {
+        let conversion = frontend.as_ref().ok().and_then(|frontend| frontend.conversion_identity());
+        crate::synthesis::voice::cache_identity::prepared(&voice, config, &dictionaries, conversion).ok()
+    });
+    let cache_identity = inventory.cache_identity.clone();
     if events
         .send(Event::Voice {
             state: VoiceState::Loaded(Box::new(inventory)),
@@ -133,7 +137,7 @@ pub(super) fn run(
             return;
         }
     };
-    let voice_tag = format!(
+    let voice_tag = cache_identity.map(|source_identity| format!(
         "{}:{}:{}:{}:{:?}:{}:{}",
         name,
         version,
@@ -142,7 +146,7 @@ pub(super) fn run(
         identity,
         r2_vocoder_required,
         r2_vocoder_source.as_ref().map_or_else(String::new, |s| format!("{s:?}"))
-    );
+    ));
     let _ = events.send(Event::Ready);
     let mut state = WorkState::new();
     while alive.load(Ordering::Acquire) {
@@ -161,7 +165,7 @@ pub(super) fn run(
             if let Some(job) = state.cache.take_owner(owner) {
                 let _active = control.register(&job, state.reset_generation);
                 if matches!(
-                    visuals::try_load_disk_cache(&mut state, &events, &job, &voice_tag),
+                    visuals::try_load_disk_cache(&mut state, &events, &job, voice_tag.as_deref()),
                     DiskLookup::FullHit
                 ) {
                     state.publish(&events);
@@ -206,7 +210,7 @@ pub(super) fn run(
                 &mut state,
                 &network,
                 &voice,
-                &voice_tag,
+                voice_tag.as_deref(),
                 &commands,
                 &events,
                 &control,
@@ -223,7 +227,7 @@ fn advance<'network, 'tree>(
     state: &mut WorkState<'network, 'tree>,
     network: &'network progressive::Network<'tree>,
     voice: &'tree PreparedVoice,
-    voice_tag: &str,
+    voice_tag: Option<&str>,
     commands: &Receiver<Command>,
     events: &Events,
     control: &Control,
@@ -315,7 +319,7 @@ fn finish(
     state: &mut WorkState<'_, '_>,
     events: &Events,
     job: &RenderJob,
-    voice_tag: &str,
+    voice_tag: Option<&str>,
     result: voice::Result<engine::RenderResult>,
 ) {
     let rendered = result

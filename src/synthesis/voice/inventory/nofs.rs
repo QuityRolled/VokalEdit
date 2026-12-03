@@ -67,6 +67,7 @@ pub(super) fn load(path: &Path) -> Result<VoiceInventory> {
         directory: archive.path,
         display_name: description.configuration.name.clone(),
         source_identity: super::source_identity(path),
+        cache_identity: None,
         resource_count,
         graph_count,
         tensor_count,

@@ -48,6 +48,7 @@ use super::{
 pub struct PreparedTree {
     phone_tables: OnceLock<Result<phones::PhoneTables>>,
     pub(crate) acoustic_signature: OnceLock<Result<[u8; 32]>>,
+    pub(super) cache_fingerprint: OnceLock<Result<[u8; 32]>>,
     legacy_numeric: bool,
     nodes: Vec<PreparedNode>,
     root: usize,
@@ -224,6 +225,7 @@ impl PreparedTree {
         Ok(Self {
             phone_tables: OnceLock::new(),
             acoustic_signature: OnceLock::new(),
+            cache_fingerprint: OnceLock::new(),
             legacy_numeric,
             nodes,
             root,
@@ -234,6 +236,10 @@ impl PreparedTree {
 
     pub fn nodes(&self) -> &[PreparedNode] {
         &self.nodes
+    }
+
+    pub(super) fn source_fingerprint(&self) -> [u8; 32] {
+        self.source.fingerprint()
     }
 
     pub(crate) fn legacy_numeric(&self)->bool {self.legacy_numeric}
