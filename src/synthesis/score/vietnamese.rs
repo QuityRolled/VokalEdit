@@ -1,14 +1,19 @@
 //! Vietnamese syllables in the score: their sung tones and the timing of
 //! short vowels.
+mod borrow;
 mod short;
 mod kh;
-mod medial;
+mod coda;
+mod release;
+mod onset;
 mod syllables;
 mod timing;
 mod tones;
 
 pub(super) use short::vowel as short_vowel;
 pub(super) use syllables::{Syllable, metadata};
+pub(super) use coda::quiet_breaths;
+pub(super) use release::drop as drop_stop_releases;
 pub(crate) use timing::apply as apply_timing;
 pub(super) use tones::sung as sung_tone;
 
@@ -20,5 +25,5 @@ pub(crate) fn cache_revision(input: &crate::synthesis::plan::OwnerInput) -> Opti
     let selected = vietnamese(input.voice.database.get("languageOverride"))
         || vietnamese(input.voice.track_default_database.get("languageOverride"))
         || input.notes.iter().any(|note| vietnamese(note.attributes.get("languageOverride")));
-    selected.then_some(3)
+    selected.then_some(7)
 }

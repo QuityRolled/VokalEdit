@@ -19,15 +19,22 @@ pub(crate) fn apply(
     tree: &PreparedTree,
 ) -> Result<()> {
     super::kh::apply(phrase, duration);
-    super::medial::apply(phrase, duration);
+    super::onset::apply(phrase, duration);
+    super::coda::apply(phrase, duration);
     let source = &phrase.provider_source;
     for (record, note) in source.iter().enumerate() {
         // A held syllable over sustain notes keeps the model's timing.
         if !note.short_vowel || source.get(record + 1).is_some_and(|next| next.kind == 2) {
             continue;
         }
+        // A record also carries the next syllable's onset; only this
+        // syllable's own sounds take part.
         let phones: Vec<usize> = (0..duration.durations.len())
             .filter(|&index| duration.durations[index].record_index == record)
+            .filter(|&index| {
+                let phone = &duration.durations[index];
+                phrase.phone_sources[record][phone.phone_index].map(|source| source.note_id) == note.source_note_id
+            })
             .collect();
         // Manual phoneme timing overrides the short-vowel timing.
         let manual = phones.iter().any(|&index| {

@@ -3,6 +3,7 @@ use crate::model::{VietnameseDialect, VietnameseTone};
 
 const STOP_CODAS: [&str; 3] = ["-p", "-t", "-k"];
 const GLOTTAL_CLOSURE: &str = "cl";
+const BREATH: &str = "br";
 
 /// Phonemes of one parsed syllable in the given dialect.
 pub(super) fn phonemes(parts: &Parts, rhyme: &Rhyme, tone: VietnameseTone, dialect: VietnameseDialect) -> Vec<String> {
@@ -11,8 +12,10 @@ pub(super) fn phonemes(parts: &Parts, rhyme: &Rhyme, tone: VietnameseTone, diale
         VietnameseDialect::Southern => parts.onset.southern,
     };
     let mut phones: Vec<String> = onset.iter().map(|&phone| phone.to_owned()).collect();
-    if parts.onset.spelling == "nh" && rhyme.medial {
-        phones = vec!["n".into(), "j".into()];
+    // A vowel-initial syllable starts with a glottal stop, so the end of the
+    // syllable before it ("đông anh") does not run into it.
+    if phones.is_empty() {
+        phones.push(GLOTTAL_CLOSURE.into());
     }
     // Southern "qu" is a plain /w/; every other medial follows its onset.
     if rhyme.medial && phones.last().is_none_or(|phone| phone != "w") {
@@ -23,6 +26,11 @@ pub(super) fn phonemes(parts: &Parts, rhyme: &Rhyme, tone: VietnameseTone, diale
         VietnameseDialect::Northern => northern_coda(parts.coda, &mut nucleus),
         VietnameseDialect::Southern => southern_coda(parts.coda, &mut nucleus),
     };
+    if matches!(parts.coda, "ng" | "c")
+        && let Some(vowel) = nucleus.last_mut().filter(|vowel| *vowel == "o")
+    {
+        *vowel = "U".into();
+    }
     phones.extend(nucleus);
     phones.extend(coda.iter().map(|&phone| phone.to_owned()));
     phones.extend(rhyme.glide.map(str::to_owned));
@@ -30,7 +38,30 @@ pub(super) fn phonemes(parts: &Parts, rhyme: &Rhyme, tone: VietnameseTone, diale
     if dialect == VietnameseDialect::Northern && tone == VietnameseTone::Nang && !checked {
         phones.push(GLOTTAL_CLOSURE.into());
     }
+    // Vietnamese final stops are unreleased, but on AI 2 voices unreleased t
+    // and c sound alike. A light release after the closure keeps them apart
+    // before a pause, a vowel or m; before other consonants the score drops
+    // it, where it runs into the onset. Every release of p sounds like b and its closure
+    // hums like m, so p ends in a short, quiet breath that silences it.
+    if let Some(release) = phones.last().and_then(|phone| released(phone)) {
+        phones.push(release.into());
+    } else if phones.last().is_some_and(|phone| phone == "-p") {
+        phones.push(BREATH.into());
+    }
     phones
+}
+
+/// Whether the phonemes end in a released final t or c.
+pub(super) fn stop_release(phonemes: &[String]) -> bool {
+    phonemes.len() >= 2 && released(&phonemes[phonemes.len() - 2]) == phonemes.last().map(String::as_str)
+}
+
+fn released(coda: &str) -> Option<&'static str> {
+    match coda {
+        "-t" => Some("t"),
+        "-k" => Some("k"),
+        _ => None,
+    }
 }
 
 /// Whether a syllable's short a (ă) or â is followed by a final that can be

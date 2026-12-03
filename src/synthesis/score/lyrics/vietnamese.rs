@@ -46,12 +46,30 @@ pub(in crate::synthesis::score) fn kh_onsets(lyrics: &str, dialect: VietnameseDi
     }).collect()
 }
 
-pub(in crate::synthesis::score) fn palatal_medials(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
-    syllables(lyrics).map(|syllable| {
-        pronounce(syllable, dialect).ok().map(|phones| {
-            phones.iter().take(3).map(String::as_str).eq(["n", "j", "w"])
-        })
-    }).collect()
+pub(in crate::synthesis::score) fn glottal_onsets(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
+    syllable_flags(lyrics, dialect, |phones| phones.first().is_some_and(|phone| phone == "cl"))
+}
+
+pub(in crate::synthesis::score) fn breathed_ps(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
+    syllable_flags(lyrics, dialect, |phones| phones.ends_with(&["-p".to_owned(), "br".to_owned()]))
+}
+
+pub(in crate::synthesis::score) fn v_onsets(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
+    syllable_flags(lyrics, dialect, |phones| phones.first().is_some_and(|phone| phone == "v"))
+}
+
+/// Whether each syllable has a /w/ medial.
+pub(in crate::synthesis::score) fn rounded_medials(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
+    syllable_flags(lyrics, dialect, |phones| phones.iter().take(3).any(|phone| phone == "w"))
+}
+
+fn syllable_flags(lyrics: &str, dialect: VietnameseDialect, test: impl Fn(&[String]) -> bool) -> Option<Vec<bool>> {
+    syllables(lyrics).map(|syllable| pronounce(syllable, dialect).ok().map(|phones| test(&phones))).collect()
+}
+
+/// Whether each syllable ends in a final t or c with its light release.
+pub(in crate::synthesis::score) fn stop_releases(lyrics: &str, dialect: VietnameseDialect) -> Option<Vec<bool>> {
+    syllable_flags(lyrics, dialect, phonology::stop_release)
 }
 
 pub(in crate::synthesis::score) fn nuclei(tokens: &[String], vowels: &[usize]) -> Vec<usize> {

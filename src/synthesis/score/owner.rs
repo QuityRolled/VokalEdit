@@ -114,6 +114,7 @@ fn prepare_owner_with_features(
         }
     }
     phrase.phoneme_controls=super::phonemes::from_owner(&clean)?;
+    super::vietnamese::quiet_breaths(&mut phrase);
     phrase.unison=crate::synthesis::unison::UnisonSettings::from_input(&input.voice)?;
 
     if family == VoiceFamily::Sv2Compatible { phrase.unison = Default::default(); }
@@ -279,7 +280,11 @@ impl ExplicitScore {
                     tone: None,
                     short_vowel: false,
                     kh_onset: false,
-                    palatal_medial: false,
+                    stop_release: false,
+                    glottal_onset: false,
+                    v_onset: false,
+                    rounded_medial: false,
+                    breathed_p: false,
                 });
             }
             let mut syllables = super::model_phones::materialize(syllables, note_language, lexicon, duration_tree, xsampa,
@@ -335,9 +340,21 @@ impl ExplicitScore {
                     kh_onset: note_language == crate::model::Language::Vietnamese && kind == 0
                         && note.phonemes.trim().is_empty()
                         && metadata.is_some_and(|syllable| syllable.kh_onset),
-                    palatal_medial: note_language == crate::model::Language::Vietnamese && kind == 0
+                    stop_release: note_language == crate::model::Language::Vietnamese && kind == 0
                         && note.phonemes.trim().is_empty()
-                        && metadata.is_some_and(|syllable| syllable.palatal_medial),
+                        && metadata.is_some_and(|syllable| syllable.stop_release),
+                    glottal_onset: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.glottal_onset),
+                    v_onset: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.v_onset),
+                    rounded_medial: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.rounded_medial),
+                    breathed_p: note_language == crate::model::Language::Vietnamese && kind == 0
+                        && note.phonemes.trim().is_empty()
+                        && metadata.is_some_and(|syllable| syllable.breathed_p),
                 });
             }
             previous_time = end_time;
@@ -345,6 +362,7 @@ impl ExplicitScore {
             previous_pitch = pitch;
         }
 
+        super::vietnamese::drop_stop_releases(&mut score.notes, duration_tree)?;
         lexicon.convert_score(&mut score.notes,duration_tree)?;
         Ok(score)
     }

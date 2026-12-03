@@ -65,9 +65,22 @@ pub struct ScoreNote {
     pub short_vowel: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kh_onset: bool,
-    /// Vietnamese nh before a rounded medial needs an audible palatal transition.
+    /// Vietnamese final t or c ending in a light release, which is dropped
+    /// when a consonant other than m follows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub palatal_medial: bool,
+    pub stop_release: bool,
+    /// Vietnamese vowel-initial syllable, whose glottal closure is kept short.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub glottal_onset: bool,
+    /// Vietnamese v, held long enough to be heard as a fricative.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub v_onset: bool,
+    /// Vietnamese /w/ medial, kept short so the vowel after it stays open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rounded_medial: bool,
+    /// Vietnamese final p, closed and silenced by a short, quiet breath.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub breathed_p: bool,
 }
 
 fn one() -> u32 {

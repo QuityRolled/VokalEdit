@@ -121,6 +121,10 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
         tone: None,
         short_vowel: false,
         kh_onset: false,
-        palatal_medial: false,
+        stop_release: false,
+        glottal_onset: false,
+        v_onset: false,
+        rounded_medial: false,
+        breathed_p: false,
     }
 }

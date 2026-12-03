@@ -28,7 +28,7 @@ impl VietnamesePhoneme {
     }
 }
 
-use Language::{Cantonese, English, Japanese, Mandarin, Spanish};
+use Language::{Cantonese, English, Japanese, Korean, Mandarin, Spanish};
 
 const fn phoneme(
     symbol: &'static str,
@@ -47,7 +47,9 @@ const fn phoneme(
 /// names the shared phone.
 pub const VIETNAMESE_PHONEMES: [VietnamesePhoneme; 45] = [
     phoneme("b", "b_<", "stop", "ba", (Spanish, "b"), (Spanish, "b")),
-    phoneme("d", "d_<", "stop", "đi", (Spanish, "d"), (Spanish, "d")).with_accent(Spanish),
+    // Korean d keeps đ voiced after a vowel, where English d is heard as t and
+    // Spanish d softens to [ð]; a glottal closure before it would make it sound like t.
+    phoneme("d", "d_<", "stop", "đi", (Korean, "d"), (Korean, "d")).with_accent(Korean),
     phoneme("t", "t", "stop", "ta", (Cantonese, "d"), (Cantonese, "t")),
     phoneme("th", "t_h", "stop", "tha", (Cantonese, "t"), (Cantonese, "th")),
     phoneme("k", "k", "stop", "ca", (Cantonese, "g"), (Cantonese, "k")),
@@ -71,21 +73,32 @@ pub const VIETNAMESE_PHONEMES: [VietnamesePhoneme; 45] = [
     phoneme("w", "w", "semivowel", "hoa", (Cantonese, "w"), (Cantonese, "w")),
     phoneme("j", "j", "semivowel", "da", (Cantonese, "j"), (Cantonese, "j")),
     phoneme("i", "i", "vowel", "đi", (Cantonese, "ii"), (Cantonese, "i")),
-    phoneme("e", "e", "vowel", "bê", (Cantonese, "e"), (Cantonese, "e")),
+    // Vowels follow the Hanoi formants of Han (1966, ERIC ED082552), matched on
+    // an AI 2 voice after t to the source phone and accent with the nearest
+    // formants, except ă, ơ and ô, which were chosen by ear in sung lines.
+    // Cantonese e is nearer for be, but leaves it too close to bê.
+    phoneme("e", "e", "vowel", "bê", (Spanish, "e"), (Spanish, "e")).with_accent(Spanish),
     phoneme("E", "E", "vowel", "be", (English, "ae"), (English, "ae")),
     phoneme("aa", "a:", "vowel", "ba", (Cantonese, "aa"), (Cantonese, "a")),
-    phoneme("a", "a", "vowel", "băn", (Cantonese, "a"), (Cantonese, "6")),
-    phoneme("@", "@", "vowel", "cân", (Mandarin, "e/"), (Mandarin, "@")),
-    phoneme("7", "7:", "vowel", "bơ", (Mandarin, "e"), (Mandarin, "7")),
-    // Korean eu shares the "ong" vowel on AI 2 voices; the apical vowel of
-    // Mandarin ci is the nearest unrounded high vowel they sing.
-    phoneme("M", "1", "vowel", "tư", (Mandarin, "iz"), (Mandarin, "i\\")),
+    // Cantonese short a sounds like â ("tắt" as "tất"); ă sings the long a,
+    // and the short-vowel timing keeps it short before a held final.
+    phoneme("a", "a", "vowel", "băn", (Cantonese, "aa"), (Cantonese, "a")),
+    phoneme("@", "@", "vowel", "cân", (English, "ah"), (English, "ah")).with_accent(English),
+    // Korean eo is heard as o in "rơi".
+    phoneme("7", "7:", "vowel", "bơ", (Mandarin, "e"), (Mandarin, "7")).with_accent(Mandarin),
+    // English uh is as near but rounded; Japanese u keeps ư unrounded.
+    phoneme("M", "1", "vowel", "tư", (Japanese, "u"), (Japanese, "u")).with_accent(Japanese),
     phoneme("u", "u", "vowel", "thu", (Cantonese, "uu"), (Cantonese, "u")),
+    // Japanese o is heard as â in a short "rồi".
     phoneme("o", "o", "vowel", "cô", (Cantonese, "o"), (Cantonese, "o")),
-    phoneme("O", "O", "vowel", "co", (English, "ao"), (English, "ao")),
+    // ô before ng and c is short [ʊ]. The long o, and the [ʊ] of Cantonese
+    // "dung" in its own accent, both make "đông" sound like "đong"; the same
+    // phone in an English accent does not. English uh itself maps to u.
+    phoneme("U", "U", "vowel", "ông", (Cantonese, "u"), (Cantonese, "U")).with_accent(English),
+    phoneme("O", "O", "vowel", "co", (English, "ao"), (English, "ao")).with_accent(English),
     phoneme("ie", "i@", "diphthong", "tiên", (Mandarin, "ie"), (Mandarin, "ie")),
-    phoneme("uo", "u@", "diphthong", "muốn", (Mandarin, "ue/"), (Mandarin, "u@")),
-    phoneme("-m", ":m", "coda", "cam", (Cantonese, "-m"), (Cantonese, ":m")),
+    // Cantonese final m is heard as n ("tim" as "tinh", "đêm" as "đên").
+    phoneme("-m", ":m", "coda", "cam", (English, "m"), (English, "m")).with_accent(English),
     phoneme("-n", ":n", "coda", "can", (Cantonese, "-n"), (Cantonese, ":n")),
     phoneme("-ng", ":N", "coda", "cang", (Cantonese, "-ng"), (Cantonese, ":N")),
     phoneme("-p", "p_}", "coda", "cáp", (Cantonese, "-p"), (Cantonese, ":p_}")),
