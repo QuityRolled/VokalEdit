@@ -8,6 +8,7 @@ pub struct VisualTimeline {
     bounds: Range<i64>,
     pieces: Vec<VisualPiece>,
     flashes: Vec<VisualFlash>,
+    ready_ranges: Vec<Range<i64>>,
     completed: Option<Arc<RenderVisuals>>,
 }
 
@@ -30,6 +31,7 @@ impl VisualTimeline {
             }
         });
         self.flashes.clear();
+        self.ready_ranges.clear();
         self.completed = None;
         self.bounds = bounds;
         self.input = Some(input);
@@ -42,6 +44,7 @@ impl VisualTimeline {
         let Some(range) = intersection(&patch.range, &self.bounds) else {
             return;
         };
+        let audio_ready = patch.audio_ready;
         self.completed = None;
         let first = self.pieces.partition_point(|piece| piece.range.end <= range.start);
         let end = self.pieces.partition_point(|piece| piece.range.start < range.end);
@@ -79,6 +82,9 @@ impl VisualTimeline {
                 index += 1;
             }
         }
+        if audio_ready {
+            self.mark_ready(range.clone());
+        }
         if patch.highlight || !has_data {
             self.replace_flashes(&range, now);
         } else {
@@ -106,8 +112,54 @@ impl VisualTimeline {
         self.pieces.clear();
         let range = self.bounds.clone();
         if range.start < range.end {
+            self.mark_ready(range.clone());
             self.pieces.push(VisualPiece { range, snapshot });
         }
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.completed.is_some()
+    }
+
+    /// Returns the sub-ranges of `range` that have not yet reported ready audio.
+    pub fn pending_ranges(&self, range: Range<i64>) -> Vec<Range<i64>> {
+        if range.start >= range.end {
+            return Vec::new();
+        }
+        let mut missing = Vec::new();
+        let mut cursor = range.start;
+        for ready in &self.ready_ranges {
+            if ready.end <= cursor {
+                continue;
+            }
+            if ready.start >= range.end {
+                break;
+            }
+            if cursor < ready.start {
+                missing.push(cursor..ready.start);
+            }
+            cursor = cursor.max(ready.end);
+            if cursor >= range.end {
+                break;
+            }
+        }
+        if cursor < range.end {
+            missing.push(cursor..range.end);
+        }
+        missing
+    }
+
+    fn mark_ready(&mut self, mut range: Range<i64>) {
+        if range.start >= range.end {
+            return;
+        }
+        let first = self.ready_ranges.partition_point(|r| r.end < range.start);
+        let end = self.ready_ranges.partition_point(|r| r.start <= range.end);
+        if first < end {
+            range.start = range.start.min(self.ready_ranges[first].start);
+            range.end = range.end.max(self.ready_ranges[end - 1].end);
+        }
+        self.ready_ranges.splice(first..end, [range]);
     }
 
     pub fn pieces(&self) -> &[VisualPiece] {

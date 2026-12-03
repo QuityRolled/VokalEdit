@@ -367,16 +367,16 @@ impl Mixer {
             let publish = |track: &mut Track, publication: Publication| {
                 let chunk = match publication {
                     Publication::Waveform(waveform) => {
+                        if track.stems.is_empty() {
+                            advance_pending_end(&mut track.pending, waveform.end_seconds());
+                        }
                         track.waveforms.push(waveform);
                         return;
                     }
                     Publication::Stems(chunk) => chunk,
                 };
-                if let Some(first) = chunk.first()
-                    && let Some(pending) = &mut track.pending
-                {
-                    pending.start = (first.audio.end_seconds() * 48000.).round() as usize;
-                    pending.end = pending.end.max(pending.start);
+                if let Some(first) = chunk.first() {
+                    advance_pending_end(&mut track.pending, first.audio.end_seconds());
                 }
                 for ((stem, signals), published) in track.stems.iter_mut().zip(&mut track.pitch_signals).zip(chunk) {
                     signals.push(published.pitch_signal);
@@ -547,6 +547,14 @@ impl Mixer {
             }
         }
         changed
+    }
+}
+
+fn advance_pending_end(pending: &mut Option<std::ops::Range<usize>>, end_seconds: f64) {
+    if let Some(pending) = pending {
+        let ready_end = (end_seconds * 48000.).round() as usize;
+        pending.start = pending.start.max(ready_end);
+        pending.end = pending.end.max(pending.start);
     }
 }
 

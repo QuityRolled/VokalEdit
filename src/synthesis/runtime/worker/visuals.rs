@@ -92,6 +92,7 @@ pub(super) fn try_load_disk_cache(
                         range: range.clone(),
                         data: Some(Arc::clone(&visuals)),
                         highlight: false,
+                        audio_ready: false,
                     },
                 ));
             }
@@ -143,6 +144,7 @@ impl SessionVisuals {
                     range,
                     data: None,
                     highlight: false,
+                    audio_ready: true,
                 });
             }
         }
@@ -162,6 +164,7 @@ impl SessionVisuals {
                 waveform: Waveform::new(audio),
             })),
             highlight,
+            audio_ready: true,
         };
         self.store(patch.clone());
         Some(patch)

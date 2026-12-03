@@ -385,6 +385,16 @@ impl Runtime {
         self.morph_enabled(track) && self.morphs.entries.get(&track).is_none_or(|e| matches!(e.status, Status::Rendering))
     }
 
+    pub fn morph_pending_range(&self, track: u64) -> Option<Range<usize>> {
+        let entry = self.morphs.entries.get(&track)?;
+        match entry.status {
+            Status::Rendering if entry.ready_until < entry.range.end => {
+                Some(entry.ready_until..entry.range.end)
+            }
+            _ => None,
+        }
+    }
+
     pub fn morph_error(&self, track: u64) -> Option<&str> {
         match &self.morphs.entries.get(&track)?.status {
             Status::Failed(error) => Some(error),

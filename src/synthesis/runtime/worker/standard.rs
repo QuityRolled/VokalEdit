@@ -42,6 +42,24 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
                         if let Some(live)=&mut state.live {for &mirror in &mirrors {
                             live.prepared(mirror,model.clone()).map_err(crate::synthesis::voice::VoiceError::new)?;
                         }}
+                        let input=&job.request.input;
+                        let rate=f64::from(input.sample_rate);
+                        if rate>0.0 {
+                            let start=input.tempo.position_at(model.start as f64/rate).0;
+                            let end=input.tempo.position_at(model.end as f64/rate).0;
+                            let bounds=input.publication_range();
+                            let silence_patches:Vec<_>=[bounds.start..start,end..bounds.end].into_iter().filter_map(|span| {
+                                let clipped=span.start.max(bounds.start)..span.end.min(bounds.end);
+                                (clipped.start<clipped.end).then_some(clipped)
+                            }).flat_map(|clipped| {
+                                mirrors.iter().map(move |&mirror|(mirror,crate::synthesis::rendered::VisualPatch {
+                                    input:Arc::clone(input),range:clipped.clone(),data:None,highlight:false,audio_ready:true,
+                                }))
+                            }).collect();
+                            if !silence_patches.is_empty() {
+                                let _=events.send(Event::VisualPatches {revision:state.revision,patches:silence_patches});
+                            }
+                        }
                         for &mirror in &mirrors {let _=events.send(Event::Phonemes {revision:state.revision,owner:mirror,
                             snapshot:PhonemeSnapshot {input:Arc::clone(&job.request.input),phones:phones.clone()}});}
                     },
@@ -51,7 +69,7 @@ pub(super) fn run(inventory:VoiceInventory,commands:Receiver<Command>,events:Eve
                         let input=&job.request.input;
                         let range=input.tempo.position_at(audio.start_seconds()).0..input.tempo.position_at(audio.end_seconds()).0;
                         let patches=mirrors.iter().map(|&mirror|(mirror,crate::synthesis::rendered::VisualPatch {
-                            input:Arc::clone(input),range:range.clone(),data:Some(Arc::clone(&visuals)),highlight:true,
+                            input:Arc::clone(input),range:range.clone(),data:Some(Arc::clone(&visuals)),highlight:true,audio_ready:true,
                         })).collect();
                         let _=events.send(Event::VisualPatches {revision:state.revision,patches});
                     },

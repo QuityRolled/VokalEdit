@@ -15,10 +15,11 @@ impl Effects {
                 match event {
                     Event::Audio(audio)=>{
                         let ready=(audio.end_seconds()*48000.0).round()as usize;
+                        track.rendered_until=track.rendered_until.max(ready);
                         let layer=mixer::morph_layer(job.track,track.gains,audio);
                         track.parts.push(layer.clone());track.layer.publish([layer],ready);
                     },
-                    Event::Done(processor,cursor)=>{track.processor=Some(processor);track.cursor=cursor;done=true;break;},
+                    Event::Done(processor,cursor)=>{track.processor=Some(processor);track.cursor=cursor;track.rendered_until=track.rendered_until.max(cursor);done=true;break;},
                     Event::Failed(error)=>{track.error=Some(error);track.parts.clear();track.layer.reset(0..0);done=true;break;},
                 }
             }

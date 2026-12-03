@@ -8,7 +8,7 @@ use std::{collections::BTreeMap,ops::Range,sync::{Arc,atomic::{AtomicBool,Orderi
 struct Source {epoch:RunEpoch,range:Range<usize>}
 struct Input {spec:Source,ready:ReadySpans,completed:Option<Arc<RenderedAudio>>}
 struct Track {
-    configuration:Configuration,sources:BTreeMap<OwnerId,Source>,range:Range<usize>,cursor:usize,
+    configuration:Configuration,sources:BTreeMap<OwnerId,Source>,range:Range<usize>,cursor:usize,rendered_until:usize,
     processor:Option<VoiceProcessor>,layer:MorphLayer,parts:Vec<AudioLayer>,gains:[f32;2],error:Option<String>,
 }
 enum Event {Audio(Arc<RenderedAudio>),Done(VoiceProcessor,usize),Failed(String)}
@@ -29,6 +29,10 @@ impl Effects {
     }
     pub fn busy(&self)->bool {self.tracks.values().any(|t|t.cursor<t.range.end&&t.error.is_none())}
     pub fn ready(&self)->bool {self.tracks.values().all(|t|t.cursor==t.range.end&&t.error.is_none())}
+    pub fn pending_range(&self,id:u64)->Option<Range<usize>> {
+        let track=self.tracks.get(&id)?;
+        (track.error.is_none()&&track.rendered_until<track.range.end).then_some(track.rendered_until..track.range.end)
+    }
     pub fn contains(&self,id:u64)->bool {self.tracks.contains_key(&id)}
     pub fn source(&mut self,id:OwnerId,epoch:RunEpoch,pcm:Option<&Arc<RenderedAudio>>,start:Option<i64>,complete:bool) {
         let Some(input)=self.inputs.get_mut(&id).filter(|i|i.spec.epoch==epoch)else{return};
@@ -80,7 +84,7 @@ impl Runtime {
             let tail=processing::tail(&configuration);
             let range=first..last.saturating_add(tail);
             let layer=MorphLayer::default();layer.reset(range.clone());
-            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,layer,parts:Vec::new(),gains,error:None});
+            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,rendered_until:first,layer,parts:Vec::new(),gains,error:None});
         }
         if self.effects.job.as_ref().is_some_and(|j|!self.effects.tracks.contains_key(&j.track)){self.effects.job=None;}
         for owner in &self.export_owners {

@@ -20,6 +20,7 @@ pub struct VisualPatch {
     pub range: Range<i64>,
     pub data: Option<Arc<RenderVisuals>>,
     pub highlight: bool,
+    pub audio_ready: bool,
 }
 
 #[derive(Clone, Debug)]
