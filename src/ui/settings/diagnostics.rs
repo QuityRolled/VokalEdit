@@ -3,6 +3,13 @@ use crate::{app::App, i18n::t};
 use eframe::egui::Ui;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
+    section(ui, t("Automation"));
+    toggle(
+        ui,
+        t("Enable local agent bridge"),
+        &mut app.preferences.agent_bridge,
+    );
+
     let mut experiments = app.synthesis.library.settings.experiments;
     let before = experiments;
     section(ui, t("GRU_OVERRIDE"));

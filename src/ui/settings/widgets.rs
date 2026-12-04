@@ -33,7 +33,7 @@ pub(super) fn row_with_hint(
     } else {
         Rect::from_min_max(rect.min, pos2(controls.left() - 12.0, rect.bottom()))
     };
-    let mut title = child(ui, label_rect, ui.id().with((label, "label")));
+    let mut title = child(ui, label_rect, row_response.id.with("label"));
     title.with_layout(Layout::left_to_right(Align::Center), |ui| {
         ui.add(
             Label::new(RichText::new(label).color(TEXT()))
@@ -41,7 +41,7 @@ pub(super) fn row_with_hint(
                 .wrap(),
         );
     });
-    let mut control = child(ui, controls, ui.id().with((label, "control")));
+    let mut control = child(ui, controls, row_response.id.with("control"));
     let inner = control
         .with_layout(Layout::right_to_left(Align::Center), content)
         .inner;
@@ -55,6 +55,15 @@ pub(super) fn row_with_hint(
 
 pub(super) fn toggle(ui: &mut Ui, label: &str, value: &mut bool) {
     toggle_hint(ui, label, None, value);
+}
+
+pub(super) fn text_field(ui: &mut Ui, edit: TextEdit<'_>) -> Response {
+    let height = ui.spacing().interact_size.y;
+    ui.add(
+        edit.min_size(vec2(0.0, height))
+            .vertical_align(Align::Center)
+            .margin(vec2(8.0, 0.0)),
+    )
 }
 
 pub(super) fn toggle_hint(ui: &mut Ui, label: &str, hint: Option<&str>, value: &mut bool) {
@@ -85,7 +94,11 @@ pub(super) fn section(ui: &mut Ui, title: &str) {
 }
 
 pub(super) fn description(ui: &mut Ui, text: &str) {
-    ui.add(Label::new(RichText::new(text).size(12.0).color(MUTED())).selectable(false).wrap());
+    ui.add(
+        Label::new(RichText::new(text).size(12.0).color(MUTED()))
+            .selectable(false)
+            .wrap(),
+    );
     ui.add_space(4.0);
 }
 

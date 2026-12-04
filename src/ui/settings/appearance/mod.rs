@@ -95,7 +95,7 @@ fn save_row(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let name_width = (ui.available_width() - 250.0).clamp(120.0, 260.0);
-        ui.add(
+        super::widgets::text_field(ui,
             TextEdit::singleline(&mut app.appearance.name)
                 .hint_text(crate::i18n::t("Theme name"))
                 .desired_width(name_width)

@@ -98,7 +98,7 @@ fn swatch(ui: &mut Ui, cell: Rect, slot: Slot, palette: &mut Palette, preset: Pa
 fn hex_field(ui: &mut Ui, id: Id, value: &mut [u8; 3]) {
     let current = format!("#{:02X}{:02X}{:02X}", value[0], value[1], value[2]);
     let mut text = ui.data_mut(|data| data.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
-    let response = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(76.0).char_limit(7).font(TextStyle::Monospace));
+    let response = super::super::widgets::text_field(ui, TextEdit::singleline(&mut text).id(id).desired_width(76.0).char_limit(7).font(TextStyle::Monospace));
     if response.changed() && let Some(parsed) = parse_hex(&text) {
         *value = parsed;
     }
