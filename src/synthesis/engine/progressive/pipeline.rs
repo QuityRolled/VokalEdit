@@ -51,7 +51,7 @@ impl Pipeline {
         #[cfg(feature = "synth-profile")]
         let profile = crate::synthesis::profiling::parallel_work("pipeline.vocoder");
         let worker = thread::Builder::new()
-            .name("rynthv-vocoder".into())
+            .name("rynthvx-vocoder".into())
             .spawn(move || {
                 execution::render_scope(worker_cancellation, zero, || {
                     let result = run(

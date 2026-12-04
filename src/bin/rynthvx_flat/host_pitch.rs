@@ -1,4 +1,4 @@
-use rynthv::synthesis::{engine::DdsPitchClock, voice::{Result, VoiceError}};
+use rynthvx::synthesis::{engine::DdsPitchClock, voice::{Result, VoiceError}};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{self, BufRead, Read, Write};

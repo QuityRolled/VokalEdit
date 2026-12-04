@@ -6,7 +6,7 @@ mod context;
 mod render;
 
 use args::{Args, Command};
-use rynthv::{
+use rynthvx::{
     storage,
     synthesis::{plan::Planner, voice::VoiceInventory},
 };

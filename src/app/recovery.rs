@@ -26,7 +26,7 @@ impl Default for RecoveryState {
 
 impl RecoveryState {
     pub fn directory() -> Result<PathBuf, String> {
-        rynthv::platform::config_directory().map(|dir| dir.join("recovery"))
+        rynthvx::platform::config_directory().map(|dir| dir.join("recovery"))
     }
 
     pub fn clear(&mut self) {

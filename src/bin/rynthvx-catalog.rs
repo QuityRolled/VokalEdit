@@ -1,7 +1,7 @@
 use std::{path::PathBuf,process::ExitCode};
 
 fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String> {
-    use rynthv::synthesis::{
+    use rynthvx::synthesis::{
         audio::{ChannelLayout, RenderedAudio, save_wav},
         instruments,
     };
@@ -24,7 +24,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
     };
     let revision = args.next().ok_or("Expected a revision number")?;
     let revision = revision.to_str().ok_or("Invalid instrument revision")?
-        .parse::<rynthv::synthesis::voice::VoiceRevision>()?;
+        .parse::<rynthvx::synthesis::voice::VoiceRevision>()?;
     let score = args.next().map(PathBuf::from).ok_or("Expected an instrument note JSON file")?;
     let wav = match args.next() {
         None => None,
@@ -70,7 +70,7 @@ fn instruments(args: impl Iterator<Item=std::ffi::OsString>) -> Result<(),String
 fn main()->ExitCode {
     let mut args=std::env::args_os().skip(1);
     let Some(root)=args.next().map(PathBuf::from) else {
-        eprintln!("Usage: rynthv-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] [--local-performance] ROOT [DATABASE_ID REVISION NOTES [--wav PATH]]");return ExitCode::FAILURE;
+        eprintln!("Usage: rynthvx-catalog DATABASE_ROOT | --instruments [--accept-any-v4-signature] [--local-performance] ROOT [DATABASE_ID REVISION NOTES [--wav PATH]]");return ExitCode::FAILURE;
     };
     if root.as_os_str()=="--instruments" {
         return match instruments(args) {
@@ -78,8 +78,8 @@ fn main()->ExitCode {
             Err(e)=>{eprintln!("{e}");ExitCode::FAILURE},
         };
     }
-    match rynthv::synthesis::voice::VoiceCatalog::scan(&root)
-        .and_then(|catalog|serde_json::to_string(&catalog).map_err(|e|rynthv::synthesis::voice::VoiceError::from(std::io::Error::other(e)))) {
+    match rynthvx::synthesis::voice::VoiceCatalog::scan(&root)
+        .and_then(|catalog|serde_json::to_string(&catalog).map_err(|e|rynthvx::synthesis::voice::VoiceError::from(std::io::Error::other(e)))) {
         Ok(json)=>{println!("{json}");ExitCode::SUCCESS},
         Err(error)=>{eprintln!("{error}");ExitCode::FAILURE},
     }

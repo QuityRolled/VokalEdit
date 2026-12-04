@@ -77,7 +77,7 @@ impl Settings {
         if !status.success() || info.version != wire::VERSION || !info.offline_render || !info.editor
             || !info.streaming || !info.render_check
         {
-            return Err("Update Rocoflex to use it with RynthV.".into());
+            return Err("Update Rocoflex to use it with RynthVX.".into());
         }
         let metadata = executable.metadata().map_err(|e| e.to_string())?;
         let revision = (metadata.len(), metadata.modified().map_err(|e| e.to_string())?);

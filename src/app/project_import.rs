@@ -1,7 +1,7 @@
 use super::{App, MidiImportMode};
 use crate::{editor::Editor, ui};
 use eframe::egui::Context;
-use rynthv::{
+use rynthvx::{
     midi::OverlapHandling,
     project_import::Imported,
     storage::{LoadedProject, Sv1MigrationOptions, apply_sv1_migration},
@@ -99,7 +99,7 @@ impl App {
         match std::thread::Builder::new()
             .name("project-import".into())
             .spawn(move || {
-                let _ = tx.send(rynthv::project_import::convert(&source).map(|p| (p, None)));
+                let _ = tx.send(rynthvx::project_import::convert(&source).map(|p| (p, None)));
                 wake.request_repaint();
             }) {
             Ok(_) => {

@@ -71,7 +71,7 @@ pub(super) fn verify(file: &File, expected: &Path) -> Result<()> {
     let expected = normalize(&expected.to_string_lossy());
     if !actual.eq_ignore_ascii_case(&expected) {
         return Err(VoiceError::new(
-            "The host redirected the model context path. Start RynthV from the desktop before importing.",
+            "The host redirected the model context path. Start RynthVX from the desktop before importing.",
         ));
     }
     Ok(())

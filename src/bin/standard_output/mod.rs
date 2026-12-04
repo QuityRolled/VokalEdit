@@ -1,4 +1,4 @@
-use rynthv::synthesis::{audio::RenderedAudio, rendered::RenderedClip};
+use rynthvx::synthesis::{audio::RenderedAudio, rendered::RenderedClip};
 use std::sync::Arc;
 
 /// The offline tool publishes the same phrase clips as the editor. Real gaps

@@ -1,4 +1,4 @@
-use rynthv::{model::Project,storage};
+use rynthvx::{model::Project,storage};
 use serde_json::{Value,json};
 use std::path::Path;
 
@@ -24,11 +24,11 @@ pub(super) fn roundtrip(source:&Path,target:&Path)->Result<Value,Box<dyn std::er
 
 pub(super) fn bindings(databases:&Path,source:&Path)->Result<Value,Box<dyn std::error::Error>> {
     let project=storage::load(source)?;
-    let catalog=rynthv::synthesis::voice::VoiceCatalog::scan(databases)?;
+    let catalog=rynthvx::synthesis::voice::VoiceCatalog::scan(databases)?;
     let mut bindings=Vec::new();
     for track in project.tracks.iter().filter(|t|!t.is_instrumental()) {
         for reference in track.visible_references() {
-            let selector=rynthv::model::effective_singer_database(&track.main_ref.database,&reference.database);
+            let selector=rynthvx::model::effective_singer_database(&track.main_ref.database,&reference.database);
             let selected=match catalog.resolve(&track.main_ref.database,&reference.database) {
                 Ok(Some(selection))=>json!({"database_id":selection.database_id,"revision":selection.revision.to_string()}),
                 Ok(None)=>Value::Null,

@@ -1,5 +1,5 @@
-#ifndef RYNTHV_SCRIPT_HOST_H
-#define RYNTHV_SCRIPT_HOST_H
+#ifndef RYNTHVX_SCRIPT_HOST_H
+#define RYNTHVX_SCRIPT_HOST_H
 #include "quickjs/quickjs.h"
 #include "lua/lua.h"
 typedef const char *(*request_fn)(void *,const char *);

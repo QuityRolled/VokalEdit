@@ -8,7 +8,7 @@ pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Co
         "editor.command"=>{
             if running.project!=app.editor.project.uuid{return Err("The script's project is no longer open".into());}
             let value=super::editor_commands::request(app,args)?;
-            if value.get("context").is_some(){running.revision=app.editor.revision;running.baseline=rynthv::scripting::snapshot::encode(&app.editor.project)?;}
+            if value.get("context").is_some(){running.revision=app.editor.revision;running.baseline=rynthvx::scripting::snapshot::encode(&app.editor.project)?;}
             Ok(value)
         },
         "commit"=>{
@@ -18,11 +18,11 @@ pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Co
             let rebased=revision!=app.editor.revision;
             let value=if rebased{
                 let Some(base)=args.get(3)else{return Ok(json!({"needBase":true}));};
-                let current=rynthv::scripting::snapshot::encode(&app.editor.project)?;
+                let current=rynthvx::scripting::snapshot::encode(&app.editor.project)?;
                 super::rebase::project(base,value,&current)?
             }else{value.clone()};
             if value!=running.baseline{
-                let project=rynthv::scripting::snapshot::decode(value.clone(),&app.editor.project)?;
+                let project=rynthvx::scripting::snapshot::decode(value.clone(),&app.editor.project)?;
                 if project!=app.editor.project{
                     let coalesce=running.undo_revision==Some(app.editor.revision);
                     app.editor.begin(&running.entry.name);app.editor.project=project;app.editor.finish_script(coalesce);
@@ -31,7 +31,7 @@ pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Co
             }
             running.revision=app.editor.revision;running.baseline=value;
             if let Some(selection)=args.get(1){super::context::apply_selection(app,selection)?;}
-            let project=if rebased{Some(rynthv::scripting::snapshot::encode(&app.editor.project)?)}else{None};
+            let project=if rebased{Some(rynthvx::scripting::snapshot::encode(&app.editor.project)?)}else{None};
             if let Some(project)=&project{running.baseline=project.clone();}
             Ok(json!({"revision":app.editor.revision.to_string(),"project":project}))
         },
@@ -61,7 +61,7 @@ pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Co
     }
 }
 pub(super) fn open_folder()->Result<(),String>{
-    let path=rynthv::scripting::directory()?;std::fs::create_dir_all(&path).map_err(|e|e.to_string())?;
+    let path=rynthvx::scripting::directory()?;std::fs::create_dir_all(&path).map_err(|e|e.to_string())?;
     let command=if cfg!(windows){"explorer.exe"}else if cfg!(target_os="macos"){"open"}else{"xdg-open"};
     std::process::Command::new(command).arg(path).spawn().map_err(|e|e.to_string())?;Ok(())
 }

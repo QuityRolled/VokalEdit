@@ -43,7 +43,7 @@ pub(super) fn install_file(path: &Path) -> Result<Installed, String> {
 
 pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
     let name = file_name(path);
-    let unsupported = || crate::lformat!("{} is not a voice package or model RynthV can install.", name);
+    let unsupported = || crate::lformat!("{} is not a voice package or model RynthVX can install.", name);
     if let Some(id) = identifier(path) {
         let revisions: Vec<PathBuf> = subfolders(path).into_iter().filter(|r| revision_name(r).is_some()).collect();
         let kind = revisions.iter().find_map(|revision| folder_kind(revision)).ok_or_else(unsupported)?;
@@ -85,7 +85,7 @@ fn model_kind(path: &Path) -> Result<Kind, String> {
     match dnni_kind::read(path) {
         Ok(DnniKind::Voice) => Ok(Kind::R3Voice),
         Ok(DnniKind::Instrument) => Ok(Kind::Instrument),
-        _ => Err(crate::lformat!("{} is not a voice package or model RynthV can install.", file_name(path))),
+        _ => Err(crate::lformat!("{} is not a voice package or model RynthVX can install.", file_name(path))),
     }
 }
 

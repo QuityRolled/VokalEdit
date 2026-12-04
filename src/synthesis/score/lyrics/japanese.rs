@@ -258,7 +258,7 @@ mod tests {
     impl TempDir {
         fn new(name: &str) -> Self {
             let path = std::env::temp_dir().join(format!(
-                "rynthv_jp_test_{}_{}",
+                "rynthvx_jp_test_{}_{}",
                 name,
                 std::process::id()
             ));

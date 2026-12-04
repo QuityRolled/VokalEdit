@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, fs::{self, File}, io::{self, Read, Write}, ops:
 pub(super) struct Scratch(pub PathBuf);
 impl Scratch {
     pub fn new() -> Result<Self, String> {
-        let path = std::env::temp_dir().join(format!("rynthv-rocoflex-{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("rynthvx-rocoflex-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&path).map_err(|e| e.to_string())?;
         Ok(Self(path))
     }

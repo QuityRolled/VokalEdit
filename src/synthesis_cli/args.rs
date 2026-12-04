@@ -1,33 +1,33 @@
-use rynthv::synthesis::settings::SynthesisSettings;
+use rynthvx::synthesis::settings::SynthesisSettings;
 use std::{ffi::OsString, path::PathBuf};
 
 use super::context::ContextImport;
 
-pub const HELP: &str = r#"RynthV synthesis tools
+pub const HELP: &str = r#"RynthVX synthesis tools
 
-  rynthv-synth render-score --input SCORE.json --wav OUTPUT.wav [OPTIONS]
-  rynthv-synth inspect-voice [OPTIONS]
-  rynthv-synth prepare-voice [OPTIONS]
-  rynthv-synth import-context --context-file CONTEXT.json [OPTIONS]
-  rynthv-synth import-context --identity U64 [OPTIONS]
-  rynthv-synth import-context --process-id PID [OPTIONS] (Windows x64 only)
-  rynthv-synth import-context --session-file PATH [OPTIONS] (Windows x64 only)
-  rynthv-synth plan-project --project SVP [OPTIONS]
-  rynthv-synth run-module --file INDEX --tree INDEX --node INDEX --input JSON [OPTIONS]
-  rynthv-synth resolve-phone --file INDEX --tree INDEX --language NAME --phone TOKEN [OPTIONS]
+  rynthvx-synth render-score --input SCORE.json --wav OUTPUT.wav [OPTIONS]
+  rynthvx-synth inspect-voice [OPTIONS]
+  rynthvx-synth prepare-voice [OPTIONS]
+  rynthvx-synth import-context --context-file CONTEXT.json [OPTIONS]
+  rynthvx-synth import-context --identity U64 [OPTIONS]
+  rynthvx-synth import-context --process-id PID [OPTIONS] (Windows x64 only)
+  rynthvx-synth import-context --session-file PATH [OPTIONS] (Windows x64 only)
+  rynthvx-synth plan-project --project SVP [OPTIONS]
+  rynthvx-synth run-module --file INDEX --tree INDEX --node INDEX --input JSON [OPTIONS]
+  rynthvx-synth resolve-phone --file INDEX --tree INDEX --language NAME --phone TOKEN [OPTIONS]
 
 OPTIONS: --voice PATH --output REPORT.json
-Omitting --voice uses the voice selected in the saved RynthV synthesis settings.
+Omitting --voice uses the voice selected in the saved RynthVX synthesis settings.
 --voice names an exact SV2 revision directory or an original SV1 .nofs file.
 A native SV1 voice directory with a single .nofs file is also accepted.
 import-context saves a model condition for the selected SV2 or SV2-compatible
-voice. Provide exactly one source: --context-file reads a RynthV context file;
+voice. Provide exactly one source: --context-file reads a RynthVX context file;
 --identity accepts a decimal or 0x-prefixed hexadecimal U64. Both work on all
 supported platforms. --process-id reads an already-running supported SV2 online
 session on Windows x64. --session-file reads an explicitly supplied SV2 session
 file on Windows x64 without requiring a running editor. A file path is required;
 no default directory is searched. Contexts are imported only on request; loading
-a voice reads only the saved RynthV context. Native SV1 voices do not need model
+a voice reads only the saved RynthVX context. Native SV1 voices do not need model
 contexts.
 --session-key U64 retries exhausted session decryption only (decimal or 0x hex).
 This is not --duration-identity; it is never saved or printed.
@@ -193,7 +193,7 @@ impl Args {
         let render = if command == Command::RenderScore {
             let profile = values.remove("--profile").map(PathBuf::from);
             if profile.is_some() && !cfg!(feature = "synth-profile") {
-                return Err("--profile requires cargo build --release --features synth-profile --bin rynthv-synth".into());
+                return Err("--profile requires cargo build --release --features synth-profile --bin rynthvx-synth".into());
             }
             let duration_identity = values
                 .remove("--duration-identity")

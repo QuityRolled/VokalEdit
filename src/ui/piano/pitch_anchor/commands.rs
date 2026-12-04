@@ -37,8 +37,8 @@ pub fn anchor_copy(app: &mut App,ctx:&eframe::egui::Context)->bool {
     let offset=app.editor.active_ref().unwrap().blick_offset;
     let mut controls=controls;
     for c in &mut controls {match c {PitchControl::Point(p)=>p.pos=p.pos.saturating_add(offset),PitchControl::Curve(p)=>p.pos=p.pos.saturating_add(offset),_=>{}}}
-    let data=rynthv::clipboard::Content{pitch_controls:controls,position_set:true,..Default::default()};
-    match rynthv::clipboard::write(&data){Ok(text)=>{ctx.copy_text(text);true},Err(error)=>{app.error=Some(error);false}}
+    let data=rynthvx::clipboard::Content{pitch_controls:controls,position_set:true,..Default::default()};
+    match rynthvx::clipboard::write(&data){Ok(text)=>{ctx.copy_text(text);true},Err(error)=>{app.error=Some(error);false}}
 }
 
 pub fn anchor_cut(app: &mut App,ctx:&eframe::egui::Context) {

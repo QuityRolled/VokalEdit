@@ -1,4 +1,4 @@
-//! Writes panics to `crash.log` in the RynthV settings folder. Release builds have no console,
+//! Writes panics to `crash.log` in the RynthVX settings folder. Release builds have no console,
 //! so without this a panic closes the app without saying where it happened.
 
 use std::io::Write;
@@ -17,7 +17,7 @@ pub fn install() {
             info.payload_as_str().unwrap_or("non-text panic payload"),
             std::backtrace::Backtrace::force_capture(),
         );
-        if let Ok(directory) = rynthv::platform::config_directory()
+        if let Ok(directory) = rynthvx::platform::config_directory()
             && std::fs::create_dir_all(&directory).is_ok()
             && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(directory.join("crash.log"))
         {

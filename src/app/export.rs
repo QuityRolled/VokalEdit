@@ -26,7 +26,7 @@ impl App {
             path.with_extension("mid")
         };
         let project = self.project_for_save();
-        match rynthv::midi::export::export_project(&path, &project) {
+        match rynthvx::midi::export::export_project(&path, &project) {
             Ok(()) => self.status = crate::lformat!("Exported MIDI: {}", path.display()),
             Err(error) => self.error = Some(error),
         }
@@ -70,7 +70,7 @@ impl App {
             path.with_extension("ust")
         };
         let track: &Track = self.editor.current_track();
-        match rynthv::storage::ust_export::export_group_ust(
+        match rynthvx::storage::ust_export::export_group_ust(
             &path,
             &self.editor.project,
             track,

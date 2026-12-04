@@ -4,7 +4,7 @@ pub fn run(input: &Path, output: &Path) -> Result<Value, Box<dyn std::error::Err
     if output.exists() {
         return Err("Tempo analysis output already exists".into());
     }
-    let mut editor = crate::editor::Editor::new(rynthv::storage::load(input)?);
+    let mut editor = crate::editor::Editor::new(rynthvx::storage::load(input)?);
     let mut values = Vec::new();
     for track in &editor.project.tracks {
         let Some(clip) = track.audio_clip() else {
@@ -13,7 +13,7 @@ pub fn run(input: &Path, output: &Path) -> Result<Value, Box<dyn std::error::Err
         let (begin, end) = clip.window();
         values.push((
             track.id,
-            rynthv::audio_analysis::tempo_file::analyze(
+            rynthvx::audio_analysis::tempo_file::analyze(
                 &clip.path,
                 Some((begin - clip.onset_seconds, end - clip.onset_seconds)),
             )?,
@@ -23,6 +23,6 @@ pub fn run(input: &Path, output: &Path) -> Result<Value, Box<dyn std::error::Err
         return Err("No audio clips in the project".into());
     }
     editor.apply_audio_tempo(&values)?;
-    rynthv::storage::save(output, &editor.project)?;
+    rynthvx::storage::save(output, &editor.project)?;
     Ok(json!({"output":output,"tracks":values.len()}))
 }

@@ -57127,7 +57127,7 @@ async function convert(filename) {
 async function extract(filename, destination) {
   const { zip } = await load(filename);
   if (!zip) throw Error("\u5DE5\u7A0B\u4E0D\u5305\u542B\u5F52\u6863\u97F3\u9891");
-  const result = await convert(filename), folder = await fs2.mkdtemp(path.join(destination, "RynthV-import-"));
+  const result = await convert(filename), folder = await fs2.mkdtemp(path.join(destination, "RynthVX-import-"));
   const files = [];
   let total = 0;
   for (let i = 0; i < result.assets.length; i++) {

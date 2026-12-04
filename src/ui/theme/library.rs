@@ -71,7 +71,7 @@ impl ThemeFile {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        let invalid = || -> String { crate::i18n::t("Not a valid RynthV theme file.").into() };
+        let invalid = || -> String { crate::i18n::t("Not a valid RynthVX theme file.").into() };
         let rest = bytes.strip_prefix(MAGIC.as_slice()).ok_or_else(invalid)?;
         let (version, rest) = take_u32(rest).ok_or_else(invalid)?;
         if version != VERSION {
@@ -141,7 +141,7 @@ pub fn builtin(name: &str) -> Option<&'static ThemeFile> {
 }
 
 pub fn directory() -> Result<PathBuf, String> {
-    rynthv::platform::config_directory().map(|root| root.join("themes"))
+    rynthvx::platform::config_directory().map(|root| root.join("themes"))
 }
 
 /// File name for a theme: its name with path-hostile characters replaced.

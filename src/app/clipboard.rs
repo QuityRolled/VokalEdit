@@ -1,6 +1,6 @@
 use super::App;
 use crate::{model::PitchControl,synthesis::voice::VoiceFamily};
-use rynthv::clipboard::{self,Content};
+use rynthvx::clipboard::{self,Content};
 
 impl App {
     pub(crate) fn paste_text(&mut self,text:&str,at:i64)->Result<usize,String> {

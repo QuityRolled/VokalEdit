@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn prune_dirs_evicts_oldest_across_voices_and_instruments() {
-        let root = std::env::temp_dir().join(format!("rynthv-cache-test-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("rynthvx-cache-test-{}", uuid::Uuid::new_v4()));
         let voices = root.join("voices");
         let instruments = root.join("instruments");
         fs::create_dir_all(&voices).unwrap();

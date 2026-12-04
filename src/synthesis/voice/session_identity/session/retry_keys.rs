@@ -36,8 +36,8 @@ mod tests {
     use super::*;
     #[test]
     fn session_retry_cache_is_bound_to_source_path_and_content() {
-        let a=std::env::temp_dir().join(format!("rynthv-private-retry-{}.bin",uuid::Uuid::new_v4()));
-        let b=std::env::temp_dir().join(format!("rynthv-private-retry-{}.bin",uuid::Uuid::new_v4()));
+        let a=std::env::temp_dir().join(format!("rynthvx-private-retry-{}.bin",uuid::Uuid::new_v4()));
+        let b=std::env::temp_dir().join(format!("rynthvx-private-retry-{}.bin",uuid::Uuid::new_v4()));
         std::fs::write(&a,b"synthetic encrypted source").unwrap();
         std::fs::write(&b,b"synthetic encrypted source").unwrap();
         let key=uuid::Uuid::new_v4().as_u128() as u64;

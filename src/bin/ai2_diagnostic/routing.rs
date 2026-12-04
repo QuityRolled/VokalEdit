@@ -1,5 +1,5 @@
 //! Read-only public phone-inventory audit across duration/pitch/acoustic stages.
-use rynthv::{model::{Language,PhonemeCatalog},synthesis::voice::{VoiceInventory,PreparedModule}};
+use rynthvx::{model::{Language,PhonemeCatalog},synthesis::voice::{VoiceInventory,PreparedModule}};
 use serde_json::json;
 use std::{ffi::OsString,fs,io::Write,path::PathBuf};
 
@@ -8,7 +8,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     let output=PathBuf::from(&args[2]);if output.exists(){return Err("Routing report already exists".into());}
     let inventory=VoiceInventory::load(&PathBuf::from(&args[0]))?;let voice=inventory.prepare()?;
     let config=inventory.configuration.as_ref().ok_or("Missing voice metadata")?;
-    let format=rynthv::synthesis::settings::PhonemeVersion::configuration(config,false)?.format();
+    let format=rynthvx::synthesis::settings::PhonemeVersion::configuration(config,false)?.format();
     let catalog=PhonemeCatalog::load_format(&PathBuf::from(&args[1]),format)?;
     let mut stages=Vec::new();
     for role in ["duration","f0","timbre"] {

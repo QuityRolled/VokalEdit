@@ -132,7 +132,7 @@ fn save_row(app: &mut App, ui: &mut Ui) {
         }
         None => {
             ui.label(
-                RichText::new(crate::i18n::t("Themes are saved as .rvtheme files in your RynthV settings folder."))
+                RichText::new(crate::i18n::t("Themes are saved as .rvtheme files in your RynthVX settings folder."))
                     .size(11.0)
                     .color(MUTED()),
             );
@@ -205,7 +205,7 @@ fn unique_name(appearance: &Appearance, name: &str) -> String {
 fn import(app: &mut App) {
     let Some(source) = rfd::FileDialog::new()
         .set_title(crate::i18n::t("Import Theme"))
-        .add_filter("RynthV Theme", &[library::EXTENSION])
+        .add_filter("RynthVX Theme", &[library::EXTENSION])
         .pick_file()
     else {
         return;
@@ -229,7 +229,7 @@ fn import(app: &mut App) {
 fn export_theme(app: &mut App, path: &std::path::Path) {
     let Some(target) = rfd::FileDialog::new()
         .set_title(crate::i18n::t("Export Theme"))
-        .add_filter("RynthV Theme", &[library::EXTENSION])
+        .add_filter("RynthVX Theme", &[library::EXTENSION])
         .set_file_name(path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
         .save_file()
     else {

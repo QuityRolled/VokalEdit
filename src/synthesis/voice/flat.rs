@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn bundled_voice_models_resolve_without_flat_directory_settings() {
         let unique=SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let dir=std::env::temp_dir().join(format!("rynthv-flat-local-{unique}"));
+        let dir=std::env::temp_dir().join(format!("rynthvx-flat-local-{unique}"));
         let models=dir.join("models");
         fs::create_dir_all(&models).unwrap();
         let manifest=dir.join("info.nofs");

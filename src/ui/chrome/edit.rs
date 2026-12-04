@@ -31,7 +31,7 @@ pub(super) fn selected(app: &App) -> bool {
 }
 
 pub(crate) fn can_paste(app: &App) -> bool {
-    if !rynthv::clipboard::can_paste(){return false;}
+    if !rynthvx::clipboard::can_paste(){return false;}
     if app.editor.track_focus{return false;}
     if app.editor.group_focus{return !app.editor.is_editing();}
     if !app.editor.group_focus && phonemes::phoneme_active(app) {
@@ -235,7 +235,7 @@ pub(crate) fn cut_note_menu(app: &mut App, ctx: &Context) {
 }
 
 pub(crate) fn can_paste_note_menu(app: &App) -> bool {
-    rynthv::clipboard::can_paste_notes() && !app.editor.is_editing()
+    rynthvx::clipboard::can_paste_notes() && !app.editor.is_editing()
 }
 
 pub(crate) fn paste_note_menu(app: &mut App, ctx: &Context) {
@@ -269,7 +269,7 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
     }
     match app.editor.copy(app.preferences.sync_note_parameters) {
         Ok(Some(text)) => {
-            if let Ok(data) = rynthv::clipboard::read(&text) && let Some(origin) = data.origin() {
+            if let Ok(data) = rynthvx::clipboard::read(&text) && let Some(origin) = data.origin() {
                 let start = if app.editor.group_focus { app.view.arrangement.start } else { app.view.piano.start };
                 ctx.data_mut(|data| data.insert_temp(Id::new("clipboard-screen-position"), (text.clone(), crate::model::beats(origin) - start)));
             }

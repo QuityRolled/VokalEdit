@@ -45,7 +45,7 @@ fn decode(file: File) -> Result<Context> {
 }
 
 pub(super) fn save(path: &Path, entry: VoiceContext) -> Result<()> {
-    let directory = path.parent().expect("context has its RynthV directory");
+    let directory = path.parent().expect("context has its RynthVX directory");
     fs::create_dir_all(directory)?;
 
     let lock_path = path.with_extension("lock");

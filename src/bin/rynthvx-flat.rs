@@ -1,6 +1,6 @@
-#[path = "rynthv_flat/host_pitch.rs"]
+#[path = "rynthvx_flat/host_pitch.rs"]
 mod host_pitch;
-use rynthv::{storage, synthesis::{audio::save_wav, engine, score::ExplicitScore,
+use rynthvx::{storage, synthesis::{audio::save_wav, engine, score::ExplicitScore,
     voice::VoiceInventory}};
 use serde_json::json;
 use std::{fs::File, io::Read, path::PathBuf, process::ExitCode, time::Instant};
@@ -18,7 +18,7 @@ fn run() -> Result<(), String> {
     let render = args.first().is_some_and(|arg| arg == "render");
     let host_pitch_mode = args.first().is_some_and(|arg| arg == "render-host-pitch");
     if !(prepare && args.len() == 3 || (render || host_pitch_mode) && args.len() == 5) {
-        return Err("Usage: rynthv-flat prepare MANIFEST REPORT | render|render-host-pitch MANIFEST SCORE WAV REPORT".into());
+        return Err("Usage: rynthvx-flat prepare MANIFEST REPORT | render|render-host-pitch MANIFEST SCORE WAV REPORT".into());
     }
     let manifest = PathBuf::from(&args[1]);
     let report_path = PathBuf::from(args.last().unwrap());

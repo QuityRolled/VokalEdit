@@ -1,6 +1,6 @@
 use std::{ffi::OsString,path::PathBuf,sync::Arc,time::Instant,fs};
 use serde_json::{json,Value};
-use rynthv::synthesis::{engine,plan::Planner,render_cache::CompletedOwner,
+use rynthvx::synthesis::{engine,plan::Planner,render_cache::CompletedOwner,
     rendered::RenderedClip,score::{self,LyricFrontend},voice::{VoiceInventory,VoiceFamily,session_identity},audio};
 
 pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
@@ -18,7 +18,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     let config=inventory.configuration.as_ref().ok_or("Voice metadata missing")?;
     let resources=PathBuf::from(&args[6]);
     let lexicon=LyricFrontend::for_voice(resources,config)?;
-    let project=rynthv::storage::load(&PathBuf::from(&args[1]))?;
+    let project=rynthvx::storage::load(&PathBuf::from(&args[1]))?;
     let mut planner=Planner::default();
     let plan=planner.update(&project,0,|_|Some(inventory.identity().to_owned()));
     if plan.requests.len()!=1 {return Err("Choose a project with exactly one sounding section".into());}

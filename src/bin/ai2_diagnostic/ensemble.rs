@@ -1,6 +1,6 @@
 use std::{ffi::OsString,fs,path::PathBuf,time::Instant};
 use serde_json::json;
-use rynthv::synthesis::{audio,engine,plan::Planner,score::{self,LyricFrontend},voice::{VoiceInventory,VoiceFamily}};
+use rynthvx::synthesis::{audio,engine,plan::Planner,score::{self,LyricFrontend},voice::{VoiceInventory,VoiceFamily}};
 
 pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     if args.len()!=5 {return Err("Usage: --ensemble VOICE PROJECT NEW_REPORT OBSERVED_IDENTITY_U64 PHONEME_DATA".into())}
@@ -11,7 +11,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     if !matches!(voice.family,VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) {return Err("Ensemble diagnostic requires an R3 voice".into())}
     let config=inventory.configuration.as_ref().ok_or("Voice metadata absent")?;
     let lexicon=LyricFrontend::for_voice(PathBuf::from(&args[4]),config)?;
-    let project=rynthv::storage::load(&PathBuf::from(&args[1]))?;
+    let project=rynthvx::storage::load(&PathBuf::from(&args[1]))?;
     let mut planner=Planner::default();let plan=planner.update(&project,0,|_|Some(inventory.identity().to_owned()));
     if plan.requests.len()!=1 {return Err("Choose exactly one sounding owner section".into())}
     let input=&plan.requests.values().next().unwrap().input;
@@ -20,7 +20,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     if phrase.unison.count>4 {return Err("Ensemble audio diagnostic is bounded to four members".into())}
     let seating=phrase.unison.seating(&voice.speakers)?;
     #[cfg(feature="acoustic-diagnostic")]
-    let prepared_members=rynthv::synthesis::unison::diagnostic_members(&voice,&phrase,&seating)?;
+    let prepared_members=rynthvx::synthesis::unison::diagnostic_members(&voice,&phrase,&seating)?;
     let conditions=(0..seating.count).map(|index| {
         let member=phrase.unison.member_phrase(&phrase,seating.first+index)?;
         let mut condition=json!({"local_index":index,"seat_index":seating.first+index,
@@ -29,9 +29,9 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
         {condition["prepared_records"]=json!(prepared_members[index].notes.iter().map(|note|
             json!({"duration_seconds":note.duration_seconds,"pitch":note.pitch})).collect::<Vec<_>>());}
         Ok(condition)
-    }).collect::<Result<Vec<_>,rynthv::synthesis::voice::VoiceError>>()?;
+    }).collect::<Result<Vec<_>,rynthvx::synthesis::voice::VoiceError>>()?;
     #[cfg(feature="acoustic-diagnostic")]
-    let trace=rynthv::synthesis::stages::duration::diagnostic::TraceGuard::begin_members(seating.count)?;
+    let trace=rynthvx::synthesis::stages::duration::diagnostic::TraceGuard::begin_members(seating.count)?;
     let started=Instant::now();
     let result=engine::synthesize_owner(&voice,Some(identity),input,&lexicon,None,|_|Ok(()))?;
     let runtime_ms=started.elapsed().as_secs_f64()*1000.0;

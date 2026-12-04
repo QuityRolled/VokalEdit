@@ -4,7 +4,7 @@ use blowfish::cipher::BlockCipherEncrypt;
 struct Fixture(std::path::PathBuf);
 impl Fixture {
     fn new(data: &[u8]) -> Self {
-        let path = std::env::temp_dir().join(format!("rynthv-session-fixture-{}.bin",uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("rynthvx-session-fixture-{}.bin",uuid::Uuid::new_v4()));
         std::fs::write(&path,data).unwrap(); Self(path)
     }
     fn read(&self,key:Option<u64>,generation:u8) -> Result<SessionCondition> {
@@ -54,7 +54,7 @@ fn automatic_plaintext_zero_precede_manual_and_preserve_generation_derivation() 
 
 #[test]
 fn io_length_schema_duplicate_absent_voice_never_request_a_key() {
-    let missing=std::env::temp_dir().join(format!("rynthv-absent-fixture-{}",uuid::Uuid::new_v4()));
+    let missing=std::env::temp_dir().join(format!("rynthvx-absent-fixture-{}",uuid::Uuid::new_v4()));
     assert!(!read_session_identity(&missing,"Fixture Voice",2,None).unwrap_err().is_session_decryption_exhausted());
     let original=String::from_utf8(payload()).unwrap();let record=original.lines().last().unwrap();
     let key=uuid::Uuid::new_v4().as_u128() as u64;

@@ -3,7 +3,7 @@
 #include "lua/lualib.h"
 #include <stdlib.h>
 #include <string.h>
-#define OBJECT "RynthV.ScriptObject"
+#define OBJECT "RynthVX.ScriptObject"
 typedef struct {ScriptHost *host;JSValue value;} Object;
 typedef struct {ScriptHost *host;int ref;} Callback;
 static char object_map,object_cache;

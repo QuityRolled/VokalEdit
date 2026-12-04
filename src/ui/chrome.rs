@@ -296,7 +296,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             super::scripts::menu(app,ui);
         });
         ui.menu_button(crate::i18n::t("Help"), |ui| {
-            if item(ui, crate::i18n::t("About RynthV"), "", true) {
+            if item(ui, crate::i18n::t("About RynthVX"), "", true) {
                 app.about = true;
             }
         });

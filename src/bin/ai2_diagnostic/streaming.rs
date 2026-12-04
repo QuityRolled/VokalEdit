@@ -1,6 +1,6 @@
 //! Headless measurement of the production progressive path, including PCM delivery.
 use std::{ffi::OsString,fs,path::PathBuf,time::Instant};
-use rynthv::synthesis::{audio,engine,plan::Planner,score::{self,LyricFrontend},
+use rynthvx::synthesis::{audio,engine,plan::Planner,score::{self,LyricFrontend},
     settings::SynthesisSettings,voice::VoiceInventory};
 use serde_json::json;
 
@@ -16,15 +16,15 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     let inventory=VoiceInventory::load(&PathBuf::from(&args[0]))?;let voice=inventory.prepare()?;
     let config=inventory.configuration.as_ref().ok_or("Missing voice metadata")?;
     let settings=SynthesisSettings::load().map_err(std::io::Error::other)?;
-    let version=rynthv::synthesis::settings::PhonemeVersion::configuration(config,inventory.database_id.starts_with("flat:"))?;
+    let version=rynthvx::synthesis::settings::PhonemeVersion::configuration(config,inventory.database_id.starts_with("flat:"))?;
     let lexicon=LyricFrontend::for_voice(settings.require_phoneme_directory(version)?,config)?;
-    let project=rynthv::storage::load(&PathBuf::from(&args[1])).map_err(std::io::Error::other)?;
+    let project=rynthvx::storage::load(&PathBuf::from(&args[1])).map_err(std::io::Error::other)?;
     let mut planner=Planner::default();let plan=planner.update(&project,0,|_|Some(inventory.identity().to_owned()));
     if plan.requests.len()!=1 {return Err("Choose exactly one sounding section for a bounded streaming measurement".into());}
     let mut input=(*plan.requests.values().next().unwrap().input).clone();
     input.experiments.settings=if features_off {Default::default()}else{settings.experiments};
     #[cfg(feature="synth-profile")]
-    rynthv::synthesis::profiling::start();
+    rynthvx::synthesis::profiling::start();
     let start=Instant::now();let mut chunks=0;let mut samples=0;let mut first_pcm_ms=None;
     let mut first_pcm_at=None;let mut last_pcm_end=None;
     let prepared_ms;
@@ -53,7 +53,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     };
     let elapsed=start.elapsed().as_secs_f64()*1000.;
     #[cfg(feature="synth-profile")]
-    let profile=rynthv::synthesis::profiling::finish();
+    let profile=rynthvx::synthesis::profiling::finish();
     audio::save_wav(&wav,&result.audio)?;
     let mut report=json!({"scope":"Actual original production engine, explicit invocation duration operand, no GUI/model/session writes",
         "complete":complete,"experimental_capabilities":input.experiments.settings,"prepare_ms":prepared_ms,

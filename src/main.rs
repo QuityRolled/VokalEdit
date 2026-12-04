@@ -4,10 +4,10 @@ mod app;
 mod agent_bridge;
 mod crash_log;
 mod editor;
-pub use rynthv::{i18n,lformat};
+pub use rynthvx::{i18n,lformat};
 mod ui;
 
-use rynthv::{midi, model, storage, synthesis};
+use rynthvx::{midi, model, storage, synthesis};
 
 fn main() -> eframe::Result {
     crash_log::install();
@@ -45,7 +45,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "RynthV",
+        "RynthVX",
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, path)))),
     )

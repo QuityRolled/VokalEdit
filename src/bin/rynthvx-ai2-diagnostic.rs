@@ -17,7 +17,7 @@ mod phonetic_context;
 mod streaming;
 #[path="ai2_diagnostic/routing.rs"]
 mod routing;
-use rynthv::synthesis::{engine, score::ExplicitScore, voice::{VoiceInventory,VoiceFamily}};
+use rynthvx::synthesis::{engine, score::ExplicitScore, voice::{VoiceInventory,VoiceFamily}};
 use serde_json::json;
 use std::{fs,path::PathBuf,process::ExitCode,time::Instant};
 fn main()->ExitCode { match run(){Ok(())=>ExitCode::SUCCESS,Err(e)=>{eprintln!("{e}");ExitCode::FAILURE}} }
@@ -28,10 +28,10 @@ fn run()->Result<(),Box<dyn std::error::Error>> {
  #[cfg(feature="acoustic-diagnostic")]
  if args.first().is_some_and(|arg|arg=="--schedule") {
   if args.len()!=3 && !(args.len()==4 && args[3]=="--muted"){return Err("Usage: --schedule PROJECT DEMAND_SECONDS [--muted]".into())}
-  let mut project=rynthv::storage::load(&PathBuf::from(&args[1]))?;
+  let mut project=rynthvx::storage::load(&PathBuf::from(&args[1]))?;
   if args.len()==4 {for track in &mut project.tracks {track.mixer.insert("mute".into(),true.into());}}
   let seconds=args[2].to_str().ok_or("Invalid demand")?.parse::<f64>()?;
-  println!("{}",rynthv::synthesis::runtime::scheduling_diagnostic(&project,seconds));return Ok(())
+  println!("{}",rynthvx::synthesis::runtime::scheduling_diagnostic(&project,seconds));return Ok(())
  }
  if args.first().is_some_and(|arg|arg=="--duration-project") {return frontend::duration(&args[1..]);}
  if args.first().is_some_and(|arg|arg=="--phonetic") {return phonetic::run(&args[1..]);}
@@ -48,7 +48,7 @@ fn run()->Result<(),Box<dyn std::error::Error>> {
   let index=args[8].to_str().ok_or("Section must be an integer")?.parse::<usize>()?;
   args.truncate(7);Some(index)
  }else{None};
- if !(3..=5).contains(&args.len()) && args.len()!=7 {return Err("Usage: rynthv-ai2-diagnostic VOICE SCORE NEW_REPORT [DURATION_IDENTITY_U64] [--trace16|--trace-duration] [--project CLF_DATA]; project mode also writes adjacent WAV".into());}
+ if !(3..=5).contains(&args.len()) && args.len()!=7 {return Err("Usage: rynthvx-ai2-diagnostic VOICE SCORE NEW_REPORT [DURATION_IDENTITY_U64] [--trace16|--trace-duration] [--project CLF_DATA]; project mode also writes adjacent WAV".into());}
  let project_mode=args.len()==7;
  if project_mode && args[5]!="--project" {return Err("Unknown project diagnostic option".into());}
  let trace16=args.get(4).is_some_and(|flag|flag=="--trace16");
@@ -72,7 +72,7 @@ fn run()->Result<(),Box<dyn std::error::Error>> {
  if trace16 && voice.family!=VoiceFamily::Sv2 {return Err("16-child trace requires an AI2 voice".into());}
  let identity=match requested_identity {
   Some(value)=>value,
-  None=>rynthv::synthesis::voice::session_identity::saved_identity(
+  None=>rynthvx::synthesis::voice::session_identity::saved_identity(
     &inventory.configuration.as_ref().ok_or("Voice metadata is unavailable")?.name,
     voice.family.model_version())?,
  };
@@ -94,27 +94,27 @@ fn run()->Result<(),Box<dyn std::error::Error>> {
  // Separately labelled single projection diagnostic; synthesize_acoustics owns its own preparation.
  let identity_projection=duration_tree.execute_node(identity_node,&identity_bits)?;
  #[cfg(feature = "acoustic-diagnostic")]
- let trace=if trace16 {Some(rynthv::synthesis::stages::timbre::diagnostic::TraceGuard::begin()?)}else{None};
+ let trace=if trace16 {Some(rynthvx::synthesis::stages::timbre::diagnostic::TraceGuard::begin()?)}else{None};
  #[cfg(feature = "acoustic-diagnostic")]
- let duration_trace=if trace_duration {Some(rynthv::synthesis::stages::duration::diagnostic::TraceGuard::begin()?)}else{None};
+ let duration_trace=if trace_duration {Some(rynthvx::synthesis::stages::duration::diagnostic::TraceGuard::begin()?)}else{None};
  #[cfg(feature = "acoustic-diagnostic")]
- let acoustic_trace=if trace_acoustic {Some(rynthv::synthesis::stages::timbre::probe::TraceGuard::begin()?)}else{None};
+ let acoustic_trace=if trace_acoustic {Some(rynthvx::synthesis::stages::timbre::probe::TraceGuard::begin()?)}else{None};
  #[cfg(feature="acoustic-diagnostic")]
- let feature_trace=if trace_acoustic {Some(rynthv::synthesis::stages::f0::features::diagnostic::TraceGuard::begin_with_frames(&path)?)}else{None};
+ let feature_trace=if trace_acoustic {Some(rynthvx::synthesis::stages::f0::features::diagnostic::TraceGuard::begin_with_frames(&path)?)}else{None};
  #[cfg(feature="acoustic-diagnostic")]
- let sampler_trace=if trace_acoustic {Some(rynthv::synthesis::stages::f0::diagnostic::TraceGuard::begin()?)}else{None};
+ let sampler_trace=if trace_acoustic {Some(rynthvx::synthesis::stages::f0::diagnostic::TraceGuard::begin()?)}else{None};
  let started=Instant::now(); let output=engine::synthesize_acoustics(&voice,Some(identity),&phrase,|_|Ok(()))?;
  #[cfg(feature="acoustic-diagnostic")]
- let vocoder_trace=if project_mode {Some(rynthv::synthesis::stages::vocoder::effects::diagnostic::TraceGuard::begin()?)}else{None};
+ let vocoder_trace=if project_mode {Some(rynthvx::synthesis::stages::vocoder::effects::diagnostic::TraceGuard::begin()?)}else{None};
  let wav_origin=if project_mode {Some(project::save_audio(&audio_path,&voice,&phrase,&output)?)}else{None};
  let source_noise_seeds=if trace_acoustic && voice.family==VoiceFamily::Sv2 {
-  Some(rynthv::synthesis::stages::vocoder::noise_seeds::for_phrase(&output.prepared.phrase,output.timbre.first_frame)?)
+  Some(rynthvx::synthesis::stages::vocoder::noise_seeds::for_phrase(&output.prepared.phrase,output.timbre.first_frame)?)
  }else{None};
  let phones:Vec<_>=output.prepared.phones.iter().map(|p|json!({"note":p.note_index,"language":p.language,"token":p.token,"frames":p.frames})).collect();
  let notes:Vec<_>=output.prepared.phrase.notes.iter().map(|n|json!({"kind":n.kind,"flag":n.flag,"pitch":n.pitch,"duration_seconds":n.duration_seconds,"phones":n.phones})).collect();
   let mut frontends=serde_json::Map::new();
  for role in ["f0","timbre"].into_iter().filter(|_|voice.family==VoiceFamily::Sv2) {
-  let tree=voice.model(role)?;let frontend=rynthv::synthesis::stages::f0::frontend::NoteFrontend::prepare(tree,tree.node(tree.root_index())?.children[0])?;
+  let tree=voice.model(role)?;let frontend=rynthvx::synthesis::stages::f0::frontend::NoteFrontend::prepare(tree,tree.node(tree.root_index())?.children[0])?;
   let mut frontend_notes=output.prepared.phrase.notes.clone();
   if role=="f0" {
    let (features,_)=output.prepared.sv2_features()?;

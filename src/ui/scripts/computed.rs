@@ -9,7 +9,7 @@ fn sample(track:&PitchTrack,seconds:f64)->Option<f64>{
 }
 pub(super) fn request(app:&App,args:&[Value])->Result<Value,String>{
     let kind=args.first().and_then(Value::as_str).ok_or("Missing computed attribute kind")?;
-    let id=|i:usize|args.get(i).and_then(rynthv::scripting::snapshot::read_id).ok_or("Invalid computed group identity");
+    let id=|i:usize|args.get(i).and_then(rynthvx::scripting::snapshot::read_id).ok_or("Invalid computed group identity");
     let track=app.editor.project.tracks.iter().find(|t|t.id==id(1).unwrap_or(0)).ok_or("Computed group is outside the project")?;
     let reference=track.references().find(|r|r.id==id(2).unwrap_or(0)).ok_or("Computed group is outside the track")?;
     let group=app.editor.project.group(&reference.group_id).ok_or("Missing note group")?;

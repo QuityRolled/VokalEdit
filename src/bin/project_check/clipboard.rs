@@ -1,6 +1,6 @@
 //! Actual editor transformations on explicit files; no system/shared clipboard IO.
 use crate::{editor::Editor, model, storage};
-use rynthv::clipboard::Content;
+use rynthvx::clipboard::Content;
 use serde_json::{Value, json};
 use std::{ffi::OsString, fs, io::Write, path::PathBuf};
 

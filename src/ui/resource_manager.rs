@@ -96,7 +96,7 @@ pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderActio
             let (logo, _) = ui.allocate_exact_size(Vec2::splat(27.), Sense::hover());
             Icon::Brand.paint(ui, logo, Color32::WHITE);
             ui.label(
-                RichText::new("RynthV")
+                RichText::new("RynthVX")
                     .font(section_title_font())
                     .size(18.)
                     .color(INK),

@@ -1,7 +1,7 @@
-# RynthV & RinstX
+# RynthVX & RinstX
 
 <p align="center">
-  <img src="assets/branding/app-icon.png" alt="RynthV icon" width="96" height="96">
+  <img src="assets/branding/app-icon.png" alt="RynthVX icon" width="96" height="96">
 </p>
 
 A singing voice and instrument synthesis engine built with Rust and egui.
@@ -26,7 +26,7 @@ Supports X11 and Wayland, using Vulkan or OpenGL. Example build commands for Ubu
 sudo apt install build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
   fontconfig fonts-noto-cjk libvulkan1 libegl1 libgl1 xdg-desktop-portal xdg-desktop-portal-gtk
 cargo build --release --locked --bins
-./target/release/rynthv
+./target/release/rynthvx
 ```
 
 Requires working graphics drivers, an ALSA audio device, and the XDG portal backend for your desktop environment. On KDE, use `xdg-desktop-portal-kde`.
@@ -43,7 +43,7 @@ Then build and run from the project directory:
 
 ```sh
 cargo build --release --locked --bins
-./target/release/rynthv
+./target/release/rynthvx
 ```
 
 ## Resources and configuration
@@ -69,5 +69,5 @@ Configuration directory:
 For command line synthesis and diagnostic tool usage, run:
 
 ```sh
-cargo run --release --locked --bin rynthv-synth -- --help
+cargo run --release --locked --bin rynthvx-synth -- --help
 ```

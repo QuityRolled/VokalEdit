@@ -11,7 +11,7 @@ const RENDERER_MAGIC:[u8;4]=*b"\x7fELF";
 const RENDERER_MAGIC:[u8;4]=[0xcf,0xfa,0xed,0xfe];
 
 fn file(path:&Path)->Result<PathBuf> {
-    if !path.is_file(){return Err(VoiceError::new(format!("STD resource missing: {}. Install the matching std-resources bundle beside the RynthV executable, then rescan voices.",path.display())));}
+    if !path.is_file(){return Err(VoiceError::new(format!("STD resource missing: {}. Install the matching std-resources bundle beside the RynthVX executable, then rescan voices.",path.display())));}
     Ok(path.canonicalize()?)
 }
 fn text(path:&Path)->Result<String> {
@@ -32,7 +32,7 @@ fn phones(path:&Path,expected:Option<&[&str]>)->Result<()> {
 }
 pub(super) fn resolve(bank:&Discovered)->Result<StdResources> {
     let exe=std::env::current_exe()?;
-    let root=exe.parent().ok_or_else(||VoiceError::new("RynthV executable has no resource directory"))?.join("std-resources");
+    let root=exe.parent().ok_or_else(||VoiceError::new("RynthVX executable has no resource directory"))?.join("std-resources");
     let settings=crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
     if bank.family==VoiceFamily::R1Std {
         let directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R1Std).map_err(VoiceError::new)?;

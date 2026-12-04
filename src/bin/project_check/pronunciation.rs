@@ -1,6 +1,6 @@
 //! Read-only pronunciation preparation/profiling on existing scores.
 use std::{ffi::OsString,path::PathBuf,time::Instant};
-use rynthv::synthesis::{plan::Planner,score::{ExplicitScore,LyricFrontend},voice::VoiceInventory};
+use rynthvx::synthesis::{plan::Planner,score::{ExplicitScore,LyricFrontend},voice::VoiceInventory};
 use serde_json::{Value,json};
 
 pub(super) fn run(args:&[OsString])->Result<Value,Box<dyn std::error::Error>> {
@@ -10,7 +10,7 @@ pub(super) fn run(args:&[OsString])->Result<Value,Box<dyn std::error::Error>> {
     let config=inventory.configuration.as_ref().ok_or("Missing voice configuration")?;
     let frontend=LyricFrontend::for_voice(PathBuf::from(&args[2]),config)?;
     let reference=frontend.without_incremental_cache()?;
-    let project=rynthv::storage::load(&PathBuf::from(&args[3]))?;
+    let project=rynthvx::storage::load(&PathBuf::from(&args[3]))?;
     let mut planner=Planner::default();let plan=planner.update(&project,0,|_|Some(inventory.identity().to_owned()));
     let original=plan.requests.values().map(|request|(*request.input).clone()).collect::<Vec<_>>();
     let note_id=args[4].to_string_lossy().parse::<u64>()?;

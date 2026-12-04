@@ -187,7 +187,7 @@ impl VoiceConfiguration {
         Self {family,model_version:family.model_version(),f0_enhancement:None,sv1_features:Sv1VoiceFeatures::default(),name,version,vendor,
             supported_languages:vec![language.clone()],default_language:language,
             styles:Vec::new(),hidden_styles:Vec::new(),available_styles:Vec::new(),styles_declared:false,
-            speakers:Vec::new(),additional_fields:0,parser_scope:"RynthV standard voice profile",
+            speakers:Vec::new(),additional_fields:0,parser_scope:"RynthVX standard voice profile",
             _uninterpreted:BTreeMap::new()}
     }
 

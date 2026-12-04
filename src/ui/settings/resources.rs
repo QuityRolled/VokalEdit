@@ -28,7 +28,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
 }
 
 fn reveal(app: &mut App, path: &Path) {
-    if let Err(error) = rynthv::platform::open_in_file_manager(path) {
+    if let Err(error) = rynthvx::platform::open_in_file_manager(path) {
         app.error = Some(error);
     }
 }

@@ -1,6 +1,6 @@
 use super::Editor;
 use crate::model::EntityId;
-use rynthv::audio_analysis::TempoAnalysis;
+use rynthvx::audio_analysis::TempoAnalysis;
 
 impl Editor {
     pub fn apply_audio_tempo(

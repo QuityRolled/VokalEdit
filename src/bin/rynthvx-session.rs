@@ -1,5 +1,5 @@
-use rynthv::synthesis::voice::session_identity;
-use rynthv::synthesis::settings::{SynthesisSettings, VoiceSelection};
+use rynthvx::synthesis::voice::session_identity;
+use rynthvx::synthesis::settings::{SynthesisSettings, VoiceSelection};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, process::ExitCode};
 use zeroize::Zeroizing;
@@ -22,7 +22,7 @@ fn run() -> Result<Value, Box<dyn std::error::Error>> {
         if key == "--saved" { saved = true; continue; }
         let key = key.to_str().ok_or("Invalid option")?.to_owned();
         if !matches!(key.as_str(), "--session" | "--session-key" | "--voice" | "--model-version" | "--context-list" | "--settings" | "--database-id" | "--revision") {
-            return Err("Usage: rynthv-session (--session PATH | --saved) (--voice NAME --model-version 1|2 | --context-list CONTEXT.json) [--settings PATH --database-id UUID --revision VERSION]".into());
+            return Err("Usage: rynthvx-session (--session PATH | --saved) (--voice NAME --model-version 1|2 | --context-list CONTEXT.json) [--settings PATH --database-id UUID --revision VERSION]".into());
         }
         let value = args.next().ok_or("Option requires a value")?;
         if options.insert(key, value).is_some() {return Err("Duplicate option".into());}

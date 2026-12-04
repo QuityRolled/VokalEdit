@@ -1,6 +1,6 @@
 use super::Editor;
 use crate::model::{EntityId, PublicModeMap};
-use rynthv::style_presets::StylePreset;
+use rynthvx::style_presets::StylePreset;
 
 impl Editor {
     pub fn voice_preset(&self, revision: &str) -> Result<(EntityId, String, StylePreset), String> {

@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn mandarin_polyphonic_hanzi_uses_first_cedict_reading() {
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("rynthv-mandarin-{}-{unique}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rynthvx-mandarin-{}-{unique}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("mandarin-dict.txt"), "he x 7\nzhong ts\\` u N\n").unwrap();
         fs::write(dir.join("cedict.txt"), "和 和 [he2]\n和 和 [he4]\n重 重 [zhong4]\n重 重 [chong2]\n").unwrap();

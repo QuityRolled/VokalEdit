@@ -1,5 +1,5 @@
 //! Bounded original-weight checkpoint of the named-descriptor phone encoder.
-use rynthv::synthesis::{
+use rynthvx::synthesis::{
     stages::timbre::TimbreLayout,
     voice::{PHONETIC_MAP_TYPE_ID, PhoneticMap, PreparedModule, VoiceInventory},
 };

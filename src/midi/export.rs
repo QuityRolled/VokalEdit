@@ -204,7 +204,7 @@ mod tests {
         track.main_group.notes.push(note);
 
         let bytes = encode_project(&project).expect("midi export succeeds");
-        let dir = std::env::temp_dir().join(format!("rynthv-midi-exp-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("rynthvx-midi-exp-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("out.mid");
         std::fs::write(&path, &bytes).unwrap();

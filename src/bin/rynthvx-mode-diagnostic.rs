@@ -1,5 +1,5 @@
 //! Bounded original-model F0 mode operand comparison, without rendering or fitting.
-use rynthv::synthesis::{
+use rynthvx::synthesis::{
     stages::f0::style::StyleBasis,
     voice::{VoiceFamily, VoiceInventory},
 };
@@ -9,7 +9,7 @@ use std::{fs, io::Write, path::PathBuf};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.len() != 4 {
-        return Err("Usage: rynthv-mode-diagnostic VOICE MODE PERCENT NEW_REPORT".into());
+        return Err("Usage: rynthvx-mode-diagnostic VOICE MODE PERCENT NEW_REPORT".into());
     }
     let output = PathBuf::from(&args[3]);
     if output.exists() { return Err("Report already exists".into()); }

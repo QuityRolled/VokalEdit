@@ -1,7 +1,10 @@
 use std::path::{Path, PathBuf};
 
+mod system;
 #[cfg(windows)]
 mod windows;
+
+pub use system::{cpu_name, os_name};
 
 pub fn context_directory() -> Result<PathBuf, String> {
     #[cfg(windows)]

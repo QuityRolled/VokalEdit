@@ -1,6 +1,6 @@
 use std::{path::PathBuf,process::ExitCode};
 use serde_json::{Value,json};
-use rynthv::{model,midi,storage,synthesis};
+use rynthvx::{model,midi,storage,synthesis};
 #[allow(dead_code,unused_imports)]
 #[path="../editor/mod.rs"]
 mod editor;
@@ -9,7 +9,7 @@ mod editor;
 mod i18n;
 #[path="project_check/clipboard.rs"]
 mod project_clipboard;
-use rynthv::{model::Automation,synthesis::{plan::Planner,score::{self,LyricFrontend},voice::VoiceInventory}};
+use rynthvx::{model::Automation,synthesis::{plan::Planner,score::{self,LyricFrontend},voice::VoiceInventory}};
 #[path="project_check/storage.rs"]
 mod project_storage;
 #[path="project_check/pronunciation.rs"]
@@ -29,10 +29,10 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     let args:Vec<_>=std::env::args_os().skip(1).collect();
     if (2..=3).contains(&args.len()) && args[0]=="--script-info" {
         let language = args.get(2).and_then(|s| s.to_str()).unwrap_or("en-us");
-        return rynthv::scripting::worker::inspect(&PathBuf::from(&args[1]),language).map_err(Into::into);
+        return rynthvx::scripting::worker::inspect(&PathBuf::from(&args[1]),language).map_err(Into::into);
     }
     if args.len()==2&&args[0]=="--detect-tempo" {
-        return serde_json::to_value(rynthv::audio_analysis::tempo_file::analyze(&PathBuf::from(&args[1]), None)?).map_err(Into::into);
+        return serde_json::to_value(rynthvx::audio_analysis::tempo_file::analyze(&PathBuf::from(&args[1]), None)?).map_err(Into::into);
     }
     if args.len()==3&&args[0]=="--detect-tempo" {
         return project_tempo::run(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]));
@@ -62,9 +62,9 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     }
     if args.len()>=4 && args[0]=="--frontend" {
         let directory=PathBuf::from(&args[1]);
-        let language=rynthv::model::Language::parse(&args[2].to_string_lossy()).ok_or("Unsupported language")?;
+        let language=rynthvx::model::Language::parse(&args[2].to_string_lossy()).ok_or("Unsupported language")?;
         let frontend=LyricFrontend::new(&directory,language.id(),&[language.id().to_owned()])?;
-        let catalog=rynthv::model::PhonemeCatalog::load(&directory)?;
+        let catalog=rynthvx::model::PhonemeCatalog::load(&directory)?;
         let lyrics:Vec<_>=args[3..].iter().map(|s|s.to_string_lossy()).collect();
         let words:Vec<_>=lyrics.iter().map(|s|s.as_ref()).collect();
         let phones=frontend.lexical_group(language,&words,false)?;
@@ -78,12 +78,12 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     }
     if (3..=4).contains(&args.len()) && args[0]=="--import" {
         let target=PathBuf::from(&args[2]);if target.exists(){return Err("Import output already exists".into())}
-        let mut imported=rynthv::project_import::convert(&PathBuf::from(&args[1]))?;
+        let mut imported=rynthvx::project_import::convert(&PathBuf::from(&args[1]))?;
         if !imported.assets.is_empty(){
             let directory=args.get(3).ok_or("Embedded audio requires an explicit extraction directory")?;
             imported.extract(&PathBuf::from(directory))?;
         }
-        rynthv::storage::save(&target,&imported.project)?;
+        rynthvx::storage::save(&target,&imported.project)?;
         return Ok(json!({"imported":args[1].to_string_lossy(),"output":target,"tracks":project_storage::tracks(&imported.project),
             "notes":imported.project.tracks.iter().map(|t|t.main_group.notes.len()).sum::<usize>()+imported.project.library.iter().map(|g|g.notes.len()).sum::<usize>()}));
     }
@@ -100,7 +100,7 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
                 let primary=row["function"]=="2b9e50";
                 let mut actual=row["input"].as_array().ok_or("Missing spectral input")?.iter()
                     .map(|v|v.as_f64().map(|v|v as f32).ok_or("Invalid spectrum")).collect::<Result<Vec<_>,_>>()?;
-                rynthv::synthesis::stages::vocoder::effects::response(&mut actual,
+                rynthvx::synthesis::stages::vocoder::effects::response(&mut actual,
                     row["f0"].as_f64().ok_or("Missing f0")? as f32,
                     if primary {row["gender"].as_f64()}else{row["cached"][3].as_f64()}.ok_or("Missing gender")? as f32,
                     if primary {Some([row["shape"].as_f64().ok_or("shape")? as f32,row["changed_shape"].as_f64().ok_or("changed shape")? as f32])}else{None},
@@ -140,7 +140,7 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
         return Ok(json!({"native_curve_comparison":results}));
     }
     if args.len()<4 || args[0]!="--project" {
-        return Err("Usage: rynthv-project-check --project VOICE CLF_DATA PROJECT... | --curves NATIVE_API.json".into());
+        return Err("Usage: rynthvx-project-check --project VOICE CLF_DATA PROJECT... | --curves NATIVE_API.json".into());
     }
     let inventory=VoiceInventory::load(&PathBuf::from(&args[1]))?;
     let voice=inventory.prepare()?;
@@ -148,14 +148,14 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     let lexicon=LyricFrontend::for_voice(&PathBuf::from(&args[2]),config)?;
     let mut results=Vec::new();
     for path in &args[3..] {
-        let project=rynthv::storage::load(&PathBuf::from(path))?;
+        let project=rynthvx::storage::load(&PathBuf::from(path))?;
         let mut planner=Planner::default();
         let plan=planner.update(&project,0,|_|Some(inventory.identity().to_owned()));
         let mut owners=Vec::new();
         for request in plan.requests.values() {
             let phrase=score::prepare_owner(&request.input,&lexicon,voice.model("duration")?,voice.family)?;
 
-            rynthv::synthesis::vocal_modes::validate_for_voice(&voice,phrase.vocal_modes.as_ref())?;
+            rynthvx::synthesis::vocal_modes::validate_for_voice(&voice,phrase.vocal_modes.as_ref())?;
             owners.push(json!({"notes":request.input.notes.len(),"records":phrase.records.len(),
                 "owner":request.owner,"note_errors":phrase.note_errors,
                 "phones":phrase.records.iter().map(|r|r.phones.len()).sum::<usize>(),

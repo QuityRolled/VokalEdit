@@ -1,13 +1,13 @@
 //! Original seating metadata through the production parser and planner.
 use std::{ffi::OsString,fs,path::Path};
-use rynthv::synthesis::{unison::UnisonSettings,voice::VoiceInventory};
+use rynthvx::synthesis::{unison::UnisonSettings,voice::VoiceInventory};
 use serde_json::json;
 
 pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     if args.len()!=3 {return Err("Usage: --seating VOICE PROJECT NEW_REPORT".into())}
     let inventory=VoiceInventory::load(Path::new(&args[0]))?;
     let config=inventory.configuration.as_ref().ok_or("Voice metadata absent")?;
-    let project=rynthv::storage::load(Path::new(&args[1]))?;
+    let project=rynthvx::storage::load(Path::new(&args[1]))?;
     if project.tracks.len()!=1 {return Err("Seating diagnostic requires one explicit track".into())}
     let track=&project.tracks[0];
     if track.is_instrumental()||track.groups.len()>1 {return Err("Seating diagnostic requires one explicit voice reference".into())}

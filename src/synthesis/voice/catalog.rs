@@ -281,7 +281,7 @@ mod tests {
     #[test]
     fn scans_nested_flat_banks_inside_single_parent_folder_and_skips_models() {
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("rynthv-nested-scan-{unique}"));
+        let root = std::env::temp_dir().join(format!("rynthvx-nested-scan-{unique}"));
         let flat_bank = root.join("R2 AI Flat").join("Test Singer");
         let models = root.join("models");
         fs::create_dir_all(&flat_bank).unwrap();

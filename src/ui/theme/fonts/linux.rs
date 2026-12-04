@@ -1,7 +1,7 @@
 use eframe::egui::FontData;
 use std::{path::Path, process::Command};
 
-const INSTALL_HINT: &str = "Install fontconfig and a Chinese sans-serif font (for example fonts-noto-cjk), then restart RynthV.";
+const INSTALL_HINT: &str = "Install fontconfig and a Chinese sans-serif font (for example fonts-noto-cjk), then restart RynthVX.";
 
 pub(super) fn load(bold: bool) -> Result<FontData, String> {
     let weight = if bold { "bold" } else { "regular" };

@@ -1,10 +1,10 @@
 [package]
-name = "rynthv"
-version = "0.1.0"
+name = "rynthvx"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
-default-run = "rynthv"
+default-run = "rynthvx"
 
 [features]
 # Opt-in CPU timing spans; absent from normal editor builds.
@@ -12,7 +12,7 @@ synth-profile = []
 acoustic-diagnostic = []
 
 [[bin]]
-name = "rynthv-synth"
+name = "rynthvx-synth"
 path = "src/synthesis_cli.rs"
 
 [dependencies]

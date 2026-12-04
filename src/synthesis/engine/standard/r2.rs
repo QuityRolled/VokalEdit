@@ -1,4 +1,4 @@
-//! Frozen RynthV score/control adapter. Musical ticks and project time origin
+//! Frozen RynthVX score/control adapter. Musical ticks and project time origin
 //! stay separate; the native bank pipeline owns phonetics, selection and F0.
 use std::{path::PathBuf,sync::atomic::AtomicBool};
 use crate::synthesis::{

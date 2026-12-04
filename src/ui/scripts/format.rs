@@ -1,5 +1,5 @@
 use std::ffi::{CString,c_char,c_int};
-unsafe extern "C"{fn rynthv_script_format_number(format:*const c_char,value:f64,integer:c_int,output:*mut c_char,size:usize)->c_int;}
+unsafe extern "C"{fn rynthvx_script_format_number(format:*const c_char,value:f64,integer:c_int,output:*mut c_char,size:usize)->c_int;}
 fn conversion(format:&str)->Option<Option<bool>>{
     let bytes=format.as_bytes();let mut i=0;let mut result=None;
     while i<bytes.len(){
@@ -24,11 +24,11 @@ pub(super) fn number(format:&str,value:f64)->String{
     let integer=match conversion(format){Some(Some(v))=>v,Some(None)=>return format.replace("%%","%"),None=>return value.to_string()};
     let Ok(format)=CString::new(format)else{return value.to_string()};
     let mut output=vec![0u8;512];
-    let size=unsafe{rynthv_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len())};
+    let size=unsafe{rynthvx_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len())};
     if size<0||size>65535{return value.to_string();}
     if size as usize>=output.len(){
         output.resize(size as usize+1,0);
-        unsafe{rynthv_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len());}
+        unsafe{rynthvx_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len());}
     }
     String::from_utf8_lossy(&output[..size as usize]).into_owned()
 }

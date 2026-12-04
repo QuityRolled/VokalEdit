@@ -452,7 +452,7 @@ mod tests {
                 .unwrap()
                 .as_nanos();
             let path = std::env::temp_dir().join(format!(
-                "rynthv-dict-{tag}-{}-{unique}",
+                "rynthvx-dict-{tag}-{}-{unique}",
                 std::process::id()
             ));
             fs::create_dir_all(&path).unwrap();

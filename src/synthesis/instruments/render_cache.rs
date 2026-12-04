@@ -3,7 +3,7 @@
 //!
 //! Keys cover every render input except per-session note ids, plus [`RENDER_VERSION`] and the
 //! identity of the performance controller module, so a hit is always exactly the audio this
-//! build would render again. Rebuilding RynthV keeps the cache; changing what a render sounds
+//! build would render again. Rebuilding RynthVX keeps the cache; changing what a render sounds
 //! like must bump [`RENDER_VERSION`].
 
 use super::{EffectiveNote, mixing::Source};
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn write_and_load_respects_pitch_only_header() {
-        let dir = std::env::temp_dir().join(format!("rynthv-inst-cache-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("rynthvx-inst-cache-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("entry.bin");
         let rendered = Rendered {

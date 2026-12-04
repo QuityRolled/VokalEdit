@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn resolve_steps_into_clf_data_when_pointed_at_install_root() {
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let root = std::env::temp_dir().join(format!("rynthv-phoneme-resolve-{unique}"));
+        let root = std::env::temp_dir().join(format!("rynthvx-phoneme-resolve-{unique}"));
         let clf = root.join("clf-data");
         let clf2 = root.join("clf-data2");
         fs::create_dir_all(&clf).unwrap();

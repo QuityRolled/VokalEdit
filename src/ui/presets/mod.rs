@@ -14,7 +14,7 @@ pub struct State { library:Option<Result<(PathBuf,Store),String>>, naming:Option
 impl State {pub fn is_naming(&self)->bool{self.naming.is_some()}}
 struct Naming {target:Target,name:String,focus:bool}
 fn library(state:&mut State)->Result<&mut (PathBuf,Store),String> {
-    if state.library.is_none(){state.library=Some(rynthv::platform::config_directory().and_then(|dir|{
+    if state.library.is_none(){state.library=Some(rynthvx::platform::config_directory().and_then(|dir|{
         let path=dir.join("instrument-effects-presets.json");Store::load(&path).map(|s|(path,s))
     }));}
     state.library.as_mut().unwrap().as_mut().map_err(|e|e.clone())

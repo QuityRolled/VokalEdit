@@ -7,7 +7,7 @@ pub(in crate::editor) mod regions;
 use super::Editor;
 use crate::model::*;
 use plan::PastePlan;
-use rynthv::clipboard::{self, Content};
+use rynthvx::clipboard::{self, Content};
 type NoteClipboard = Content;
 
 impl Editor {

@@ -11,7 +11,7 @@ pub struct PhoneSource {
 
 #[derive(Clone, Copy, Debug)]
 pub struct VietnamesePhoneme {
-    /// RynthV system symbol, written in the phoneme field.
+    /// RynthVX system symbol, written in the phoneme field.
     pub symbol: &'static str,
     /// X-SAMPA spelling, written when the note uses X-SAMPA.
     pub xsampa: &'static str,

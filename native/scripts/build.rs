@@ -28,11 +28,11 @@ pub fn build() {
     }
     if windows {
         let mut archive=find_msvc_tools::find(&target,"lib.exe").expect("Script engine requires MSVC librarian");
-        assert!(archive.arg("/nologo").arg(format!("/OUT:{}",output.join("rynthv_scripts.lib").display())).args(&objects).status().unwrap().success());
+        assert!(archive.arg("/nologo").arg(format!("/OUT:{}",output.join("rynthvx_scripts.lib").display())).args(&objects).status().unwrap().success());
     }else{
-        assert!(Command::new(env::var_os("AR").unwrap_or_else(||"ar".into())).arg("crs").arg(output.join("librynthv_scripts.a")).args(&objects).status().unwrap().success());
+        assert!(Command::new(env::var_os("AR").unwrap_or_else(||"ar".into())).arg("crs").arg(output.join("librynthvx_scripts.a")).args(&objects).status().unwrap().success());
         println!("cargo::rustc-link-lib=m");
         if target.contains("linux"){println!("cargo::rustc-link-lib=dl");}
     }
-    println!("cargo::rustc-link-search=native={}",output.display());println!("cargo::rustc-link-lib=static=rynthv_scripts");
+    println!("cargo::rustc-link-search=native={}",output.display());println!("cargo::rustc-link-lib=static=rynthvx_scripts");
 }

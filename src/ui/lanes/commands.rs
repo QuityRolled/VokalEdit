@@ -1,4 +1,4 @@
-use rynthv::clipboard::{self,Content};
+use rynthvx::clipboard::{self,Content};
 use super::{active_lane, editable_bounds, reconcile};
 use crate::{app::App, model::QUARTER};
 use eframe::egui::{Context, ViewportCommand};

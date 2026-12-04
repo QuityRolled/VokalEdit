@@ -11,13 +11,13 @@ pub(super) fn selection(app:&App)->Value{
 }
 pub(super) fn snapshot(app:&App)->Result<Value,String>{
     let mut value=selection(app);
-    value["project"]=rynthv::scripting::snapshot::encode(&app.editor.project)?;
+    value["project"]=rynthvx::scripting::snapshot::encode(&app.editor.project)?;
     value["language"]=json!(crate::i18n::language().key());
     value["os"]=json!(if cfg!(windows){"Windows"}else if cfg!(target_os="macos"){"macOS"}else{"Linux"});
     Ok(value)
 }
 pub(super) fn apply_selection(app:&mut App,value:&Value)->Result<(),String>{
-    use rynthv::scripting::snapshot::read_id;
+    use rynthvx::scripting::snapshot::read_id;
     if let Some(a)=value["notes"].as_array(){
         let ids=app.editor.notes().iter().map(|n|n.id).collect::<std::collections::BTreeSet<_>>();
         app.editor.selected=a.iter().filter_map(read_id).filter(|id|ids.contains(id)).collect();

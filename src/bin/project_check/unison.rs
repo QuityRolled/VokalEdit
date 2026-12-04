@@ -10,10 +10,10 @@ pub(super) fn run(
     if output.exists() {
         return Err("Output already exists".into());
     }
-    let project = rynthv::storage::load(input)?;
+    let project = rynthvx::storage::load(input)?;
     let mut editor = crate::editor::Editor::new(project);
     editor.track_focus = true;
     let created = editor.split_unison_tracks(members, unload)?;
-    rynthv::storage::save(output, &editor.project)?;
+    rynthvx::storage::save(output, &editor.project)?;
     Ok(json!({"created":created,"output":output}))
 }

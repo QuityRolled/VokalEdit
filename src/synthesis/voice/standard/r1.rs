@@ -141,7 +141,7 @@ mod tests {
             ("english", "arpabet"),
             ("spanish", "xsampa"),
         ] {
-            let dir = std::env::temp_dir().join(format!("rynthv_r1_inspect_{lang}_{nanos}"));
+            let dir = std::env::temp_dir().join(format!("rynthvx_r1_inspect_{lang}_{nanos}"));
             fs::create_dir_all(&dir).unwrap();
             write_r1_pair(&dir, lang, phoneset, 0);
             let info = inspect(&dir).unwrap().unwrap();
@@ -149,7 +149,7 @@ mod tests {
             assert_eq!(info.unsupported, None);
             fs::remove_dir_all(&dir).unwrap();
         }
-        let dir = std::env::temp_dir().join(format!("rynthv_r1_ctx_{nanos}"));
+        let dir = std::env::temp_dir().join(format!("rynthvx_r1_ctx_{nanos}"));
         fs::create_dir_all(&dir).unwrap();
         write_r1_pair(&dir, "english", "arpabet", 1);
         let info = inspect(&dir).unwrap().unwrap();

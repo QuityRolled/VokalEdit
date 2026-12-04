@@ -9,7 +9,7 @@ use crate::{
 };
 pub(super) use dialog::show as dialog;
 use eframe::egui::*;
-use rynthv::style_presets::{StylePreset, StylePresets};
+use rynthvx::style_presets::{StylePreset, StylePresets};
 use std::path::PathBuf;
 
 #[derive(Default)]
@@ -32,7 +32,7 @@ struct Naming {
 }
 fn library(state: &mut PresetLibrary) -> Result<&mut (PathBuf, StylePresets), String> {
     if state.library.is_none() {
-        state.library = Some(rynthv::platform::config_directory().and_then(|dir| {
+        state.library = Some(rynthvx::platform::config_directory().and_then(|dir| {
             let path = dir.join("singing-style-presets.json");
             StylePresets::load(&path).map(|store| (path, store))
         }));

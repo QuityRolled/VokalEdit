@@ -43,7 +43,7 @@ impl ProjectFormat {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Rvp => "RynthV (*.rvp)",
+            Self::Rvp => "RynthVX (*.rvp)",
             Self::Svp => "Synthesizer V (*.svp)",
             Self::Ixp => "Instrument X (*.ixp)",
             Self::Tlp => "TuneLab JSON (*.tlp)",

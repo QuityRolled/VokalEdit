@@ -13,7 +13,7 @@ pub(super) fn install_archive(path: &Path) -> Result<Installed, String> {
     let config = archive.read(config_name)?;
     let name = voice_name(&config, path)?;
     if !archive.entries.iter().any(|entry| matches!(entry.name.as_str(), "info.nofs" | "voice.nofs")) {
-        return Err(crate::lformat!("{} is not a voice package RynthV can install.", super::file_name(path)));
+        return Err(crate::lformat!("{} is not a voice package RynthVX can install.", super::file_name(path)));
     }
     staged(|staging| {
         let voice = staging.join(&name);
@@ -42,7 +42,7 @@ fn settle(voice: &Path, name: &str) -> Result<Installed, String> {
     let entry = catalog
         .entries
         .first()
-        .ok_or_else(|| crate::lformat!("{} is not a voice package RynthV can install.", name))?;
+        .ok_or_else(|| crate::lformat!("{} is not a voice package RynthVX can install.", name))?;
     let kind = if entry.database_id.starts_with("flat:") { Kind::R2FlatVoice } else { Kind::R2Voice };
     place(voice, &folders::folder(kind)?.join(name), name)?;
     Ok(Installed { name: name.to_owned(), kind })
@@ -50,7 +50,7 @@ fn settle(voice: &Path, name: &str) -> Result<Installed, String> {
 
 fn voice_name(config: &[u8], path: &Path) -> Result<String, String> {
     let config: serde_json::Value = serde_json::from_slice(config)
-        .map_err(|_| crate::lformat!("{} is not a voice package RynthV can install.", super::file_name(path)))?;
+        .map_err(|_| crate::lformat!("{} is not a voice package RynthVX can install.", super::file_name(path)))?;
     folder_name(config.get("name").or_else(|| config.get("productName")).and_then(serde_json::Value::as_str).unwrap_or_default())
 }
 

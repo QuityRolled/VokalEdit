@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 /* The UI validates a single conversion before calling this formatter. */
-int rynthv_script_format_number(const char *format,double value,int integer,char *output,size_t size) {
+int rynthvx_script_format_number(const char *format,double value,int integer,char *output,size_t size) {
     return integer?snprintf(output,size,format,(int)value):snprintf(output,size,format,value);
 }
 
@@ -24,7 +24,7 @@ static JSValue request(JSContext *context, JSValueConst self, int argc, JSValueC
     if(!output) return JS_ThrowInternalError(context,"Script cancelled");
     return JS_NewString(context,output);
 }
-ScriptHost *rynthv_script_create(request_fn request_callback,cancel_fn cancel_callback,void *opaque) {
+ScriptHost *rynthvx_script_create(request_fn request_callback,cancel_fn cancel_callback,void *opaque) {
     ScriptHost *host=calloc(1,sizeof(*host));
     if(!host)return NULL;
     host->request=request_callback;host->cancel=cancel_callback;host->opaque=opaque;
@@ -60,7 +60,7 @@ int script_result(ScriptHost *host,JSValue value) {
     JS_FreeValue(host->context,value);
     return failed;
 }
-int rynthv_script_eval(ScriptHost *host,const char *source,size_t length,const char *name) {
+int rynthvx_script_eval(ScriptHost *host,const char *source,size_t length,const char *name) {
     int failed=script_result(host,JS_Eval(host->context,source,length,name,JS_EVAL_TYPE_GLOBAL));
     if(failed)return failed;
     JSContext *job=NULL;int status;
@@ -68,11 +68,11 @@ int rynthv_script_eval(ScriptHost *host,const char *source,size_t length,const c
     if(status<0){JSValue error=JS_GetException(job?job:host->context);JS_Throw(host->context,error);return script_result(host,JS_EXCEPTION);}
     return 0;
 }
-int rynthv_script_load_lua(ScriptHost *host,const char *source,size_t length,const char *name) {
+int rynthvx_script_load_lua(ScriptHost *host,const char *source,size_t length,const char *name) {
     return script_lua_load(host,source,length,name);
 }
-const char *rynthv_script_result(ScriptHost *host){return host->result?host->result:"Script allocation failed";}
-void rynthv_script_destroy(ScriptHost *host) {
+const char *rynthvx_script_result(ScriptHost *host){return host->result?host->result:"Script allocation failed";}
+void rynthvx_script_destroy(ScriptHost *host) {
     if(!host)return;
     script_lua_destroy(host);
     JS_FreeContext(host->context);JS_FreeRuntime(host->runtime);free(host->result);free(host);

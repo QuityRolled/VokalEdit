@@ -1,6 +1,6 @@
 use super::App;
 use eframe::egui::Context;
-use rynthv::synthesis::install::{self, Installed};
+use rynthvx::synthesis::install::{self, Installed};
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, TryRecvError},

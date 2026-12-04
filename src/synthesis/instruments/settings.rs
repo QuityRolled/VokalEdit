@@ -48,7 +48,7 @@ impl InstrumentSettings {
             .or_else(|| self.key_override_enabled.then_some(self.key_override_value))
             .unwrap_or(0)
     }
-    /// Every instrument root to scan: RynthV's default install folder plus any extra configured folders.
+    /// Every instrument root to scan: RynthVX's default install folder plus any extra configured folders.
     pub fn scan_roots(&self) -> Vec<PathBuf> {
         let mut roots = Vec::new();
         if let Ok(default_root) = crate::synthesis::install::folder(crate::synthesis::install::Kind::Instrument) {

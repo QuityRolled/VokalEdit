@@ -1,4 +1,4 @@
-//! Installs dropped voice and instrument banks into RynthV's library folders.
+//! Installs dropped voice and instrument banks into RynthVX's library folders.
 //!
 //! Only the bank itself is installed; auxiliary data (shared models, dictionaries, ...) still
 //! comes from the folders the user configures.
@@ -24,7 +24,7 @@ pub fn install(path: &Path) -> Result<Installed, String> {
         _ if path.is_dir() => install_folder(path),
         Some("sfpk" | "svpk") => package::install_archive(path),
         Some("dnni") => models::install_file(path),
-        _ => Err(crate::lformat!("{} is not a voice package or model RynthV can install.", file_name(path))),
+        _ => Err(crate::lformat!("{} is not a voice package or model RynthVX can install.", file_name(path))),
     }
 }
 

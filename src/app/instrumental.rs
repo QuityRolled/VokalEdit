@@ -23,7 +23,7 @@ pub struct TempoDetection {
     track: EntityId,
     path: PathBuf,
     source_range: (f64, f64),
-    rx: mpsc::Receiver<Result<rynthv::audio_analysis::TempoAnalysis, String>>,
+    rx: mpsc::Receiver<Result<rynthvx::audio_analysis::TempoAnalysis, String>>,
 }
 
 impl App {
@@ -179,7 +179,7 @@ impl App {
         let wake = ctx.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let analysis = rynthv::audio_analysis::tempo_file::analyze_audio(&audio, Some(source_range));
+            let analysis = rynthvx::audio_analysis::tempo_file::analyze_audio(&audio, Some(source_range));
             let _ = tx.send(analysis);
             wake.request_repaint();
         });
@@ -241,7 +241,7 @@ impl App {
         };
         let (refined_bpm, beat_locations) =
             if let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) {
-                rynthv::audio_analysis::track_beats_for_bpm(
+                rynthvx::audio_analysis::track_beats_for_bpm(
                     &asset.audio,
                     bpm_hint,
                     0.0,
@@ -294,7 +294,7 @@ impl App {
         self.extract_notes = Some(ExtractNotesState {
             track_id,
             track_name: track.name.clone(),
-            options: rynthv::audio_analysis::ExtractNotesOptions::default(),
+            options: rynthvx::audio_analysis::ExtractNotesOptions::default(),
             phase: ExtractNotesPhase::Ready,
             error: None,
         });
@@ -336,7 +336,7 @@ impl App {
         let wake = ctx.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = rynthv::audio_analysis::extract_notes_from_audio(&audio, &options);
+            let result = rynthvx::audio_analysis::extract_notes_from_audio(&audio, &options);
             let _ = tx.send(result);
             wake.request_repaint();
         });
@@ -438,12 +438,12 @@ impl App {
 pub struct ExtractNotesState {
     pub track_id: EntityId,
     pub track_name: String,
-    pub options: rynthv::audio_analysis::ExtractNotesOptions,
+    pub options: rynthvx::audio_analysis::ExtractNotesOptions,
     pub phase: ExtractNotesPhase,
     pub error: Option<String>,
 }
 
 pub enum ExtractNotesPhase {
     Ready,
-    Running(mpsc::Receiver<Result<rynthv::audio_analysis::ExtractedScore, String>>),
+    Running(mpsc::Receiver<Result<rynthvx::audio_analysis::ExtractedScore, String>>),
 }

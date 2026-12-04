@@ -1,5 +1,5 @@
 use std::{path::PathBuf,sync::atomic::AtomicBool};
-use rynthv::{model::{Project,Note,QUARTER},storage,synthesis::{voice::{VoiceInventory,VoiceCatalog},plan::Planner,engine::standard::StandardRenderer,audio::save_wav}};
+use rynthvx::{model::{Project,Note,QUARTER},storage,synthesis::{voice::{VoiceInventory,VoiceCatalog},plan::Planner,engine::standard::StandardRenderer,audio::save_wav}};
 #[path = "standard_output/mod.rs"]
 mod output;
 
@@ -15,7 +15,7 @@ fn run()->Result<(),String> {
         return Ok(());
     }
     if args.len()<4 {
-        println!("rynthv-std <voicebank-path> <project.svp> <output.wav> [--demo] [--select-voice]\nrynthv-std --list <voicebank-directory>\nRender one STD singing part offline. --demo creates a new short singing project.\n--select-voice applies the explicitly selected bank in memory; the input project is unchanged.");
+        println!("rynthvx-std <voicebank-path> <project.svp> <output.wav> [--demo] [--select-voice]\nrynthvx-std --list <voicebank-directory>\nRender one STD singing part offline. --demo creates a new short singing project.\n--select-voice applies the explicitly selected bank in memory; the input project is unchanged.");
         return Ok(());
     }
     let profile=PathBuf::from(&args[1]);let project_path=PathBuf::from(&args[2]);let output=PathBuf::from(&args[3]);
@@ -29,7 +29,7 @@ fn run()->Result<(),String> {
         track.main_ref.database=serde_json::json!({"id":inventory.database_id,"name":config.name,"version":config.version,"backendType":""});
         let audition:Vec<(&str,i32)>=if config.default_language=="mandarin"{
             vec![("你",60),("好",64),("世",67),("界",62)]
-        }else if config.family==rynthv::synthesis::voice::VoiceFamily::R1Std{
+        }else if config.family==rynthvx::synthesis::voice::VoiceFamily::R1Std{
             vec![("ka",60),("e",62),("ru",64),("no",65),("u",67),("ta",65),("ga",64)]
         }else{vec![("あ",60),("い",64),("う",67),("え",62),("お",65)]};
         for(i,(lyric,pitch))in audition.into_iter().enumerate(){
@@ -63,7 +63,7 @@ fn run()->Result<(),String> {
         let mut stream_origin_frame=None;let mut stream_clock_valid=true;
         let mut stage_times=Vec::new();
         let mut observer=|event| {
-            use rynthv::synthesis::engine::standard::StreamEvent as E;
+            use rynthvx::synthesis::engine::standard::StreamEvent as E;
             match event {
                 E::Stage(stage)=>{stage_times.push(serde_json::json!({"stage":format!("{stage:?}"),"at":begin.elapsed().as_secs_f64()}));},
                 E::Prepared{..}=>{phones_ready.get_or_insert(begin.elapsed().as_secs_f64());},

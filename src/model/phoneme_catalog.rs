@@ -136,7 +136,7 @@ impl PhonemeCatalog {
     }
 }
 
-/// Vietnamese has no installed phoneme table; RynthV defines its phonemes.
+/// Vietnamese has no installed phoneme table; RynthVX defines its phonemes.
 fn with_vietnamese(mut entries: Vec<PhonemeEntry>) -> Vec<PhonemeEntry> {
     entries.extend(super::VIETNAMESE_PHONEMES.iter().map(|phoneme| PhonemeEntry {
         language: Some(Language::Vietnamese),

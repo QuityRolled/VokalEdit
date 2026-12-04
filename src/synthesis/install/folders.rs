@@ -1,4 +1,4 @@
-//! RynthV's own install folders inside its data folder. They are scanned alongside the
+//! RynthVX's own install folders inside its data folder. They are scanned alongside the
 //! voice and instrument folders the user configures.
 
 use std::path::PathBuf;
@@ -45,7 +45,7 @@ pub fn root() -> Result<PathBuf, String> {
     crate::platform::config_directory().map(|directory| directory.join("Library"))
 }
 
-/// RynthV's single default voices folder (`Library/Voices`), created on demand.
+/// RynthVX's single default voices folder (`Library/Voices`), created on demand.
 pub fn voices_root() -> Result<PathBuf, String> {
     let path = root()?.join("Voices");
     std::fs::create_dir_all(&path)

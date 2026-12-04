@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn flat_styles_without_default_entry_still_build_default_row() {
         let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("rynthv-flat-styles-{unique}"));
+        let dir = std::env::temp_dir().join(format!("rynthvx-flat-styles-{unique}"));
         fs::create_dir_all(&dir).unwrap();
         let manifest = dir.join("info.nofs");
         let zero_vec = "00".repeat(8);

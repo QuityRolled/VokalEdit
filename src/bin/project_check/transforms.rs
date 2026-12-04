@@ -9,7 +9,7 @@ pub fn run(args: &[OsString]) -> Result<Value, Box<dyn std::error::Error>> {
     if output.exists() {
         return Err("Transformation output already exists".into());
     }
-    let mut editor = crate::editor::Editor::new(rynthv::storage::load(&input)?);
+    let mut editor = crate::editor::Editor::new(rynthvx::storage::load(&input)?);
     let target = editor
         .project
         .tracks
@@ -30,7 +30,7 @@ pub fn run(args: &[OsString]) -> Result<Value, Box<dyn std::error::Error>> {
         editor.smart_quantize_selected(args[3].to_str().ok_or("Invalid simplicity")?.parse()?)?;
     } else if args[2] == "ornament" && args.len() == 6 {
         let inputs = editor.ornament_inputs()?;
-        let predictions = rynthv::synthesis::ornament::predict(
+        let predictions = rynthvx::synthesis::ornament::predict(
             &PathBuf::from(&args[3]),
             &inputs.iter().map(|v| v.1).collect::<Vec<_>>(),
             args[4]
@@ -49,6 +49,6 @@ pub fn run(args: &[OsString]) -> Result<Value, Box<dyn std::error::Error>> {
     } else {
         return Err("Invalid note transformation arguments".into());
     };
-    rynthv::storage::save(&output, &editor.project)?;
+    rynthvx::storage::save(&output, &editor.project)?;
     Ok(json!({"output":output,"noteCount":editor.notes().len()}))
 }

@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn vocal_cache_roundtrips_all_and_pitch_only_with_note_remap() {
-        let dir = std::env::temp_dir().join(format!("rynthv-vocal-cache-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("rynthvx-vocal-cache-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("entry.bin");
 

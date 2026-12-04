@@ -19,7 +19,7 @@ fn id() -> Id {
 }
 
 pub(super) fn queue(app: &App, ctx: &Context, text: &str) -> bool {
-    let Ok(content) = rynthv::clipboard::read(text) else {
+    let Ok(content) = rynthvx::clipboard::read(text) else {
         return false;
     };
     let ask_position =
@@ -101,7 +101,7 @@ pub(super) fn show(app: &mut App, ctx: &Context) -> bool {
             } else {
                 pending.playhead
             };
-            let result = rynthv::clipboard::read(&pending.text)
+            let result = rynthvx::clipboard::read(&pending.text)
                 .and_then(|data| app.paste_content_with_group_mode(data, at, pending.linked));
             super::report_paste(app, result);
         }

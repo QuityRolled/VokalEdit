@@ -25,7 +25,7 @@ pub(super) struct Host {
 }
 impl Host {
     pub fn start(ctx: Context) -> io::Result<Self> {
-        let config = rynthv::platform::config_directory().map_err(io::Error::other)?;
+        let config = rynthvx::platform::config_directory().map_err(io::Error::other)?;
         if !config.is_absolute() {
             return Err(io::Error::other("Local config directory required"));
         }
@@ -48,7 +48,7 @@ impl Host {
             .truncate(false)
             .open(lock_path)?;
         lock.try_lock()
-            .map_err(|_| io::Error::other("Another RynthV window owns the agent bridge"))?;
+            .map_err(|_| io::Error::other("Another RynthVX window owns the agent bridge"))?;
         for child in ["requests", "responses"] {
             private_dir(&root.join(child))?;
         }

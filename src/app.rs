@@ -190,7 +190,7 @@ impl App {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         ui::theme::install(&cc.egui_ctx);
         let mut error = ui::theme::fonts(&cc.egui_ctx).err();
-        let settings_path = match rynthv::platform::config_directory() {
+        let settings_path = match rynthvx::platform::config_directory() {
             Ok(directory) => Some(directory.join("workspace.json")),
             Err(message) => {
                 error = Some(message);
@@ -316,9 +316,9 @@ impl App {
         self.project_import=None;
         if storage::ProjectFormat::from_path(&path).is_none() {
             let ctx = self.context.clone();
-            if rynthv::project_import::is_midi(&path) {
+            if rynthvx::project_import::is_midi(&path) {
                 self.begin_midi_path(path, MidiImportMode::NewProject, &ctx);
-            } else if rynthv::project_import::supports(&path) {
+            } else if rynthvx::project_import::supports(&path) {
                 self.begin_project_import(path, MidiImportMode::NewProject, &ctx);
             } else {
                 self.error = Some("PROJECT_UNSUPPORTED_FORMAT".into());
@@ -428,7 +428,7 @@ impl App {
             }
             FileAction::Open => {
                 let mut extensions = vec![storage::ProjectFormat::Rvp.extension()];
-                extensions.extend_from_slice(rynthv::project_import::EXTENSIONS);
+                extensions.extend_from_slice(rynthvx::project_import::EXTENSIONS);
                 if let Some(path) = rfd::FileDialog::new()
                     .add_filter(crate::i18n::t("Vocal Project"), &extensions)
                     .pick_file()
@@ -552,17 +552,7 @@ impl App {
         if let Some(error) = self.error.clone() {
             if ui::prompt::error(ctx,&error){self.error=None;}
         }
-        if self.about {
-            Modal::new(Id::new("about")).show(ctx, |ui| {
-                ui.heading(format!("RynthV {}", env!("CARGO_PKG_VERSION")));
-                ui.label(crate::i18n::t("Rust + egui singing synthesis engine"));
-                ui.label(crate::i18n::t("Multitrack editing, lyrics and pitch editing, MIDI import, and WAV export."));
-                ui.label(crate::i18n::t("Supports Windows and Linux."));
-                if ui.button(crate::i18n::t("Off")).clicked() {
-                    self.about = false;
-                }
-            });
-        }
+        ui::about::dialog(self, ctx);
         if self.settings {
             ui::settings::show(self, ctx);
         }
@@ -599,7 +589,7 @@ impl eframe::App for App {
                 self.error=Some(crate::i18n::t("A project import is already running.").into());
             } else if storage::ProjectFormat::from_path(path) == Some(storage::ProjectFormat::Rvp) {
                 self.request_file(FileAction::OpenPath(path.clone()), &ctx);
-            } else if rynthv::project_import::supports(path) {
+            } else if rynthvx::project_import::supports(path) {
                 self.dropped_project = Some(path.clone());
             } else if instrumental::supports(path) {
                 self.import_audio_path(None, path.clone(), &ctx);
@@ -653,7 +643,7 @@ impl eframe::App for App {
             ui::chrome::shortcuts(self, &ctx);
         }
         let title = format!(
-            "RynthV — {}{}",
+            "RynthVX — {}{}",
             self.path
                 .as_ref()
                 .and_then(|p| p.file_stem())

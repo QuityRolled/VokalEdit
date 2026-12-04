@@ -17,7 +17,7 @@ pub(super) fn request(app: &mut App, args: &[Value]) -> Result<Value, String> {
     let id = |i: usize| {
         values
             .get(i)
-            .and_then(rynthv::scripting::snapshot::read_id)
+            .and_then(rynthvx::scripting::snapshot::read_id)
             .ok_or("Invalid editor object identity")
     };
     let changed = match method {

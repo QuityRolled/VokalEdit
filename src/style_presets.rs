@@ -124,7 +124,7 @@ mod tests {
     fn bank_isolation_restart_lanes_revision_and_named_operations() {
         let bank=uuid::Uuid::new_v4().to_string();
         let other_bank=uuid::Uuid::new_v4().to_string();
-        let path = std::env::temp_dir().join(format!("rynthv-presets-{}.json", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("rynthvx-presets-{}.json", uuid::Uuid::new_v4()));
         let modes = serde_json::from_value(serde_json::json!({"Bright":{"pitch":0.0,"timbre":51.25,"pronunciation":27.5},"Smooth":{}})).unwrap();
         let catalogue = vec!["Bright".into(),"Smooth".into()];
         let preset = StylePreset {revision:"202".into(),modes,voice:Default::default(),experiments:None};
