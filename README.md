@@ -1,4 +1,4 @@
-# RynthVX & RinstX
+# RynthVX
 
 <p align="center">
   <img src="assets/branding/app-icon.png" alt="RynthVX icon" width="96" height="96">
