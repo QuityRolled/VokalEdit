@@ -53,6 +53,12 @@ impl Filter {
 
     pub fn set_parameters(&mut self, parameters: Parameters) { self.parameters = parameters; }
 
+    pub(crate) fn reset(&mut self) {
+        self.previous = None;
+        self.integrator1 = [0.0; 4];
+        self.integrator2 = [0.0; 4];
+    }
+
     pub fn process(&mut self, frames: &mut [[f32; 4]]) {
         let target = self.parameters.coefficients(self.sample_rate);
         let previous = self.previous.replace(target).unwrap_or(target);

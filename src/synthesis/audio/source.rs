@@ -180,6 +180,7 @@ pub struct PlaybackSource {
     pub(crate) layers: Vec<AudioLayer>,
     pub(crate) layer_gains: Vec<Option<Arc<TrackGains>>>,
     pub(crate) morphs: Vec<MorphLayer>,
+    pub(crate) effects: Vec<super::effects::VoiceEffects>,
     pub(crate) pending: Vec<Range<usize>>,
     total_frames: usize,
 }
@@ -200,6 +201,7 @@ impl PlaybackSource {
             layer_gains: vec![None; layers.len()],
             layers,
             morphs: Vec::new(),
+            effects: Vec::new(),
             pending,
             total_frames,
         }
@@ -222,6 +224,15 @@ impl PlaybackSource {
 
     pub fn with_metronome(mut self, metronome: Arc<Metronome>) -> Self {
         self.metronome = Some(metronome);
+        self
+    }
+
+    pub(crate) fn with_effects(mut self, mut effects: Vec<super::effects::VoiceEffects>, gains: &BTreeMap<u64, Arc<TrackGains>>) -> Self {
+        for source in &mut effects {
+            source.live_gains = gains.get(&source.track_id).cloned();
+            self.total_frames = self.total_frames.max(source.end_frame());
+        }
+        self.effects = effects;
         self
     }
 }

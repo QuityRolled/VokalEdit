@@ -20,15 +20,11 @@ pub(super) fn begin(app: &mut App, ctx: &Context) {
     if !app.editor.is_editing() {
         app.editor.begin(crate::i18n::t("Effects"));
     }
-    ctx.data_mut(|data| {
-        data.insert_temp(
-            id(),
-            Gesture {
-                track: app.editor.track,
-                frame: ctx.cumulative_frame_nr(),
-            },
-        )
-    });
+    let gesture = Gesture {
+        track: app.editor.track,
+        frame: ctx.cumulative_frame_nr(),
+    };
+    ctx.data_mut(|data| data.insert_temp(id(), gesture));
 }
 
 pub(crate) fn finish_frame(app: &mut App, ctx: &Context) {

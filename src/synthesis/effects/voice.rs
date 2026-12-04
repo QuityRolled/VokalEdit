@@ -1,4 +1,5 @@
 use super::{Configuration, Processor, floating_point, room::Room};
+mod controls;
 
 pub(crate) fn encode_center(value: f32) -> [f32; 4] {
     #[cfg(target_arch = "x86_64")]
@@ -38,6 +39,20 @@ impl VoiceProcessor {
     ) -> super::analysis::Analysis {
         assert_eq!(primary.len(), aspiration.len());
         let _environment = floating_point::Guard::enter();
+        self.prepare(primary, aspiration);
+        let analysis = self.primary.process_monitored(primary);
+        self.aspiration.process(aspiration);
+        analysis
+    }
+
+    pub(crate) fn process_live(&mut self, primary: &mut [[f32; 4]], aspiration: &mut [[f32; 4]]) {
+        let _environment = floating_point::Guard::enter();
+        self.prepare(primary, aspiration);
+        self.primary.process(primary);
+        self.aspiration.process(aspiration);
+    }
+
+    fn prepare(&mut self, primary: &mut [[f32; 4]], aspiration: &mut [[f32; 4]]) {
         if let Some((room, air)) = &mut self.room {
             room.process(primary);
             air.process(aspiration);
@@ -47,9 +62,6 @@ impl VoiceProcessor {
             self.primary.set_threshold(threshold);
             self.aspiration.set_threshold(difference + threshold);
         }
-        let analysis = self.primary.process_monitored(primary);
-        self.aspiration.process(aspiration);
-        analysis
     }
 
     pub fn decode(&self, primary: [f32; 4], aspiration: [f32; 4]) -> [f32; 2] {

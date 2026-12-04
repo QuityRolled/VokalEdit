@@ -6,6 +6,7 @@ pub(super) fn tail(configuration:&Configuration)->usize {
 }
 impl Effects {
     pub(super) fn poll(&mut self,ctx:&eframe::egui::Context) {
+        self.publish_live_inputs();
         if let Some(job)=&self.job {
             let mut done=false;
             let track=self.tracks.get_mut(&job.track).expect("retained effect job");
@@ -15,13 +16,11 @@ impl Effects {
                 match event {
                     Event::Audio(audio,analysis)=>{
                         track.analysis.insert((audio.start_seconds()*48000.0).round() as i64,analysis);
-                        let ready=(audio.end_seconds()*48000.0).round()as usize;
-                        track.rendered_until=track.rendered_until.max(ready);
                         let layer=mixer::morph_layer(job.track,track.gains,audio);
-                        track.parts.push(layer.clone());track.layer.publish([layer],ready);
+                        track.parts.push(layer);
                     },
-                    Event::Done(processor,cursor)=>{track.processor=Some(*processor);track.cursor=cursor;track.rendered_until=track.rendered_until.max(cursor);done=true;break;},
-                    Event::Failed(error)=>{track.error=Some(error);track.parts.clear();track.analysis.clear();track.layer.reset(0..0);done=true;break;},
+                    Event::Done(processor,cursor)=>{track.processor=Some(*processor);track.cursor=cursor;done=true;break;},
+                    Event::Failed(error)=>{track.error=Some(error);track.parts.clear();track.analysis.clear();done=true;break;},
                 }
             }
             if done {self.job=None;}

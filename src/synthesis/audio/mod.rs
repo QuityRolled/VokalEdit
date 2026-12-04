@@ -1,4 +1,5 @@
 pub(crate) mod conversion;
+pub(crate) mod effects;
 mod export;
 pub mod live;
 pub mod metronome;

@@ -81,12 +81,12 @@ pub(in crate::ui::instruments::effects) fn show(
             (
                 "size",
                 "Room Size",
-                super::super::scale(5.0, 30.0, 15.0, 1.0, false, " m"),
+                super::super::scale(5.0, 30.0, 15.0, 0.1, false, " m"),
             ),
             (
                 "reflectionGain",
                 "Reflection",
-                super::super::scale(-15.0, 15.0, 0.0, 1.0, false, " dB"),
+                super::super::scale(-15.0, 15.0, 0.0, 0.1, false, " dB"),
             ),
         ],
         None,
@@ -123,7 +123,7 @@ fn paint(app: &App, ui: &Ui, rect: Rect, value: &Value) {
     }
     painter.hline(area.x_range(), baseline, Stroke::new(1.0, MUTED()));
     for offset in [-16.0, 16.0] {
-        Icon::Microphone.paint(
+        Icon::DynamicMicrophone.paint(
             ui,
             Rect::from_center_size(
                 pos2(rect.center().x + offset, baseline + 20.0),
@@ -179,10 +179,11 @@ fn paint(app: &App, ui: &Ui, rect: Rect, value: &Value) {
             color,
         );
     }
+    // SV2 c060f0 truncates these dimensions; its knob formatter uses one decimal.
     painter.text(
         rect.right_bottom() - vec2(8.0, 16.0),
         Align2::RIGHT_CENTER,
-        format!("{size}×{size}m"),
+        format!("{0}x{0}m", size as i32),
         FontId::proportional(10.0),
         MUTED(),
     );

@@ -16,7 +16,7 @@ impl Runtime {
             }
         };
         if let Some(output) = self.instruments.mixer.tracks.get(&track) {
-            if let Some(pending) = &output.pending {
+            if !output.effect_update() && let Some(pending) = &output.pending {
                 include(pending.start as f64 / 48000.0, pending.end as f64 / 48000.0);
             } else if !self.instruments.is_scanning()
                 && let Some(pending) = self.instruments.pending.get(&reference)
@@ -30,7 +30,6 @@ impl Runtime {
                 include(pending.start as f64 / 48000.0, pending.end as f64 / 48000.0);
             }
         } else {
-            let fx_pending = self.effects.pending_range(track);
             let morph_pending = self.morph_pending_range(track);
             let morph_enabled = self.morph_enabled(track) && self.morph_error(track).is_none();
             for (owner, request) in &self.planner.plan().requests {
@@ -80,12 +79,6 @@ impl Runtime {
                     include(owner_start, owner_end);
                 }
 
-                if let Some(pending) = &fx_pending {
-                    include(
-                        (pending.start as f64 / f64::from(LIVE_SAMPLE_RATE)).max(owner_start),
-                        (pending.end as f64 / f64::from(LIVE_SAMPLE_RATE)).min(owner_end),
-                    );
-                }
                 if morph_enabled && let Some(pending) = &morph_pending {
                     include(
                         (pending.start as f64 / f64::from(LIVE_SAMPLE_RATE)).max(owner_start),
@@ -209,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn fx_track_highlight_waits_for_effects_and_shrinks_incrementally() {
+    fn fx_track_highlight_tracks_synthesis_without_waiting_for_effects() {
         let mut project = Project::default();
         project.time.tempo[0].bpm = 120.0;
         let track_id = project.tracks[0].id;
@@ -243,22 +236,13 @@ mod tests {
             },
         )]);
 
-        // Voice first half finished, but FX has not processed it yet -> full highlight remains.
-        assert_eq!(
-            runtime.rendering_ranges(track_id, ref_id, 0.0..10.0),
-            vec![start..end]
-        );
-
-        // Once FX processes through mid_sec, the highlight shrinks to the remaining second half.
-        runtime
-            .effects
-            .advance_rendered_until(track_id, (mid_sec * 48_000.0).round() as usize);
+        // Finished voice audio clears its highlight even while effects are still processing.
         let partial = runtime.rendering_ranges(track_id, ref_id, 0.0..10.0);
         assert_eq!(partial.len(), 1);
         assert!((partial[0].start - mid_sec).abs() < 1e-4);
         assert!((partial[0].end - end).abs() < 1e-4);
 
-        // Complete both visuals and FX -> highlight disappears.
+        // Completing the voice removes the highlight without advancing effects.
         runtime.patch_visuals(vec![(
             owner,
             VisualPatch {
@@ -269,7 +253,6 @@ mod tests {
                 audio_ready: true,
             },
         )]);
-        runtime.effects.advance_rendered_until(track_id, usize::MAX);
         assert!(runtime.rendering_ranges(track_id, ref_id, 0.0..10.0).is_empty());
     }
 }

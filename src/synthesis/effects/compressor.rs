@@ -16,6 +16,10 @@ impl Compressor {
     }
 
     pub fn set_parameters(&mut self, parameters: Parameters) { self.parameters = parameters; }
+    pub(crate) fn reset(&mut self) {
+        self.envelope = 0.0;
+        self.gain = None;
+    }
     pub fn set_threshold(&mut self, threshold: f32) { self.parameters.threshold = threshold; }
     pub fn input_level(&self) -> f32 { (self.envelope.max(1e-5).log10() * 10.0) as f32 }
 

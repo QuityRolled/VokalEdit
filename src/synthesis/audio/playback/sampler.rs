@@ -1,4 +1,5 @@
 use super::Retired;
+use super::effects::EffectState;
 use crate::synthesis::audio::PlaybackSource;
 use crate::synthesis::audio::live::{LIVE_BLOCK_FRAMES, LiveAudio, LiveBlock};
 use crate::synthesis::audio::metronome::MetronomeSampler;
@@ -33,6 +34,7 @@ pub(super) struct MixState {
     morphs: Vec<MorphState>,
     layer_gains: Vec<(u64, [f32; 2])>,
     active_layers: Vec<ActiveLayer>,
+    effects: Vec<EffectState>,
 }
 
 impl MixState {
@@ -52,6 +54,7 @@ impl MixState {
                 }
             }
             self.layer_gains.clear();
+            for effect in self.effects.drain(..) { effect.retire(drop_tx); }
             self.active_layers.clear();
             self.session_ptr = session_ptr;
         }
@@ -224,6 +227,21 @@ impl<'a> MixSampler<'a> {
             }
         }
 
+        while state.effects.len() > source.effects.len() {
+            if let Some(effect) = state.effects.pop() { effect.retire(drop_tx); }
+        }
+        for (index, effect) in source.effects.iter().enumerate() {
+            if index == state.effects.len() {
+                state.effects.push(EffectState::new(effect.clone()));
+            } else if state.effects[index].source.key() != effect.key() {
+                let previous = std::mem::replace(&mut state.effects[index], EffectState::new(effect.clone()));
+                previous.retire(drop_tx);
+            } else {
+                state.effects[index].source.gains = effect.gains;
+                state.effects[index].source.live_gains = effect.live_gains.clone();
+            }
+            state.effects[index].begin_buffer(drop_tx);
+        }
         state.active_layers.clear();
         for (index, (layer, gains)) in source.layers.iter().zip(&source.layer_gains).enumerate() {
             let layer_start = layer.start_frame.max(0) as usize;
@@ -315,6 +333,11 @@ impl<'a> MixSampler<'a> {
             smoothed[1] += (target[1] - smoothed[1]) * coeff;
             output[0] += raw[0] * smoothed[0];
             output[1] += raw[1] * smoothed[1];
+        }
+        for effect in &mut self.state.effects {
+            let sample = effect.sample(position, coeff, self.drop_tx)?;
+            output[0] += sample[0];
+            output[1] += sample[1];
         }
         if let Some(metronome) = &mut self.metronome {
             let click = metronome.sample(position);

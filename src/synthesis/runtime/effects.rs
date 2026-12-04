@@ -1,7 +1,8 @@
 mod processing;
 mod analysis;
+mod live;
 use super::{Runtime,mixer};
-use crate::synthesis::{audio::{AudioLayer,MorphLayer,RenderedAudio},effects::{Configuration,voice::VoiceProcessor},
+use crate::synthesis::{audio::{AudioLayer,RenderedAudio},effects::{Configuration,voice::VoiceProcessor},
     plan::{OwnerId,RunEpoch},runtime::mixer::live::spans::ReadySpans};
 use std::{collections::BTreeMap,ops::Range,sync::{Arc,atomic::{AtomicBool,Ordering},mpsc}};
 
@@ -9,9 +10,11 @@ use std::{collections::BTreeMap,ops::Range,sync::{Arc,atomic::{AtomicBool,Orderi
 struct Source {epoch:RunEpoch,range:Range<usize>}
 struct Input {spec:Source,ready:ReadySpans,completed:Option<Arc<RenderedAudio>>}
 struct Track {
-    configuration:Configuration,sources:BTreeMap<OwnerId,Source>,range:Range<usize>,cursor:usize,rendered_until:usize,
-    processor:Option<VoiceProcessor>,layer:MorphLayer,parts:Vec<AudioLayer>,gains:[f32;2],error:Option<String>,
+    configuration:Configuration,sources:BTreeMap<OwnerId,Source>,range:Range<usize>,cursor:usize,
+    processor:Option<VoiceProcessor>,parts:Vec<AudioLayer>,gains:[f32;2],error:Option<String>,
     analysis: crate::synthesis::effects::analysis::Timeline,
+    live: crate::synthesis::audio::effects::VoiceEffects,
+    input_dirty: bool,
 }
 enum Event {Audio(Arc<RenderedAudio>,crate::synthesis::effects::analysis::Analysis),Done(Box<VoiceProcessor>,usize),Failed(String)}
 struct Job {track:u64,cancel:Arc<AtomicBool>,events:mpsc::Receiver<Event>}
@@ -31,16 +34,6 @@ impl Effects {
     }
     pub fn busy(&self)->bool {self.tracks.values().any(|t|t.cursor<t.range.end&&t.error.is_none())}
     pub fn ready(&self)->bool {self.tracks.values().all(|t|t.cursor==t.range.end&&t.error.is_none())}
-    pub fn pending_range(&self,id:u64)->Option<Range<usize>> {
-        let track=self.tracks.get(&id)?;
-        (track.error.is_none()&&track.rendered_until<track.range.end).then_some(track.rendered_until..track.range.end)
-    }
-    #[cfg(test)]
-    pub(super) fn advance_rendered_until(&mut self,id:u64,frame:usize) {
-        if let Some(track)=self.tracks.get_mut(&id) {
-            track.rendered_until=track.rendered_until.max(frame).min(track.range.end);
-        }
-    }
     pub fn contains(&self,id:u64)->bool {self.tracks.contains_key(&id)}
     pub fn source(&mut self,id:OwnerId,epoch:RunEpoch,pcm:Option<&Arc<RenderedAudio>>,start:Option<i64>,complete:bool) {
         let Some(input)=self.inputs.get_mut(&id).filter(|i|i.spec.epoch==epoch)else{return};
@@ -52,8 +45,10 @@ impl Effects {
         if complete {input.ready.insert_silence(input.spec.range.clone());}
         if let Some(pcm)=pcm {let _=input.ready.insert_audio(Arc::clone(pcm),&input.spec.range);}
         if complete {input.completed=pcm.cloned();}
+        for track in self.tracks.values_mut().filter(|track| track.sources.contains_key(&id)) {
+            track.input_dirty = true;
+        }
     }
-    pub fn playback(&self)->impl Iterator<Item=(u64,MorphLayer)>+'_ {self.tracks.iter().map(|(&id,t)|(id,t.layer.clone()))}
     pub fn layers(&self)->impl Iterator<Item=AudioLayer>+'_ {self.tracks.values().flat_map(|t|t.parts.iter().cloned())}
     pub fn error(&self)->Option<&str>{self.tracks.values().find_map(|t|t.error.as_deref())}
 }
@@ -82,7 +77,7 @@ impl Runtime {
         for (id,(configuration,sources,gains)) in specifications {
             let same=self.effects.tracks.get(&id).is_some_and(|t|t.configuration==configuration&&t.sources==sources);
             if same {
-                let track=self.effects.tracks.get_mut(&id).unwrap();track.gains=gains;track.layer.gains(gains);
+                let track=self.effects.tracks.get_mut(&id).unwrap();track.gains=gains;track.live.gains=gains;
                 for part in &mut track.parts {part.gains=gains;}
                 continue;
             }
@@ -91,8 +86,22 @@ impl Runtime {
             let last=sources.values().map(|s|s.range.end).max().unwrap();
             let tail=processing::tail(&configuration);
             let range=first..last.saturating_add(tail);
-            let layer=MorphLayer::default();layer.reset(range.clone());
-            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,rendered_until:first,layer,parts:Vec::new(),gains,error:None,analysis:Default::default()});
+            let live = if let Some(track) = self.effects.tracks.get(&id).filter(|track| track.sources == sources) {
+                track.live.configure(&configuration);
+                let mut live = track.live.clone();
+                live.gains = gains;
+                live
+            } else {
+                crate::synthesis::audio::effects::VoiceEffects::new(
+                    id, configuration.clone(), self.effects.live_input(&sources, range.end), gains,
+                )
+            };
+            // Effect edits replace processed audio, but do not erase the measured graph history.
+            let analysis = self.effects.tracks.get_mut(&id)
+                .filter(|track| track.sources == sources)
+                .map(|track| std::mem::take(&mut track.analysis))
+                .unwrap_or_default();
+            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,parts:Vec::new(),gains,error:None,analysis,live,input_dirty:true});
         }
         if self.effects.job.as_ref().is_some_and(|j|!self.effects.tracks.contains_key(&j.track)){self.effects.job=None;}
         for owner in &self.export_owners {
@@ -104,7 +113,7 @@ impl Runtime {
         for track in self.effects.tracks.values_mut() {
             if track.error.is_none()
                 && let Some((_,error))=self.failures.iter().find(|(id,_)|track.sources.contains_key(id)) {
-                    track.error=Some(error.clone());track.layer.reset(0..0);
+                    track.error=Some(error.clone());
                 }
         }
         if self.effects.job.as_ref().is_some_and(|j|self.effects.tracks[&j.track].error.is_some()){self.effects.job=None;}

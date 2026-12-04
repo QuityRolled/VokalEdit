@@ -3,7 +3,7 @@ use crate::{
         analysis::Analysis,
         equalizer::{Kind, Parameters},
     },
-    ui::theme::*,
+    ui::{icons::Icon, theme::*},
 };
 use eframe::egui::*;
 use rustfft::num_complex::Complex64;
@@ -179,13 +179,10 @@ impl Equalizer {
                 },
             );
             if index == 0 {
-                painter.line_segment(
-                    [point - vec2(3.0, 0.0), point + vec2(3.0, 0.0)],
-                    Stroke::new(1.0, CANVAS()),
-                );
-                painter.line_segment(
-                    [point - vec2(1.0, 3.0), point + vec2(2.0, 0.0)],
-                    Stroke::new(1.0, CANVAS()),
+                Icon::FilterLowShelf.paint(
+                    ui,
+                    Rect::from_center_size(point, vec2(7.0, 6.5)),
+                    CANVAS(),
                 );
             } else {
                 painter.text(

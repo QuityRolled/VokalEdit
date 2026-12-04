@@ -49,6 +49,19 @@ impl Reverb {
         if parameters != self.parameters { self.parameters = parameters; self.update_coefficients(); }
     }
 
+    pub(crate) fn reset(&mut self) {
+        for delay in self.delays.iter_mut().chain(&mut self.diffusers) {
+            delay.values.fill(0.0);
+            delay.cursor = 0;
+        }
+        self.low_state = [0.0; 8];
+        self.high_state = [0.0; 8];
+        self.pre_delay.fill([0.0; 2]);
+        self.pre_cursor = 0;
+        self.delay_position = None;
+        self.gains = None;
+    }
+
     fn update_coefficients(&mut self) {
         let p = self.parameters;
         let decay = f64::from(p.decay.max(0.001));

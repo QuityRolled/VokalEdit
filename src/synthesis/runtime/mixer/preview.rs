@@ -11,6 +11,7 @@ use std::sync::Arc;
 impl Runtime {
     /// Publish fader changes independently of synthesis and the undo transaction.
     pub fn sync_mixer(&mut self, project: &Project) {
+        self.preview_effects(project);
         let solo_active = project.tracks.iter().any(|track| {
             track.mixer.get("solo").and_then(serde_json::Value::as_bool) == Some(true)
         });

@@ -1515,6 +1515,9 @@ impl Instruments {
             let room_identity=room_pack.as_ref().and_then(|p|std::fs::metadata(p).ok())
                 .map(|m|(m.len(),m.modified().ok()));
             let inputs:Vec<_>=references.iter().map(|id|(id,self.hashes.get(id))).collect();
+            let analysis_source_hash = xxhash_rust::xxh3::xxh3_64(
+                &serde_json::to_vec(&(&inputs, &entry.identity, &mic_names, &room, &room_pack, &room_identity, &performance)).unwrap(),
+            );
             let mix_hash = xxhash_rust::xxh3::xxh3_64(
                 &serde_json::to_vec(&(&references, &mic_names, &room, &room_pack, &room_identity, track.mixer.get("fxParams"), &performance)).unwrap(),
             );
@@ -1529,7 +1532,7 @@ impl Instruments {
             {
                 hash = existing.spec_hash();
             }
-            specifications.push(super::mixing::Specification {id:track.id,hash,mix_hash,references,entry,mic_names,mic_gains,room,room_pack,effects,performance,
+            specifications.push(super::mixing::Specification {id:track.id,hash,mix_hash,analysis_source_hash,references,entry,mic_names,mic_gains,room,room_pack,effects,performance,
                 accept_any_v4_signature: self.settings.accept_any_v4_signature});
         }
         self.mixer.sync(specifications,&self.outputs);

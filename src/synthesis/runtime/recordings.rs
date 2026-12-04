@@ -70,9 +70,10 @@ impl Runtime {
                 end.max(self.metronome.end_frames),
             )
             .with_track_gains(&self.track_gains)
-            .with_morphs(self.morph_playback().into_iter().chain(self.effects.playback())
+            .with_morphs(self.morph_playback().into_iter()
                 .map(|(track_id, layer)| layer.with_live_gains(self.track_gains.get(&track_id).cloned()))
                 .collect())
+            .with_effects(self.effects.playback().collect(), &self.track_gains)
             .with_metronome(Arc::clone(&self.metronome.track));
             self.playback
                 .sync_source(Arc::new(source), self.desired_seconds, self.desired_playing);

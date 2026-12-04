@@ -98,6 +98,7 @@ pub struct Specification {
     pub id: u64,
     pub hash: u64,
     pub mix_hash: u64,
+    pub analysis_source_hash: u64,
     pub references: Vec<u64>,
     pub entry: Entry,
     pub accept_any_v4_signature: bool,
@@ -135,6 +136,7 @@ pub struct Track {
     pub error: Option<String>,
     pub complete: bool,
     analysis: Vec<crate::synthesis::effects::analysis::Timeline>,
+    effects_only: bool,
 }
 impl Track {
     pub fn spec_hash(&self) -> u64 {
@@ -143,6 +145,10 @@ impl Track {
 
     pub fn spec_mix_hash(&self) -> u64 {
         self.spec.mix_hash
+    }
+
+    pub(crate) fn effect_update(&self) -> bool {
+        self.effects_only && !self.complete
     }
 
     fn from_spec(spec: Specification, pending: Option<std::ops::Range<usize>>) -> Self {
@@ -167,6 +173,7 @@ impl Track {
             error: None,
             complete: false,
             analysis,
+            effects_only: false,
         }
     }
 
@@ -241,6 +248,7 @@ impl Mixer {
             self.job = None;
         }
         if let Some(track) = self.tracks.get_mut(&track_id) {
+            track.effects_only = false;
             track.state = None;
             track.window = None;
             track.complete = false;
@@ -270,6 +278,7 @@ impl Mixer {
         if !track.complete || track.error.is_some() || track.stems.is_empty() {
             return false;
         }
+        track.effects_only = false;
         if self.job.as_ref().is_some_and(|j| j.id == track_id) {
             self.job = None;
         }
@@ -367,7 +376,15 @@ impl Mixer {
             if self.job.as_ref().is_some_and(|j| j.id == spec.id) { self.job = None; }
             let begin = spec.references.iter().filter_map(|r| sources.get(r)).map(|o| o.source.origin).min().unwrap_or(0).max(0) as usize;
             let end = spec.references.iter().filter_map(|r| sources.get(r)).map(|o| o.source.expected_end).max().unwrap_or(0).max(0) as usize;
-            self.tracks.insert(spec.id, Track::from_spec(spec, Some(begin..end)));
+            let analysis = self.tracks.get_mut(&spec.id)
+                .filter(|track| track.spec.analysis_source_hash == spec.analysis_source_hash)
+                .map(|track| std::mem::take(&mut track.analysis));
+            let mut track = Track::from_spec(spec, Some(begin..end));
+            if let Some(analysis) = analysis {
+                track.analysis = analysis;
+                track.effects_only = true;
+            }
+            self.tracks.insert(track.spec.id, track);
         }
         self.tracks.retain(|id,_|retained.contains(id));
         if self.job.as_ref().is_some_and(|j|!retained.contains(&j.id)) { self.job=None; }
@@ -588,6 +605,7 @@ mod tests {
             id: 1,
             hash: 42,
             mix_hash: 42,
+            analysis_source_hash: 42,
             references: vec![1],
             entry: Entry {
                 selection: crate::model::InstrumentSelection {
@@ -642,6 +660,7 @@ mod tests {
             id: 1,
             hash,
             mix_hash: 7,
+            analysis_source_hash: hash,
             references: vec![1],
             entry: Entry {
                 selection: crate::model::InstrumentSelection {

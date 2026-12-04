@@ -77,6 +77,57 @@ impl Processor {
             .map_or(-50.0, compressor::Compressor::input_level)
     }
 
+    pub(crate) fn can_update(&self, configuration: &Configuration) -> bool {
+        (!self.equalizer.is_empty()) == configuration.equalizer.is_some()
+            && self.compressor.is_some() == configuration.compressor.is_some()
+            && self.reverb.is_some() == configuration.reverb.is_some()
+    }
+
+    pub(crate) fn set_parameters(&mut self, configuration: &Configuration) {
+        if let Some(mut filters) = configuration.equalizer {
+            filters.sort_by(|a, b| {
+                (a.gain >= 1.0)
+                    .cmp(&(b.gain >= 1.0))
+                    .then_with(|| a.quality().total_cmp(&b.quality()))
+            });
+            for (filter, parameters) in self.equalizer.iter_mut().zip(filters) {
+                filter.set_parameters(parameters);
+            }
+        }
+        if let (Some(compressor), Some(parameters)) =
+            (&mut self.compressor, configuration.compressor)
+        {
+            compressor.set_parameters(parameters);
+        }
+        if let (Some(reverb), Some(parameters)) = (&mut self.reverb, configuration.reverb) {
+            reverb.set_parameters(parameters);
+        }
+    }
+
+    pub(crate) fn update_stages(&mut self, configuration: &Configuration, prepared: &mut Self) {
+        if (!self.equalizer.is_empty()) != configuration.equalizer.is_some() {
+            std::mem::swap(&mut self.equalizer, &mut prepared.equalizer);
+        }
+        if self.compressor.is_some() != configuration.compressor.is_some() {
+            std::mem::swap(&mut self.compressor, &mut prepared.compressor);
+        }
+        if self.reverb.is_some() != configuration.reverb.is_some() {
+            std::mem::swap(&mut self.reverb, &mut prepared.reverb);
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        for filter in &mut self.equalizer {
+            filter.reset();
+        }
+        if let Some(compressor) = &mut self.compressor {
+            compressor.reset();
+        }
+        if let Some(reverb) = &mut self.reverb {
+            reverb.reset();
+        }
+    }
+
     fn set_threshold(&mut self, threshold: f32) {
         if let Some(compressor) = &mut self.compressor {
             compressor.set_threshold(threshold);

@@ -2,6 +2,7 @@ mod callback;
 mod controls;
 mod looping;
 mod sampler;
+mod effects;
 
 use super::{AudioError, LiveAudio, PianoControl, PlaybackSource, RenderedAudio, output::{self, OutputSettings}};
 use controls::{Controls, DeviceState};
@@ -69,6 +70,9 @@ enum Retired {
     Source(Arc<PlaybackSource>),
     Block(Arc<super::live::LiveBlock>),
     Morph(Arc<super::source::MorphAudio>),
+    EffectInput(Arc<dyn super::effects::VoiceInput>),
+    EffectSource(super::effects::VoiceEffects),
+    EffectProcessor(Box<crate::synthesis::effects::voice::VoiceProcessor>),
 }
 
 type SharedSource = Mutex<Option<Arc<Session>>>;
