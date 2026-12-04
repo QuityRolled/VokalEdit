@@ -1,3 +1,5 @@
+mod language_detection;
+mod editing_preferences;
 mod export;
 mod instrumental;
 mod library_install;
@@ -54,6 +56,7 @@ pub struct App {
     pub view: ViewState,
     pub preferences: ui::settings::Preferences,
     pub preset_library: ui::voice_library::PresetLibrary,
+    language_detection: language_detection::State,
     pub copied_voice_preset: Option<crate::editor::VoicePreset>,
     pub control_presets:ui::presets::State,
     pub scripts:ui::scripts::State,
@@ -238,6 +241,7 @@ impl App {
             preferences,
             preset_library: Default::default(),
             copied_voice_preset: None,
+            language_detection: Default::default(),
             control_presets:Default::default(),
             scripts:Default::default(),
             path: None,
@@ -333,6 +337,7 @@ impl App {
             }
             Ok(loaded) => {
                 self.scripts.stop();
+                self.language_detection = Default::default();
                 self.editor = Editor::new(loaded.project);
                 self.restore_transport_choices();
                 self.synthesis.reset_project();
@@ -414,6 +419,7 @@ impl App {
         match action {
             FileAction::New => {
                 self.recovery.clear();
+                self.language_detection = Default::default();
                 self.editor = Editor::new(blank_project(self.preferences.default_instrument_track));
                 self.restore_transport_choices();
                 self.synthesis.reset_project();
@@ -576,6 +582,7 @@ impl eframe::App for App {
         }
         ui::piano::begin_keyboard_frame(self, &ctx);
         self.synthesis.poll();
+        self.detect_loaded_voice_languages();
         self.poll_audio_import(&ctx);
         self.poll_tempo_detection();
         self.poll_extract_notes();

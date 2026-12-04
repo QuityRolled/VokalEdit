@@ -72,7 +72,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     {
         wheel_delta(ui, canvas.height()).y
     } else {
-        scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0)
+        scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0, &app.preferences.editor)
     };
     app.view.top_pitch += vertical / app.view.row_height;
     super::zoom::clamp_view(&mut app.view, canvas.height());
@@ -110,7 +110,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &mut app.editor.transport,
         loop_region::RulerOptions {
             marker_step: app.view.snap.then_some(app.view.step()),
-            seek_step: app.view.snap.then_some(app.view.step()),
+            seek_step: app.preferences.editor.snap_playhead.then_some(app.view.step()),
             enabled: !app.view_pan.is_active()
                 && app.gesture.is_none()
                 && app.group_gesture.is_none()
@@ -265,9 +265,7 @@ fn interaction(
         } else {
             app.editor.begin(crate::i18n::t("Create Notes"));
             let at = ticks(app.view.snap_beat(beat_at(canvas, &app.view.piano, p.x))).max(0);
-            if app
-                .editor
-                .add_note(at, QUARTER, pitch_at(app, canvas, p.y))
+            if app.create_editor_note(at, QUARTER, pitch_at(app, canvas, p.y))
                 .is_none()
             {
                 app.status = crate::i18n::t("Create notes within the note group, or insert a new note group in the arrangement").into();

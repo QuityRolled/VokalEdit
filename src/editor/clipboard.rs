@@ -23,13 +23,13 @@ impl Editor {
         }
     }
     pub fn paste_content(&mut self, data: Content, at: i64) -> Result<usize, String> {
-        self.paste_content_checked(data,at,&|_,_,_|Ok(()))
+        self.paste_content_checked(data,at,false,&|_,_,_|Ok(()))
     }
     pub(crate) fn paste_destination(&self, data:&Content, at:i64)->Option<&GroupRef> {
         if data.notes.is_empty() {self.active_ref()}
         else {Some(PastePlan::target_reference(self,at,false).unwrap_or(&self.current_track().main_ref))}
     }
-    pub(crate) fn paste_content_checked(&mut self, data:Content, at:i64,
+    pub(crate) fn paste_content_checked(&mut self, data:Content, at:i64, linked_groups: bool,
         admit:&impl Fn(&Editor,&Content,i64)->Result<(),String>)->Result<usize,String> {
         data.validate()?;
         if !data.groups.is_empty()
@@ -54,7 +54,7 @@ impl Editor {
                         .ok_or("Paste position is out of range.")?,
                 )
                 .ok_or("Paste position is out of range.")?;
-            let mut count = next.paste_groups(&groups, group_at)?;
+            let mut count = next.paste_groups_linked(&groups, group_at, linked_groups)?;
             next.restore_selection(selection);
             let mut inner = data;
             inner.groups.clear();
@@ -69,7 +69,7 @@ impl Editor {
                         .ok_or("Paste position is out of range.")?,
                 )
                 .ok_or("Paste position is out of range.")?;
-            count += next.paste_content_checked(inner, inner_at,admit)?;
+            count += next.paste_content_checked(inner, inner_at,linked_groups,admit)?;
             let selected = next.selection();
             self.finish();
             self.begin("Paste");
@@ -79,7 +79,7 @@ impl Editor {
             return Ok(count);
         }
         if !data.groups.is_empty() {
-            return self.paste_groups(&data, at);
+            return self.paste_groups_linked(&data, at, linked_groups);
         }
         admit(self,&data,at)?;
         if data.notes.is_empty() {

@@ -1,3 +1,4 @@
+mod editing;
 mod geometry;
 mod commands;
 mod selection;
@@ -84,7 +85,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         Sense::click_and_drag(),
     );
     if response.clicked() || response.drag_started() || response.secondary_clicked(){app.editor.track_focus=false;}
-    scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0);
+    scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0, &app.preferences.editor);
     let pan=app.view_pan.drag(ui,super::view_pan::Target::Parameter(id),canvas,
         app.gesture.is_none() && app.group_gesture.is_none());
     app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);
@@ -218,7 +219,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
                     painter.line_segment([a, b], Stroke::new(1.2, color));
                 }
             }
-            if editable && unavailable.is_none() && lane.tool == CurveTool::Point {
+            if editable && unavailable.is_none() && (lane.tool == CurveTool::Point || !app.preferences.editor.hide_points_freehand) {
                 for &point in &curve.points {
                     painter.circle_filled(map(point), if selection::contains(app,id,point.0) {4.0} else {2.0}, crate::ui::theme::accent(ui));
                 }
@@ -253,7 +254,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         let (allowed_low,allowed_high)=accepted_parameter_range(app,&lane.foreground);
         let value = (min + (canvas.bottom() - p.y) as f64 / canvas.height() as f64 * (max - min))
             .clamp(allowed_low,allowed_high);
-        (time, value as f32 as f64)
+        (time, editing::snap_zero(app, value, min, max, canvas.height()) as f32 as f64)
     };
     let nearest = |p: Pos2, app: &App| {
         app.editor
@@ -280,11 +281,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     {
         let (t, v) = point_from(p, app);
         app.editor.begin(crate::i18n::t("Add Parameter Control Point"));
-        app.editor
-            .group_mut()
-            .unwrap()
-            .automation_mut(&lane.foreground)
-            .insert(t, v);
+        editing::insert_point(app, &lane.foreground, t, v);
         app.editor.finish();
     }
     if lane.tool == CurveTool::Point && response.clicked()

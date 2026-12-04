@@ -133,7 +133,7 @@ impl Editor {
         }
         self.paste_groups_linked(&data, at, linked)
     }
-    fn paste_groups_linked(
+    pub(super) fn paste_groups_linked(
         &mut self,
         data: &Content,
         at: i64,

@@ -68,6 +68,10 @@ impl VoiceSlot {
     }
 }
 impl Runtime {
+    pub fn loaded_voice_keys(&self) -> impl Iterator<Item = &crate::synthesis::settings::VoiceSelection> {
+        self.voices.iter().filter(|(_, voice)| matches!(voice.state, super::VoiceState::Loaded(_))).map(|(key, _)| key)
+    }
+
     pub(super) fn poll_voices(&mut self) {
         let mut keys: Vec<_> = self.voices.keys().cloned().collect();
         if let Some(previous) = &self.last_voice_polled {

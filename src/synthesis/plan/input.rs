@@ -317,6 +317,7 @@ fn group_extensions(extra: &Extra) -> Extra {
 
 fn reference_extensions(extra: &Extra) -> Extra {
     let mut options = synthesis_extensions(extra);
+    options.remove(crate::model::AUTOMATIC_LANGUAGE_PROPERTY);
     if let Some(voice) = options.get_mut("voice").and_then(Value::as_object_mut) {
         voice.remove("performanceDirection");
     }

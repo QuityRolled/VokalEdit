@@ -184,8 +184,7 @@ pub(super) fn start_gesture(
         let baseline_neighbors = app.editor.notes().to_vec();
         let default_dur = ticks(app.view.step());
         if let Some(id) =
-            app.editor
-                .add_note(at, default_dur, pitch_at(app, rect, origin.y))
+            app.create_editor_note(at, default_dur, pitch_at(app, rect, origin.y))
         {
             if app.preferences.prevent_note_overlap_drag {
                 let polyphonic = app.editor.current_track().is_instrument();
@@ -333,6 +332,10 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
                     }
                     _ => {}
                 }
+            }
+            if app.preferences.editor.play_note_tone && matches!(kind, NoteDrag::Move)
+                && let Some(first) = notes.first() {
+                super::keyboard::set_note(app, Some((first.pitch + pitch + reference.pitch_offset).clamp(0, 127) as u8));
             }
         }
         Gesture::Create {

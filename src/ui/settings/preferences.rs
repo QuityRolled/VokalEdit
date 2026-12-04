@@ -5,6 +5,7 @@ use std::path::Path;
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub editor: super::editor::EditorPreferences,
     pub language: crate::i18n::Language,
     pub zoom: f32,
     pub default_instrument_track: bool,
@@ -50,6 +51,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            editor: Default::default(),
             language: Default::default(),
             zoom: 1.0,
             default_instrument_track: false,

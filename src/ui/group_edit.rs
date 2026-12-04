@@ -8,6 +8,7 @@ pub struct GroupGesture {
     pub kind: GroupEdit,
     pub beat_width: f32,
     pub arrangement: bool,
+    baselines: Vec<(EntityId, Vec<GroupRef>)>,
 }
 pub fn start(
     app: &mut App,
@@ -31,6 +32,7 @@ pub fn start(
         kind,
         beat_width,
         arrangement,
+        baselines: app.editor.project.tracks.iter().map(|track| (track.id, track.groups.clone())).collect(),
     });
 }
 pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
@@ -60,8 +62,20 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
     } else {
         ticks(0.01)
     };
+    for (id, baseline) in &drag.baselines {
+        if let Some(track) = app.editor.project.tracks.iter_mut().find(|track| track.id == *id) {
+            track.groups.clone_from(baseline);
+        }
+    }
+    let prevent_overlap = match drag.kind {
+        GroupEdit::Move => app.preferences.editor.prevent_group_overlap_drag,
+        _ => app.preferences.editor.prevent_group_overlap_resize,
+    };
     app.editor
         .edit_group(&drag.original, target, drag.kind, delta, minimum);
+    if prevent_overlap && let Some(track) = app.editor.project.tracks.iter_mut().find(|track| track.id == target) {
+        crate::editor::group_overlap::resolve(track, drag.original.id, minimum);
+    }
 }
 pub fn finish(app: &mut App) {
     app.editor.finish();
@@ -143,6 +157,7 @@ pub fn context_menu(
         if ui.button(inherit_label).clicked() {
             app.commit_lyric();
             app.editor.set_group_voice(&targets, None);
+            app.request_language_detection();
             ui.close();
         }
         ui.separator();
@@ -190,6 +205,7 @@ pub fn context_menu(
                         &targets,
                         Some((&database_id, &display_name, revision, family)),
                     );
+                    app.request_language_detection();
                     ui.close();
                 }
             }

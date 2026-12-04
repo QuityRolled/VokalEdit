@@ -17,6 +17,8 @@ pub struct CurveGesture {
     track: EntityId,
     parameter: Parameter,
     tool: CurveTool,
+    button: PointerButton,
+    erasing: bool,
     original: Automation,
     points: BTreeMap<i64, f64>,
     first: (i64, f64),
@@ -35,7 +37,8 @@ pub(super) fn interaction(
     if super::parameter_unavailable(app,&lane.foreground).is_some() || lane.tool == CurveTool::Point {
         return;
     }
-    if response.drag_started_by(PointerButton::Primary)
+    let button = if response.drag_started_by(PointerButton::Secondary) { PointerButton::Secondary } else { PointerButton::Primary };
+    if response.drag_started_by(button)
         && app.gesture.is_none()
         && !app.editor.is_editing()
         && let Some(p) = ui
@@ -58,6 +61,8 @@ pub(super) fn interaction(
             track: app.editor.track,
             parameter: lane.foreground.clone(),
             tool: lane.tool,
+            button,
+            erasing: button == PointerButton::Secondary,
             original,
             points: BTreeMap::from([first]),
             first,
@@ -99,8 +104,8 @@ pub(super) fn interaction(
         apply(app, &g);
         app.gesture = Some(Gesture::Curve(g));
     }
-    if response.drag_stopped_by(PointerButton::Primary) {
-        app.editor.finish();
+    if matches!(&app.gesture, Some(Gesture::Curve(g)) if response.drag_stopped_by(g.button)) {
+        complete(app);
         app.gesture = None;
     }
 }
@@ -111,7 +116,7 @@ fn sample(app: &App, canvas: Rect, lane: &Lane, reference: &GroupRef, p: Pos2) -
     let (allowed_lo, allowed_hi) = super::accepted_parameter_range(app,&lane.foreground);
     let value = (lo + f64::from((canvas.bottom() - p.y) / canvas.height()) * (hi - lo))
         .clamp(allowed_lo, allowed_hi);
-    (time, f64::from(value as f32))
+    (time, f64::from(super::editing::snap_zero(app, value, lo, hi, canvas.height()) as f32))
 }
 fn apply(app: &mut App, g: &CurveGesture) {
     let bounded=super::standard_expression_limit(app,&g.parameter).is_some();
@@ -127,6 +132,11 @@ fn apply(app: &mut App, g: &CurveGesture) {
     let low = left.saturating_sub(g.guard).max(begin);
     let high = right.saturating_add(g.guard).min(end);
     let mut curve = g.original.clone();
+    if g.erasing && app.preferences.editor.parameter_erase == crate::ui::settings::EraseBehavior::RemovePoints {
+        curve.points.retain(|point| point.0 < left || point.0 > right);
+        *app.editor.group_mut().unwrap().automation_mut(&g.parameter) = curve;
+        return;
+    }
     curve.points.retain(|p| p.0 < low || p.0 > high);
     if low < left {
         curve.insert(
@@ -141,6 +151,7 @@ fn apply(app: &mut App, g: &CurveGesture) {
         );
     }
     for (&time, &value) in &g.points {
+        let value = if g.erasing { 0.0_f64.clamp(allowed_low, allowed_high) } else { value };
         curve.insert(time, if bounded{value.clamp(allowed_low,allowed_high)}else{value});
     }
     *app.editor.group_mut().unwrap().automation_mut(&g.parameter) = curve;
@@ -154,13 +165,29 @@ pub fn end_frame(app: &mut App, ctx: &Context) {
         || g.track != app.editor.track
         || app.editor.active_ref() != Some(&g.reference)
         || ctx.input(|i| !i.focused);
-    if cancel || ctx.input(|i| !i.pointer.primary_down()) {
+    if cancel || ctx.input(|i| !i.pointer.button_down(g.button)) {
         if cancel {
             app.editor.cancel();
         } else {
-            app.editor.finish();
+            complete(app);
         }
         app.gesture = None;
         ctx.stop_dragging();
     }
+}
+
+fn complete(app: &mut App) {
+    if app.preferences.editor.simplify_freehand_curves
+        && let Some(Gesture::Curve(gesture)) = &app.gesture
+        && gesture.tool == CurveTool::Pencil && !gesture.erasing {
+        let parameter = gesture.parameter.clone();
+        let left = *gesture.points.first_key_value().unwrap().0;
+        let right = *gesture.points.last_key_value().unwrap().0;
+        let (low, high) = parameter.range();
+        if let Some(group) = app.editor.group_mut() {
+            let curve = group.automation_mut(&parameter);
+            curve.points = crate::editor::simplify_span(&curve.points, left, right, ((high - low) * 0.025).max(1e-4));
+        }
+    }
+    app.editor.finish();
 }

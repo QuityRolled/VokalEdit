@@ -8,8 +8,13 @@ impl App {
     }
 
     pub(crate) fn paste_content(&mut self,data:Content,at:i64)->Result<usize,String> {
+        let linked = self.preferences.editor.group_paste == crate::ui::settings::GroupPaste::Linked;
+        self.paste_content_with_group_mode(data, at, linked)
+    }
+
+    pub(crate) fn paste_content_with_group_mode(&mut self, data: Content, at: i64, linked: bool) -> Result<usize, String> {
         let runtime=&self.synthesis;
-        self.editor.paste_content_checked(data,at,&|editor,data,at| {
+        self.editor.paste_content_checked(data,at,linked,&|editor,data,at| {
             let point=data.pitch_controls.iter().any(|control|matches!(control,PitchControl::Point(_)));
             let has=|key:&str|data.parameters.get(key).is_some_and(|curve|!curve.points.is_empty());
             if !point&&!has("toneShift")&&!has("voicing") {return Ok(());}

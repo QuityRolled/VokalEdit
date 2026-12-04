@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+pub const AUTOMATIC_LANGUAGE_PROPERTY: &str = "rynthvAutoLanguage";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {

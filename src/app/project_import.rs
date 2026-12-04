@@ -441,6 +441,7 @@ impl App {
                 self.scripts.stop();
                 self.synthesis.reset_project();
                 self.rocoflex.clear();
+                self.language_detection = Default::default();
                 self.editor = Editor::new(converted.project);
                 self.restore_transport_choices();
                 if saved_path.is_none() && (mark_imported_on_open || modified_on_open) {

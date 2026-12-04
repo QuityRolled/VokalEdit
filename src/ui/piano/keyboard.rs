@@ -75,7 +75,7 @@ pub fn cancel_audition(app: &mut App) {
     set_note(app, None);
 }
 
-fn set_note(app: &mut App, note: Option<u8>) {
+pub(super) fn set_note(app: &mut App, note: Option<u8>) {
     if app.piano_audition.note != note {
         app.piano_audition.note = note;
         app.synthesis.audition_key(note);

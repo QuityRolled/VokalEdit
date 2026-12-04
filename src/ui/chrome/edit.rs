@@ -1,8 +1,10 @@
+mod paste_options;
+
 use crate::{
     app::App,
     ui::{lanes, phonemes, piano},
 };
-use eframe::egui::{Context, Event, ViewportCommand};
+use eframe::egui::{Context, Event, Id, ViewportCommand};
 
 fn anchors(app: &App) -> bool {
     app.piano_tool == piano::Tool::PitchAnchor
@@ -267,6 +269,10 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
     }
     match app.editor.copy(app.preferences.sync_note_parameters) {
         Ok(Some(text)) => {
+            if let Ok(data) = rynthv::clipboard::read(&text) && let Some(origin) = data.origin() {
+                let start = if app.editor.group_focus { app.view.arrangement.start } else { app.view.piano.start };
+                ctx.data_mut(|data| data.insert_temp(Id::new("clipboard-screen-position"), (text.clone(), crate::model::beats(origin) - start)));
+            }
             ctx.copy_text(text);
             app.status = crate::i18n::t(if app.editor.group_focus { "Copy" } else { "Notes copied" }).into();
             true
@@ -280,6 +286,7 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
 }
 
 pub(super) fn clipboard_events(app: &mut App, ctx: &Context) -> bool {
+    if paste_options::show(app, ctx) { return true; }
     let events = ctx.input_mut(|input| {
         let mut commands = Vec::new();
         input.events.retain(|event| {
@@ -311,8 +318,11 @@ pub(super) fn clipboard_events(app: &mut App, ctx: &Context) -> bool {
                 if let Some((track,at,linked))=target {
                     let result=app.editor.paste_arrangement_text(&text,track,at,linked);report_paste(app,result);continue;
                 }
+                if !lanes::parameter_active(app) && !anchors(app) && paste_options::queue(app, ctx, &text) {
+                    continue;
+                }
                 if note_target {
-                    let at = app.editor.transport.position;
+                    let at = paste_position(app, ctx, &text);
                     let result = app.paste_text(&text, at);
                     report_paste(app, result);
                 } else if !app.editor.group_focus && lanes::parameter_active(app) {
@@ -320,7 +330,7 @@ pub(super) fn clipboard_events(app: &mut App, ctx: &Context) -> bool {
                 } else if anchors(app) && !app.editor.group_focus {
                     piano::anchor_paste_text(app,&text);
                 } else {
-                    let at = app.editor.transport.position;
+                    let at = paste_position(app, ctx, &text);
                     let result = app.paste_text(&text, at);
                     report_paste(app, result);
                 }
@@ -403,4 +413,15 @@ pub(super) fn create_anchor_points(app: &mut App) {
         Ok(count) => app.status = crate::lformat!("Created {} anchor points", count),
         Err(reason) => app.status = reason.into(),
     }
+}
+
+fn paste_position(app: &App, ctx: &Context, text: &str) -> i64 {
+    if app.preferences.editor.paste_position == crate::ui::settings::PastePosition::ScreenPosition {
+        let copied = ctx.data(|data| data.get_temp::<(String, f64)>(Id::new("clipboard-screen-position")));
+        if let Some((_, offset)) = copied.filter(|(source, _)| source == text) {
+            let start = if app.editor.group_focus { app.view.arrangement.start } else { app.view.piano.start };
+            return crate::model::ticks((start + offset).max(0.0));
+        }
+    }
+    app.editor.transport.position
 }

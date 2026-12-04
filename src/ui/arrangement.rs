@@ -121,7 +121,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
         wheel_delta(ui, header_scroll.height()).y
     } else {
-        scroll(ui, &response, body, &mut app.view.arrangement,2.0..=100.0)
+        scroll(ui, &response, body, &mut app.view.arrangement,2.0..=100.0, &app.preferences.editor)
     };
     let scroll_id = Id::new("track-scroll");
     let max_scroll =
@@ -152,7 +152,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &mut app.editor.transport,
         loop_region::RulerOptions {
             marker_step: app.view.snap.then_some(ARRANGEMENT_GRID),
-            seek_step: None,
+            seek_step: app.preferences.editor.snap_playhead.then_some(ARRANGEMENT_GRID),
             enabled: !app.view_pan.is_active()
                 && app.gesture.is_none()
                 && app.group_gesture.is_none()

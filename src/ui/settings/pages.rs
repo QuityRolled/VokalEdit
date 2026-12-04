@@ -73,66 +73,7 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
 }
 
 pub(super) fn editing(app: &mut App, ui: &mut Ui) {
-    section(ui, crate::i18n::t("Parameter Display"));
-    let mut settings = app.synthesis.library.settings.experiments;
-    let before = settings;
-    toggle(ui, crate::i18n::t("Double expression display range"), &mut settings.extended_expression);
-    if settings != before {
-        app.synthesis.set_experiments(settings);
-    }
-    section(ui, crate::i18n::t("Piano Roll"));
-    row(ui, crate::i18n::t("Semitone Row Height"), |ui| {
-        crate::ui::slider::value(ui,"row-height",&mut app.view.row_height,
-            f64::from(crate::ui::piano::zoom::MIN_ROW_HEIGHT),f64::from(crate::ui::piano::zoom::MAX_ROW_HEIGHT),
-            crate::ui::piano::zoom::DEFAULT_ROW_HEIGHT,2.," px");
-    });
-    toggle(ui, crate::i18n::t("Snap Notes to Grid"), &mut app.view.snap);
-    row(ui, crate::i18n::t("Grid Resolution"), |ui| {
-        crate::ui::theme::dropdown("settings-grid")
-            .width(ui.available_width())
-            .selected_text(crate::lformat!("1/{} note", app.view.grid))
-            .show_ui(ui, |ui| {
-                for value in [4, 8, 16, 32, 64, 128] {
-                    ui.selectable_value(&mut app.view.grid, value, crate::lformat!("1/{value} note"));
-                }
-            });
-    });
-    toggle(ui, crate::i18n::t("Triplet Grid"), &mut app.view.triplet);
-    toggle(
-        ui,
-        crate::i18n::t("Prevent Note Overlap During Dragging/Note Creation"),
-        &mut app.preferences.prevent_note_overlap_drag,
-    );
-    toggle_hint(
-        ui,
-        crate::i18n::t("Prevent Note Overlap During Resizing"),
-        Some(crate::i18n::t(
-            "Automatically resize the neighboring note when you extend the head or tail of a note, to prevent notes from overlapping.",
-        )),
-        &mut app.preferences.prevent_note_overlap_resize,
-    );
-    section(ui, crate::i18n::t("Display"));
-    toggle(ui, crate::i18n::t("Show Pitch Curve"), &mut app.show_pitch);
-    toggle(ui, crate::i18n::t("Show Waveform"), &mut app.show_waveform);
-    toggle(ui, crate::i18n::t("Arrangement Above Piano Roll"), &mut app.view.arrangement_first);
-    toggle(ui, crate::i18n::t("Show Tempo and Time Signature Tracks"), &mut app.show_time_tracks);
-    toggle_hint(
-        ui,
-        crate::i18n::t("Show Silence Indicators"),
-        Some(crate::i18n::t(
-            "Highlight the small gaps between notes to make them easier to spot.",
-        )),
-        &mut app.preferences.show_silence_indicators,
-    );
-    toggle(ui, crate::i18n::t("Automatically Detect Tempo After Importing Audio"), &mut app.preferences.auto_detect_tempo);
-    section(ui, crate::i18n::t("Decorations"));
-    toggle(ui, crate::i18n::t("Show Character Image"), &mut app.preferences.display_background_image);
-    row(ui, crate::i18n::t("Image Transparency"), |ui| {
-        let mut percent=app.preferences.background_transparency*100.;
-        if crate::ui::slider::value(ui,"artwork-opacity",&mut percent,0.,100.,super::Preferences::default().background_transparency*100.,10.,"%").changed() {
-            app.preferences.background_transparency=percent/100.;
-        }
-    });
+    super::editor::show(app, ui);
 }
 
 pub(super) fn rendering(app: &mut App, ui: &mut Ui) {

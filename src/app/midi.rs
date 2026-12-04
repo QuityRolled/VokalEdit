@@ -194,6 +194,7 @@ impl App {
                 let (editor, summary) = Editor::from_midi(file, &indices, kinds, handling)?;
                 self.synthesis.reset_project();
                 self.rocoflex.clear();
+                self.language_detection = Default::default();
                 self.editor = editor;
                 self.restore_transport_choices();
                 self.preferences.remember_project(&import.path);

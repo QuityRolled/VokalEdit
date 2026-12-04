@@ -63,6 +63,7 @@ impl App {
             self.error = Some(error);
             return;
         }
+        self.language_detection.queue(selection.clone());
         if self.synthesis.voice_error(&selection).is_some() {
             self.synthesis.reload_voice(&selection);
         }

@@ -106,6 +106,7 @@ impl Editor {
             .expect("validated database");
         database.insert("languageOverride".into(), value.into());
         database.insert("phonesetOverride".into(), alphabet.into());
+        reference.extra.remove(crate::model::AUTOMATIC_LANGUAGE_PROPERTY);
         self.finish();
         Ok(())
     }

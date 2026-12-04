@@ -59,17 +59,20 @@ pub(super) fn lyric(app: &mut App, ui: &mut Ui, rect: Rect, reference: &GroupRef
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
     let tab = ui.input(|i| i.key_pressed(Key::Tab));
     let enter = ui.input(|i| i.key_pressed(Key::Enter));
+    let split_space = !edit.phonemes && app.preferences.editor.split_lyrics_by_spaces
+        && output.response.changed() && edit.text.ends_with(' ');
+    if split_space { edit.text = edit.text.trim_end().to_owned(); }
     if candidates.handled {
         app.lyric=Some(edit);
     } else if escape {
         response.surrender_focus();
-    } else if enter || tab || response.lost_focus() {
+    } else if enter || tab || split_space || response.lost_focus() {
         if edit.text!=edit.original {
             if edit.phonemes {app.editor.set_phonemes(edit.id,edit.text);}
             else {app.editor.set_lyric(edit.id, edit.text);}
         }
         response.surrender_focus();
-        if tab {
+        if tab || split_space {
             let mut notes: Vec<_> = app
                 .editor
                 .notes()

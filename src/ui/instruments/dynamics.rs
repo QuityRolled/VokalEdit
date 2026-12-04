@@ -14,7 +14,7 @@ pub(crate) fn finish_released(app: &mut App, ctx: &Context) {
 pub fn show(app: &mut App, ui: &mut Ui) {
     let r = ui.max_rect();
     let (canvas, response) = crate::ui::graph_surface::canvas(ui, r, None, "dynamics-canvas");
-    timeline::scroll(ui, &response, canvas, &mut app.view.piano, 10.0..=500.0);
+    timeline::scroll(ui, &response, canvas, &mut app.view.piano, 10.0..=500.0, &app.preferences.editor);
     let pan=app.view_pan.drag(ui,crate::ui::view_pan::Target::InstrumentDynamics,canvas,app.gesture.is_none()&&app.group_gesture.is_none());
     app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);
     for (label, fraction) in [("fff",0.12),("mf",0.5),("ppp",0.88)] {

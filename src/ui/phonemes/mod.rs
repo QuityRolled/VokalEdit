@@ -30,7 +30,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         crate::ui::lanes::parameter_deactivate(app);
         app.phoneme_focus=Some((app.editor.track,app.editor.reference));
     }
-    scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0);
+    scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0, &app.preferences.editor);
     let pan=app.view_pan.drag(ui,crate::ui::view_pan::Target::Phonemes,canvas,
         app.gesture.is_none() && app.group_gesture.is_none());
     app.view.piano.start=(app.view.piano.start-f64::from(pan.x)/f64::from(app.view.piano.beat_width)).max(0.0);

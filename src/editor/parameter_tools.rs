@@ -160,7 +160,7 @@ impl Editor {
     }
 }
 
-fn simplify_span(points: &[(i64, f64)], left: i64, right: i64, tolerance: f64) -> Vec<(i64, f64)> {
+pub(crate) fn simplify_span(points: &[(i64, f64)], left: i64, right: i64, tolerance: f64) -> Vec<(i64, f64)> {
     let start = points.partition_point(|&(t, _)| t < left);
     let end = points.partition_point(|&(t, _)| t <= right);
     if end <= start + 2 {

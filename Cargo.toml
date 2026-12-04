@@ -16,6 +16,7 @@ name = "rynthv-synth"
 path = "src/synthesis_cli.rs"
 
 [dependencies]
+whatlang = "=0.18.0"
 wasmi = { version = "=2.0.4", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
 arboard = {version="=3.6.1",default-features=false}
 blake3 = {version="=1.8.7", features=["pure"]}
