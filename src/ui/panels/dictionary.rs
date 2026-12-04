@@ -1,37 +1,23 @@
 mod table;
+mod create;
 
 use super::controls::*;
 use crate::{
     app::App,
-    model::{Language, dictionary_name},
+    model::dictionary_name,
     ui::theme::*,
 };
 use eframe::egui::*;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct State {
     target: u64,
     dictionary: String,
     word: String,
     phones: String,
     xsampa: bool,
-    new_name: String,
-    language: Language,
+    creation: Option<create::Draft>,
     error: Option<String>,
-}
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            target: 0,
-            dictionary: String::new(),
-            word: String::new(),
-            phones: String::new(),
-            xsampa: false,
-            new_name: String::new(),
-            language: Language::Mandarin,
-            error: None,
-        }
-    }
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
@@ -50,9 +36,6 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         .unwrap_or("")
         .to_owned();
     let name = dictionary_name(track, target).to_owned();
-    if state.target!=target_id && let Some(language)=crate::ui::phoneme_candidates::inherited_language(app) {
-        state.language=language;
-    }
     if state.target != target_id || state.dictionary != name {
         state.target = target_id;
         state.dictionary.clone_from(&name);
@@ -85,34 +68,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         }
         pair(ui, |ui, width| {
             let create = ui.add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("New...")));
-            Popup::from_toggle_button_response(&create)
-                .width(240.0)
-                .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    ui.spacing_mut().item_spacing.y = 10.0;
-                    ui.label(crate::i18n::t("New Pronunciation Dictionary"));
-                    field(ui, &mut state.new_name);
-                    let options: Vec<_> =
-                        Language::ALL.into_iter().map(|l| (l, crate::i18n::t(l.label()))).collect();
-                    combo(ui, "dictionary-language", &mut state.language, &options);
-                    if ui.button(crate::i18n::t("Create")).clicked() {
-                        app.commit_lyric();
-                        match app
-                            .editor
-                            .create_dictionary(&state.new_name, state.language)
-                        {
-                            Ok(()) => {
-                                state.new_name.clear();
-                                state.error = None;
-                                ui.close();
-                            }
-                            Err(message) => state.error = Some(message),
-                        }
-                    }
-                    if let Some(message) = &state.error {
-                        error(ui, message);
-                    }
-                });
+            if create.clicked() {
+                state.creation = Some(create::Draft::new(app));
+            }
             if ui
                 .add_enabled(
                     !name.is_empty(),
@@ -197,5 +155,6 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             state.xsampa = !dictionary.legacy_entries.contains(&state.word) && dictionary.xsampa_entries.contains(&state.word);
         }
     });
+    create::show(app, ui.ctx(), &mut state.creation);
     ui.ctx().data_mut(|d| d.insert_temp(id, state));
 }

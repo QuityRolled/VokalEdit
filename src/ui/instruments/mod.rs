@@ -22,6 +22,7 @@ use crate::{
     ui::{icons::Icon, state::Column},
 };
 pub use effects::show as effects_panel;
+pub(crate) use effects::finish_frame as finish_effects_frame;
 pub use manager::content as manager_content;
 pub use mixer::dialog as mixer_dialog;
 pub use mixer::show as mixer_panel;

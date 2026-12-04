@@ -1,3 +1,4 @@
+mod analysis;
 mod block;
 pub(crate) mod export;
 
@@ -63,7 +64,7 @@ impl Source {
 
     pub fn append(&mut self, at: usize, samples: Arc<[f32]>) -> Result<(), String> {
         let width=8*self.players.max(1);
-        if at != self.frames || samples.len() % width != 0 {
+        if at != self.frames || !samples.len().is_multiple_of(width) {
             return Err("Discontinuous instrument source stream".into());
         }
         self.frames += samples.len()/width;
@@ -105,7 +106,7 @@ pub struct Specification {
     pub room: String,
     pub room_pack: Option<std::path::PathBuf>,
     pub effects: Configuration,
-    pub performance: Vec<super::performance::Performance>,
+    pub(crate) performance: Vec<super::performance::Performance>,
 }
 
 struct RetainedSuffix {
@@ -133,6 +134,7 @@ pub struct Track {
     pub pending: Option<std::ops::Range<usize>>,
     pub error: Option<String>,
     pub complete: bool,
+    analysis: Vec<crate::synthesis::effects::analysis::Timeline>,
 }
 impl Track {
     pub fn spec_hash(&self) -> u64 {
@@ -151,6 +153,7 @@ impl Track {
             .collect();
         let stems = vec![Vec::new(); mic_names.len()];
         let pitch_signals = (0..mic_names.len()).map(|_| Vec::new()).collect();
+        let analysis = (0..mic_names.len()).map(|_| Default::default()).collect();
         Self {
             spec,
             state: None,
@@ -163,6 +166,7 @@ impl Track {
             pending,
             error: None,
             complete: false,
+            analysis,
         }
     }
 
@@ -210,6 +214,7 @@ struct Work {
 enum Publication {
     Stems(Vec<PublishedStem>),
     Waveform(Arc<crate::synthesis::rendered::Waveform>),
+    Analysis(i64, Vec<crate::synthesis::effects::analysis::Analysis>),
 }
 
 struct PublishedStem {
@@ -242,6 +247,7 @@ impl Mixer {
             track.error = None;
             track.pending = pending;
             track.waveforms.clear();
+            for timeline in &mut track.analysis { timeline.clear(); }
             for stem in &mut track.stems {
                 stem.clear();
             }
@@ -328,6 +334,9 @@ impl Mixer {
             p.truncate(prefix_len);
         }
         let stop_at_sample = suffix.as_ref().map(|s| s.start_sample);
+        for timeline in &mut track.analysis {
+            timeline.invalidate(keep_prefix_end, stop_at_sample.unwrap_or(i64::MAX));
+        }
         track.state = None;
         track.complete = false;
         track.pending = new_pending;
@@ -369,6 +378,11 @@ impl Mixer {
             let track=self.tracks.get_mut(&job.id).unwrap();
             let publish = |track: &mut Track, publication: Publication| {
                 let chunk = match publication {
+                    Publication::Analysis(frame, values) => {
+                        track.analysis.resize_with(values.len(), Default::default);
+                        for (timeline, analysis) in track.analysis.iter_mut().zip(values) { timeline.insert(frame, analysis); }
+                        return;
+                    }
                     Publication::Waveform(waveform) => {
                         if track.stems.is_empty() {
                             advance_pending_end(&mut track.pending, waveform.end_seconds());
@@ -422,6 +436,7 @@ impl Mixer {
                             track.window = None;
                             for stem in &mut track.stems { stem.clear(); }
                             track.waveforms.clear();
+                            for timeline in &mut track.analysis { timeline.clear(); }
                             track.pending=None;
                         },
                     }
@@ -518,9 +533,17 @@ impl Mixer {
                             let count=(until-state.cursor).min(4096) as usize;
                             let mut block=block::mix(&input,&performance,&state.layout,state.microphones.spatial(),state.cursor,count);
                             let mut waveform = vec![0.0; count];
+                            let mut analysis = Vec::new();
                             for (lane,frames) in block.iter_mut().enumerate() {
                                 super::waveform::accumulate(frames, &mut waveform);
-                                state.effects[lane].process(frames);
+                                if settings.enabled() {
+                                    analysis.push(state.effects[lane].process_monitored(frames));
+                                } else {
+                                    state.effects[lane].process(frames);
+                                }
+                            }
+                            if !analysis.is_empty() && state.cursor >= clip_min && state.cursor < clip_max {
+                                pcm_tx.send(Publication::Analysis(state.cursor, analysis)).map_err(|_| "Instrument mix cancelled")?;
                             }
                             let wf_start = state.cursor;
                             let wf_end = wf_start + count as i64;

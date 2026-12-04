@@ -26,14 +26,13 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         .unwrap_or_default();
     let settings=app.synthesis.library.settings.experiments;
     let mut extra=Vec::new();
-    if settings.active(settings.dds_controls) {
-        if let Ok((_,controls))=app.editor.experiment_controls() {
+    if settings.active(settings.dds_controls)
+        && let Ok((_,controls))=app.editor.experiment_controls() {
             if controls.dds.default_as_style {extra.push(Parameter::Experimental {key:"ddsDefaultStyle".into(),label:"Default vocal mode offset".into()});}
             for (index,slot) in controls.dds.phonemes.iter().enumerate() {
                 extra.push(Parameter::Experimental {key:format!("ddsPhoneMix_{}",slot.id),label:format!("{} · {}",index+1,slot.token)});
             }
         }
-    }
     if settings.active(settings.growl) {
         for (key,label) in [("growl_amplitude","Growl Amplitude"),("growl_frequency","Growl Frequency")] {
             extra.push(Parameter::Experimental {key:key.into(),label:label.into()});
@@ -45,18 +44,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
             extra.push(Parameter::Experimental {key:format!("vocalModeComponent_{key}:{name}"),label:format!("{name} · {}",crate::i18n::t(label))});
         }}
     }
-    if settings.active(settings.voice_blending) {
-        if let Ok((_,controls))=app.editor.experiment_controls() {for target in controls.voices {
+    if settings.active(settings.voice_blending)
+        && let Ok((_,controls))=app.editor.experiment_controls() {for target in controls.voices {
             let name=app.synthesis.library.entry(&target.voice).map_or_else(||target.voice.revision.to_string(),|e|format!("{} · {}",e.display_name,e.revision));
             extra.push(Parameter::Experimental {key:format!("voiceBlend_{}:{}",target.voice.database_id,target.voice.revision),label:format!("{} · {name}",crate::i18n::t("Voice blend offset"))});
         }}
-    }
     ui.spacing_mut().item_spacing.x = 0.0;
     ui.visuals_mut().button_frame = false;
     ui.spacing_mut().button_padding.x = 0.0;
     ui.horizontal_centered(|ui| {
         let (r, response) = ui.allocate_exact_size(vec2(GUTTER, HEIGHT), Sense::drag());
-        Icon::Curve.paint(ui, Rect::from_center_size(r.center(), Vec2::splat(22.0)), MUTED());
+        Icon::Curve.paint(ui, Rect::from_center_size(r.center(), Vec2::splat(tool_icons::ICON_SIZE)), MUTED());
         response.dnd_set_drag_payload(DragPayload::Lane(lane.id));
         ui.add_space(12.0);
         selector(app, ui, &mut lane.foreground, &modes,&extra,TEXT());
@@ -146,7 +144,7 @@ fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],e
             .chain([crate::i18n::t("Base Parameters"), crate::i18n::t("Vocal Mode")].map(str::to_owned))
             .map(|label| {
                 ui.painter()
-                    .layout_no_wrap(label.into(), font.clone(), TEXT())
+                    .layout_no_wrap(label, font.clone(), TEXT())
                     .size()
                     .x
             })

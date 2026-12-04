@@ -13,14 +13,15 @@ impl Effects {
                 let event=match job.events.try_recv(){Ok(v)=>v,Err(mpsc::TryRecvError::Empty)=>break,
                     Err(mpsc::TryRecvError::Disconnected)=>Event::Failed("Track effect worker stopped".into())};
                 match event {
-                    Event::Audio(audio)=>{
+                    Event::Audio(audio,analysis)=>{
+                        track.analysis.insert((audio.start_seconds()*48000.0).round() as i64,analysis);
                         let ready=(audio.end_seconds()*48000.0).round()as usize;
                         track.rendered_until=track.rendered_until.max(ready);
                         let layer=mixer::morph_layer(job.track,track.gains,audio);
                         track.parts.push(layer.clone());track.layer.publish([layer],ready);
                     },
-                    Event::Done(processor,cursor)=>{track.processor=Some(processor);track.cursor=cursor;track.rendered_until=track.rendered_until.max(cursor);done=true;break;},
-                    Event::Failed(error)=>{track.error=Some(error);track.parts.clear();track.layer.reset(0..0);done=true;break;},
+                    Event::Done(processor,cursor)=>{track.processor=Some(*processor);track.cursor=cursor;track.rendered_until=track.rendered_until.max(cursor);done=true;break;},
+                    Event::Failed(error)=>{track.error=Some(error);track.parts.clear();track.analysis.clear();track.layer.reset(0..0);done=true;break;},
                 }
             }
             if done {self.job=None;}
@@ -50,18 +51,18 @@ impl Effects {
                     let count=(end-cursor).min(4096);let range=cursor..cursor+count;
                     let mut primary=vec![[0.0;4];count];let mut aspiration=vec![[0.0;4];count];
                     for source in &sources {source.mix_stems(&range,&mut primary,&mut aspiration);}
-                    processor.process_encoded(&mut primary,&mut aspiration);
+                    let analysis=processor.process_encoded(&mut primary,&mut aspiration);
                     let mut stereo=Vec::with_capacity(count*2);
                     for (p,a) in primary.into_iter().zip(aspiration) {
                         stereo.extend(processor.decode(p,a));
                     }
                     let audio=RenderedAudio::new(48000,cursor as f64/48000.0,ChannelLayout::Stereo,stereo).map_err(|e|e.to_string())?;
-                    tx.send(Event::Audio(Arc::new(audio))).map_err(|_|"Track effects cancelled")?;
+                    tx.send(Event::Audio(Arc::new(audio),analysis)).map_err(|_|"Track effects cancelled")?;
                     cursor+=count;wake.request_repaint();
                 }
                 Ok(())
             })();
-            let event=match result {Ok(())=>Event::Done(processor,end),Err(error)=>Event::Failed(error)};
+            let event=match result {Ok(())=>Event::Done(Box::new(processor),end),Err(error)=>Event::Failed(error)};
             let _=tx.send(event);wake.request_repaint();
         });
         self.job=Some(Job {track:id,cancel,events});

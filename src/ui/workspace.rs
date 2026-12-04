@@ -58,8 +58,7 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
         }
         if let Some(payload) = DragAndDrop::payload::<DragPayload>(ui.ctx())
             && let DragPayload::Column(source) = *payload
-        {
-            if ui.input(|i| i.pointer.hover_pos().is_some_and(|p| r.contains(p)))
+            && ui.input(|i| i.pointer.hover_pos().is_some_and(|p| r.contains(p)))
                 && source != *column
             {
                 let before =
@@ -76,7 +75,6 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
                     drop = Some((source, target + usize::from(!before)));
                 }
             }
-        }
         x += width + 5.0;
         if index + 1 < columns.len() {
             let divider = Rect::from_min_size(pos2(x - 5.0, r.top()), vec2(5.0, r.height()));
@@ -90,6 +88,7 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
             }
         }
     }
+    super::instruments::finish_effects_frame(app, ui.ctx());
     if let Some((source, mut index)) = drop
         && let Some(old) = app.view.columns.iter().position(|c| *c == source)
     {

@@ -45,21 +45,12 @@ pub(crate) fn checkbox_item(
     shortcut: &str,
     enabled: bool,
 ) -> bool {
-    let mut clicked = false;
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.horizontal(|ui| {
-            let response = ui.checkbox(value, text);
-            if !shortcut.is_empty() {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.weak(shortcut_text(shortcut));
-                });
-            }
-            if response.clicked() {
-                clicked = true;
-            }
-        });
-    });
-    clicked
+    let mut content = Atoms::new(text);
+    if !shortcut.is_empty() {
+        content.push_right(Atom::grow());
+        content.push_right(RichText::new(shortcut_text(shortcut)).weak());
+    }
+    ui.add_enabled(enabled, Checkbox::new(value, content)).clicked()
 }
 
 fn section_header(ui: &mut Ui, title: &str) {
@@ -275,16 +266,14 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             section_header(ui, "Audio Analysis");
             let audio_track = app.target_audio_track();
             let can_analyze = audio_track.is_some() && !app.editor.is_editing();
-            if item(ui, crate::i18n::t("Extract Notes from Audio..."), "", can_analyze) {
-                if let Some(track_id) = audio_track {
+            if item(ui, crate::i18n::t("Extract Notes from Audio..."), "", can_analyze)
+                && let Some(track_id) = audio_track {
                     app.open_extract_notes(track_id, ui.ctx());
                 }
-            }
-            if item(ui, crate::i18n::t("Detect Tempo"), "", can_analyze) {
-                if let Some(track_id) = audio_track {
+            if item(ui, crate::i18n::t("Detect Tempo"), "", can_analyze)
+                && let Some(track_id) = audio_track {
                     app.detect_track_tempo(track_id, ui.ctx());
                 }
-            }
         });
         ui.menu_button(crate::i18n::t("Project"), |ui| {
             project::menu(app, ui, &ctx);

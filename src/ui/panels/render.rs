@@ -64,7 +64,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             let mut bypass_levels = ["bypassGain", "bypassPan"]
                 .iter()
                 .any(|key| config.get(*key).and_then(serde_json::Value::as_bool) == Some(true));
-            ui.checkbox(
+            checkbox(
+                ui,
                 &mut bypass_levels,
                 crate::i18n::t("Bypass gain and panning"),
             );
@@ -74,7 +75,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 .get("bypassEffects")
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
-            ui.checkbox(&mut bypass_effects, crate::i18n::t("Bypass effects"));
+            checkbox(ui, &mut bypass_effects, crate::i18n::t("Bypass effects"));
             config.insert("bypassEffects".into(), bypass_effects.into());
         });
         ui.add_space(12.0);

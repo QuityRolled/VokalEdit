@@ -1,4 +1,5 @@
 mod processing;
+mod analysis;
 use super::{Runtime,mixer};
 use crate::synthesis::{audio::{AudioLayer,MorphLayer,RenderedAudio},effects::{Configuration,voice::VoiceProcessor},
     plan::{OwnerId,RunEpoch},runtime::mixer::live::spans::ReadySpans};
@@ -10,8 +11,9 @@ struct Input {spec:Source,ready:ReadySpans,completed:Option<Arc<RenderedAudio>>}
 struct Track {
     configuration:Configuration,sources:BTreeMap<OwnerId,Source>,range:Range<usize>,cursor:usize,rendered_until:usize,
     processor:Option<VoiceProcessor>,layer:MorphLayer,parts:Vec<AudioLayer>,gains:[f32;2],error:Option<String>,
+    analysis: crate::synthesis::effects::analysis::Timeline,
 }
-enum Event {Audio(Arc<RenderedAudio>),Done(VoiceProcessor,usize),Failed(String)}
+enum Event {Audio(Arc<RenderedAudio>,crate::synthesis::effects::analysis::Analysis),Done(Box<VoiceProcessor>,usize),Failed(String)}
 struct Job {track:u64,cancel:Arc<AtomicBool>,events:mpsc::Receiver<Event>}
 impl Drop for Job {fn drop(&mut self){self.cancel.store(true,Ordering::Release);}}
 #[derive(Default)]
@@ -90,7 +92,7 @@ impl Runtime {
             let tail=processing::tail(&configuration);
             let range=first..last.saturating_add(tail);
             let layer=MorphLayer::default();layer.reset(range.clone());
-            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,rendered_until:first,layer,parts:Vec::new(),gains,error:None});
+            self.effects.tracks.insert(id,Track {processor:Some(VoiceProcessor::new(&configuration)),configuration,sources,range,cursor:first,rendered_until:first,layer,parts:Vec::new(),gains,error:None,analysis:Default::default()});
         }
         if self.effects.job.as_ref().is_some_and(|j|!self.effects.tracks.contains_key(&j.track)){self.effects.job=None;}
         for owner in &self.export_owners {
@@ -100,11 +102,10 @@ impl Runtime {
 
     pub(super) fn update_effects(&mut self) {
         for track in self.effects.tracks.values_mut() {
-            if track.error.is_none() {
-                if let Some((_,error))=self.failures.iter().find(|(id,_)|track.sources.contains_key(id)) {
+            if track.error.is_none()
+                && let Some((_,error))=self.failures.iter().find(|(id,_)|track.sources.contains_key(id)) {
                     track.error=Some(error.clone());track.layer.reset(0..0);
                 }
-            }
         }
         if self.effects.job.as_ref().is_some_and(|j|self.effects.tracks[&j.track].error.is_some()){self.effects.job=None;}
         self.effects.poll(&self.repaint);

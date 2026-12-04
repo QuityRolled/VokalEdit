@@ -36,6 +36,35 @@ pub(crate) fn field(ui: &mut Ui, text: &mut String) -> Response {
     )
 }
 
+/// Center the visible text, including fonts whose ascenders leave a tall line box.
+pub(crate) fn checkbox(ui: &mut Ui, checked: &mut bool, label: &str) -> Response {
+    ui.horizontal(|ui| {
+        let mut response = ui
+            .scope(|ui| {
+                ui.spacing_mut().interact_size.y = ui.spacing().icon_width;
+                ui.add(Checkbox::without_text(checked))
+            })
+            .inner;
+        let font = TextStyle::Button.resolve(ui.style());
+        let galley = ui.painter().layout_no_wrap(label.to_owned(), font, TEXT());
+        let width = ui.available_width().min(galley.size().x).max(0.0);
+        let (rect, label_response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
+        if label_response.clicked() {
+            *checked = !*checked;
+            response.mark_changed();
+        }
+        let origin = pos2(rect.left(), rect.center().y - galley.mesh_bounds.center().y);
+        ui.painter()
+            .with_clip_rect(rect.intersect(ui.clip_rect()))
+            .galley(origin, galley, TEXT());
+        response.widget_info(|| {
+            WidgetInfo::selected(WidgetType::Checkbox, ui.is_enabled(), *checked, label)
+        });
+        response | label_response
+    })
+    .inner
+}
+
 pub(super) fn pair(ui: &mut Ui, content: impl FnOnce(&mut Ui, f32)) {
     let width = ((ui.available_width() - ui.spacing().item_spacing.x) * 0.5).max(1.0);
     ui.horizontal(|ui| content(ui, width));
@@ -67,8 +96,6 @@ pub(super) fn combo<T: PartialEq + Clone>(
             }
         });
 }
-
-
 
 pub(crate) fn disabled_field(ui: &mut Ui, value: &str, dropdown: bool, reason: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
