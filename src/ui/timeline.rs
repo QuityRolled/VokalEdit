@@ -6,7 +6,8 @@ mod drawing;
 pub mod loop_region;
 pub use drawing::{draw_ruler, grid, playhead, playhead_line, hover_playhead};
 
-pub const GUTTER: f32 = 48.0;
+/// Keyboard and lane-icon column width; SV2 2.3.1 uses 50.
+pub const GUTTER: f32 = 50.0;
 pub const ARRANGEMENT_GRID: f64 = 1.0;
 
 fn grid_step(view: &Viewport, step: f64) -> f64 {

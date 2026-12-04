@@ -242,6 +242,10 @@ impl Runtime {
     pub fn audition_key(&self, note: Option<u8>) {
         self.playback.audition_key(note);
     }
+    /// The key held on the connected MIDI keyboard, for lighting the piano roll keys.
+    pub fn midi_note(&self) -> Option<u8> {
+        self.playback.midi_note()
+    }
     pub fn is_loading(&self) -> bool {
         self.voices
             .values()

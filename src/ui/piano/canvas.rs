@@ -24,6 +24,8 @@ pub fn note_rect(note: &Note, offset: i64, pitch_offset: i32, rect: Rect, app: &
         ),
     )
 }
+/// SV2 2.3.1's piano ruler height.
+const RULER_HEIGHT: f32 = 32.0;
 pub fn show(app: &mut App, ui: &mut Ui) {
     if app.editor.current_track().is_instrument()&&app.piano_tool.is_pitch(){app.piano_tool=super::Tool::NoteSelect;}
     let all = ui.max_rect();
@@ -34,7 +36,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.painter().rect_filled(all, 0, PANEL());
     let ruler = Rect::from_min_max(
         pos2(all.left() + GUTTER, all.top()),
-        pos2(all.right(), all.top() + 38.0),
+        pos2(all.right(), all.top() + RULER_HEIGHT),
     );
     let canvas = Rect::from_min_max(
         pos2(ruler.left(), ruler.bottom() + 20.0),

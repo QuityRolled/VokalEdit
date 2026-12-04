@@ -68,7 +68,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         .find(|l|l.id==id).cloned() else {return;};
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 0, PANEL());
-    let header = Rect::from_min_size(rect.min, vec2(rect.width(), if instrument {0.0}else{30.0}));
+    let header = Rect::from_min_size(rect.min, vec2(rect.width(), if instrument {0.0}else{header::HEIGHT}));
     let mut header_ui = child(ui, header, ("lane-header", id));
     if !instrument {header::show(app, &mut header_ui, &mut lane);}
     if instrument {app.view.instrument_lanes.curve=lane.clone();}

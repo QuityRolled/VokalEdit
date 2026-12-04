@@ -5,9 +5,18 @@ use crate::{
         icons::{Icon, IconButton},
         state::{CurveTool, DragPayload, Lane},
         theme::*,
+        timeline::GUTTER,
     },
 };
 use eframe::egui::*;
+
+mod tool_icons;
+
+// Geometry follows SV2 2.3.1's parameter panel toolbar.
+/// Height of the parameter lane toolbar.
+pub(super) const HEIGHT: f32 = 32.0;
+const BUTTON: Vec2 = vec2(32.0, 24.0);
+const BUTTON_GAP: f32 = 2.0;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
     let modes = app
@@ -43,55 +52,57 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         }}
     }
     ui.spacing_mut().item_spacing.x = 0.0;
-    ui.horizontal(|ui| {
-        let (r, response) = ui.allocate_exact_size(vec2(48.0, 30.0), Sense::drag());
-        Icon::Curve.paint(ui, r.shrink2(vec2(17.0, 8.0)), MUTED());
+    ui.visuals_mut().button_frame = false;
+    ui.spacing_mut().button_padding.x = 0.0;
+    ui.horizontal_centered(|ui| {
+        let (r, response) = ui.allocate_exact_size(vec2(GUTTER, HEIGHT), Sense::drag());
+        Icon::Curve.paint(ui, Rect::from_center_size(r.center(), vec2(GUTTER, 10.0)), MUTED());
         response.dnd_set_drag_payload(DragPayload::Lane(lane.id));
-        selector(app, ui, &mut lane.foreground, &modes,&extra);
+        ui.add_space(12.0);
+        selector(app, ui, &mut lane.foreground, &modes,&extra,TEXT());
+        ui.add_space(8.0);
         if ui
             .add(
                 IconButton::new(Icon::Swap, crate::i18n::t("Swap foreground and background parameters"))
-                    .size(vec2(24.0, 30.0))
+                    .size(vec2(14.0, HEIGHT - 2.0))
                     .icon_size(14.0),
             )
             .clicked()
         {
             std::mem::swap(&mut lane.foreground, &mut lane.background);
         }
-        selector(app, ui, &mut lane.background, &modes,&extra);
+        ui.add_space(8.0);
+        selector(app, ui, &mut lane.background, &modes,&extra,MUTED());
 
         ui.add_enabled_ui(lane.foreground != Parameter::Rap && super::parameter_unavailable(app,&lane.foreground).is_none(), |ui| {
-        ui.add_space(10.0);
-        for (tool, tip) in [
+        separator(ui, 10.0, 6.0);
+        for (index, (tool, tip)) in [
             (CurveTool::Point, crate::i18n::t("Control Point Tool")),
             (CurveTool::Pencil, crate::i18n::t("Pencil Tool")),
             (CurveTool::Line, crate::i18n::t("Line Tool")),
-        ] {
-            if tool_button(ui, lane.tool == tool, tip, |ui, r, c| {
-                paint_tool(ui, r, c, tool)
-            })
-            .clicked()
+        ].into_iter().enumerate() {
+            if index > 0 {ui.add_space(BUTTON_GAP);}
+            if tool_button(ui, lane.tool == tool, tip, |ui, r, c| tool_icons::tool(ui, r, c, tool)).clicked()
             {
                 lane.tool = tool;
             }
         }
-        ui.add_space(6.0);
+        separator(ui, 2.0, 8.0);
         let mode = app
             .editor
             .group()
             .and_then(|g| g.automation(&lane.foreground))
             .map_or("cubic", |c| c.mode.as_str())
             .to_owned();
-        for (value, tip) in [
+        for (index, (value, tip)) in [
             ("linear", crate::i18n::t("Linear interpolation")),
             ("cosine", crate::i18n::t("Cosine interpolation")),
             ("cubic", crate::i18n::t("Cubic spline interpolation")),
-        ] {
+        ].into_iter().enumerate() {
+            if index > 0 {ui.add_space(BUTTON_GAP);}
             if ui
                 .add_enabled_ui(app.editor.reference.is_some(), |ui| {
-                    tool_button(ui, mode == value, tip, |ui, r, c| {
-                        paint_interpolation(ui, r, c, value)
-                    })
+                    tool_button(ui, mode == value, tip, |ui, r, c| tool_icons::interpolation(ui, r, c, value))
                 })
                 .inner
                 .clicked()
@@ -105,9 +116,13 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
                 app.editor.finish();
             }
         }
+        // The button groups are 98 wide with a 2px overhang on the last button.
         ui.add_space(10.0);
+        ui.add_space(1.0);
         ui.label(RichText::new(crate::i18n::t("Zoom")).color(MUTED()));
-        ui.add(
+        ui.add_space(1.0 + 4.0);
+        ui.add_sized(
+            vec2(44.0, BUTTON.y),
             DragValue::new(&mut lane.zoom)
                 .range(50.0..=200.0)
                 .speed(10.0)
@@ -117,9 +132,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
     });
 }
 
-fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],extra:&[Parameter]) {
+fn selector(app:&App, ui: &mut Ui, parameter: &mut Parameter, modes: &[String],extra:&[Parameter],color:Color32) {
     let reason=super::parameter_unavailable(app,parameter);
-    let response=ui.menu_button(RichText::new(crate::ui::parameter_label(parameter)).color(if reason.is_some(){MUTED()}else{TEXT()}), |ui| {
+    let response=ui.menu_button(RichText::new(crate::ui::parameter_label(parameter)).color(if reason.is_some(){MUTED()}else{color}), |ui| {
+        ui.visuals_mut().button_frame = true;
         let font = TextStyle::Button.resolve(ui.style());
 
         let text_width = Parameter::ALL
@@ -190,63 +206,24 @@ fn parameter_option(
         ui.close();
     }
 }
-fn tool_button(
-    ui: &mut Ui,
-    selected: bool,
-    tip: &str,
-    paint: impl FnOnce(&Ui, Rect, Color32),
-) -> Response {
-    let (r, response) = ui.allocate_exact_size(vec2(34.0, 30.0), Sense::click());
-    if selected || response.hovered() {
-        ui.painter().rect_filled(
-            r.shrink(1.0),
-            2,
-            if selected {
-                BUTTON_ACTIVE()
-            } else {
-                BUTTON_HOVER()
-            },
-        );
+/// A 1px divider `before` px into a gap, followed by `after` px, inset 6px top and bottom.
+fn separator(ui: &mut Ui, before: f32, after: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(before + after, HEIGHT), Sense::hover());
+    let x = (r.left() + before).round() + 0.5;
+    ui.painter().vline(x, r.shrink2(vec2(0.0, 6.0)).y_range(), Stroke::new(1.0, DIVIDER()));
+}
+fn tool_button(ui: &mut Ui, selected: bool, tip: &str, paint: impl FnOnce(&Ui, Rect, Color32)) -> Response {
+    let (r, response) = ui.allocate_exact_size(BUTTON, Sense::click());
+    if selected || response.hovered() && ui.is_enabled() {
+        ui.painter().rect_filled(r, 2, if selected { BUTTON_ACTIVE() } else { BUTTON_HOVER() });
     }
-    paint(
-        ui,
-        r.shrink2(vec2(10.0, 8.0)),
-        if selected { TEXT() } else { MUTED() },
-    );
+    let tint = if !ui.is_enabled() {
+        MUTED().gamma_multiply(0.5)
+    } else if selected {
+        TEXT()
+    } else {
+        MUTED()
+    };
+    paint(ui, r, tint);
     response.on_hover_text(tip)
-}
-fn paint_tool(ui: &Ui, r: Rect, c: Color32, tool: CurveTool) {
-    match tool {
-        CurveTool::Point => Icon::PitchAnchor.paint(ui, r, c),
-        CurveTool::Pencil => {
-            let a = r.left_bottom() + vec2(1.0, -1.0);
-            let b = r.right_top() + vec2(-2.0, 1.0);
-            let n = vec2(-1.8, -1.8);
-            ui.painter().add(Shape::closed_line(
-                vec![a, b, b + n, a + n],
-                Stroke::new(1.4, c),
-            ));
-        }
-        CurveTool::Line => {
-            ui.painter()
-                .line_segment([r.left_bottom(), r.right_top()], Stroke::new(1.4, c));
-            for p in [r.left_bottom(), r.right_top()] {
-                ui.painter().circle_filled(p, 2.5, c);
-            }
-        }
-    }
-}
-fn paint_interpolation(ui: &Ui, r: Rect, c: Color32, mode: &str) {
-    let points = (0..=24)
-        .map(|i| {
-            let x = i as f32 / 24.0;
-            let y = match mode {
-                "linear" => 1.0 - (2.0 * x - 1.0).abs(),
-                "cosine" => (1.0 - (x * std::f32::consts::PI).cos()) * 0.5,
-                _ => (x * std::f32::consts::PI).sin(),
-            };
-            pos2(r.left() + r.width() * x, r.bottom() - r.height() * y)
-        })
-        .collect();
-    ui.painter().add(Shape::line(points, Stroke::new(1.3, c)));
 }

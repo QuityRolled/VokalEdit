@@ -213,7 +213,7 @@ fn editor(app: &mut App, ui: &mut Ui, seeked: bool) {
 fn piano_stack(app: &mut App, ui: &mut Ui) {
     let rect = ui.max_rect();
     let toolbar = Rect::from_min_size(rect.min, vec2(rect.width(), super::piano::TOOLBAR_HEIGHT));
-    let tabs = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 28.0), rect.max);
+    let tabs = Rect::from_min_max(pos2(rect.left(), rect.bottom() - super::lane_tabs::HEIGHT), rect.max);
     ui.painter().rect_filled(rect, 4, PANEL());
     ui.painter()
         .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);

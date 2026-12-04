@@ -161,7 +161,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, all: Rect, canvas: Rect) {
     let accent = TrackColors::new(app.editor.current_track()).accent;
     layout.draw(
         ui,
-        app.piano_audition.note,
+        app.piano_audition.note.or_else(|| app.synthesis.midi_note()),
         super::scale_guide::effective(app),
         accent,
         app.view.key_labels,

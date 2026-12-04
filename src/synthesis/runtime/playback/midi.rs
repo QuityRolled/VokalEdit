@@ -4,9 +4,15 @@ use super::{Command, Snapshot};
 use crate::midi::recording::{Event, Message};
 use crate::synthesis::audio::PianoControl;
 use std::{
-    sync::{Arc, Mutex, mpsc::Sender},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU8, Ordering},
+        mpsc::Sender,
+    },
     time::Instant,
 };
+
+const NO_NOTE: u8 = u8::MAX;
 
 const CLIENT: &str = "RynthV";
 
@@ -22,7 +28,15 @@ pub fn ports() -> Result<Vec<String>, String> {
 
 pub(super) struct Connection {
     pub name: String,
+    held: Arc<AtomicU8>,
     _connection: midir::MidiInputConnection<()>,
+}
+
+impl Connection {
+    /// The key currently held on the MIDI keyboard.
+    pub fn held_note(&self) -> Option<u8> {
+        Some(self.held.load(Ordering::Acquire)).filter(|&note| note != NO_NOTE)
+    }
 }
 
 pub(super) fn connect(
@@ -32,6 +46,7 @@ pub(super) fn connect(
     state: Arc<Mutex<Snapshot>>,
     recording: Arc<Mutex<bool>>,
     events: Sender<Event>,
+    repaint: eframe::egui::Context,
 ) -> Result<Connection, String> {
     let input = midir::MidiInput::new(CLIENT).map_err(|error| error.to_string())?;
     let port = input
@@ -40,7 +55,8 @@ pub(super) fn connect(
         .find(|port| input.port_name(port).is_ok_and(|n| n == name))
         .ok_or_else(|| format!("MIDI input {name} is not connected"))?;
     // The piano voice is monophonic: the latest key sounds, and releasing it stops the sound.
-    let mut held: Option<u8> = None;
+    let held = Arc::new(AtomicU8::new(NO_NOTE));
+    let shown = Arc::clone(&held);
     let connection = input
         .connect(
             &port,
@@ -70,13 +86,15 @@ pub(super) fn connect(
                 let note = note & 0x7f;
                 match status & 0xf0 {
                     0x90 if velocity > 0 => {
-                        held = Some(note);
+                        held.store(note, Ordering::Release);
                         piano.set_note(Some(note));
                         let _ = tx.send(Command::Audition);
+                        repaint.request_repaint();
                     }
-                    0x80 | 0x90 if held == Some(note) => {
-                        held = None;
+                    0x80 | 0x90 if held.load(Ordering::Acquire) == note => {
+                        held.store(NO_NOTE, Ordering::Release);
                         piano.set_note(None);
+                        repaint.request_repaint();
                     }
                     _ => {}
                 }
@@ -86,6 +104,7 @@ pub(super) fn connect(
         .map_err(|error| error.to_string())?;
     Ok(Connection {
         name: name.to_owned(),
+        held: shown,
         _connection: connection,
     })
 }

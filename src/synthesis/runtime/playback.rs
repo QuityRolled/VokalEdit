@@ -48,6 +48,7 @@ pub(super) struct Playback {
     midi_recording: Arc<Mutex<bool>>,
     midi_tx: Sender<crate::midi::recording::Event>,
     midi_rx: mpsc::Receiver<crate::midi::recording::Event>,
+    repaint: eframe::egui::Context,
 }
 
 impl Playback {
@@ -62,6 +63,7 @@ impl Playback {
         let output_piano = piano.clone();
         let looping = LoopControl::default();
         let output_looping = looping.clone();
+        let midi_repaint = repaint.clone();
         if let Err(error) = thread::Builder::new()
             .name("audio-control".into())
             .spawn(move || {
@@ -89,6 +91,7 @@ impl Playback {
             midi_recording: Arc::default(),
             midi_tx,
             midi_rx,
+            repaint: midi_repaint,
         }
     }
 
@@ -127,6 +130,7 @@ impl Playback {
             self.state.clone(),
             self.midi_recording.clone(),
             self.midi_tx.clone(),
+            self.repaint.clone(),
         )?);
         Ok(())
     }
@@ -190,6 +194,10 @@ impl Playback {
         self.looping
             .set_range(range)
             .map_err(|error| error.to_string())
+    }
+
+    pub fn midi_note(&self) -> Option<u8> {
+        self.midi.as_ref().and_then(midi::Connection::held_note)
     }
 
     pub fn audition_key(&self, note: Option<u8>) {

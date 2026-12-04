@@ -7,6 +7,12 @@ use super::{
 use crate::app::App;
 use eframe::egui::*;
 
+// SV2 2.3.1: the tab bar is 32 tall; a tab is its label width + 38, + 20 more when it has a
+// close button, which is 12 wide and ends 8 from the tab's right edge.
+pub(super) const HEIGHT: f32 = 32.0;
+const CLOSE_SPAN: f32 = 20.0;
+const CLOSE_WIDTH: f32 = 12.0;
+
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if app.editor.current_track().is_instrument() {
         super::instruments::lanes::tabs(app,ui);
@@ -62,7 +68,7 @@ fn close_lane(app: &mut App, ui: &Ui, id: u64) {
         ui.ctx().request_repaint();
 }
 fn add_button(ui:&mut Ui,enabled:bool)->Response {
-    ui.add_enabled(enabled,IconButton::new(Icon::Plus,crate::i18n::t("Add Parameter Panel")).size(vec2(30.0,26.0)).icon_size(14.0))
+    ui.add_enabled(enabled,IconButton::new(Icon::Plus,crate::i18n::t("Add Parameter Panel")).size(vec2(30.0,HEIGHT)).icon_size(14.0))
 }
 
 pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Option<u64>) -> (Response, bool) {
@@ -70,12 +76,12 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
     let galley = ui
         .painter()
         .layout_no_wrap(text.into(), FontId::proportional(12.0), color);
-    let close_width = if lane.is_some() { 24.0 } else { 0.0 };
+    let close_span = if lane.is_some() { CLOSE_SPAN } else { 0.0 };
     let (rect, _) = ui.allocate_exact_size(
-        vec2(galley.size().x + 32.0 + close_width, 27.0),
+        vec2(galley.size().x + 38.0 + close_span, HEIGHT),
         Sense::hover(),
     );
-    let label_rect = Rect::from_min_max(rect.min, rect.max - vec2(close_width, 0.0));
+    let label_rect = Rect::from_min_max(rect.min, rect.max - vec2(close_span, 0.0));
     let id = ui.id().with(("lane-tab", lane));
     let response = ui.interact(label_rect, id, Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, active, text));
@@ -84,18 +90,20 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
     }
     icon.paint(
         ui,
-        Rect::from_center_size(pos2(rect.left() + 13.0, rect.center().y), Vec2::splat(16.0)),
+        Rect::from_center_size(pos2(rect.left() + 15.0, rect.center().y), Vec2::splat(16.0)),
         color,
     );
     ui.painter().galley(
-        pos2(rect.left() + 25.0, rect.center().y - galley.size().y / 2.0),
+        pos2(rect.left() + 30.0, rect.center().y - galley.size().y / 2.0),
         galley,
         color,
     );
     let mut closed = false;
     if lane.is_some() {
-        let close_rect = Rect::from_min_max(pos2(label_rect.right(), rect.top()), rect.max)
-            .shrink2(vec2(2.0, 3.0));
+        let close_rect = Rect::from_center_size(
+            pos2(label_rect.right() + CLOSE_WIDTH / 2.0, rect.center().y),
+            Vec2::splat(CLOSE_WIDTH + 4.0),
+        );
 
         let close = ui.interact(close_rect, id.with("close"), Sense::click());
         close.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, crate::lformat!("Close {text}")));
@@ -104,7 +112,7 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
         }
         Icon::Close.paint(
             ui,
-            Rect::from_center_size(close_rect.center(), Vec2::splat(12.0)),
+            Rect::from_center_size(close_rect.center(), Vec2::splat(CLOSE_WIDTH - 2.0)),
             if close.hovered() { TEXT() } else { MUTED() },
         );
         closed = close.clicked();
