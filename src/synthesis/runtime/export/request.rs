@@ -1,15 +1,20 @@
+use super::format::AudioExport;
 use crate::{
-    model::Project,
-    synthesis::audio::{AudioFileFormat, ChannelLayout, WaveFormat},
+    model::{Extra, Project},
+    synthesis::audio::AudioFileFormat,
 };
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
 
 pub struct ExportRequest {
-    pub outputs: Vec<(PathBuf, Option<u64>)>,
+    pub(super) outputs: Vec<(PathBuf, Option<u64>)>,
     pub(super) labels: Vec<(PathBuf, u64)>,
-    pub(super) format: WaveFormat,
-    pub(super) file_format: AudioFileFormat,
-    pub(super) converter: Option<PathBuf>,
+    pub(super) audio: Option<AudioExport>,
+    pub(super) mixers: BTreeMap<u64, Extra>,
+    pub(super) vocal_tracks: BTreeSet<u64>,
+    pub(super) bypass_effects: bool,
 }
 
 impl ExportRequest {
@@ -33,11 +38,11 @@ impl ExportRequest {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
         };
-        let number = |key: &str| {
-            config
-                .get(key)
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(0)
+        let (export_audio, export_labels) = match text("labExport") {
+            "" | "none" => (true, false),
+            "withAudio" => (true, true),
+            "labelsOnly" => (false, true),
+            _ => return Err("Select a valid phoneme label export mode".into()),
         };
         let directory = export_directory(text("destination"), project_path)?;
         if !directory.is_dir() {
@@ -52,12 +57,6 @@ impl ExportRequest {
         {
             return Err("The file name is empty or contains invalid characters".into());
         }
-        let file_format = AudioFileFormat::from_id(
-            config
-                .get("audioFormat")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("wav"),
-        )?;
         let stem = name
             .rsplit_once('.')
             .filter(|(_, extension)| {
@@ -65,47 +64,47 @@ impl ExportRequest {
                     .iter()
                     .any(|format| extension.eq_ignore_ascii_case(format.id()))
                     || extension.eq_ignore_ascii_case("aif")
+                    || extension.eq_ignore_ascii_case("lab")
             })
             .map_or(name, |(stem, _)| stem);
         if stem.is_empty() || reserved_name(stem) {
             return Err("Use a valid file name".into());
         }
-        let sample_rate = number("sampleRate");
-        let bit_depth = number("bitDepth");
-        if ![44100, 48000, 96000].contains(&sample_rate) || ![16, 24, 32].contains(&bit_depth) {
-            return Err("Select a valid sample rate and bit depth".into());
-        }
-        if file_format == AudioFileFormat::Flac && bit_depth == 32 {
-            return Err("Select 16-bit or 24-bit for FLAC".into());
-        }
-        if (file_format == AudioFileFormat::Opus && sample_rate != 48000)
-            || (file_format == AudioFileFormat::Mp3 && sample_rate > 48000)
-        {
-            return Err("Select a sample rate supported by this file format".into());
-        }
-        let layout = match number("numChannels") {
-            1 => ChannelLayout::Mono,
-            2 => ChannelLayout::Stereo,
-            _ => return Err("Select a valid channel count".into()),
+        let audio = if export_audio {
+            Some(AudioExport::read(config, converter)?)
+        } else {
+            None
         };
-        if text("aspirationFormat") != "noAspiration" {
-            return Err("Separate aspiration export is unsupported".into());
-        }
-        let mixdown = config
-            .get("exportMixDown")
-            .and_then(serde_json::Value::as_bool)
-            == Some(true);
-        let export_labels = config
-            .get("exportLabels")
-            .and_then(serde_json::Value::as_bool)
-            == Some(true);
+        let flag = |key: &str| config.get(key).and_then(serde_json::Value::as_bool) == Some(true);
+        let mixdown = flag("exportMixDown");
+        let bypass_effects = flag("bypassEffects");
+        let mixers = project
+            .tracks
+            .iter()
+            .map(|track| {
+                let mut mixer = track.mixer.clone();
+                if flag("bypassGain") {
+                    mixer.insert("gainDecibel".into(), 0.0.into());
+                }
+                if flag("bypassPan") {
+                    mixer.insert("pan".into(), 0.0.into());
+                }
+                if bypass_effects {
+                    mixer.remove("fxParams");
+                }
+                (track.id, mixer)
+            })
+            .collect();
         let any_solo = project.tracks.iter().any(|track| {
             track.mixer.get("solo").and_then(serde_json::Value::as_bool) == Some(true)
         });
         let mut outputs = Vec::new();
         let mut labels = Vec::new();
-        if mixdown {
-            outputs.push((directory.join(format!("{stem}.{}", file_format.id())), None));
+        if mixdown && let Some(audio) = &audio {
+            outputs.push((
+                directory.join(format!("{stem}.{}", audio.file_format.id())),
+                None,
+            ));
         }
         for (index, track) in project.tracks.iter().enumerate() {
             let selected = track
@@ -132,9 +131,9 @@ impl ExportRequest {
                 index + 1,
                 safe.trim_end_matches(['.', ' '])
             );
-            if selected {
+            if selected && let Some(audio) = &audio {
                 outputs.push((
-                    directory.join(format!("{track_stem}.{}", file_format.id())),
+                    directory.join(format!("{track_stem}.{}", audio.file_format.id())),
                     Some(track.id),
                 ));
             }
@@ -158,19 +157,27 @@ impl ExportRequest {
                 labels.push((directory.join(format!("{track_stem}.lab")), track.id));
             }
         }
-        if outputs.is_empty() {
-            return Err("Select mixdown export or at least one track".into());
+        if outputs.is_empty() && labels.is_empty() {
+            let message = if export_audio {
+                "Select mixdown export or at least one track"
+            } else {
+                "Select at least one audible vocal track, or enable All vocal tracks"
+            };
+            return Err(message.into());
         }
+        let vocal_tracks = project
+            .tracks
+            .iter()
+            .filter(|track| !track.is_instrument() && !track.is_instrumental())
+            .map(|track| track.id)
+            .collect();
         Ok(Self {
             outputs,
             labels,
-            file_format,
-            converter: file_format.converter(converter)?,
-            format: WaveFormat {
-                sample_rate: sample_rate as u32,
-                layout,
-                bit_depth: bit_depth as u16,
-            },
+            audio,
+            mixers,
+            vocal_tracks,
+            bypass_effects,
         })
     }
 

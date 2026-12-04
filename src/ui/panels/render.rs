@@ -1,14 +1,18 @@
+mod format;
+
 use super::controls::*;
 use crate::{
     app::App,
     model::Extra,
-    synthesis::{runtime::{ExportRequest, export_directory}, audio::AudioFileFormat},
+    synthesis::runtime::{ExportRequest, export_directory},
     ui::{theme::*, track_color::TrackColors},
 };
 use eframe::egui::*;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut config = app.editor.project.render_config.clone();
+    let labels_only =
+        config.get("labExport").and_then(serde_json::Value::as_str) == Some("labelsOnly");
     let mut tracks: Vec<_> = app
         .editor
         .project
@@ -41,7 +45,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                     .background_color(BORDER()),
             );
             if folder_button(ui).clicked() {
-                let mut picker = rfd::FileDialog::new().set_title(crate::i18n::t("Select Export Folder"));
+                let mut picker =
+                    rfd::FileDialog::new().set_title(crate::i18n::t("Select Export Folder"));
                 if let Ok(path) = export_directory(&directory, app.path.as_deref()) {
                     picker = picker.set_directory(path);
                 }
@@ -55,12 +60,41 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         let mut name = string(&config, "filename");
         field(ui, &mut name);
         config.insert("filename".into(), name.into());
+        ui.add_enabled_ui(!labels_only, |ui| {
+            let mut bypass_levels = ["bypassGain", "bypassPan"]
+                .iter()
+                .any(|key| config.get(*key).and_then(serde_json::Value::as_bool) == Some(true));
+            ui.checkbox(
+                &mut bypass_levels,
+                crate::i18n::t("Bypass gain and panning"),
+            );
+            config.insert("bypassGain".into(), bypass_levels.into());
+            config.insert("bypassPan".into(), bypass_levels.into());
+            let mut bypass_effects = config
+                .get("bypassEffects")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            ui.checkbox(&mut bypass_effects, crate::i18n::t("Bypass effects"));
+            config.insert("bypassEffects".into(), bypass_effects.into());
+        });
         ui.add_space(12.0);
-        let ready = !app.editor.is_editing() && app.synthesis.export_ready(app.editor.revision);
+        let effects = config
+            .get("bypassEffects")
+            .and_then(serde_json::Value::as_bool)
+            != Some(true);
+        let ready = !app.editor.is_editing()
+            && app
+                .synthesis
+                .export_ready(app.editor.revision, !labels_only, effects);
         export_clicked = ui
             .add_enabled(
                 ready,
-                Button::new(crate::i18n::t("Export to Files")).min_size(vec2(ui.available_width(), 28.0)),
+                Button::new((
+                    Atom::grow(),
+                    crate::i18n::t("Export to Files"),
+                    Atom::grow(),
+                ))
+                .min_size(vec2(ui.available_width(), 28.0)),
             )
             .clicked();
         if app.synthesis.is_exporting() {
@@ -97,7 +131,16 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 ui.set_min_height(190.0);
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 3.0;
-                track_row(ui, &mut mix, crate::i18n::t("Export Mixdown"), TEXT());
+                track_row(
+                    ui,
+                    &mut mix,
+                    if labels_only {
+                        crate::i18n::t("All vocal tracks")
+                    } else {
+                        crate::i18n::t("Export Mixdown")
+                    },
+                    TEXT(),
+                );
                 for (_, name, enabled, color) in &mut tracks {
                     track_row(ui, enabled, name, *color);
                 }
@@ -114,7 +157,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
                 }
             }
             if ui
-                .add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("Unselect All")))
+                .add_sized(
+                    vec2(width, 28.0),
+                    Button::new(crate::i18n::t("Unselect All")),
+                )
                 .clicked()
             {
                 config.insert("exportMixDown".into(), false.into());
@@ -125,62 +171,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         });
     });
     section(ui, crate::i18n::t("Format"), |ui| {
-        ui.weak(crate::i18n::t("File format"));
-        let mut file_format = config.get("audioFormat").and_then(serde_json::Value::as_str).unwrap_or("wav").to_owned();
-        let formats: Vec<_> = AudioFileFormat::ALL.iter().map(|format| (format.id().to_owned(), format.label())).collect();
-        combo(ui, "audio-file-format", &mut file_format, &formats);
-        let flac = file_format == "flac";
-        let opus = file_format == "opus";
-        let mp3 = file_format == "mp3";
-        config.insert("audioFormat".into(), file_format.into());
-        let mut labels = config.get("exportLabels").and_then(serde_json::Value::as_bool).unwrap_or(false);
-        ui.checkbox(&mut labels, crate::i18n::t("Export phoneme timing (.lab)"))
-            .on_hover_text(crate::i18n::t("Save one phoneme label file per audible vocal track beside the audio. Mixdown exports keep each vocal track's labels separate."));
-        config.insert("exportLabels".into(), labels.into());
-        if flac && config.get("bitDepth").and_then(serde_json::Value::as_u64) == Some(32) {
-            config.insert("bitDepth".into(), 24.into());
-        }
-        if (opus && config.get("sampleRate").and_then(serde_json::Value::as_u64) != Some(48000))
-            || (mp3 && config.get("sampleRate").and_then(serde_json::Value::as_u64) == Some(96000)) {
-            config.insert("sampleRate".into(), 48000.into());
-        }
-        numeric(
-            ui,
-            &mut config,
-            "numChannels",
-            crate::i18n::t("Channels"),
-            &[(1, crate::i18n::t("Mono")), (2, crate::i18n::t("Stereo"))],
-        );
-        ui.weak(crate::i18n::t("Aspiration Output"));
-        let mut aspiration = string(&config, "aspirationFormat");
-        combo(
-            ui,
-            "aspiration-format",
-            &mut aspiration,
-            &[("noAspiration".to_owned(), crate::i18n::t("None"))],
-        );
-        config.insert("aspirationFormat".into(), aspiration.into());
-        let depths = [(16, crate::i18n::t("16-bit")), (24, crate::i18n::t("24-bit")), (32, crate::i18n::t("32-bit float"))];
-        numeric(
-            ui,
-            &mut config,
-            "bitDepth",
-            crate::i18n::t("Bit Depth"),
-            if flac { &depths[..2] } else { &depths },
-        );
-        numeric(
-            ui,
-            &mut config,
-            "sampleRate",
-            crate::i18n::t("Sample Rate"),
-            if opus { &[(48000, "48000 Hz")] }
-            else if mp3 { &[(44100, "44100 Hz"), (48000, "48000 Hz")] }
-            else { &[
-                (44100, "44100 Hz"),
-                (48000, "48000 Hz"),
-                (96000, "96000 Hz"),
-            ] },
-        );
+        format::show(ui, &mut config)
     });
     if config != app.editor.project.render_config || tracks != original_tracks {
         app.editor.begin(crate::i18n::t("Render Settings"));
@@ -201,7 +192,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
 }
 
 fn start_export(app: &mut App) {
-    let request = match ExportRequest::from_project(&app.editor.project, app.path.as_deref(), app.synthesis.library.settings.audio_converter.as_deref()) {
+    let request = match ExportRequest::from_project(
+        &app.editor.project,
+        app.path.as_deref(),
+        app.synthesis.library.settings.audio_converter.as_deref(),
+    ) {
         Ok(request) => request,
         Err(message) => {
             app.synthesis.export_result = Some(Err(message));

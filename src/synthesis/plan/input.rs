@@ -195,6 +195,8 @@ impl OwnerInput {
             "filename",
             "exportMixDown",
             "exportPitch",
+            "labExport",
+            "exportLabels",
             "bitDepth",
             "sampleRate",
             "numChannels",

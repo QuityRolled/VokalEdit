@@ -252,6 +252,16 @@ pub(super) fn morph_gains(mixer: &Extra, solo: &BTreeSet<u64>) -> Option<[f32; 2
     Some([left as f32, right as f32])
 }
 
+pub(super) fn export_gains(mixer: &Extra, layout: ChannelLayout) -> Result<[f32; 2], String> {
+    let controls = Controls::values(mixer)?;
+    let (left, right) = controls.gains(layout);
+    let gains = [left as f32, right as f32];
+    if gains.iter().any(|gain| !gain.is_finite()) {
+        return Err("Track gain exceeds the export range".into());
+    }
+    Ok(gains)
+}
+
 pub(super) fn morph_layer(track_id: u64, gains: [f32; 2], audio: Arc<RenderedAudio>) -> AudioLayer {
     AudioLayer {
         track_id, start_frame: (audio.start_seconds() * f64::from(NATIVE_SAMPLE_RATE)).round() as i64,

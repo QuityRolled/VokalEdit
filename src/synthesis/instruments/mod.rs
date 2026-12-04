@@ -3,6 +3,7 @@ pub mod controller;
 mod native;
 mod runtime;
 mod mixing;
+pub(crate) use mixing::export::DryExport;
 mod render_cache;
 mod render_workers;
 mod stitch;

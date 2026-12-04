@@ -3,6 +3,19 @@ use std::{collections::BTreeSet, fmt::Write};
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;
 
+pub(super) fn duration(track: u64, owners: &[PublishedOwner]) -> f64 {
+    owners
+        .iter()
+        .filter(|owner| owner.controls.track_id == track)
+        .map(|owner| {
+            owner
+                .audio
+                .end_seconds()
+                .min(owner.coverage.sample_end.0 as f64 / f64::from(owner.coverage.sample_rate))
+        })
+        .fold(0.0, f64::max)
+}
+
 struct Label<'a> {
     start: i64,
     end: i64,

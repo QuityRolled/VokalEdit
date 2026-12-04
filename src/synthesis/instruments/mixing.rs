@@ -1,3 +1,6 @@
+mod block;
+pub(crate) mod export;
+
 use super::{Entry, native::room_stream::RoomStream};
 use crate::synthesis::{audio::{ChannelLayout, OutputGains, RenderedAudio}, effects::{Configuration, Processor}};
 use std::{collections::BTreeMap, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc}, thread};
@@ -513,15 +516,9 @@ impl Mixer {
                         while state.cursor<until {
                             if stop.load(Ordering::Acquire) {return Err("Instrument mix cancelled".into());}
                             let count=(until-state.cursor).min(4096) as usize;
-                            let spatial=state.microphones.spatial();
-                            let mut block=vec![vec![[0.;4];count];state.effects.len()];
+                            let mut block=block::mix(&input,&performance,&state.layout,state.microphones.spatial(),state.cursor,count);
                             let mut waveform = vec![0.0; count];
                             for (lane,frames) in block.iter_mut().enumerate() {
-                                if spatial {
-                                    for &(source,member) in &state.layout[lane] {
-                                        input[source].add(state.cursor,frames,&performance[source],Some(member));
-                                    }
-                                }else{for (source,controls) in input.iter().zip(&performance) {source.add(state.cursor,frames,controls,None);}}
                                 super::waveform::accumulate(frames, &mut waveform);
                                 state.effects[lane].process(frames);
                             }

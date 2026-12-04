@@ -64,14 +64,9 @@ pub(super) fn validate_instrument_mixer(mixer:&Extra)->Result<(),String> {
 }
 
 pub(super) fn validate_export_bypass(config: &Extra) -> Result<(), String> {
-    for (key, label) in [
-        ("bypassPan", "Bypass Pan"),
-        ("bypassGain", "Bypass Volume"),
-        ("bypassEffects", "Bypass Effects"),
-    ] {
+    for key in ["bypassPan", "bypassGain", "bypassEffects"] {
         match config.get(key) {
-            None | Some(Value::Bool(false)) => {}
-            Some(Value::Bool(true)) => return Err(format!("Unsupported export option {label} ({key})")),
+            None | Some(Value::Bool(_)) => {}
             Some(_) => return Err(format!("Export option {key} must be boolean")),
         }
     }
