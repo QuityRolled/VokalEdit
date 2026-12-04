@@ -129,6 +129,11 @@ pub fn context_menu(
         app.editor.group_focus = true;
         super::chrome::edit::cut(app, &ctx);
     }
+    if menu_item(ui, crate::i18n::t("Paste"), "Ctrl+V", super::chrome::edit::can_paste_note_menu(app)) {
+        super::chrome::edit::request_note_paste_at(app, &ctx, track_id,
+            split_at.unwrap_or(app.editor.transport.position),
+            crate::editor::NotePasteTarget::Group(reference.id));
+    }
     if menu_item(ui, crate::i18n::t("Delete Selection"), "Delete", ordinary) {
         app.editor.group_focus = true;
         super::chrome::edit::delete(app);
@@ -212,14 +217,4 @@ pub fn context_menu(
         }
     });
 
-    ui.separator();
-    if menu_item(ui, crate::i18n::t("Rename Note Group..."), "", targets.len() == 1) {
-        if let Some(group) = app.editor.project.group(&reference.group_id) {
-            let name = app.editor.project.tracks.iter()
-                .find(|track| track.id == track_id)
-                .map(|track| track.group_display_name(group))
-                .unwrap_or_else(|| group.name.as_str().into());
-            app.rename = Some(super::rename::Rename::group(reference.id, &name));
-        }
-    }
 }

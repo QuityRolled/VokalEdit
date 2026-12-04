@@ -1,19 +1,16 @@
 mod paste_options;
+mod paste;
+pub(crate) use paste::{request_group_paste, request_note_paste_at};
+pub(super) use paste::clipboard_events;
 
 use crate::{
     app::App,
     ui::{lanes, phonemes, piano},
 };
-use eframe::egui::{Context, Event, Id, ViewportCommand};
+use eframe::egui::{Context, Id, ViewportCommand};
 
 fn anchors(app: &App) -> bool {
     app.piano_tool == piano::Tool::PitchAnchor
-}
-
-pub(crate) fn request_group_paste(app:&mut App,ctx:&Context,track:crate::model::EntityId,at:i64,linked:bool){
-    app.commit_lyric();app.editor.select_track(track);app.editor.group_focus=true;
-    ctx.data_mut(|d|d.insert_temp(eframe::egui::Id::new("arrangement-clipboard-target"),(track,at,linked)));
-    ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
 }
 
 pub(super) fn selected(app: &App) -> bool {
@@ -235,23 +232,7 @@ pub(crate) fn cut_note_menu(app: &mut App, ctx: &Context) {
 }
 
 pub(crate) fn can_paste_note_menu(app: &App) -> bool {
-    rynthvx::clipboard::can_paste_notes() && !app.editor.is_editing()
-}
-
-pub(crate) fn paste_note_menu(app: &mut App, ctx: &Context) {
-    app.commit_lyric();
-    app.editor.group_focus = false;
-    app.editor.track_focus = false;
-    if !can_paste_note_menu(app) {
-        return;
-    }
-    ctx.data_mut(|d| {
-        d.remove_temp::<(crate::model::EntityId, i64, bool)>(eframe::egui::Id::new(
-            "arrangement-clipboard-target",
-        ));
-        d.insert_temp(eframe::egui::Id::new("piano-note-clipboard-target"), true);
-    });
-    ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+    (rynthvx::clipboard::can_paste_notes() || rynthvx::clipboard::can_paste_groups()) && !app.editor.is_editing()
 }
 
 fn copy_notes(app: &mut App, ctx: &Context) -> bool {
@@ -283,62 +264,6 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
             false
         }
     }
-}
-
-pub(super) fn clipboard_events(app: &mut App, ctx: &Context) -> bool {
-    if paste_options::show(app, ctx) { return true; }
-    let events = ctx.input_mut(|input| {
-        let mut commands = Vec::new();
-        input.events.retain(|event| {
-            if matches!(event, Event::Copy | Event::Cut | Event::Paste(_)) {
-                commands.push(event.clone());
-                false
-            } else {
-                true
-            }
-        });
-        commands
-    });
-    let handled = !events.is_empty();
-    if app.editor.track_focus || (!app.editor.group_focus && phonemes::phoneme_active(app)) {
-        return handled;
-    }
-    for event in events {
-        match event {
-            Event::Copy => copy(app, ctx),
-            Event::Cut => cut(app, ctx),
-            Event::Paste(text) => {
-                let target=ctx.data_mut(|d|d.remove_temp::<(crate::model::EntityId,i64,bool)>(eframe::egui::Id::new("arrangement-clipboard-target")));
-                let note_target = ctx
-                    .data_mut(|d| {
-                        d.remove_temp::<bool>(eframe::egui::Id::new("piano-note-clipboard-target"))
-                    })
-                    .unwrap_or(false);
-                if !text.starts_with("SVR2CLIP"){continue;}
-                if let Some((track,at,linked))=target {
-                    let result=app.editor.paste_arrangement_text(&text,track,at,linked);report_paste(app,result);continue;
-                }
-                if !lanes::parameter_active(app) && !anchors(app) && paste_options::queue(app, ctx, &text) {
-                    continue;
-                }
-                if note_target {
-                    let at = paste_position(app, ctx, &text);
-                    let result = app.paste_text(&text, at);
-                    report_paste(app, result);
-                } else if !app.editor.group_focus && lanes::parameter_active(app) {
-                    lanes::parameter_paste_text(app, &text);
-                } else if anchors(app) && !app.editor.group_focus {
-                    piano::anchor_paste_text(app,&text);
-                } else {
-                    let at = paste_position(app, ctx, &text);
-                    let result = app.paste_text(&text, at);
-                    report_paste(app, result);
-                }
-            }
-            _ => unreachable!(),
-        }
-    }
-    handled
 }
 
 pub(super) fn duplicate(app: &mut App) {

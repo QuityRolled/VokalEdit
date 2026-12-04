@@ -111,28 +111,6 @@ impl Editor {
     pub(super) fn paste_groups(&mut self, data: &Content, at: i64) -> Result<usize, String> {
         self.paste_groups_linked(data, at, false)
     }
-    pub fn paste_arrangement_text(
-        &mut self,
-        text: &str,
-        track: EntityId,
-        at: i64,
-        linked: bool,
-    ) -> Result<usize, String> {
-        let mut data = clipboard::read(text)?;
-        if data.groups.is_empty() {
-            return Ok(0);
-        }
-        if data.tracks.iter().all(|index| *index == data.tracks[0]) {
-            let index = self
-                .project
-                .tracks
-                .iter()
-                .position(|t| t.id == track)
-                .ok_or("Track does not exist.")?;
-            data.tracks.fill(index);
-        }
-        self.paste_groups_linked(&data, at, linked)
-    }
     pub(super) fn paste_groups_linked(
         &mut self,
         data: &Content,
@@ -166,7 +144,7 @@ impl Editor {
                 == Some(true);
             // Unlinked copies receive a separate group and name.
             let existing = self.project.group(&reference.group_id);
-            let mut copy = existing.unwrap_or(source).clone();
+            let mut copy = if linked { existing.unwrap_or(source) } else { source }.clone();
             if existing.is_some() && !linked {
                 copy.name.push('*');
             }

@@ -133,7 +133,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         && app.group_gesture.is_none()
         && !app.view_pan.is_active()
     {
-        if app.piano_tool == super::Tool::PitchDraw {
+        super::context_menu::prepare(app, ui, &response, canvas, &groups);
+        if app.piano_tool.is_pitch()
+            && super::context_menu::is_empty(ui)
+            && (response.secondary_clicked() || response.context_menu_opened())
+        {
+            response.context_menu(|ui| super::context_menu::show(app, ui));
+        } else if app.piano_tool == super::Tool::PitchDraw {
             super::pitch_edit::interaction(app, ui, &response, canvas);
         } else if app.piano_tool == super::Tool::PitchAnchor {
             super::pitch_anchor::interaction(app, ui, &response, canvas);
@@ -313,76 +319,7 @@ fn interaction(
             app.editor.selected.clear();
         }
     }
-    if response.secondary_clicked() {
-        app.commit_lyric();
-        app.editor.track_focus = false;
-        crate::ui::lanes::parameter_deactivate(app);
-        crate::ui::phonemes::phoneme_deactivate(app);
-        if let Some(p) = response.interact_pointer_pos()
-            && let Some((reference, note)) = scene::hit_note(app, groups, canvas, p)
-        {
-            app.editor.select_reference(app.editor.track, reference.id);
-            if !app.editor.selected.contains(&note.id) {
-                app.editor.selected = BTreeSet::from([note.id]);
-            }
-        }
-    }
-    response.context_menu(|ui| {
-        let selected = !app.editor.selected.is_empty();
-        if !app.editor.current_track().is_instrument() && ui
-            .add_enabled(selected, Button::new(crate::i18n::t("Insert Lyrics...")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+L")))
-            .clicked()
-        {
-            crate::ui::fill_lyrics::open(app);
-            ui.close();
-        }
-        let mute_text = if app.editor.selected_notes_all_muted() {
-            crate::i18n::t("Unmute Note")
-        } else {
-            crate::i18n::t("Mute Note")
-        };
-        if ui.add_enabled(selected, Button::new(mute_text)).clicked() {
-            app.commit_lyric();
-            app.editor.mute_selected();
-            ui.close();
-        }
-        ui.separator();
-        crate::ui::retakes::commands(app, ui);
-        ui.separator();
-        if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("Copy")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+C")))
-            .clicked()
-        {
-            crate::ui::chrome::edit::copy_note_menu(app, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("Cut")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+X")))
-            .clicked()
-        {
-            crate::ui::chrome::edit::cut_note_menu(app, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(
-                crate::ui::chrome::edit::can_paste_note_menu(app),
-                Button::new(crate::i18n::t("Paste")).shortcut_text(crate::ui::chrome::shortcut_text("Ctrl+V")),
-            )
-            .on_hover_text(crate::i18n::t("Paste Notes at Playhead"))
-            .clicked()
-        {
-            crate::ui::chrome::edit::paste_note_menu(app, ui.ctx());
-            ui.close();
-        }
-        if ui
-            .add_enabled(selected, Button::new(crate::i18n::t("Delete Selected Notes")))
-            .clicked()
-        {
-            app.commit_lyric();
-            app.editor.delete_selected();
-            ui.close();
-        }
-    });
+    response.context_menu(|ui| super::context_menu::show(app, ui));
     if response.drag_started_by(PointerButton::Primary) {
         start_gesture(app, ui, canvas, groups);
     }

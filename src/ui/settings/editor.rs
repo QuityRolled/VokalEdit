@@ -123,18 +123,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         &mut app.preferences.editor.split_lyrics_by_spaces,
     );
     section(ui, crate::i18n::t("Groups"));
-    row(ui, crate::i18n::t("Default Group Pasting Behavior"), |ui| {
+    row(ui, crate::i18n::t("Pasting Groups"), |ui| {
         choose(
             ui,
             "group-pasting",
             &mut app.preferences.editor.group_paste,
             &[
-                (GroupPaste::NotSet, "Not set"),
-                (GroupPaste::Linked, "Paste as linked groups"),
-                (GroupPaste::Copies, "Paste as separate copies"),
+                (GroupPaste::Copies, "Separate copies"),
+                (GroupPaste::Linked, "Linked groups"),
+                (GroupPaste::NotSet, "Always ask"),
             ],
         );
     });
+    description(ui, crate::i18n::t("Pasting into an existing group merges notes. This setting controls pastes that create new groups."));
     toggle(
         ui,
         crate::i18n::t("Prevent Group Overlap During Resizing"),

@@ -1,4 +1,4 @@
-use super::{Editor, NoteClipboard, curves};
+use super::{Editor, NoteClipboard, NotePasteTarget, curves};
 use crate::model::{EntityId, Group, GroupRef, Note};
 
 pub(super) struct PastePlan {
@@ -9,24 +9,41 @@ pub(super) struct PastePlan {
 }
 
 enum Target {
-    Existing { reference: EntityId, group: String },
+    Existing {
+        reference: EntityId,
+        group: String,
+        end: i64,
+    },
     New(Box<(Group, GroupRef)>),
 }
 
 impl PastePlan {
-    pub(super) fn target_reference(editor: &Editor, at: i64, duplicate: bool) -> Option<&GroupRef> {
-        if duplicate {
-            editor.active_ref()
-        } else {
-            editor.group_at(at).and_then(|id| editor.current_track().visible_references()
-                .find(|reference| reference.id == id))
+    pub(super) fn target_reference(
+        editor: &Editor,
+        at: i64,
+        target: NotePasteTarget,
+    ) -> Result<Option<&GroupRef>, String> {
+        match target {
+            NotePasteTarget::NewGroup => Ok(None),
+            NotePasteTarget::AtPosition => Ok(editor.group_at(at).and_then(|id| {
+                editor
+                    .current_track()
+                    .visible_references()
+                    .find(|reference| reference.id == id)
+            })),
+            NotePasteTarget::Group(id) => editor
+                .current_track()
+                .visible_references()
+                .find(|reference| reference.id == id)
+                .map(Some)
+                .ok_or_else(|| "The destination note group does not exist; cannot paste.".into()),
         }
     }
     pub(super) fn prepare(
         editor: &Editor,
         clipboard: &NoteClipboard,
         at: i64,
-        duplicate: bool,
+        destination: NotePasteTarget,
     ) -> Result<Self, String> {
         clipboard.validate()?;
         if at < 0 {
@@ -36,7 +53,8 @@ impl PastePlan {
         if track.is_instrumental() {
             return Err("Select a vocal track before pasting notes.".into());
         }
-        let reference = Self::target_reference(editor, at, duplicate);
+        let reference = Self::target_reference(editor, at, destination)?;
+        let at = reference.map_or(at, |reference| at.max(reference.blick_absolute_begin));
         let offset = reference
             .map(|reference| reference.blick_offset)
             .unwrap_or(at);
@@ -75,6 +93,7 @@ impl PastePlan {
             Target::Existing {
                 reference: reference.id,
                 group: reference.group_id.clone(),
+                end,
             }
         } else {
             let group = Group::new(&track.name);
@@ -91,7 +110,9 @@ impl PastePlan {
             Target::Existing { group, .. } => editor.project.group(group).unwrap().clone(),
             Target::New(value) => value.0.clone(),
         };
-        let minimum = offset.checked_neg().ok_or("Paste position is out of range.")?;
+        let minimum = offset
+            .checked_neg()
+            .ok_or("Paste position is out of range.")?;
         curves::paste(&mut overlay, clipboard, delta, minimum)?;
         Ok(Self {
             track: track.id,
@@ -105,8 +126,15 @@ impl PastePlan {
         let count = self.notes.len();
         editor.selected = self.notes.iter().map(|note| note.id).collect();
         editor.track = self.track;
+        editor.group_focus = false;
+        editor.track_focus = false;
+        editor.selected_groups.clear();
         match self.target {
-            Target::Existing { reference, group } => {
+            Target::Existing {
+                reference,
+                group,
+                end,
+            } => {
                 editor
                     .project
                     .group_mut(&group)
@@ -114,6 +142,26 @@ impl PastePlan {
                     .notes
                     .extend(self.notes);
                 editor.reference = Some(reference);
+                if let Some(track) = editor
+                    .project
+                    .tracks
+                    .iter_mut()
+                    .find(|track| track.id == self.track)
+                {
+                    let target = if track.main_ref.id == reference {
+                        Some(&mut track.main_ref)
+                    } else {
+                        track
+                            .groups
+                            .iter_mut()
+                            .find(|target| target.id == reference)
+                    };
+                    if let Some(target) = target
+                        && target.blick_absolute_end >= 0
+                    {
+                        target.blick_absolute_end = target.blick_absolute_end.max(end);
+                    }
+                }
             }
             Target::New(target) => {
                 let (mut group, reference) = *target;

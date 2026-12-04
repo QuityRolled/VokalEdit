@@ -80,11 +80,16 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
                 ui.close();
             }
             ui.separator();
-            let enabled=rynthvx::clipboard::can_paste_groups() && !app.editor.is_editing();
+            let enabled=(rynthvx::clipboard::can_paste_notes() || rynthvx::clipboard::can_paste_groups()) && !app.editor.is_editing();
             for (label,linked) in [("Paste",false),("Paste as Linked Groups",true)] {
-                if ui.add_enabled(enabled,Button::new(crate::i18n::t(label))).clicked(){
+                if ui.add_enabled(enabled && (!linked || rynthvx::clipboard::can_paste_groups()),Button::new(crate::i18n::t(label))).clicked(){
                     let at=ui.ctx().data(|d|d.get_temp::<i64>(context_id)).unwrap_or(0);
-                    super::chrome::edit::request_group_paste(app,ui.ctx(),track.id,at,linked);ui.close();
+                    if linked {
+                        super::chrome::edit::request_group_paste(app,ui.ctx(),track.id,at,true);
+                    } else {
+                        super::chrome::edit::request_note_paste_at(app,ui.ctx(),track.id,at,crate::editor::NotePasteTarget::NewGroup);
+                    }
+                    ui.close();
                 }
             }
         });
@@ -181,13 +186,11 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     };
     painter.rect_filled(region, 3, fill);
     let content = painter.with_clip_rect(clip);
-    content.text(
-        pos2(region.left() + 6.0, region.top() + 5.0),
-        Align2::LEFT_TOP,
-        track.group_display_name(group),
-        FontId::proportional(11.0),
-        title_color,
-    );
+    let name = track.group_display_name(group).into_owned();
+    let name_position = pos2(region.left() + 6.0, region.top() + 5.0);
+    let name_galley = content.layout_no_wrap(name.clone(), FontId::proportional(11.0), title_color);
+    let name_rect = Rect::from_min_size(name_position, name_galley.size() + vec2(4.0, 3.0)).intersect(clip);
+    content.galley(name_position, name_galley, title_color);
     for note in &group.notes {
         if let Some((start, end)) = reference.note_range(note) {
             let y = (body.top() + if missing {29.0}else{40.0} - (note.pitch + reference.pitch_offset - 60) as f32 * 0.6)
@@ -243,6 +246,10 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             ui.ctx().data_mut(|d| d.insert_temp(split_context_id, split_at));
         }
     }
+    if response.clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift)
+        && response.interact_pointer_pos().is_some_and(|pointer| name_rect.contains(pointer)) {
+        super::rename::start_group(app, ui, reference.id, &name);
+    }
     let kind_at = |p: Pos2| {
         if (p.x - region.left()).abs() < 6.0 {
             GroupEdit::Left
@@ -276,4 +283,8 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     }
     let split_at = ui.ctx().data(|d| d.get_temp::<i64>(split_context_id));
     response.context_menu(|ui| group_edit::context_menu(app, ui, track.id, reference, split_at));
+    let edit_rect = Rect::from_min_size(name_position - vec2(3.0, 2.0),
+        vec2((clip.right() - name_position.x + 3.0).max(0.0), 20.0)).intersect(clip);
+    super::rename::group_field(app, ui, edit_rect, reference.id, FontId::proportional(11.0), title_color);
+
 }

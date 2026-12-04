@@ -1,4 +1,5 @@
 mod clipboard;
+pub use clipboard::NotePasteTarget;
 mod commands;
 mod dictionary;
 mod groups;

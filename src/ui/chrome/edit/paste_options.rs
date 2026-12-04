@@ -13,19 +13,36 @@ struct Pending {
     screen: Option<i64>,
     use_screen: bool,
     linked: bool,
+    target: crate::editor::NotePasteTarget,
 }
 fn id() -> Id {
     Id::new("paste-options")
 }
 
-pub(super) fn queue(app: &App, ctx: &Context, text: &str) -> bool {
+pub(super) fn queue(
+    app: &App,
+    ctx: &Context,
+    text: &str,
+    target: crate::editor::NotePasteTarget,
+    placement: Option<i64>,
+) -> bool {
     let Ok(content) = rynthvx::clipboard::read(text) else {
         return false;
     };
-    let ask_position =
-        !content.notes.is_empty() && app.preferences.editor.paste_position == PastePosition::NotSet;
-    let ask_groups =
-        !content.groups.is_empty() && app.preferences.editor.group_paste == GroupPaste::NotSet;
+    let ask_position = placement.is_none()
+        && !content.notes.is_empty()
+        && app.preferences.editor.paste_position == PastePosition::NotSet;
+    let merges_groups = match target {
+        crate::editor::NotePasteTarget::Group(_) => true,
+        crate::editor::NotePasteTarget::AtPosition => app
+            .editor
+            .group_at(placement.unwrap_or(app.editor.transport.position))
+            .is_some(),
+        crate::editor::NotePasteTarget::NewGroup => false,
+    };
+    let ask_groups = !content.groups.is_empty()
+        && !merges_groups
+        && app.preferences.editor.group_paste == GroupPaste::NotSet;
     if !ask_position && !ask_groups {
         return false;
     }
@@ -43,10 +60,12 @@ pub(super) fn queue(app: &App, ctx: &Context, text: &str) -> bool {
         text: text.into(),
         ask_position,
         ask_groups,
-        playhead: app.editor.transport.position,
+        playhead: placement.unwrap_or(app.editor.transport.position),
         screen,
-        use_screen: app.preferences.editor.paste_position == PastePosition::ScreenPosition,
+        use_screen: placement.is_none()
+            && app.preferences.editor.paste_position == PastePosition::ScreenPosition,
         linked: app.preferences.editor.group_paste == GroupPaste::Linked,
+        target,
     };
     ctx.data_mut(|data| data.insert_temp(id(), pending));
     ctx.request_repaint();
@@ -102,7 +121,7 @@ pub(super) fn show(app: &mut App, ctx: &Context) -> bool {
                 pending.playhead
             };
             let result = rynthvx::clipboard::read(&pending.text)
-                .and_then(|data| app.paste_content_with_group_mode(data, at, pending.linked));
+                .and_then(|data| app.paste_content_into(data, at, pending.linked, pending.target));
             super::report_paste(app, result);
         }
     } else {

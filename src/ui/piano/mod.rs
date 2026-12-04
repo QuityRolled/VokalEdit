@@ -1,3 +1,4 @@
+mod context_menu;
 mod background;
 mod background_notes;
 mod canvas;

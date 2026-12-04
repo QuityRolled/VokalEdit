@@ -217,7 +217,8 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             .map(|group| app.editor.current_track().group_display_name(group))
             .unwrap_or_default();
         let ink = foreground(color);
-        let text = painter.layout_no_wrap(name.into_owned(), FontId::proportional(12.0), ink);
+        let name = name.into_owned();
+        let text = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0), ink);
         if let Some(tag) = label_rect(r, canvas, text.size().x + 12.0) {
             painter.rect_filled(
                 tag,
@@ -245,7 +246,18 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             );
             if response.clicked() || response.secondary_clicked() {
                 app.commit_lyric();
-                app.editor.select_reference(track, g.reference.id);
+                if response.secondary_clicked() {
+                    if app.editor.selected_groups.contains(&(track, g.reference.id)) {
+                        app.editor.group_focus = true;
+                    } else {
+                        app.editor.select_group_clipboard(track, g.reference.id, false);
+                    }
+                } else {
+                    app.editor.select_reference(track, g.reference.id);
+                }
+            }
+            if response.clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift) {
+                crate::ui::rename::start_group(app, ui, g.reference.id, &name);
             }
             if !drawing_pitch
                 && response.drag_started_by(PointerButton::Primary)
@@ -263,6 +275,9 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                 );
             }
             response.context_menu(|ui| group_edit::context_menu(app, ui, track, &g.reference, None));
+            let edit_rect = Rect::from_min_size(tag.min, vec2(tag.width().max(160.0).min(canvas.right() - tag.left()), tag.height()));
+            crate::ui::rename::group_field(app, ui, edit_rect, g.reference.id, FontId::proportional(12.0), ink);
+
         }
         if !drawing_pitch && g.reference.blick_absolute_end >= 0 {
             for (side, x, kind) in [
