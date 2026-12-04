@@ -12,7 +12,6 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             break;
         };
         let track = &track;
-        let colors = TrackColors::new(track);
         let y = rect.top() + index as f32 * 56.0 - scroll;
         let head = Rect::from_min_size(
             pos2(rect.left(), y),
@@ -31,11 +30,6 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             } else {
                 PANEL()
             },
-        );
-        ui.painter().rect_filled(
-            Rect::from_min_size(head.min, vec2(5.0, head.height())),
-            0,
-            colors.accent,
         );
         super::track_header::show(app, ui, head, track);
         if track.is_instrumental() {
@@ -109,6 +103,12 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             group(app, ui, body, track, reference);
         }
     }
+    for index in 1..=count {
+        let y = rect.top() + index as f32 * 56.0 - scroll;
+        if (rect.top()..=rect.bottom()).contains(&y) {
+            super::arrangement::divider(ui.painter(), rect.x_range(), y);
+        }
+    }
     let empty = Rect::from_min_max(
         pos2(rect.left(), (rect.top() + count as f32 * 56.0 - scroll).max(rect.top())),
         rect.max,
@@ -127,6 +127,7 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
         });
         group_edit::update(app, ui.ctx(), target);
     }
+    super::track_header::finish_drag(app, ui, &track_rects);
 }
 fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &GroupRef) {
     let colors = TrackColors::new(track);
@@ -190,7 +191,6 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     let name_position = pos2(region.left() + 6.0, region.top() + 5.0);
     let name_galley = content.layout_no_wrap(name.clone(), FontId::proportional(11.0), title_color);
     let name_rect = Rect::from_min_size(name_position, name_galley.size() + vec2(4.0, 3.0)).intersect(clip);
-    content.galley(name_position, name_galley, title_color);
     for note in &group.notes {
         if let Some((start, end)) = reference.note_range(note) {
             let y = (body.top() + if missing {29.0}else{40.0} - (note.pitch + reference.pitch_offset - 60) as f32 * 0.6)
@@ -246,7 +246,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             ui.ctx().data_mut(|d| d.insert_temp(split_context_id, split_at));
         }
     }
-    if response.clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift)
+    if response.double_clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift)
         && response.interact_pointer_pos().is_some_and(|pointer| name_rect.contains(pointer)) {
         super::rename::start_group(app, ui, reference.id, &name);
     }
@@ -285,6 +285,8 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     response.context_menu(|ui| group_edit::context_menu(app, ui, track.id, reference, split_at));
     let edit_rect = Rect::from_min_size(name_position - vec2(3.0, 2.0),
         vec2((clip.right() - name_position.x + 3.0).max(0.0), 20.0)).intersect(clip);
-    super::rename::group_field(app, ui, edit_rect, reference.id, FontId::proportional(11.0), title_color);
+    if !super::rename::group_field(app, ui, edit_rect, reference.id, FontId::proportional(11.0), title_color) {
+        content.galley(name_position, name_galley, title_color);
+    }
 
 }

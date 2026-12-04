@@ -2,6 +2,7 @@ pub(crate) mod edit;
 mod file;
 mod project;
 mod transport;
+mod menu;
 use super::state::Column;
 use crate::{
     app::{App, FileAction},
@@ -105,10 +106,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
     MenuBar::new().ui(ui, |ui| {
         ui.spacing_mut().button_padding = vec2(11.0, 4.0);
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.menu_button(crate::i18n::t("File"), |ui| {
+        menu::button(ui, crate::i18n::t("File"), |ui| {
             file::menu(app, ui, &ctx);
         });
-        ui.menu_button(crate::i18n::t("Edit"), |ui| {
+        menu::button(ui, crate::i18n::t("Edit"), |ui| {
             if item(
                 ui,
                 &crate::lformat!("Undo {}", crate::i18n::message(app.editor.undo_label())),
@@ -143,7 +144,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 edit::paste(app, &ctx);
             }
         });
-        ui.menu_button(crate::i18n::t("View"), |ui| {
+        menu::button(ui, crate::i18n::t("View"), |ui| {
             ui.checkbox(&mut app.show_time_tracks, crate::i18n::t("Show Tempo and Time Signature Tracks"));
             if ui
                 .checkbox(&mut app.view.arrangement_collapsed, crate::i18n::t("Collapse Arrangement"))
@@ -164,7 +165,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 app.settings = true;
             }
         });
-        ui.menu_button(crate::i18n::t("Modify"), |ui| {
+        menu::button(ui, crate::i18n::t("Modify"), |ui| {
             let notes = edit::notes_selected(app);
             let vocal = edit::vocal_notes_selected(app);
             section_header(ui, "Notes");
@@ -254,7 +255,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 super::unison_split::open(app);
             }
         });
-        ui.menu_button(crate::i18n::t("Auto-Process"), |ui| {
+        menu::button(ui, crate::i18n::t("Auto-Process"), |ui| {
             section_header(ui, "Melody");
             if item(ui, crate::i18n::t("Ornament Selected Notes..."), "", edit::vocal_notes_selected(app)) {
                 super::modify_dialogs::open_ornament(app);
@@ -275,16 +276,16 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                     app.detect_track_tempo(track_id, ui.ctx());
                 }
         });
-        ui.menu_button(crate::i18n::t("Project"), |ui| {
+        menu::button(ui, crate::i18n::t("Project"), |ui| {
             project::menu(app, ui, &ctx);
         });
-        ui.menu_button(crate::i18n::t("Transport"), |ui| {
+        menu::button(ui, crate::i18n::t("Transport"), |ui| {
             transport::menu(app, ui);
         });
-        ui.menu_button(crate::i18n::t("Scripts"), |ui| {
+        menu::button(ui, crate::i18n::t("Scripts"), |ui| {
             super::scripts::menu(app,ui);
         });
-        ui.menu_button(crate::i18n::t("Help"), |ui| {
+        menu::button(ui, crate::i18n::t("Help"), |ui| {
             if item(ui, crate::i18n::t("About RynthVX"), "", true) {
                 app.about = true;
             }

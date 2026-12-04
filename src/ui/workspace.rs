@@ -279,8 +279,8 @@ fn piano_stack(app: &mut App, ui: &mut Ui) {
     let mut above = 0.0;
     for lane in lanes {
         let r = Rect::from_min_size(
-            pos2(rect.left(), y + 5.0),
-            vec2(rect.width(), lane.height * scale),
+            pos2(rect.left(), y),
+            vec2(rect.width(), (lane.height + 5.0) * scale),
         );
         let divider = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), 5.0));
         let response = ui

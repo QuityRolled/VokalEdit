@@ -175,7 +175,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     super::pitch_edit::draw(app, ui, canvas, &groups);
     super::pitch_anchor::draw(app, ui, canvas);
     super::retakes::show(app, ui, canvas, &groups);
-    scene::headers(app, ui, canvas, &groups);
+    let group_outlines = scene::headers(app, ui, canvas, &groups);
     if app.editor.current_track().is_instrument(){crate::ui::instruments::articulation_toolbar(app,ui,canvas);}
     if let Some(origin) = super::gestures::selection_origin(&app.gesture, app, canvas)
         && let Some(p) = ui.input(|i| i.pointer.interact_pos())
@@ -211,6 +211,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &mut app.view.piano,
         beats(app.editor.project.end()) + 32.0,
         viewport_hovered,
+        &group_outlines,
     );
     crate::ui::scrollbars::vertical(
         ui,
@@ -218,9 +219,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &mut app.view.top_pitch,
         app.view.row_height,
         viewport_hovered,
+        &group_outlines,
     );
     if viewport_hovered {
-        ui.painter().rect_filled(Rect::from_min_max(canvas.max - Vec2::splat(12.0), canvas.max), 0, crate::ui::scrollbars::backdrop_color());
+        let corner = Rect::from_min_max(canvas.max - Vec2::splat(12.0), canvas.max);
+        crate::ui::scrollbars::backdrop(ui, corner, &group_outlines);
     }
 }
 fn interaction(

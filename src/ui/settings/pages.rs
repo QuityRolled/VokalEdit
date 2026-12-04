@@ -208,8 +208,22 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     );
 
     ui.label(crate::i18n::t("Render Cache Level"));
-    ComboBox::from_id_salt("render-cache-level")
-        .width(ui.available_width())
+    let option_width = RenderCacheLevel::ALL
+        .into_iter()
+        .map(|level| {
+            WidgetText::from(level.label())
+                .into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, TextStyle::Button)
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    let dropdown_width = option_width
+        + ui.spacing().icon_width
+        + ui.spacing().icon_spacing
+        + 2.0 * ui.spacing().button_padding.x;
+    crate::ui::theme::dropdown("render-cache-level")
+        .width(dropdown_width.min(ui.available_width()))
+        .truncate()
         .selected_text(app.preferences.render_cache_level.label())
         .show_ui(ui, |ui| {
             for level in RenderCacheLevel::ALL {

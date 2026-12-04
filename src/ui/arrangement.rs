@@ -28,8 +28,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         },
         PANEL(),
     );
-    ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
     let mut bar = child(
         ui,
         Rect::from_min_max(
@@ -80,16 +78,13 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
     });
     if app.view.arrangement_collapsed {
+        ui.painter()
+            .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
         return;
     }
     let ruler = Rect::from_min_max(
         pos2(rect.left() + gutter, rect.top()),
         pos2(rect.right(), header.bottom()),
-    );
-    ui.painter().hline(
-        header.left()..=ruler.left(),
-        header.bottom(),
-        Stroke::new(1.0, EDGE()),
     );
     let time_height = if app.show_time_tracks {
         super::time_tracks::ROW_HEIGHT * 2.0
@@ -206,8 +201,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 text,
                 if row_hovered { TEXT() } else { MUTED() },
             );
-            ui.painter()
-                .hline(rect.x_range(), y + 28.0, Stroke::new(1.0, EDGE()));
         }
         super::time_tracks::show(app, ui, time_rect);
     }
@@ -221,19 +214,40 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ruler.left(),
         scroll,
     );
-    ui.painter()
-        .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE()));
+    // Row dividers go on top of every row fill so none is half covered and they all read the same.
+    let rows = if app.show_time_tracks { 2 } else { 0 };
+    for row in 0..=rows {
+        divider(ui.painter(), rect.x_range(), header.bottom() + row as f32 * super::time_tracks::ROW_HEIGHT);
+    }
+    let viewport_hovered = ui.rect_contains_pointer(rect);
+    let scrollbar_area = Rect::from_min_max(
+        pos2(ruler.left() + 1.0, body.top()),
+        rect.max - Vec2::splat(1.0),
+    );
+    let scrollbar_corner = scrollbar_area.max - Vec2::splat(12.0);
     super::scrollbars::horizontal(
         ui,
         "arrangement-scrollbar",
         Rect::from_min_max(
-            pos2(ruler.left(), rect.bottom() - 12.0),
-            rect.max,
+            pos2(scrollbar_area.left(), scrollbar_corner.y),
+            pos2(scrollbar_corner.x, scrollbar_area.bottom()),
         ),
         &mut app.view.arrangement,
         beats(app.editor.project.end()) + 32.0,
-        ui.rect_contains_pointer(rect),
+        viewport_hovered,
+        &[],
     );
+    if viewport_hovered {
+        // Keep the right-hand scrollbar strip visible even before it has a handle.
+        super::scrollbars::backdrop(
+            ui,
+            Rect::from_min_max(
+                pos2(scrollbar_corner.x, scrollbar_area.top()),
+                scrollbar_area.max,
+            ),
+            &[],
+        );
+    }
     if let Some(position) = hover_position {
         hover_playhead(ui,Rect::from_min_max(ruler.min,body.max),ruler.bottom(),&app.view.arrangement,position);
     }
@@ -245,4 +259,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.editor.transport.position,
     );
     super::rendering_hint::show(ui,body,app.synthesis.is_synthesizing(),app.editor.current_track().is_instrument());
+    // The scrollbar fills belong below the card/lane divider and panel outline.
+    ui.painter()
+        .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE()));
+    ui.painter()
+        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+}
+
+/// A horizontal divider between arrangement rows. Paint it after the fills on both sides of it.
+pub(super) fn divider(painter: &Painter, x: Rangef, y: f32) {
+    painter.hline(x, y, Stroke::new(1.0, EDGE()));
 }

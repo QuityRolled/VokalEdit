@@ -8,6 +8,7 @@ pub fn horizontal(
     view: &mut Viewport,
     project_end: f64,
     viewport_hovered: bool,
+    overlay: &[Shape],
 ) {
     if rect.width() <= 6.0 || rect.height() <= 6.0 {
         return;
@@ -27,7 +28,7 @@ pub fn horizontal(
     let response = ui
         .interact(rect, Id::new(id), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::ResizeHorizontal);
-    paint_backdrop(ui, rect, viewport_hovered, &response);
+    paint_backdrop(ui, rect, viewport_hovered, &response, overlay);
     ui.painter().rect_filled(
         handle,
         2,
@@ -48,7 +49,14 @@ pub fn horizontal(
     }
 }
 
-pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32, viewport_hovered: bool) {
+pub fn vertical(
+    ui: &mut Ui,
+    rect: Rect,
+    top_pitch: &mut f32,
+    row_height: f32,
+    viewport_hovered: bool,
+    overlay: &[Shape],
+) {
     if rect.width() <= 6.0 || rect.height() <= 6.0 {
         return;
     }
@@ -62,7 +70,7 @@ pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32, v
     let response = ui
         .interact(rect, Id::new("pitch-scrollbar"), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::ResizeVertical);
-    paint_backdrop(ui, rect, viewport_hovered, &response);
+    paint_backdrop(ui, rect, viewport_hovered, &response, overlay);
     ui.painter().rect_filled(
         handle,
         2,
@@ -81,13 +89,26 @@ pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32, v
     }
 }
 
-fn paint_backdrop(ui: &Ui, rect: Rect, viewport_hovered: bool, response: &Response) {
+/// Paints the backdrop, then `overlay` clipped to the bar so it stays visible above the backdrop
+/// and below the handle.
+fn paint_backdrop(ui: &Ui, rect: Rect, viewport_hovered: bool, response: &Response, overlay: &[Shape]) {
     if viewport_hovered || response.hovered() || response.dragged_by(PointerButton::Primary) {
-        ui.painter().rect_filled(rect, 0, backdrop_color());
+        backdrop(ui, rect, overlay);
     }
 }
 
-pub(crate) fn backdrop_color() -> Color32 {
+pub(crate) fn backdrop(ui: &Ui, rect: Rect, overlay: &[Shape]) {
+    ui.painter()
+        .with_clip_rect(rect.intersect(ui.clip_rect()))
+        .rect_filled(rect, 0, backdrop_color());
+    paint_overlay(ui, rect, overlay);
+}
+
+fn paint_overlay(ui: &Ui, rect: Rect, overlay: &[Shape]) {
+    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).extend(overlay.iter().cloned());
+}
+
+fn backdrop_color() -> Color32 {
     // SV2 2.3.1, RVA 0xaf6870: panel color (0xffff003), alpha 0xb2.
     let panel = PANEL();
     Color32::from_rgba_unmultiplied(panel.r(), panel.g(), panel.b(), 0xb2)

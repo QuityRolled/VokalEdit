@@ -1,14 +1,17 @@
 mod source;
 mod menu;
 mod knob;
+mod strip;
 pub use menu::show as context_menu;
+pub(super) use strip::finish_drag;
 
 use super::{icons::Icon, theme::*};
 use crate::{app::App, model::Track};
 use eframe::egui::*;
 
 pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
-    let response = ui.interact(rect, Id::new(("track", track.id)), Sense::click());
+    let header_body = Rect::from_min_max(rect.min + vec2(strip::HIT_WIDTH, 0.0), rect.max);
+    let response = ui.interact(header_body, Id::new(("track", track.id)), Sense::click());
     if response.clicked() {
         app.commit_lyric();
         let modifiers=ui.input(|i|i.modifiers);
@@ -24,6 +27,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
         app.rename = Some(super::rename::Rename::track(track.id, &track.name));
     }
     response.context_menu(|ui| context_menu(app, ui, track));
+    strip::show(app, ui, rect, track);
     let text_rect = Rect::from_min_max(
         rect.min + vec2(16.0, 0.0),
         pos2(rect.right() - 95.0, rect.bottom()),

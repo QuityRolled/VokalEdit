@@ -189,7 +189,10 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
         }
     }
 }
-pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) {
+/// Draws group outlines, labels and edge handles. Returns the outlines, which the scrollbars
+/// repaint above their backdrops.
+pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) -> Vec<Shape> {
+    let mut outlines = Vec::new();
     let track = app.editor.track;
     let colors = TrackColors::new(app.editor.current_track());
     let drawing_pitch = app.piano_tool.is_pitch();
@@ -209,7 +212,9 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
         if !g.reference.mute {
             crate::ui::render_progress::paint(app, ui, track, g.reference.id, r, canvas, &app.view.piano);
         }
-        painter.rect_stroke(r, 2, Stroke::new(1.0, color), StrokeKind::Inside);
+        let outline = Shape::rect_stroke(r, 2, Stroke::new(1.0, color), StrokeKind::Inside);
+        painter.add(outline.clone());
+        outlines.push(outline);
         let name = app
             .editor
             .project
@@ -229,11 +234,6 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                     se: 0,
                 },
                 color,
-            );
-            painter.with_clip_rect(tag.intersect(header_clip)).galley(
-                pos2(tag.left() + 6.0, tag.center().y - text.size().y / 2.0),
-                text,
-                ink,
             );
             let response = ui.interact(
                 tag,
@@ -256,7 +256,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                     app.editor.select_reference(track, g.reference.id);
                 }
             }
-            if response.clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift) {
+            if response.double_clicked() && !ui.input(|input| input.modifiers.command || input.modifiers.shift) {
                 crate::ui::rename::start_group(app, ui, g.reference.id, &name);
             }
             if !drawing_pitch
@@ -275,8 +275,17 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                 );
             }
             response.context_menu(|ui| group_edit::context_menu(app, ui, track, &g.reference, None));
-            let edit_rect = Rect::from_min_size(tag.min, vec2(tag.width().max(160.0).min(canvas.right() - tag.left()), tag.height()));
-            crate::ui::rename::group_field(app, ui, edit_rect, g.reference.id, FontId::proportional(12.0), ink);
+            let edit_rect = Rect::from_min_size(
+                tag.min,
+                vec2(r.right().min(canvas.right()) - tag.left(), tag.height()),
+            );
+            if !crate::ui::rename::group_field(app, ui, edit_rect, g.reference.id, FontId::proportional(12.0), ink) {
+                painter.with_clip_rect(tag.intersect(header_clip)).galley(
+                    pos2(tag.left() + 6.0, tag.center().y - text.size().y / 2.0),
+                    text,
+                    ink,
+                );
+            }
 
         }
         if !drawing_pitch && g.reference.blick_absolute_end >= 0 {
@@ -316,4 +325,5 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
     if app.group_gesture.as_ref().is_some_and(|g| !g.arrangement) {
         group_edit::update(app, ui.ctx(), None);
     }
+    outlines
 }

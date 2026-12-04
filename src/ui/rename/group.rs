@@ -25,6 +25,21 @@ pub fn field(
     font: FontId,
     color: Color32,
 ) -> bool {
+    let Some(rename) = app.rename.as_ref().filter(|rename| {
+        rename.target == Target::Group(id)
+            && rename.surface.is_none_or(|surface| surface == ui.id())
+    }) else {
+        return false;
+    };
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(rename.text.clone(), font.clone(), color)
+        .size()
+        .x;
+    let rect = Rect::from_min_size(
+        rect.min,
+        vec2((text_width + 16.0).max(40.0).min(rect.width()), rect.height()),
+    );
     super::field::show(app, ui, rect, Target::Group(id), font, color)
 }
 
