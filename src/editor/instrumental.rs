@@ -34,7 +34,7 @@ impl Editor {
                 let position=clip.as_ref().map_or(0.0,|c|c.onset_seconds);
                 track.main_ref.blick_offset=self.project.time.position_at(position);
                 track.main_ref.blick_absolute_begin=track.main_ref.blick_offset;
-                track.main_ref.blick_absolute_end=-1;
+                track.main_ref.blick_absolute_end= -1;
             }
             instrumental.clip = clip;
         }

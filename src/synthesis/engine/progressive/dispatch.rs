@@ -11,11 +11,11 @@ use crate::synthesis::{
 use std::ops::Range;
 
 pub enum PreparedRender {
-    Single(SingleRender),
-    Ensemble(EnsembleRender),
+    Single(Box<SingleRender>),
+    Ensemble(Box<EnsembleRender>),
 }
 pub enum Cursor<'network, 'tree> {
-    Single(SingleCursor<'network, 'tree>),
+    Single(Box<SingleCursor<'network, 'tree>>),
     Ensemble(EnsembleCursor<'network, 'tree>),
 }
 impl Cursor<'_, '_> {
@@ -84,7 +84,7 @@ impl PreparedRender {
         match self {
             Self::Single(r) => r
                 .start(network, voice, seconds)
-                .map(|c| c.map(Cursor::Single)),
+                .map(|c| c.map(|cursor| Cursor::Single(Box::new(cursor)))),
             Self::Ensemble(r) => r
                 .start(network, voice, seconds)
                 .map(|c| c.map(Cursor::Ensemble)),

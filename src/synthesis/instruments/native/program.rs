@@ -68,7 +68,7 @@ fn bytecode(b: &[u8]) -> Result<(usize, Vec<u8>)> {
         let fraction = (position as f64 * 0.6180339887498949).fract();
         let mul = 4 * (fraction * 32.).floor().min(31.) as u32 + 3;
         let inv = (1..256).step_by(2).find(|v| v * mul % 256 == 1).unwrap();
-        let unfolded = odd * inv & 255;
+        let unfolded = (odd * inv) & 255;
         let code = unfolded.min(256 - unfolded) >> 1;
         pending = ((pending & 255) << 6) | code;
         bits += 6;
@@ -177,7 +177,7 @@ pub(super) fn parse(b: &[u8]) -> Result<Definition> {
             5 => nodes.last_mut().ok_or("Programme tag without node")?.tag = u32at(p, 0),
             6..=9 => {
                 let node = nodes.last_mut().ok_or("Programme ports without node")?;
-                for (i, p) in p.chunks_exact(2).enumerate() {
+                for (i, p) in p.as_chunks::<2>().0.iter().enumerate() {
                     node.ports[i] = u16at(p, 0);
                 }
             }
@@ -511,7 +511,7 @@ impl Program {
                 let id = *m.resources.get(&1).ok_or("GRU weights")?;
                 self.gru(id)?.run(&args[0], &self.cancel)?
             }
-            _ => kernels::execute(&n, &args)?,
+            _ => kernels::execute(n, args)?,
         })
     }
 }

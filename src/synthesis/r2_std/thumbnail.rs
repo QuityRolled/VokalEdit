@@ -207,11 +207,11 @@ impl Join {
                 let diagonal = previous[j];
                 let up = previous[j + 1];
                 let side = current[j];
-                let (prior, weight) = if !(diagonal >= up) && !(diagonal >= side) {
+                let (prior, weight) = if matches!(diagonal.partial_cmp(&up), None | Some(std::cmp::Ordering::Less)) && matches!(diagonal.partial_cmp(&side), None | Some(std::cmp::Ordering::Less)) {
                     (diagonal, a.weights[i].max(b.weights[j]))
                 } else {
                     (
-                        if !(up >= side) { up } else { side },
+                        if matches!(up.partial_cmp(&side), None | Some(std::cmp::Ordering::Less)) { up } else { side },
                         a.weights[i].min(b.weights[j]),
                     )
                 };

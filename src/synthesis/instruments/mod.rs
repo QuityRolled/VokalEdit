@@ -67,7 +67,7 @@ pub fn preview_with_progress(
         &entry.main, &mic_names, entry.room.as_deref().unwrap_or(""),
         room_pack.as_deref(), settings.accept_any_v4_signature, &[1],
     )?;
-    let gain = 10f32.powf(0.45000001788139343);
+    let gain = 10f32.powf(0.450_000_02);
     let model_gain=performance::model_gain(entry.gain_db);
     let mut pcm = Vec::new();
     let mut publish = |_:usize,stems:Vec<Vec<f32>>| {
@@ -85,7 +85,7 @@ pub fn preview_with_progress(
     };
     loop {
         let complete = source.advance(cancel.clone(),&mut |_,block| {
-            let mixed:Vec<[f32;4]> = block.chunks_exact(8).map(|v| std::array::from_fn(
+            let mixed:Vec<[f32;4]> = block.as_chunks::<8>().0.iter().map(|v| std::array::from_fn(
                 |c|((v[c]*gain)*model_gain)+((v[4+c]*gain)*model_gain)
             )).collect();
             let frames = mixed.len();

@@ -50,6 +50,7 @@ impl Hall {
         if input.len()!=self.sources.len() || input.iter().any(|v|v.len()!=frames) {return Err("Hall member stream dimensions".into());}
         let _numeric=numeric::Scope::enter();
         let mut output=Vec::with_capacity(frames);
+        #[expect(clippy::needless_range_loop, reason = "Frame indexes time inside every input channel, not the outer channel array")]
         for frame in 0..frames {
             let mut early=[[0f32;7];2];let mut injection=[0f32;64];let mut active=false;
             for (member,source) in self.sources.iter_mut().enumerate() {

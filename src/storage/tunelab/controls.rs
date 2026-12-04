@@ -90,7 +90,7 @@ pub(super) fn read_curves(part: &Value, group: &mut Group) -> Result<()> {
                 return Err("Odd TuneLab pitch curve".into());
             }
             let points = values
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|p| {
                     Ok((
                         clock(p[0].as_f64().ok_or("Invalid pitch time")?)?,
@@ -122,7 +122,7 @@ pub(super) fn read_curves(part: &Value, group: &mut Group) -> Result<()> {
             if values.len() % 2 != 0 {
                 return Err("Odd TuneLab automation curve".into());
             }
-            for p in values.chunks_exact(2) {
+            for p in values.as_chunks::<2>().0 {
                 curve.points.push((
                     clock(p[0].as_f64().ok_or("Invalid automation time")?)?,
                     p[1].as_f64().ok_or("Invalid automation value")? * scale,

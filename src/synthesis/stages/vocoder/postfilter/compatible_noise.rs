@@ -22,10 +22,6 @@ impl CompatibleNoise {
         Self { frame_state: FIRST_FRAME_STATE, state: 0, rows_per_frame, remaining: 0, seeds:None, frame:0, queued:None }
     }
 
-    #[cfg(test)]
-    pub(super) fn seeded(rows_per_frame:usize,seeds:Arc<[u64]>)->Self {
-        let mut noise=Self::new(rows_per_frame);noise.seeds=Some(seeds);noise
-    }
     pub(super) fn reset(&mut self) {
         let seeds=self.seeds.clone();let queued=self.queued.is_some();*self = Self::new(self.rows_per_frame);self.seeds=seeds;
         if queued {self.queued=Some(std::collections::VecDeque::new());}
@@ -52,7 +48,7 @@ impl CompatibleNoise {
             self.remaining = self.rows_per_frame;
         }
         self.remaining -= 1;
-        for pair in output.chunks_exact_mut(2) { pair.copy_from_slice(&self.pair()); }
+        for pair in output.as_chunks_mut::<2>().0 { pair.copy_from_slice(&self.pair()); }
         Ok(())
     }
 

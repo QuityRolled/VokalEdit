@@ -34,6 +34,7 @@ impl Range {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(crate) fn rail(
     ui: &mut Ui,
     id: Id,

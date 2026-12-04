@@ -29,7 +29,7 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
   let(record_index,_)=score.phones[guide.phone_index];let record=&score.records[record_index];
   if let Some(note_index)=score.inputs[record.input].owner.filter(|_|!score.inputs[record.input].silence) {
    phonemes.push(StdPhoneme {symbol:bank.phones[score.phone(guide.phone_index)].0.clone(),start_seconds:score.origin+guide.start as f64,
-    duration_seconds:guide.first as f64,note_index,leading:guide.onset});
+    duration_seconds:guide.first as f64,note_index});
   }
  }
  emit(super::RenderProgress::Prepared {origin:score.origin,hop:config.hop as f64,rate:(config.nyquist*2.)as u32,
@@ -40,11 +40,12 @@ pub(crate) fn render(bank:&StdBank,notes:&[StdNote],controls:&StdControls,cancel
   let window_count=(guide.first/config.hop)as usize;if guide.silence_a&&guide.silence_b||window_count<=1{continue;}
   let positions=warp::create([guide.source_start/config.hop,guide.source_boundary/config.hop,guide.source_end/config.hop],
    [0.,guide.first/config.hop,(guide.first+guide.second)/config.hop])?;
-  if !cache.contains_key(&guide.pair.first.entry){cache.insert(guide.pair.first.entry,bank.data.decode(guide.pair.first.entry,cancellation)?);}
+  if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(guide.pair.first.entry) {e.insert(bank.data.decode(guide.pair.first.entry,cancellation)?);}
   let source=&cache[&guide.pair.first.entry];let mut frames=f::sample(source,&positions)?;
   super::transform::apply(&mut frames,guide,bank,controls,&pitch,&axis,score.origin,native.phase_function(),cancellation)?;
   f::smooth(&mut frames);let start=(guide.start/config.hop)as isize;
-  for(i,frame)in frames.iter().enumerate(){let at=start+i as isize;if at<0{continue;}if at>=canvas.len()as isize{break;}
+  for(i,frame)in frames.iter().enumerate(){let at=start+i as isize;if at<0{continue;}
+ if at>=canvas.len()as isize{break;}
    let(harmonic,noise)=weight(guide,window_count,i,config.hop);ensure((0.0..=1.0).contains(&harmonic)&&(0.0..=1.0).contains(&noise),"R1 unit window left its interpolation domain")?;
    let at=at as usize;canvas[at]=f::blend(&canvas[at],frame,harmonic,noise,true);}
  }

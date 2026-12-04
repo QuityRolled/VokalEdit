@@ -29,7 +29,7 @@ pub(super) fn synthesize_with(
 
     let normalization = (1.0 / seating.count as f32).sqrt();
     let member_phrases = crate::synthesis::unison::prepare_members(voice, phrase, &seating)?;
-    for index in 0..seating.count {
+    for (index, member_phrase_entry) in member_phrases.iter().enumerate().take(seating.count) {
         crate::synthesis::execution::checkpoint()?;
         let speaker=seating.speakers[seating.first+index].map(|id|voice.speakers.get(id)
             .ok_or_else(||VoiceError::new("Seating references an undeclared choir member"))).transpose()?;
@@ -37,7 +37,7 @@ pub(super) fn synthesize_with(
         #[cfg(feature="acoustic-diagnostic")]
         let _member_trace=crate::synthesis::stages::duration::diagnostic::member_scope(index,speaker.map(|s|s.id));
         let member=selected.as_ref().unwrap_or(voice);
-        let member_phrase = &member_phrases[index];
+        let member_phrase = member_phrase_entry;
         let result = render(member, identity, member_phrase, &mut checkpoint)?;
         if seating.count>1 {pitch.add(&result.visuals.pitch)?;}
         mixed.add(

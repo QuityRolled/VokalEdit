@@ -76,11 +76,11 @@ pub(super) fn prepare(
     if seating.count > 1 {
         pitches.finish(&mut pitch);
     }
-    Ok(PreparedRender::Ensemble(EnsembleRender {
+    Ok(PreparedRender::Ensemble(Box::new(EnsembleRender {
         members,
         pcm,
         pitch,
-    }))
+    })))
 }
 
 impl EnsembleCursor<'_, '_> {

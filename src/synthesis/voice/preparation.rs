@@ -56,7 +56,9 @@ impl PreparedVoice {
         f0_enhancement: Option<f32>,
         speakers: Vec<super::Speaker>,
     ) -> Self {
-        let model = Self {
+
+
+        Self {
             files,
             vocoder_override: None,
             family,
@@ -69,9 +71,7 @@ impl PreparedVoice {
             member_vocal_modes: Arc::from([]),
             speaker: None,
             summary: OnceLock::new(),
-        };
-
-        model
+        }
     }
 
     pub fn summary(&self) -> &PreparationSummary {

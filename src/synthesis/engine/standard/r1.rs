@@ -1,3 +1,5 @@
+type ParsedNotePhonemes = (Vec<f32>,Vec<f32>,Vec<u32>,Vec<Option<f32>>,Vec<f32>);
+
 use std::sync::atomic::AtomicBool;
 use crate::synthesis::{r1_std::pipeline::{self,StdBank,StdBankPaths,StdNote,StdControls,StdCurve},plan::{OwnerInput,GlobalBlick},voice::{Result,VoiceError}};
 use super::{controls::Controls,NativeAudio,NativePhone};
@@ -123,7 +125,7 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
     Ok(NativeAudio {samples,rate:output.sample_rate,origin:output.start_seconds,pitch_origin:output.start_seconds,pitch_hop:hop,pitch:output.pitch,phones,note_errors})
 }
 
-fn parse_note_phonemes(note:&crate::synthesis::plan::NoteInput)->Result<(Vec<f32>,Vec<f32>,Vec<u32>,Vec<Option<f32>>,Vec<f32>)> {
+fn parse_note_phonemes(note:&crate::synthesis::plan::NoteInput)->Result<ParsedNotePhonemes> {
     let generated=note.extensions.get("systemAttributes");
     let sv1_array=|name:&str|->Result<Option<&[serde_json::Value]>> {
         let Some(value)=note.attributes.get(name).or_else(||generated.and_then(|g|g.get(name))) else {

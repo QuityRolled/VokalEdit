@@ -142,10 +142,10 @@ impl SignalStream {
             self.gain_clock.push(Sequence::from_values(3, clock_values)?)?;
             self.gain_parameters.push(parameters.harmonic_parameters)?;
             let (clock,controls)=paired(&mut self.gain_clock,&mut self.gain_parameters,end)?;
-            let frequency=clock.values.chunks_exact(3).map(|row|row[0]).collect::<Vec<_>>();
+            let frequency=clock.values.as_chunks::<3>().0.iter().map(|row|row[0]).collect::<Vec<_>>();
             let phase = clock
                 .values
-                .chunks_exact(3)
+                .as_chunks::<3>().0.iter()
                 .map(|row| f64::from(row[1]) + f64::from(row[2]))
                 .collect::<Vec<_>>();
             self.gain.render(&frequency,&phase,&controls,end)?

@@ -21,7 +21,7 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
     }
     let notes=&phrase.unison_notes;
     let n=notes.len();
-    if n!=phrase.notes.len() || n<2 || n>1_000_000 || seating.count>16 || seating.first+seating.count>total {
+    if n!=phrase.notes.len() || !(2..=1_000_000).contains(&n) || seating.count>16 || seating.first+seating.count>total {
         return Err(VoiceError::new("Invalid central ensemble note timeline"));
     }
     let input=features(notes)?;
@@ -37,7 +37,7 @@ pub(crate) fn prepare_members(voice:&PreparedVoice,phrase:&PreparedPhrase,seatin
         if affine.input_channels()!=36 || affine.output_channels()!=4 {return Err(VoiceError::new("Unsupported ensemble affine shape"));}
         let mut runtime=ModelRuntime::new(tree);
         let prediction=runtime.execute(index,&input,true)?;
-        let mut coefficients=prediction.values.chunks_exact(4).map(|r|[r[0],r[1],r[2],r[3]]).collect::<Vec<_>>();
+        let mut coefficients=prediction.values.as_chunks::<4>().0.iter().map(|r|[r[0],r[1],r[2],r[3]]).collect::<Vec<_>>();
         if coefficients.len()!=n {return Err(VoiceError::new("Ensemble prediction length differs"));}
         for i in 0..n {
             if is_silence(&notes[i]) && is_silence(&notes[i.saturating_sub(1)]) {
@@ -203,6 +203,7 @@ fn bandwidth(delta:f64,sigma:f64)->Result<f64> {
     if target>=2. || sigma==0. {return Ok(0.5);}
     let mut low=0.;let mut high=1.;let mut sign=energy_ratio(0.)-target;
     for _ in 0..100 {let mid=(high-low)*0.5+low;if mid-low<1e-9{return Ok(mid);}let value=energy_ratio(mid)-target;
-        if value==0. {return Ok(mid);}if sign*value<0. {high=mid;}else{low=mid;sign=value;}}
+        if value==0. {return Ok(mid);}
+ if sign*value<0. {high=mid;}else{low=mid;sign=value;}}
     Ok((high-low)*0.5+low)
 }

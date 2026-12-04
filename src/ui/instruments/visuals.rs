@@ -9,7 +9,7 @@ fn x(app: &App, r: Rect, seconds: f64) -> f32 {
 }
 pub fn show(app: &App, ui: &Ui, r: Rect, pitch: bool) {
     let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
-    for (_id, output) in &app.synthesis.instruments.outputs {
+    for output in app.synthesis.instruments.outputs.values() {
         if output.track != app.editor.track {
             continue;
         }
@@ -29,8 +29,8 @@ pub fn show(app: &App, ui: &Ui, r: Rect, pitch: bool) {
             }else{vec![&output.pitch]};
             for curve in curves {
             let mut line = Vec::new();
-            for i in first.saturating_sub(1)..last.saturating_add(2).min(curve.len()) {
-                let hz=curve[i];
+            for (i, control_point) in curve.iter().enumerate().take(last.saturating_add(2).min(curve.len())).skip(first.saturating_sub(1)) {
+                let hz=*control_point;
                 let seconds = output.origin + i as f64 / 200.0;
                 let px = x(app, r, seconds);
                 if px < r.left() - 2.0 || px > r.right() + 2.0 {

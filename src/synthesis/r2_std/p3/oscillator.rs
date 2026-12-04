@@ -30,16 +30,16 @@ fn direct(amplitude: &[f32], phase: &[f32], normalized: f32, n: usize) -> Result
         let coefficient = (2.0*f64::from(omega).cos()) as f32;
         let mut a = (f64::from(-(n as f32/2.0)*omega+ph).cos()*f64::from(amp)) as f32;
         let mut b = (f64::from((1.0-n as f32/2.0)*omega+ph).cos()*f64::from(amp)) as f32;
-        output[0] = a+output[0]; output[1] = b+output[1];
+        output[0] += a; output[1] += b;
         for value in &mut output[2..] {
-            let c = b*coefficient-a; *value = c+*value; a=b; b=c;
+            let c = b*coefficient-a; *value += c; a=b; b=c;
         }
     }
     Ok(output)
 }
 pub(super) fn power(frame: &DecodedFrame, window: &[f32]) -> Result<[Vec<f32>;4]> {
     let mut values = std::array::from_fn(|_| Vec::new());
-    for c in 0..4 {
+    for (c, sample_value) in values.iter_mut().enumerate() {
         let envelope = &frame.noise_envelopes[c];
         let mut wave = if frame.f0_hz>0.0 {
             direct(&envelope.amplitude,&envelope.phase,frame.f0_hz/44100.0,window.len())?
@@ -47,7 +47,7 @@ pub(super) fn power(frame: &DecodedFrame, window: &[f32]) -> Result<[Vec<f32>;4]
         for (i,value) in wave.iter_mut().enumerate() {
             *value = (f64::from(frame.noise_bands[c]+*value).max(1e-8)*f64::from(window[i])) as f32;
         }
-        values[c]=wave;
+        (*sample_value)=wave;
     }
     Ok(values)
 }

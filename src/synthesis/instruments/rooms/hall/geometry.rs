@@ -19,7 +19,7 @@ impl Plane {
         for i in 0..self.polygon.len() {
             let [px,py]=self.polygon[i];
             let [qx,qy]=self.polygon[(i+1)%self.polygon.len()];
-            if (y<py)!=(y<qy) && (qx-px)*(y-py)/(qy-py)+px>x { inside=!inside; }
+            if (y<py)!=(y<qy) && (qx-px)*(y-py)/(qy-py)+px>x { inside= !inside; }
         }
         inside
     }

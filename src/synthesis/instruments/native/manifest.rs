@@ -18,8 +18,8 @@ pub fn vendor(directory: &Path, name: &str, revision: &str) -> Option<String> {
         .bytes()
         .fold(0u64, |h, b| h.wrapping_mul(0x65).wrapping_add(b as u64));
     let cipher = BlowfishLE::new_from_slice(&key.to_le_bytes()).ok()?;
-    for block in bytes.chunks_exact_mut(8) {
-        cipher.decrypt_block(Block::<BlowfishLE>::from_mut_slice(block));
+    for block in bytes.as_chunks_mut::<8>().0 {
+        cipher.decrypt_block(<&mut Block<BlowfishLE>>::try_from(block.as_mut_slice()).expect("complete Blowfish block"));
     }
     let pad = *bytes.last()? as usize;
     if pad == 0

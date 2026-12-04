@@ -165,11 +165,10 @@ pub fn name(root: &Value, nonce: u64) -> Result<String> {
     let mut names = Vec::new();
     if let Value::Map(m) = root {
         for v in m.values() {
-            if let Value::Map(m) = v {
-                if let Some(Value::String(s)) = m.get(&k) {
+            if let Value::Map(m) = v
+                && let Some(Value::String(s)) = m.get(&k) {
                     names.push(s.clone());
                 }
-            }
         }
     }
     if names.len() != 1 {

@@ -17,7 +17,7 @@ pub(super) fn decode(iv:&[u8],input:&[u8])->Result<Vec<u8>> {
     struct Provider(Handle);impl Drop for Provider {fn drop(&mut self) {unsafe {BCryptCloseAlgorithmProvider(self.0,0);}}}
     fn check(status:i32)->Result<()> {if status<0 {Err(VoiceError::new(format!("Flat archive decryption failed ({status:#x})")))}else{Ok(())}}
     let wide=|text:&str|text.encode_utf16().chain([0]).collect::<Vec<_>>();
-    if iv.len()!=16 || input.is_empty() || input.len()%16!=0 || input.len()>512*1024*1024 {return Err(VoiceError::new("Invalid encrypted Flat archive"));}
+    if iv.len()!=16 || input.is_empty() || !input.len().is_multiple_of(16) || input.len()>512*1024*1024 {return Err(VoiceError::new("Invalid encrypted Flat archive"));}
     let mut handle=null_mut();
     unsafe {check(BCryptOpenAlgorithmProvider(&mut handle,wide("AES").as_ptr(),null(),0))?;}
     let provider=Provider(handle);

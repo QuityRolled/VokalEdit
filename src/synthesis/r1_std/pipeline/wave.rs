@@ -32,12 +32,12 @@ fn prefilter(input: &[f32], ratio: f32) -> Vec<f32> {
     for i in 17..32 { frequency[i] = frequency[32-i]; }
     let mut impulse = [0f32; 32];
     for (i, value) in impulse.iter_mut().enumerate() {
-        let step = i as f32 * 0.19634954631328583;
+        let step = i as f32 * 0.196_349_55;
         let mut lanes = [0f32; 4];
-        for block in 0..8 { for lane in 0..4 {
+        for block in 0..8 { for (lane, lane_values) in lanes.iter_mut().enumerate() {
             let k = block * 4 + lane;
             let product = (step * k as f32).cos() * frequency[k];
-            lanes[lane] = if block == 0 { product } else { lanes[lane] + product };
+            (*lane_values) = if block == 0 { product } else { (*lane_values) + product };
         }}
         *value = ((lanes[0] + lanes[2]) + (lanes[1] + lanes[3])) * 0.03125;
     }
@@ -49,13 +49,13 @@ fn prefilter(input: &[f32], ratio: f32) -> Vec<f32> {
     let mut result = vec![0.; input.len()];
     for (j, value) in result.iter_mut().enumerate() {
         let mut lanes = [0f32; 4];
-        for lane in 0..4 {
+        for (lane, lane_values) in lanes.iter_mut().enumerate() {
             let product = |block: usize| {
                 let k = block * 4 + lane;
                 let index = j as isize + 16 - k as isize;
                 kernel[k] * if index >= 0 { input.get(index as usize).copied().unwrap_or(0.) } else { 0. }
             };
-            lanes[lane] = ((product(0)+product(1)) + (product(2)+product(3)))
+            (*lane_values) = ((product(0)+product(1)) + (product(2)+product(3)))
                 + ((product(4)+product(5)) + (product(6)+product(7)));
         }
         *value = (lanes[0]+lanes[2]) + (lanes[1]+lanes[3]);

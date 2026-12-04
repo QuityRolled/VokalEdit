@@ -1,3 +1,5 @@
+type ResourceIndex = HashMap<[u8; 16], Resource>;
+
 use super::{Result, archive_file, program::{self, Definition}, fail, hex, u32at, u64at};
 use crate::synthesis::voice::{V3_HEADER_INITIALIZER, V3_SIGNING_MODULUS_LE};
 use num_bigint::BigUint;
@@ -49,7 +51,7 @@ struct Resource {
 pub struct Archive {
     pub(super) model_cache: super::model_cache::ModelCache,
     file: Mutex<File>,
-    resources: HashMap<[u8; 16], Resource>,
+    resources: ResourceIndex,
     programs: Mutex<HashMap<[u8; 16], Arc<Definition>>>,
     keys: [[u8; 32]; 5],
     region1_offset: usize,
@@ -288,7 +290,7 @@ impl Archive {
         index: &mut [u8],
         layout: &Layout,
         signed_profile: Option<ArchiveProfile>,
-    ) -> Result<([[u8; 32]; 5], HashMap<[u8; 16], Resource>)> {
+    ) -> Result<([[u8; 32]; 5], ResourceIndex)> {
         let profiles = signed_profile
             .as_ref()
             .map_or(ArchiveProfile::ALL.as_slice(), std::slice::from_ref);
@@ -346,9 +348,9 @@ impl Archive {
         records: &[u8],
         layout: &Layout,
         authentication_key: &[u8; 32],
-    ) -> Result<HashMap<[u8; 16], Resource>> {
+    ) -> Result<ResourceIndex> {
         let mut resources = HashMap::with_capacity(records.len() / 69);
-        for b in records.chunks_exact(69) {
+        for b in records.as_chunks::<69>().0 {
             let mut m = [0u8; 35];
             m[..3].copy_from_slice(&[0xf4, 0xa4, 0x40]);
             m[3..19].copy_from_slice(&b[..16]);

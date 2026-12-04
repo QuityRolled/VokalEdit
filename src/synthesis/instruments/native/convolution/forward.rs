@@ -31,8 +31,8 @@ impl Key {
             || key.stride == 0
             || key.dilation == 0
             || key.groups == 0
-            || shape[1] % key.groups != 0
-            || shape[2] % key.groups != 0
+            || !shape[1].is_multiple_of(key.groups)
+            || !shape[2].is_multiple_of(key.groups)
         {
             return Err("Instrument convolution channels or clock".into());
         }

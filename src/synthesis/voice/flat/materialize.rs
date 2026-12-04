@@ -43,11 +43,11 @@ fn field<'a>(profile:&'a Profile,current:&str,legacy:&str)->Option<&'a str> {
     profile.json.get(current).or_else(||profile.json.get(legacy)).and_then(serde_json::Value::as_str)
 }
 fn hex(text:&str)->Result<Vec<u8>> {
-    if text.len()%2!=0 || text.len()>128*1024 || !text.bytes().all(|b|b.is_ascii_hexdigit()) {return Err(VoiceError::new("Invalid Flat condition vector"));}
+    if !text.len().is_multiple_of(2) || text.len()>128*1024 || !text.bytes().all(|b|b.is_ascii_hexdigit()) {return Err(VoiceError::new("Invalid Flat condition vector"));}
     (0..text.len()).step_by(2).map(|i|u8::from_str_radix(&text[i..i+2],16).map_err(|e|VoiceError::new(e.to_string()))).collect()
 }
 fn vector(template:&[u8],data:&[u8])->Result<Vec<u8>> {
-    if template.len()<20 || data.len()%4!=0 || !data.chunks_exact(4).all(|b|f32::from_le_bytes(b.try_into().unwrap()).is_finite()) {
+    if template.len()<20 || !data.len().is_multiple_of(4) || !data.as_chunks::<4>().0.iter().all(|b|f32::from_le_bytes(*b).is_finite()) {
         return Err(VoiceError::new("Invalid Flat vector data"));
     }
     let mut bytes=template[..16].to_vec();bytes.extend_from_slice(&(data.len() as u32/4).to_le_bytes());bytes.extend_from_slice(data);Ok(bytes)

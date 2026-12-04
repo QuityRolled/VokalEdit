@@ -22,6 +22,7 @@ pub(super) fn warp_expression(spectrum:&[f32],f0:f32,scale:f32,c:&Config)->Resul
  let grid=(0..1025).map(|i|i as f32*(c.nyquist*2.*0.00048828125)).collect::<Vec<_>>();let anchor=(4000.*scale).clamp(100.,7000.);
  let source=[0.,f0,anchor,8000.,grid[1024]];let target=[0.,f0,4000.,8000.,grid[1024]];ensure(source.windows(2).all(|w|w[0]<w[1])&&target.windows(2).all(|w|w[0]<w[1]),"R1 expression warp anchors are not increasing")?;
  let query=grid.iter().map(|q|at(&source,&target,*q)).collect::<Vec<_>>();Ok(uniform(spectrum,2.*grid[1024]-grid[1023],&query))}
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn timbre(t:&Timbre,original:f32,target:f32,rd:f32,spectrum:&mut[f32],noise:&mut[f32],axis:&[f32],expression_scale:f32,c:&Config)->Result<f32>{
  let class=t.classes.iter().min_by(|a,b|(a.f0.ln()-original.ln()).abs().total_cmp(&(b.f0.ln()-original.ln()).abs())).unwrap();
  let p=class.positions.at(target).max(0.).min(class.targets.len()as f32-1.001);let index=p as usize;let fraction=p-index as f32;let a=&class.targets[index];let b=&class.targets[index+1];

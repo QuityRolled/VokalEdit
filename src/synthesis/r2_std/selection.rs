@@ -48,7 +48,6 @@ impl Target {
 }
 pub(super) struct Selection {
     pub handles: Vec<Handle>,
-    pub total_cost: f64,
 }
 pub(super) struct Selector {
     buckets: HashMap<String, Vec<Handle>>,
@@ -312,7 +311,6 @@ impl Selector {
         )?;
         Ok(Selection {
             handles,
-            total_cost: total,
         })
     }
 }

@@ -11,19 +11,19 @@ impl Network {
         let delay_samples=model.p.integers(0x501,&[64])?.into_iter().map(|v| {
             usize::try_from(v).ok().filter(|v|(1..=480000).contains(v)).ok_or("Invalid Hall feedback delay")
         }).collect::<Result<Vec<_>,_>>()?;
-        let feedback=model.p.values(0x506,&[64,12,6])?.chunks_exact(72)
-            .map(|v|v.chunks_exact(6).map(|v|v.try_into().unwrap()).collect()).collect::<Vec<Vec<Sos>>>();
+        let feedback=model.p.values(0x506,&[64,12,6])?.as_chunks::<72>().0.iter()
+            .map(|v|v.as_chunks::<6>().0.to_vec()).collect::<Vec<Vec<Sos>>>();
         let feedback=filter::bank(&feedback,model.rate)?;
         let equalizer=Equalizer::read(&model.p,0x600,27,model.rate)?;
-        let mut post=model.p.values(0x507,&[7,27,6])?.chunks_exact(27*6)
-            .map(|v|v.chunks_exact(6).map(|v|v.try_into().unwrap()).collect()).collect::<Vec<Vec<Sos>>>();
-        for row in model.p.values(0x703,&[2,7,25])?.chunks_exact(25) {
+        let mut post=model.p.values(0x507,&[7,27,6])?.as_chunks::<{ 27*6 }>().0.iter()
+            .map(|v|v.as_chunks::<6>().0.to_vec()).collect::<Vec<Vec<Sos>>>();
+        for row in model.p.values(0x703,&[2,7,25])?.as_chunks::<25>().0 {
             let mut control=vec![row[0]];control.extend(row);control.push(row[row.len()-1]);
             post.push(equalizer.design(&control)?);
         }
         let post=filter::bank(&post,model.rate)?;
-        let final_early=model.p.values(0x508,&[7,11,6])?.chunks_exact(66)
-            .map(|v|v.chunks_exact(6).map(|v|v.try_into().unwrap()).collect()).collect::<Vec<Vec<Sos>>>();
+        let final_early=model.p.values(0x508,&[7,11,6])?.as_chunks::<66>().0.iter()
+            .map(|v|v.as_chunks::<6>().0.to_vec()).collect::<Vec<Vec<Sos>>>();
         let final_early=filter::bank(&final_early,model.rate)?;
         let mic_delay=model.p.values(0x504,&[7])?.into_iter().map(|v| {
             if !(0. ..=480000.).contains(&v) {return Err("Invalid Hall microphone delay");} Ok(v.round() as usize)

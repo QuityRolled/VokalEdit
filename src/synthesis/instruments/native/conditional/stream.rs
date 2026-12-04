@@ -1,3 +1,5 @@
+type InputCallback<'a> = dyn FnMut(usize, Range<usize>, &mut Vec<f32>) -> Result<()> + 'a;
+
 use super::super::{
     Result,
     stream::buffer::{Buffer, Pool},
@@ -64,7 +66,7 @@ impl Conditional {
         quantum: usize,
         pool: &mut Pool,
         cancel: &AtomicBool,
-        input: &mut dyn FnMut(usize, Range<usize>, &mut Vec<f32>) -> Result<()>,
+        input: &mut InputCallback<'_>,
     ) -> Result<Vec<f32>> {
         let sub_quantum = quantum.clamp(1, 128);
         if state.layers.is_empty() {
@@ -134,7 +136,7 @@ impl Conditional {
         quantum: usize,
         pool: &mut Pool,
         cancel: &AtomicBool,
-        input: &mut dyn FnMut(usize, Range<usize>, &mut Vec<f32>) -> Result<()>,
+        input: &mut InputCallback<'_>,
     ) -> Result<()> {
         let start = state.layers[index].residual.end;
         let end = until.div_ceil(quantum).saturating_mul(quantum).min(total);

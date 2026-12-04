@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use rayon::prelude::*;
 mod fp;
 
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn apply(frames:&mut [Frame],guide:&Guide,bank:&StdBank,controls:&StdControls,
     pitch:&Pitch,axis:&[f32],origin:f64,phases:SourcePhases,cancellation:&AtomicBool)->Result<()> {
     let environment=fp::get();
@@ -21,14 +22,14 @@ cancel(cancellation)?;let local=i as f32*config.hop+guide.start;let global=origi
    ensure((-48.0..=24.0).contains(&loudness)&&(0.0..=1.0).contains(&voicing),"R1 loudness/voicing exceeds valid domain")?;
    ensure([tension,breath,gender].iter().all(|v|(-1.2..=1.2).contains(v)),"R1 expression exceeds -1.2 to 1.2 domain")?;
    let noise_amplitude=10_f64.powf(breath*7.5/20.)as f32;
-   if frame.f0>0.{let original=frame.f0;let spectrum=s::expand(frame,config)?;let mut before=s::uniform(&spectrum,config.nyquist,&axis);let mut shifted=s::pitch_warp(&spectrum,original,target,config.nyquist)?;
+   if frame.f0>0.{let original=frame.f0;let spectrum=s::expand(frame,config)?;let mut before=s::uniform(&spectrum,config.nyquist,axis);let mut shifted=s::pitch_warp(&spectrum,original,target,config.nyquist)?;
     let desired=frame.phases.len().max((config.nyquist/target)as usize);if desired>frame.phases.len(){let mut extended=phases.evaluate(frame.rd,original,target,desired)?;extended[..frame.phases.len()].copy_from_slice(&frame.phases);frame.phases=extended;}
     let expression_scale=(-gender*0.5).exp()as f32;let mut rd=frame.rd;
-    if let Some(timbre)=&bank.data.timbre{rd=s::timbre(timbre,original,target,rd,&mut shifted,&mut frame.noise.psd,&axis,expression_scale,config)?;}
+    if let Some(timbre)=&bank.data.timbre{rd=s::timbre(timbre,original,target,rd,&mut shifted,&mut frame.noise.psd,axis,expression_scale,config)?;}
     else{shifted=s::warp_expression(&shifted,target,expression_scale,config)?;}
     let amplitude=10_f64.powf((-tension*6.-breath.max(0.)*5.5)/20.)as f32;
-    let gain=((f::log2(amplitude)*0.6931471824645996)as f64*8.685889611636938+(f::log2(original/target)*0.6931471824645996)as f64*8.685889611636938)as f32;
-    for v in &mut shifted{*v+=gain;}for v in &mut before{*v+=gain;}let after=s::uniform(&shifted,config.nyquist,&axis);
+    let gain=((f::log2(amplitude)*std::f32::consts::LN_2)as f64*8.685889611636938+(f::log2(original/target)*std::f32::consts::LN_2)as f64*8.685889611636938)as f32;
+    for v in &mut shifted{*v+=gain;}for v in &mut before{*v+=gain;}let after=s::uniform(&shifted,config.nyquist,axis);
     for j in 0..frame.noise.psd.len(){frame.noise.psd[j]=(frame.noise.psd[j]as f64+((after[j]-before[j])as f64).min(3.))as f32;}
     if voicing<1.0{
      let voicing_db=harmonic_voicing_db(voicing);
@@ -38,7 +39,7 @@ cancel(cancellation)?;let local=i as f32*config.hop+guide.start;let global=origi
     rd=modulated_rd(rd,loudness,tension);
     let spacing=target/3.;let query=(0..frame.phases.len()*3).map(|j|((j as f64+1.)*spacing as f64)as f32).collect::<Vec<_>>();frame.vt=s::uniform(&shifted,config.nyquist,&query);frame.f0=target;frame.rd=rd;
    }
-   if noise_amplitude!=1.{let gain=((f::log2(noise_amplitude)*0.6931471824645996)as f64*8.685889611636938)as f32;
+   if noise_amplitude!=1.{let gain=((f::log2(noise_amplitude)*std::f32::consts::LN_2)as f64*8.685889611636938)as f32;
     for(j,v)in frame.noise.psd.iter_mut().enumerate(){*v+=(axis[j]/3000.).min(1.)*gain;}if let Some(wave)=&mut frame.wave{for value in &mut wave.values{*value*=noise_amplitude;}}}
    frame.contour=0.;
   

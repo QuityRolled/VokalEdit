@@ -182,6 +182,7 @@ fn interval(app: &mut App, ui: &mut Ui) {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub fn note_symbols(app:&App, reference:u64, ui: &Ui, note: &Note, rect: Rect, clip: Rect, start_x: f32, color: Color32) {
     let names = super::smart::articulations(app,reference,note);
     let mut x = start_x;

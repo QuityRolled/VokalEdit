@@ -101,7 +101,7 @@ impl Network {
             if !zero {self.gru[5].accumulate(&hidden,&mut candidate,true)?;}
             for c in 0..256{candidate[c]*=r[c];}
             if !zero {self.gru[2].accumulate(&drive,&mut candidate,true)?;}
-            for c in 0..256{candidate[c]+=self.bias[2][c];}activate(&mut candidate,true);
+            for (c, candidate_value) in candidate.iter_mut().enumerate().take(256){(*candidate_value)+=self.bias[2][c];}activate(&mut candidate,true);
             for c in 0..256{hidden[c]=hidden[c]*z[c]+candidate[c]*(1.0-z[c]);}
             let mut features=self.feature_first.apply(&hidden)?;activate(&mut features,true);
             let reduced=self.feature_last.apply(&features)?;let pair=self.policy.apply(&reduced)?;

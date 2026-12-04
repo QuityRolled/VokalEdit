@@ -11,6 +11,7 @@ use crate::{
 use eframe::egui::*;
 use std::time::Instant;
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn draw(
     app: &App,
     painter: &Painter,

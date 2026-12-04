@@ -40,7 +40,7 @@ impl DigestTree {
             if sibling < count {
                 let offset = (start + sibling) * 32;
                 let sibling = self.nodes[offset..offset + 32].try_into().unwrap();
-                digest = if index % 2 == 0 {
+                digest = if index.is_multiple_of(2) {
                     pair(&digest, sibling)
                 } else {
                     pair(sibling, &digest)

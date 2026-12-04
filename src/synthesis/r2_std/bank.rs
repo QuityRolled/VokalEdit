@@ -6,13 +6,18 @@ use super::{
 use std::{collections::BTreeMap, path::Path};
 
 pub(crate) struct BankProfile {
+    #[expect(dead_code, reason = "Read by the standalone R2 bank diagnostic")]
     pub name: String,
+    #[expect(dead_code, reason = "Read by the standalone R2 bank diagnostic")]
     pub version: String,
     pub language: String,
+    #[expect(dead_code, reason = "Read by the standalone R2 bank diagnostic")]
     pub phoneset: String,
     pub encoder_only: bool,
     pub source_period: f64,
+    #[expect(dead_code, reason = "Read by the standalone R2 bank diagnostic")]
     pub bytes: usize,
+    #[expect(dead_code, reason = "Read by the standalone R2 bank diagnostic")]
     pub metadata_warnings: Vec<String>,
 }
 
@@ -27,7 +32,6 @@ pub(crate) struct SourceUnit {
     pub ordinal: usize,
     pub logical_group: Vec<u8>,
     pub directory: Vec<u8>,
-    pub policy: Vec<u8>,
     pub entry_name: Vec<u8>,
     pub timeline: Vec<TimelinePhone>,
     pub(super) acoustic_name: Vec<u8>,
@@ -138,10 +142,8 @@ impl StdBank {
         }
         let mut units = Vec::new();
         let mut physical = std::collections::HashSet::new();
-        for triple in mapping.chunks_exact(3) {
-            let [logical, directory, policy] = triple else {
-                unreachable!()
-            };
+        for triple in mapping.as_chunks::<3>().0 {
+            let [logical, directory, _policy] = triple;
             if directory == b"singing" {
                 continue;
             }
@@ -193,7 +195,6 @@ impl StdBank {
                     ordinal,
                     logical_group: logical.clone(),
                     directory: directory.clone(),
-                    policy: policy.clone(),
                     entry_name: name,
                     timeline,
                     acoustic_name,
@@ -318,11 +319,10 @@ impl Configuration {
                     .or_default()
                     .push(values.clone());
             }
-            if let Values::Numbers(values) = &value {
-                if let Some(&first) = values.first() {
+            if let Values::Numbers(values) = &value
+                && let Some(&first) = values.first() {
                     first_numbers.insert(name.clone(), first);
                 }
-            }
             if let Some(old) = fields.get_mut(&name) {
                 match (old, value) {
                     (Values::Strings(a), Values::Strings(b)) => a.extend(b),

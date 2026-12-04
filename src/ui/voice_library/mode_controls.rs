@@ -22,6 +22,7 @@ fn snap_enabled(ctx: &Context) -> bool {
     ctx.data(|data| data.get_temp::<bool>(snap_id())).unwrap_or(true)
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn show(ui: &mut Ui, voice_key: &str, reference: EntityId, slot: usize,
     name: &str, control: &PublicModeControl, unavailable: Option<&str>, independent: bool, hidden: bool)
     -> Vec<(PublicModeComponent, f64)>

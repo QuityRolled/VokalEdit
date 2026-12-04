@@ -52,8 +52,7 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
                 .rev()
                 .find(|c| c.editable && c.rect.contains(p) && p.y >= canvas.top() + 32.0)
         })
-    {
-        if let Some(reference) = app.editor.active_ref().cloned()
+        && let Some(reference) = app.editor.active_ref().cloned()
             && !app.editor.is_editing()
             && app.gesture.is_none()
             && c.input
@@ -83,7 +82,6 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
                 app.editor.finish();
             }
         }
-    }
     if response.drag_started_by(PointerButton::Primary)
         && app.gesture.is_none()
         && !app.editor.is_editing()

@@ -10,7 +10,7 @@ pub(super) fn normalize(row: &mut [f32], weights: &[f32], epsilon: f32) {
     }
     let vector_end = row.len() / 8 * 8;
     let mut lanes = [0_f32; 8];
-    for block in row[..vector_end].chunks_exact(8) {
+    for block in row[..vector_end].as_chunks::<8>().0 {
         for (sum, value) in lanes.iter_mut().zip(block) {
             *sum = value.mul_add(*value, *sum);
         }

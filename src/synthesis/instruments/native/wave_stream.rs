@@ -274,6 +274,7 @@ impl SegmentStream {
         })
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
     fn advance(
         &mut self,
         pitch_features: &PitchFeatures,

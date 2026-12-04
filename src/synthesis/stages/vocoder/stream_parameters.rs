@@ -94,7 +94,7 @@ impl<'a> ParameterStream<'a> {
         }
         self.metadata.extend(metadata);
 
-        self.reference_shapes.extend(physical.values.chunks_exact(CHANNELS).map(|frame|frame[2]));
+        self.reference_shapes.extend(physical.values.as_chunks::<CHANNELS>().0.iter().map(|frame|frame[2]));
         self.physical.push(physical.clone())?;
         self.normalized.push(normalized.clone())?;
         let features = {

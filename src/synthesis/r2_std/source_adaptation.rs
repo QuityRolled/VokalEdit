@@ -28,8 +28,8 @@ impl Adapted {
         let (i, w) =
             source_frames::cropped_position(time, hop, self.working.len(), self.working_begin)?;
         let mut sp = [0.0; 64];
-        for k in 0..64 {
-            sp[k] = (f64::from(self.working[i].0[k + 3])
+        for (k, spectral_value) in sp.iter_mut().enumerate() {
+            (*spectral_value) = (f64::from(self.working[i].0[k + 3])
                 + f64::from(self.working[i + 1].0[k + 3] - self.working[i].0[k + 3]) * w)
                 as f32;
         }
@@ -45,6 +45,7 @@ impl Adapted {
         ))
     }
 }
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn adapt(
     bank: &StdBank,
     handle: Handle,
@@ -184,7 +185,7 @@ fn conditions(
     let mut current = handle.phone as isize - 1;
     let mut cursor = -2isize;
     let mut rows = Vec::with_capacity(end - begin);
-    for index in begin..end {
+    for (index, encoded_frame) in encoded.iter().enumerate().take(end).skip(begin) {
         let time = index as f64 * bank.profile.source_period;
         let endpoint = |at: isize| {
             unit.timeline
@@ -219,7 +220,7 @@ fn conditions(
         raw[172] = inverse as f32;
         raw[173] = (inverse * inverse + q * q) as f32;
         raw[174] = (5.0 * duration) as f32;
-        raw[175..].copy_from_slice(&encoded[index].0[..2]);
+        raw[175..].copy_from_slice(&encoded_frame.0[..2]);
         finite(&raw)?;
         rows.push(raw);
     }

@@ -65,6 +65,7 @@ pub(crate) struct PreparedMember {
     pub trill_vibrato: bool,
 }
 
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn prepare_member_inputs(
     settings: &InstrumentSettings,
     entry: &Entry,

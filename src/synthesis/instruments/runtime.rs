@@ -549,9 +549,8 @@ impl Instruments {
                             }
                         }
                         Ok(Update::Source(at,audio)) => {
-                            if let Some(output)=self.outputs.get_mut(&reference) {
-                                if let Err(error)=output.source.append(at,audio) {self.errors.insert(reference,error);self.jobs.remove(&reference);}
-                            }
+                            if let Some(output)=self.outputs.get_mut(&reference)
+                                && let Err(error)=output.source.append(at,audio) {self.errors.insert(reference,error);self.jobs.remove(&reference);}
                         }
                         Ok(Update::Yield(request)) => {self.requests.insert(reference,request);self.jobs.remove(&reference);}
                         Ok(Update::Complete { persist, snapshot }) => {

@@ -277,14 +277,6 @@ impl JapaneseLanguage {
         lengths.sort_unstable_by(|a, b| b.cmp(a)); lengths.dedup();
         Ok(Self {words, ascii_lengths, kana, small, readings, kanji, prefixes, lengths})
     }
-    #[cfg(test)]
-    pub fn resolve(&self, text: &str, _phones: &HashMap<String, usize>, _categories: &[(String, String)]) -> Result<Vec<Vec<usize>>> {
-        ensure(!text.is_empty() && text.len() <= 4096, "R1 lyric exceeds capacity")?;
-        if let Some(raw) = text.strip_prefix('.') {
-            return resolve_explicit_phones(raw, _phones, _categories);
-        }
-        self.resolve_body(text)
-    }
     fn resolve_body(&self, text: &str) -> Result<Vec<Vec<usize>>> {
         let mut out = Vec::new();
         for token in text.split_whitespace() {

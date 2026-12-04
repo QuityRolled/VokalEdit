@@ -175,8 +175,8 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
                     Ok(words) => for (index, syllables) in (first..stop).zip(words) {
                         output[index] = ResolvedNote::new(language, Ok(syllables));
                     },
-                    Err(error) => for index in first..stop {
-                        output[index] = ResolvedNote::new(language, Err(error.clone()));
+                    Err(error) => for output_value in output.iter_mut().take(stop).skip(first) {
+                        (*output_value) = ResolvedNote::new(language, Err(error.clone()));
                     },
                 }
                 first = stop;

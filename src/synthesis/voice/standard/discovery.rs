@@ -37,9 +37,8 @@ impl Discovered {
     }
 }
 pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
-    if path.is_dir() || path.file_name().is_some_and(|n|n.eq_ignore_ascii_case("master.s5l")) {
-        if let Some(bank)=r1::inspect(path)? {return Ok(Some(bank));}
-    }
+    if (path.is_dir() || path.file_name().is_some_and(|n|n.eq_ignore_ascii_case("master.s5l")))
+        && let Some(bank)=r1::inspect(path)? {return Ok(Some(bank));}
     if path.is_file()&&path.extension().is_some_and(|n|n.eq_ignore_ascii_case("nofs")) {return r2::inspect(path);}
     Ok(None)
 }

@@ -1,3 +1,5 @@
+type NotePronunciations = Vec<Option<Result<Vec<Vec<usize>>>>>;
+
 use super::{ensure, Result, StdBank, StdControls, StdError, StdNote, StdNoteFailure};
 use std::collections::{HashMap, VecDeque};
 
@@ -205,8 +207,8 @@ impl Score {
             }
         }
         flush(false, &mut owner, &mut pending, &mut records, &inputs, notes)?;
-        if !pending.is_empty() {
-            if let Some(i) = last_plus {
+        if !pending.is_empty()
+            && let Some(i) = last_plus {
                 if let Some(record) = records.iter_mut().find(|r| r.input == i) {
                     record.phones = vec![bank.silence];
                     record.pitch = 0.;
@@ -220,7 +222,6 @@ impl Score {
                     }
                 }
             }
-        }
         let mut phones = Vec::new();
         let mut phone_controls = Vec::new();
         let mut counters: HashMap<usize, usize> = HashMap::new();
@@ -269,7 +270,7 @@ fn pre_resolve_english(
     bank: &StdBank,
     inputs: &[Input],
     relaxed: bool,
-) -> Result<Vec<Option<Result<Vec<Vec<usize>>>>>> {
+) -> Result<NotePronunciations> {
     let mut resolved = vec![None; inputs.len()];
     if bank.bank_language != crate::model::Language::English {
         return Ok(resolved);

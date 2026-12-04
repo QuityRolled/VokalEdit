@@ -17,8 +17,8 @@ impl OwnerInput {
             n.attributes.get("muted").and_then(Value::as_bool)!=Some(true)).collect();
         let mut ranges=Vec::new();let mut first=0;
         let mut covered_end=active.first().map_or(0,|(_,note)|note.onset.0.saturating_add(note.duration));
-        for i in 1..active.len() {
-            let (_,next)=active[i];
+        for (i, active_note) in active.iter().enumerate().skip(1) {
+            let (_,next)=*active_note;
             let end=seconds(covered_end);
             let begin=seconds(next.onset.0);
 

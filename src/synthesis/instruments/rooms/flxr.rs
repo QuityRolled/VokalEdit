@@ -44,16 +44,16 @@ impl Program {
     pub fn values(&self, tag: u32, shape: &[usize]) -> Result<Vec<f64>, String> {
         let field = self.fields.get(&tag).ok_or_else(|| format!("FLXR field {tag:x} absent"))?;
         if field.kind != 1 || field.shape != shape { return Err(format!("Invalid FLXR field {tag:x} shape")); }
-        let values: Vec<_> = self.bytes[field.extent.clone()].chunks_exact(8)
-            .map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
+        let values: Vec<_> = self.bytes[field.extent.clone()].as_chunks::<8>().0.iter()
+            .map(|b| f64::from_le_bytes(*b)).collect();
         if values.iter().any(|v| !v.is_finite()) { return Err(format!("Nonfinite FLXR field {tag:x}")); }
         Ok(values)
     }
     pub fn integers(&self, tag: u32, shape: &[usize]) -> Result<Vec<i64>, String> {
         let field = self.fields.get(&tag).ok_or_else(|| format!("FLXR field {tag:x} absent"))?;
         if field.kind != 2 || field.shape != shape { return Err(format!("Invalid FLXR field {tag:x} shape")); }
-        Ok(self.bytes[field.extent.clone()].chunks_exact(8)
-            .map(|b| i64::from_le_bytes(b.try_into().unwrap())).collect())
+        Ok(self.bytes[field.extent.clone()].as_chunks::<8>().0.iter()
+            .map(|b| i64::from_le_bytes(*b)).collect())
     }
 }
 fn crc32(bytes: &[u8]) -> u32 {

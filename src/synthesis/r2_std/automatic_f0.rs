@@ -13,7 +13,8 @@ pub(crate) struct PitchCurve {pub points:Vec<(f64,f32)>}
 impl PitchCurve {
     pub fn sample(&self,seconds:f64)->f32{
         let at=self.points.partition_point(|(t,_)|*t<=seconds);
-        if at==0{return 0.0;}if at==self.points.len(){return self.points[at-1].1;}
+        if at==0{return 0.0;}
+ if at==self.points.len(){return self.points[at-1].1;}
         let (a,x)=self.points[at-1];let(b,y)=self.points[at];
         x+(y-x)*((seconds-a)/(b-a))as f32
     }
@@ -53,7 +54,7 @@ impl AutomaticF0 {
             let boundary=|pitch:u8|Record{duration:0.5,pitch:pitch as f32,mode:0,phones:vec!["sil".into()],boundary:true,left:0.1,right:0.1};
             let mut records=vec![boundary(phrase.notes[first].midi_pitch)];
             let bpm_at=|tick:i64|phrase.tempos.iter().rev().find(|t|t.tick<=tick).unwrap().bpm;
-            for i in first..end {
+            for (i, prepared_note) in prepared.iter().enumerate().take(end).skip(first) {
                 let note=&phrase.notes[i];let start=phrase.anchor_tick+note.local_tick;
                 if i>first {let previous=&phrase.notes[i-1];let gap=note.local_tick-(previous.local_tick+previous.duration_ticks);
                     if gap>0 {let inherited=phrase.anchor_tick+previous.local_tick;
@@ -61,7 +62,7 @@ impl AutomaticF0 {
                             mode:2,phones:vec!["sil".into()],boundary:false,left:12.0/bpm_at(inherited),right:12.0/bpm_at(inherited)});}}
                 let held=matches!(note.lyric.as_str(),"-"|"ー");
                 records.push(Record{duration:phrase.seconds_at(start+note.duration_ticks)?-phrase.seconds_at(start)?,pitch:note.midi_pitch as f32,
-                    mode:if held{1}else{2},phones:if held{Vec::new()}else{prepared[i].clone()},boundary:false,left:12.0/bpm_at(start),right:12.0/bpm_at(start)});
+                    mode:if held{1}else{2},phones:if held{Vec::new()}else{(*prepared_note).clone()},boundary:false,left:12.0/bpm_at(start),right:12.0/bpm_at(start)});
             }
             records.push(boundary(phrase.notes[end-1].midi_pitch));
             let (rows,counts)=self.format(&records,set)?;

@@ -38,7 +38,7 @@ pub(crate) enum VocalCacheHit {
     Pitch {
         pitch: PitchTrack,
         phonemes: PhonemeTrack,
-        waveform: Waveform,
+        waveform: Box<Waveform>,
     },
 }
 
@@ -355,7 +355,7 @@ fn load_file(
     Ok(VocalCacheHit::Pitch {
         pitch,
         phonemes,
-        waveform,
+        waveform: Box::new(waveform),
     })
 }
 

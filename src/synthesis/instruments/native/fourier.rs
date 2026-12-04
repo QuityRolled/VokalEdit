@@ -1,3 +1,5 @@
+type PlanCache = Mutex<HashMap<(usize, bool), Arc<RealFftPlan>>>;
+
 use super::{Result, fail, tensor::{PARALLEL, Tensor}};
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::{
@@ -13,7 +15,7 @@ struct RealFftPlan {
 }
 
 fn cached_real_fft(width: usize, forward: bool) -> Arc<RealFftPlan> {
-    static PLANS: OnceLock<Mutex<HashMap<(usize, bool), Arc<RealFftPlan>>>> = OnceLock::new();
+    static PLANS: OnceLock<PlanCache> = OnceLock::new();
     let cache = PLANS.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = cache.lock()
         && let Some(plan) = guard.get(&(width, forward))
@@ -61,7 +63,7 @@ fn cached_real_fft(width: usize, forward: bool) -> Arc<RealFftPlan> {
 pub fn forward_rows(rows: &[f32], width: usize) -> (Vec<f32>, Vec<f32>) {
     let count = rows.len() / width;
     forward_rows_with(count, width, |row, z| {
-        for (dst, pair) in z.iter_mut().zip(rows[row * width..(row + 1) * width].chunks_exact(2)) {
+        for (dst, pair) in z.iter_mut().zip(rows[row * width..(row + 1) * width].as_chunks::<2>().0.iter()) {
             *dst = Complex::new(pair[0], pair[1]);
         }
     })
@@ -181,7 +183,7 @@ pub fn inverse_rows(re: &[f32], im: &[f32], width: usize) -> Vec<f32> {
             for j in 0..bins {
                 b[j] = Complex::new(r[j], i[j]);
             }
-            for j in 1..(width + 1) / 2 {
+            for j in 1..width.div_ceil(2) {
                 b[width - j] = b[j].conj();
             }
             full_fft.process_with_scratch(b, work);
@@ -234,7 +236,7 @@ pub fn inverse_rows(re: &[f32], im: &[f32], width: usize) -> Vec<f32> {
             z[k] = Complex::new(e_re - o_im, e_im + o_re);
         }
         fft.process_with_scratch(z, work);
-        for (dst, v) in out.chunks_exact_mut(2).zip(z.iter()) {
+        for (dst, v) in out.as_chunks_mut::<2>().0.iter_mut().zip(z.iter()) {
             dst[0] = v.re * inv_half;
             dst[1] = v.im * inv_half;
         }
@@ -297,8 +299,8 @@ pub fn stft(x: &Tensor, w: &Tensor, bins: usize, hop: usize) -> Result<Tensor> {
             let src = &x_re[src_base..src_base + size];
             for ((dst, pair), wpair) in z
                 .iter_mut()
-                .zip(src.chunks_exact(2))
-                .zip(w.chunks_exact(2))
+                .zip(src.as_chunks::<2>().0.iter())
+                .zip(w.as_chunks::<2>().0.iter())
             {
                 *dst = Complex::new(pair[0] * wpair[0], pair[1] * wpair[1]);
             }
@@ -310,7 +312,7 @@ pub fn stft(x: &Tensor, w: &Tensor, bins: usize, hop: usize) -> Result<Tensor> {
             let src_base = b * x_frames + t * hop;
             z.fill(Complex::new(0., 0.));
             let end_j = pad + wlen;
-            for idx in 0..half {
+            for (idx, complex_value) in z.iter_mut().enumerate().take(half) {
                 let i0 = 2 * idx;
                 let i1 = i0 + 1;
                 let r0 = if i0 >= pad && i0 < end_j {
@@ -323,7 +325,7 @@ pub fn stft(x: &Tensor, w: &Tensor, bins: usize, hop: usize) -> Result<Tensor> {
                 } else {
                     0.
                 };
-                z[idx] = Complex::new(r0, r1);
+                (*complex_value) = Complex::new(r0, r1);
             }
         })
     } else {
@@ -439,8 +441,8 @@ pub fn harmonics(x: &Tensor, rate: usize, hop: usize) -> Result<Tensor> {
                     let scale = 1. / denominator;
                     let mut row = vec![0f32; n];
                     for k in 1..=count {
-                        for j in 0..n {
-                            row[j] +=
+                        for (j, row_value) in row.iter_mut().enumerate().take(n) {
+                            (*row_value) +=
                                 ((k as f64 * (phase - omega * hop as f64 + omega * j as f64)).cos()
                                     as f32)
                                     * scale;

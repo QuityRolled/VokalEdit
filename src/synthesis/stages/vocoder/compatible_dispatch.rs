@@ -36,7 +36,7 @@ impl CompatibleDispatch {
             return Err(VoiceError::new("Compatible vocoder dispatch requires an open physical72 stream without metadata controls"));
         }
         self.input_frames=self.input_frames.checked_add(physical.frames).ok_or_else(||VoiceError::new("Compatible vocoder timeline overflows"))?;
-        for row in physical.values.chunks_exact(72) {self.pending.push_back(row.try_into().unwrap());}
+        for row in physical.values.as_chunks::<72>().0 {self.pending.push_back(*row);}
         let mut primary=Vec::new();let mut secondary=Vec::new();let mut metadata=Vec::new();let mut flushed=false;
         while self.pending.len()>=BATCH||(final_batch&&!self.pending.is_empty()) {
             let count=self.pending.len().min(BATCH);
@@ -69,6 +69,7 @@ impl CompatibleDispatch {
         Ok(VocoderOutput{primary:Sequence::from_values(240,primary)?,secondary:Sequence::from_values(240,secondary)?,metadata})
     }
 
+    #[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
     fn batch(&mut self,neural:&mut NeuralStream<'_>,physical:Sequence,peak:f32,flush:bool,primary:&mut Vec<f32>,secondary:&mut Vec<f32>,metadata:&mut Vec<super::output::FrameMetadata>)->Result<()> {
         let cached_frames=self.cached.as_ref().map_or(0,|v|v.primary.frames);
         #[cfg(feature="acoustic-diagnostic")]

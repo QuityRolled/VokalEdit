@@ -26,12 +26,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut paths = app.synthesis.library.settings.voice_folders();
     let mut changed = false;
     let mut remove = None;
-    for index in 0..paths.len() {
-        match folder_row(ui, FolderRow::new(&paths[index])) {
-            Some(RowAction::Show) => super::reveal(app, &paths[index]),
+    for (index, path_entry) in paths.iter_mut().enumerate() {
+        match folder_row(ui, FolderRow::new(path_entry.as_path())) {
+            Some(RowAction::Show) => super::reveal(app, path_entry.as_path()),
             Some(RowAction::Change) => {
-                if let Some(path) = super::pick_folder(Some(&paths[index])) {
-                    paths[index] = path;
+                if let Some(path) = super::pick_folder(Some(path_entry.as_path())) {
+                    *path_entry = path;
                     changed = true;
                 }
             }

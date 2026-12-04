@@ -13,6 +13,7 @@ struct Entry {
     frame: u64,
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn show(
     ui: &mut Ui,
     id: Id,

@@ -153,28 +153,6 @@ impl Editor {
         self.track = destination;
         self.reference = Some(original.id);
     }
-    pub fn delete_group(&mut self, id: EntityId) {
-        let Some(group_id) = self
-            .project
-            .tracks
-            .iter()
-            .flat_map(|t| &t.groups)
-            .find(|r| r.id == id)
-            .map(|r| r.group_id.clone())
-        else {
-            return;
-        };
-        self.begin("Delete Group");
-        for track in &mut self.project.tracks {
-            track.groups.retain(|r| r.id != id);
-        }
-        self.remove_unreferenced_groups(&[group_id]);
-        if self.reference == Some(id) {
-            self.reference = None;
-            self.selected.clear();
-        }
-        self.finish();
-    }
     pub fn rename_group(&mut self, id: EntityId, name: String) {
         let group_id = self
             .project

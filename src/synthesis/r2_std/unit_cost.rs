@@ -1,3 +1,5 @@
+type DistanceKey = ([usize; 5], [usize; 5], bool);
+
 // SPDX-License-Identifier: MIT
 use super::{Error, Result, StdBank, archive::Reader};
 use std::{collections::HashMap, fs, path::Path, sync::{Arc, Mutex}};
@@ -19,7 +21,7 @@ pub(crate) struct UnitCostModel {
     japanese: bool,
     categories: HashMap<String, u8>,
     cache: Mutex<HashMap<[usize; 5], Arc<[f32]>>>,
-    distances: Mutex<HashMap<([usize; 5], [usize; 5], bool), f64>>,
+    distances: Mutex<HashMap<DistanceKey, f64>>,
 }
 struct Tensor {
     rows: usize,

@@ -321,16 +321,14 @@ impl Audio2ScoreModel {
     pub fn stft_window_weights(&self) -> Result<Vec<f32>, String> {
         let win_len = self.stft_win_size.max(1);
         let stft = self.tree.node(self.stft_node).map_err(voice_err)?;
-        if let Some(&child_idx) = stft.children.first() {
-            if let Ok(weights) = self.tree.payload(child_idx) {
-                if weights.len() == win_len * 4 {
+        if let Some(&child_idx) = stft.children.first()
+            && let Ok(weights) = self.tree.payload(child_idx)
+                && weights.len() == win_len * 4 {
                     return Ok(weights
-                        .chunks_exact(4)
+                        .as_chunks::<4>().0.iter()
                         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                         .collect());
                 }
-            }
-        }
         let inv_n = (2.0 * std::f64::consts::PI) / win_len as f64;
         Ok((0..win_len)
             .map(|i| (0.5 - 0.5 * (inv_n * i as f64).cos()) as f32)
@@ -372,7 +370,7 @@ impl Audio2ScoreModel {
         norm.normalize(raw_features_72, &mut normalized, true)
             .map_err(|e| format!("Acoustic feature normalization failed: {e}"))?;
         let mean_mel_5ms: Vec<f32> = normalized
-            .chunks_exact(72)
+            .as_chunks::<72>().0.iter()
             .map(|row| row[..70].iter().sum::<f32>() / 70.0_f32)
             .collect();
 
@@ -446,7 +444,7 @@ impl Audio2ScoreModel {
             .execute(&voicing_raw.values, &mut voicing_prob)
             .map_err(|e| format!("Sigmoid failed: {e}"))?;
 
-        for frame_langs in lang_out.values.chunks_exact_mut(5) {
+        for frame_langs in lang_out.values.as_chunks_mut::<5>().0 {
             softmax::execute(frame_langs).map_err(|e| format!("Language softmax failed: {e}"))?;
         }
 
@@ -519,9 +517,9 @@ impl Audio2ScoreModel {
             hidden_256,
             total_5ms_frames,
             segments,
-            phone_emb: &phone_emb,
-            ctx_proj: &ctx_proj,
-            gru: &gru,
+            phone_emb,
+            ctx_proj,
+            gru,
             lang_vec: &lang_vec,
             masks: &masks,
         };
@@ -670,11 +668,10 @@ fn build_phone_masks(multiphone: &PhoneSet, lang_set: Option<&PhoneSet>) -> Phon
             let found = multiphone
                 .lookup(mapped)
                 .or_else(|| (mapped == "sil").then(|| multiphone.lookup("silence")).flatten());
-            if let Some(info) = found {
-                if info.stored_index < PHONEME_BLANK_ID {
+            if let Some(info) = found
+                && info.stored_index < PHONEME_BLANK_ID {
                     lang_mask[info.stored_index] = 1.0;
                 }
-            }
         }
     } else {
         lang_mask.fill(1.0);
@@ -827,14 +824,13 @@ fn step_phoneme_beam(
 
 fn locate_assets() -> Result<(PathBuf, PathBuf), String> {
     let mut dirs = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent() {
             dirs.push(parent.to_path_buf());
             if let Some(grand) = parent.parent() {
                 dirs.push(grand.to_path_buf());
             }
         }
-    }
     dirs.push(PathBuf::from(r"C:\Program Files\Synthesizer V Studio 2 Pro"));
     dirs.push(PathBuf::from(r"C:\Program Files\Synthesizer V Studio Pro"));
 

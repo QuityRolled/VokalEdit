@@ -84,7 +84,7 @@ impl IntegerMatrix {
         let mut sums=vec![0_i16;self.stride];
         for (&value,weights) in input.iter().zip(self.weights.chunks_exact(self.stride)) {
             let value=_mm256_set1_epi16(quantize_input(value,self.input_scale));
-            for (sum,weights) in sums.chunks_exact_mut(16).zip(weights.chunks_exact(16)) {
+            for (sum,weights) in sums.as_chunks_mut::<16>().0.iter_mut().zip(weights.as_chunks::<16>().0.iter()) {
                 unsafe {
                     let product=_mm256_mulhrs_epi16(_mm256_loadu_si256(weights.as_ptr().cast()),value);
                     let total=_mm256_adds_epi16(_mm256_loadu_si256(sum.as_ptr().cast()),product);

@@ -56,11 +56,10 @@ fn prepare_owner_with_features(
     let (minimum_style, maximum_style) = input.experiments.settings.style_range();
     for options in [&mut clean.voice.instance_options,&mut clean.voice.track_default_options] {
         if let Some(voice)=options.get_mut("voice").and_then(serde_json::Value::as_object_mut) {
-            if !matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) {
-                if !input.experiments.settings.active(input.experiments.settings.dds_controls) {
+            if !matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2)
+                && !input.experiments.settings.active(input.experiments.settings.dds_controls) {
                     for spec in crate::synthesis::parameters::VOICE_CONTROLS {if voice.contains_key(spec.key) {voice.insert(spec.key.into(),serde_json::json!(0.0));}}
                 }
-            }
             if let Some(modes) = voice.get_mut("vocalModeParams").and_then(serde_json::Value::as_object_mut) {
                 for mode in modes.values_mut() {
                     if let Some(value) = mode.as_f64() {
@@ -76,7 +75,7 @@ fn prepare_owner_with_features(
             }
         }
     }
-    let sv1_f0_vibmod = sv1_features.map_or(true, |features| features.f0_vibmod);
+    let sv1_f0_vibmod = sv1_features.is_none_or(|features| features.f0_vibmod);
     let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
         .prepare_with_controls(
             duration_tree,

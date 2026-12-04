@@ -75,7 +75,7 @@ pub(super) fn add_curve(spectrum: &mut [f32], adjustment: f32) {
         let reciprocal = if bulk == 0 { 0.0 } else { inverse(length as f32) };
         for i in 0..length {
             let ratio = if i < bulk { i as f32 * reciprocal } else { i as f32 / length as f32 };
-            spectrum[left + i] = (ratio * delta + start) + spectrum[left + i];
+            spectrum[left + i] += ratio * delta + start;
         }
     }
 }

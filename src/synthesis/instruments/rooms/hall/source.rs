@@ -55,11 +55,12 @@ impl Direction {
             self.late_history[c].push(self.late_eq[c].sample(value));
         }
         let value=self.secondary.sample(input);self.early.push(value);
-        for mic in 0..7 {
+        let [direct, reflected] = early;
+        for (mic, (direct_sample, reflected_sample)) in direct.iter_mut().zip(reflected.iter_mut()).enumerate() {
             let (delay,taps)=&self.direct[mic];let x=self.early.fir(*delay,taps);
-            early[0][mic]+=self.coloration[0][mic].sample(x);
+            *direct_sample += self.coloration[0][mic].sample(x);
             let x=self.reflected[mic].iter().fold(0f32,|a,(d,g)|self.early.read(*d).mul_add(*g,a));
-            early[1][mic]+=self.coloration[1][mic].sample(x);
+            *reflected_sample += self.coloration[1][mic].sample(x);
         }
         for (i,destination) in injection.iter_mut().enumerate() {
             let a=self.late_history[0].read(self.late_delays[i]);let b=self.late_history[1].read(self.late_delays[i]);

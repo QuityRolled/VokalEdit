@@ -440,7 +440,7 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
         }
 
         let mut running = 0.0_f64;
-        for tau in 1..=MAX_LAG {
+        for (tau, difference) in diff.iter_mut().enumerate().take(MAX_LAG + 1).skip(1) {
             let mut d = 0.0_f64;
             for j in 0..YIN_WIN {
                 let delta = sample_8k(win_start + j as isize) as f64
@@ -448,7 +448,7 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
                 d += delta * delta;
             }
             running += d;
-            diff[tau] = if running > 0.0 {
+            (*difference) = if running > 0.0 {
                 d * tau as f64 / running
             } else {
                 1.0
@@ -687,7 +687,7 @@ fn compute_mel_features(
     let mut power = vec![0.0_f32; bins];
     let mut mel = vec![0.0_f32; 72];
 
-    for (f_idx, f_out) in out_72.chunks_exact_mut(72).enumerate() {
+    for (f_idx, f_out) in out_72.as_chunks_mut::<72>().0.iter_mut().enumerate() {
         let base = ((start_frame_5ms + f_idx) * hop) as isize - pad_left;
         buf.fill(Complex::new(0.0_f32, 0.0));
         for (i, &w) in win.iter().enumerate() {
@@ -1012,15 +1012,13 @@ fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment]) {
         beams = next_beams;
     }
 
-    beams
-        .first()
-        .map(|best| {
-            for (seg, &pitch) in segments.iter_mut().zip(best.pitches.iter()) {
-                if seg.kind != 0 && pitch > 0 {
-                    seg.midi_pitch = pitch as f64;
-                }
+    if let Some(best) = beams.first() {
+        for (segment, &pitch) in segments.iter_mut().zip(&best.pitches) {
+            if segment.kind != 0 && pitch > 0 {
+                segment.midi_pitch = f64::from(pitch);
             }
-        });
+        }
+    }
 }
 
 fn phone_class<'a>(
@@ -1116,17 +1114,14 @@ fn reassign_boundary_phonemes(
             && seg_phones[i]
                 .last()
                 .is_some_and(|p| !is_vowel_or_diphthong(lang_set, p))
-        {
-            if let Some(next_idx) = find_next_voiced_segment(segments, i + 1) {
-                if seg_phones[next_idx]
+            && let Some(next_idx) = find_next_voiced_segment(segments, i + 1)
+                && seg_phones[next_idx]
                     .first()
                     .is_some_and(|p| is_vowel_or_diphthong(lang_set, p))
                 {
                     let moved = seg_phones[i].pop().unwrap();
                     seg_phones[next_idx].insert(0, moved);
                 }
-            }
-        }
     }
 }
 
@@ -1188,8 +1183,8 @@ fn simplify_vertical_rdp(pts: &[(f64, f64)], tol_cents: f64, out: &mut Vec<(f64,
         let dt = t1 - t0;
         let mut max_err = 0.0_f64;
         let mut max_idx = i0;
-        for i in (i0 + 1)..i1 {
-            let (t, y) = pts[i];
+        for (i, point) in pts.iter().enumerate().take(i1).skip(i0 + 1) {
+            let (t, y) = *point;
             let interp = if dt.abs() > 1.0e-12 {
                 y0 + (y1 - y0) * ((t - t0) / dt)
             } else {

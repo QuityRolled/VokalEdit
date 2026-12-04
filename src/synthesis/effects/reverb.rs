@@ -54,7 +54,7 @@ impl Reverb {
         let decay = f64::from(p.decay.max(0.001));
         let half_decay = f64::from(0.5 * p.decay.max(0.001));
         let cosine = if p.damping_frequency >= 23520.0 { 4.0 }
-            else { f64::from(1.0 - (p.damping_frequency * 0.00013089970161672682_f32).cos()) * 2.0 };
+            else { f64::from(1.0 - (p.damping_frequency * 0.000_130_899_7_f32).cos()) * 2.0 };
         for (index, c) in self.coefficients.iter_mut().enumerate() {
             let exponent = DELAYS[index] as f64 * -0.00020762050593046015;
             let base = (exponent * (1.0 / decay)).exp2();
@@ -62,14 +62,14 @@ impl Reverb {
             let high = (exponent * (1.0 / half_decay)).exp2() * (1.0 / base);
             let high2 = high * high;
             let t = (1.0 - high2) / (high2 * cosine);
-            *c = [200.0 * 0.00013089970161672682_f32,
+            *c = [200.0 * 0.000_130_899_7_f32,
                 (((t * 4.0 + 1.0).sqrt() - 1.0) / (t + t)) as f32, low as f32, base as f32];
         }
     }
 
     fn target_gains(&self) -> [f32; 3] {
-        let gain_db = (self.parameters.dry_wet.clamp(0.0, 1.0).powf(0.1292831003665924) - 1.0) * 70.0;
-        let amplitude = f64::from((gain_db * 0.16609640419483185_f32).exp2());
+        let gain_db = (self.parameters.dry_wet.clamp(0.0, 1.0).powf(0.129_283_1) - 1.0) * 70.0;
+        let amplitude = f64::from((gain_db * 0.166_096_4_f32).exp2());
         let dry = ((1.0 - amplitude) * (amplitude + 1.0)) as f32;
         let normalization = 1.0 / f64::from(self.parameters.decay.max(0.001)).sqrt();
         let directional = (f64::from(self.parameters.directional_gain) * 0.16609640474436813).exp2() * normalization;
@@ -122,7 +122,7 @@ impl Reverb {
                 frame[i] = gains[0] * frame[i] + spatial[i] * gain;
             }
             for (i, value) in mixed.into_iter().enumerate() {
-                let value = value * 0.3535533845424652_f32;
+                let value = value * 0.353_553_38_f32;
                 let c = self.coefficients[i];
                 self.low_state[i] = (value - self.low_state[i]) * c[0] + self.low_state[i];
                 let low = self.low_state[i] * c[2] + value;

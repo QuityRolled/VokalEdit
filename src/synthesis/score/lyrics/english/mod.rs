@@ -30,9 +30,9 @@ pub(in crate::synthesis::score) fn split(
             roles[i - 1] = 1;
         }
     }
-    for i in 1..phones.len() {
-        if vowel(i - 1) && !vowel(i) && roles[i] == -10 {
-            roles[i] = -1;
+    for (i, role) in roles.iter_mut().enumerate().take(phones.len()).skip(1) {
+        if vowel(i - 1) && !vowel(i) && (*role) == -10 {
+            (*role) = -1;
         }
     }
 
@@ -51,7 +51,7 @@ pub(in crate::synthesis::score) fn split(
             roles[i - 1] = 1;
         }
     }
-    let mut ranges = vec![0..1];
+    let mut ranges = std::iter::once(0..1).collect::<Vec<_>>();
     for i in 1..phones.len() {
         if roles[i] != -10
             && roles[i - 1] != -10

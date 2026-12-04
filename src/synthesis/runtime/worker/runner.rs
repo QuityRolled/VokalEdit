@@ -23,6 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
 pub(super) fn run(
     path: PathBuf,
     dictionaries: PathBuf,

@@ -25,7 +25,7 @@ pub(super) fn show(ui: &mut Ui, duration_unavailable: Option<&str>) -> Option<Re
                 if response.clicked() {
                     clicked = Some(component);
                 } else if let Some(reason) = reason {
-                    response.on_disabled_hover_text(crate::i18n::message(&reason));
+                    response.on_disabled_hover_text(crate::i18n::message(reason));
                 }
             }
         });

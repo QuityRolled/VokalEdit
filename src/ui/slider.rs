@@ -202,6 +202,7 @@ impl<'a> Slider<'a> {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(crate) fn value<N: emath::Numeric>(
     ui: &mut Ui,
     label: &str,

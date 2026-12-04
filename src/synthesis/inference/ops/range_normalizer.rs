@@ -112,8 +112,8 @@ impl RangeNormalizer {
             let span = self.output_maximum - self.output_minimum;
             let mut result = ratio * span + self.output_minimum;
             if clip {
-                if !(self.output_maximum > result) { result = self.output_maximum; }
-                if !(result > self.output_minimum) { result = self.output_minimum; }
+                if self.output_maximum.partial_cmp(&result) != Some(std::cmp::Ordering::Greater) { result = self.output_maximum; }
+                if result.partial_cmp(&self.output_minimum) != Some(std::cmp::Ordering::Greater) { result = self.output_minimum; }
             }
             *target = result;
         }

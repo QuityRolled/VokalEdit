@@ -195,8 +195,8 @@ pub(crate) fn douglas_peucker(points: &[(i64, f64)], tolerance: f64, min_gap: i6
         }
         let mut worst_idx = None;
         let mut worst_err = tolerance;
-        for idx in (first + 1)..last {
-            let (xi, yi) = points[idx];
+        for (idx, point) in points.iter().enumerate().take(last).skip(first + 1) {
+            let (xi, yi) = *point;
             if xi - x0 < min_gap && x1 - xi < min_gap {
                 continue;
             }

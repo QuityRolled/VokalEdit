@@ -22,9 +22,8 @@ pub struct StylePresets {
 }
 
 fn bank_id(bank: &str) -> Result<String, String> {
-    if let Some(tail)=bank.strip_prefix("sv1:").or_else(||bank.strip_prefix("flat:")) {
-        if !tail.is_empty() && tail.len()<=1024 && !tail.chars().any(|c|c.is_control() || matches!(c,'/'|'\\')) {return Ok(bank.to_owned());}
-    }
+    if let Some(tail)=bank.strip_prefix("sv1:").or_else(||bank.strip_prefix("flat:"))
+        && !tail.is_empty() && tail.len()<=1024 && !tail.chars().any(|c|c.is_control() || matches!(c,'/'|'\\')) {return Ok(bank.to_owned());}
     uuid::Uuid::parse_str(bank).map(|v| v.to_string()).map_err(|_| "Invalid voice K1".into())
 }
 fn name(value: &str) -> Result<&str, String> {

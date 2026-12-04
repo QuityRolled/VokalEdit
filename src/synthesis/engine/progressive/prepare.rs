@@ -29,7 +29,7 @@ pub fn prepare(
     if experimental {
         let result = super::super::experimental::synthesize(voice,identity,input,&phrase,lexicon,checkpoint)?;
         let pcm = PcmStore::complete(&result.state.components)?;
-        return Ok(PreparedRender::Single(SingleRender {
+        return Ok(PreparedRender::Single(Box::new(SingleRender {
             acoustic: PreparedRenderAcoustics {
                 family: voice.family,
                 prepared: result.state.prepared,
@@ -40,7 +40,7 @@ pub fn prepare(
             pcm,
             pitch: result.visuals.pitch,
             timbre_frames: Default::default(),
-        }));
+        })));
     }
 
     let base = base.and_then(|base|base.clip.state.as_deref().map(|state|(&base.input,state))).filter(|(_,state)| {
@@ -104,12 +104,12 @@ pub fn prepare(
         (acoustic, pcm)
     };
     let pitch = models::pitch_track(voice, &acoustic.prepared.phrase, acoustic.pitch.clone())?;
-    Ok(PreparedRender::Single(SingleRender {
+    Ok(PreparedRender::Single(Box::new(SingleRender {
         acoustic,
         pcm,
         pitch,
         timbre_frames: Default::default(),
-    }))
+    })))
 }
 
 pub(super) fn sample_count(acoustic:&PreparedRenderAcoustics)->Result<usize> {

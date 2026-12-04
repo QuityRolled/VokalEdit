@@ -1,3 +1,5 @@
+type VocalModeComponentGroups = Vec<(String, Vec<(String, f32)>)>;
+
 use crate::synthesis::voice::{Result, VoiceError};
 use std::{collections::HashMap, fs, path::Path};
 
@@ -249,7 +251,7 @@ impl JsmModel {
         emit_log_prob: f64,
     ) -> f64 {
         self.lookup_transition(prev_id, next_id)
-            .unwrap_or_else(|| UNSEEN_BIGRAM_LOG_PROB + emit_log_prob)
+            .unwrap_or(UNSEEN_BIGRAM_LOG_PROB + emit_log_prob)
     }
 
     fn lookup_transition(&self, prev_id: Option<u32>, next_id: Option<u32>) -> Option<f64> {
@@ -357,7 +359,7 @@ fn read_table(
     bytes: &[u8],
     cursor: &mut usize,
     total_items: u64,
-) -> Result<Vec<(String, Vec<(String, f32)>)>> {
+) -> Result<VocalModeComponentGroups> {
     let mut entries = Vec::new();
     let mut seen = 0u64;
     while seen < total_items {

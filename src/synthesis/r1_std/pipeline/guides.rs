@@ -2,11 +2,11 @@ use super::{StdBank,Result,ensure,selection::Pair,score::Score};
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub(super) enum Window {Full,Mid,Left,Right,SemiLeft}
 #[derive(Clone)]
-pub(super) struct Guide {pub pair:Pair,pub start:f32,pub source_start:f32,pub source_boundary:f32,pub source_end:f32,pub first:f32,pub second:f32,pub silence_a:bool,pub silence_b:bool,pub window:Window,pub width:f32,pub onset:bool,pub phone_index:usize,pub strength:f32}
+pub(super) struct Guide {pub pair:Pair,pub start:f32,pub source_start:f32,pub source_boundary:f32,pub source_end:f32,pub first:f32,pub second:f32,pub silence_a:bool,pub silence_b:bool,pub window:Window,pub width:f32,pub phone_index:usize,pub strength:f32}
 pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<Guide>,f32)>{
  let n=selected.len();ensure(n==score.phones.len(),"Incomplete R1 selected path")?;let mut groups:Vec<(f32,Vec<usize>)>=Vec::new();let mut onset=vec![false;n];let mut begin=0;
  for record in &score.records{let mut nucleus=record.phones.iter().position(|p|matches!(bank.category(*p),"vowel"|"diphthong"));
-  if let Some(p)=nucleus{if p>=2&&bank.category(record.phones[p-1])=="semivowel"{nucleus=Some(p-1);}}
+  if let Some(p)=nucleus&& p>=2&&bank.category(record.phones[p-1])=="semivowel"{nucleus=Some(p-1);}
   for p in 0..record.phones.len(){let i=begin+p;if let Some(v)=nucleus{if p<v{if groups.is_empty(){groups.push((0.,Vec::new()));}groups.last_mut().unwrap().1.push(i);onset[i]=true;}
     else if p==v{groups.push((record.duration,vec![i]));}else{groups.last_mut().unwrap().1.push(i);}}
    else{groups.push((record.duration/record.phones.len()as f32,vec![i]));}}begin+=record.phones.len();}
@@ -38,7 +38,8 @@ pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<G
  for i in 0..n{let pair=selected[i].clone();let(sa,sb)=(bank.syllable(pair.first),bank.syllable(pair.second));let(a,b)=(bank.category(bank.phone(pair.first)),bank.category(bank.phone(pair.second)));
   let(mut d1,mut d2)=(durations[i],durations.get(i+1).copied().unwrap_or(0.));let(mut t0,t1,mut t2)=(sa.start[pair.first.phone],sb.start[pair.second.phone],sb.end[pair.second.phone]);let mut start=cursor;
   ensure(t1>t0&&t2>t1&&d1>=0.&&d2>=0.,"Nonpositive R1 guide span")?;
-  if matches!(a,"vowel"|"silence")&&d1<t1-t0{t0=t1-d1;}if a=="silence"&&t1-t0<d1{let retained=t1-t0;start=start+d1-retained;d1=retained;}
+  if matches!(a,"vowel"|"silence")&&d1<t1-t0{t0=t1-d1;}
+ if a=="silence"&&t1-t0<d1{let retained=t1-t0;start=start+d1-retained;d1=retained;}
   if b=="silence"{if t2-t1<d2{d2=t2-t1;}else{t2=t1+d2;}}
   let mut window=Window::Full;let mut width=0.;
   if i>0&&matches!(a,"stop"|"affricate"){let previous=&guides[i-1];let prior=bank.phone(previous.pair.second);let mut prior_ratio=0.5;
@@ -55,7 +56,7 @@ pub(super) fn create(bank:&StdBank,score:&Score,selected:&[Pair])->Result<(Vec<G
   ensure([start,t0,t1,t2,d1,d2,width].iter().all(|v|v.is_finite()&&*v>=0.),"R1 guide left its finite nonnegative domain")?;
   let s_a=score.strength(i);let s_b=if i+1<n{score.strength(i+1)}else{s_a};
   guides.push(Guide{pair,start,source_start:t0,source_boundary:t1,source_end:t2,first:d1,second:d2,
-   silence_a:score.phone(i)==bank.silence,silence_b:i+1==n||score.phone(i+1)==bank.silence,window,width,onset:onset[i],phone_index:i,strength:s_a.min(s_b)});cursor+=durations[i];}
+   silence_a:score.phone(i)==bank.silence,silence_b:i+1==n||score.phone(i+1)==bank.silence,window,width,phone_index:i,strength:s_a.min(s_b)});cursor+=durations[i];}
  let duration=guides.last().map(|r|r.start+r.first).unwrap_or(0.);ensure(duration>=1.,"R1 guide sequence lacks body duration")?;
  let first=score.records.iter().take(2).map(|s|s.phones.len()).sum::<usize>()-1;
  let mut retained=guides.into_iter().skip(first).collect::<Vec<_>>();for row in &mut retained{row.start=(row.start as f64+offset)as f32;}

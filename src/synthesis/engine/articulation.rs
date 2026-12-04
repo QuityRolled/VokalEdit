@@ -171,7 +171,7 @@ fn scale_hosts(
             cursor += phone.frames;
         }
         let Some(covering) = (0..duration.durations.len())
-            .find(|&i| starts[i] <= attack - 1 && attack - 1 < starts[i] + duration.durations[i].frames)
+            .find(|&i| starts[i] < attack && attack - 1 < starts[i] + duration.durations[i].frames)
         else {
             continue;
         };

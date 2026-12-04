@@ -67,6 +67,7 @@ pub(crate) fn vocoder_picker(ui: &mut Ui, catalog: Option<&VoiceCatalog>, donor:
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Option<&VoiceSelection>,
     track_actions: bool, can_clear: bool, scanning: bool, catalog_error: bool, generation: Option<bool>) -> Option<Choice>
 {

@@ -30,11 +30,6 @@ impl Editor {
             self.capture_note_selection(parameters)
         }
     }
-    pub fn paste_content(&mut self, data: Content, at: i64) -> Result<usize, String> {
-        self.paste_content_checked(data, at, false, self.note_paste_target(), &|_, _, _, _| {
-            Ok(())
-        })
-    }
     pub(crate) fn note_paste_target(&self) -> NotePasteTarget {
         self.active_ref()
             .map_or(NotePasteTarget::AtPosition, |reference| {

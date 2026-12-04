@@ -19,11 +19,11 @@ impl PreparedAutomation {
             let mut curve=input.automation.get(key).cloned().unwrap_or_default();
             curve.validate().map_err(VoiceError::new)?;
             if curve.points.len()>90000 || curve.extra.keys().any(|k|k!="scriptData")
-                || curve.points.iter().any(|(_,v)|!((low as f64)..=(high as f64)).contains(v)) {
+                || curve.points.iter().any(|(_,v)|!({ low }..={ high }).contains(v)) {
                 return Err(VoiceError::new("Invalid growl curve"));
             }
             if curve.points.is_empty() {curve.insert(0,f64::from(constant));}
-            else {for (_,value) in &mut curve.points {*value=(*value+f64::from(constant-default)).clamp(low as f64,high as f64);}}
+            else {for (_,value) in &mut curve.points {*value=(*value+f64::from(constant-default)).clamp(low,high);}}
             curves.insert(key.into(),curve);
         }
         Ok(())

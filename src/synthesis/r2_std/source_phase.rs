@@ -8,8 +8,12 @@ pub(super) fn repair(rows: &mut [Vec<f32>]) -> Result<()> {
             .min(rows[i - 1].len())
             .min(rows[i + 1].len())
             .min(25);
-        for j in 0..count {
-            let (c, p, q) = (rows[i][j], rows[i - 1][j], rows[i + 1][j]);
+        let (before, rest) = rows.split_at_mut(i);
+        let (current, after) = rest.split_first_mut().expect("current source phase row");
+        let previous = &before[i - 1];
+        let next = &after[0];
+        for ((phase, &p), &q) in current.iter_mut().zip(previous).zip(next).take(count) {
+            let c = *phase;
             if distance(c, p).abs() <= threshold || distance(c, q).abs() <= threshold {
                 continue;
             }
@@ -17,9 +21,9 @@ pub(super) fn repair(rows: &mut [Vec<f32>]) -> Result<()> {
             let sq = fast_sin(q);
             let cp = fast_sin(p + f32::from_bits(0x3fc90fdb));
             let cq = fast_sin(q + f32::from_bits(0x3fc90fdb));
-            rows[i][j] = (sp + (sq - sp) * 0.5).atan2(cp + (cq - cp) * 0.5);
+            *phase = (sp + (sq - sp) * 0.5).atan2(cp + (cq - cp) * 0.5);
         }
-        finite(&rows[i])?;
+        finite(current)?;
     }
     Ok(())
 }

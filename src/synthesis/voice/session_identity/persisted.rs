@@ -51,18 +51,17 @@ pub(super) fn read_session_identity(
     if !bytes.0.len().is_multiple_of(8) {
         return Err(VoiceError::new("The selected session file has an invalid length."));
     }
-    if let Ok(payload) = decode(&bytes.0, &[0; 8]) {
-        if evaluation::is_session(&payload.0) || evaluation::is_plaintext(&payload.0) {
+    if let Ok(payload) = decode(&bytes.0, &[0; 8])
+        && (evaluation::is_session(&payload.0) || evaluation::is_plaintext(&payload.0)) {
             return evaluation::identity(&payload.0, voice_name, model_version)
                 .map(|identity| SessionCondition { identity, protection: SessionProtection::ZeroKey });
         }
-    }
     if let Ok(mut key) = smbios::session_key() {
         let result = decode(&bytes.0, &key);
         let zero_key = key == [0; 8];
         key.zeroize();
-        if let Ok(payload) = result {
-            if evaluation::is_session(&payload.0) || evaluation::is_plaintext(&payload.0) {
+        if let Ok(payload) = result
+            && (evaluation::is_session(&payload.0) || evaluation::is_plaintext(&payload.0)) {
                 let identity = if zero_key {
                     evaluation::identity(&payload.0, voice_name, model_version)?
                 } else {
@@ -70,7 +69,6 @@ pub(super) fn read_session_identity(
                 };
                 return Ok(SessionCondition { identity, protection: if zero_key {SessionProtection::ZeroKey} else {SessionProtection::MachineKey} });
             }
-        }
     }
     if let Some(key) = manual_key {
         let mut key_bytes = key.to_le_bytes();

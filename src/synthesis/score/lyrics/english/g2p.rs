@@ -31,12 +31,11 @@ pub(in crate::synthesis::score::lyrics) fn append_d_ending(phones: &mut Vec<Stri
 }
 
 fn inflect_stem(word: &str, lookup: &dyn Fn(&str) -> Option<Vec<String>>) -> Option<Vec<String>> {
-    if let Some(stem) = word.strip_suffix("ies").filter(|s| s.len() >= 2) {
-        if let Some(mut p) = lookup(&format!("{stem}y")) {
+    if let Some(stem) = word.strip_suffix("ies").filter(|s| s.len() >= 2)
+        && let Some(mut p) = lookup(&format!("{stem}y")) {
             append_s_ending(&mut p);
             return Some(p);
         }
-    }
     if let Some(stem) = word.strip_suffix("es").filter(|s| s.len() >= 2) {
         for cand in [stem.to_owned(), format!("{stem}e")] {
             if let Some(mut p) = lookup(&cand) {
@@ -45,18 +44,16 @@ fn inflect_stem(word: &str, lookup: &dyn Fn(&str) -> Option<Vec<String>>) -> Opt
             }
         }
     }
-    if let Some(stem) = word.strip_suffix('s').filter(|s| s.len() >= 2) {
-        if let Some(mut p) = lookup(stem) {
+    if let Some(stem) = word.strip_suffix('s').filter(|s| s.len() >= 2)
+        && let Some(mut p) = lookup(stem) {
             append_s_ending(&mut p);
             return Some(p);
         }
-    }
-    if let Some(stem) = word.strip_suffix("ied").filter(|s| s.len() >= 2) {
-        if let Some(mut p) = lookup(&format!("{stem}y")) {
+    if let Some(stem) = word.strip_suffix("ied").filter(|s| s.len() >= 2)
+        && let Some(mut p) = lookup(&format!("{stem}y")) {
             append_d_ending(&mut p);
             return Some(p);
         }
-    }
     if let Some(stem) = word.strip_suffix("ed").filter(|s| s.len() >= 2) {
         for cand in stem_candidates(stem) {
             if let Some(mut p) = lookup(&cand) {
@@ -269,11 +266,10 @@ pub(in crate::synthesis::score::lyrics) fn predict_rules(word: &str) -> Option<V
             b'f' => out.push("f"),
             b'g' => out.push(if matches!(next, Some(b'e' | b'i' | b'y')) { "jh" } else { "g" }),
             b'h' => {
-                if i == 0 || prev.is_some_and(|p| matches!(p, b's' | b't' | b'c' | b'p' | b'w' | b'g')) {
-                    if !prev.is_some_and(|p| matches!(p, b'g' | b'k')) {
+                if (i == 0 || prev.is_some_and(|p| matches!(p, b's' | b't' | b'c' | b'p' | b'w' | b'g')))
+                    && !prev.is_some_and(|p| matches!(p, b'g' | b'k')) {
                         out.push("hh");
                     }
-                }
             }
             b'j' => out.push("jh"),
             b'k' => out.push("k"),

@@ -118,11 +118,9 @@ pub(super) fn validation<S: Clone + Eq + Send + Sync + 'static>(
                     }
                     repaint.request_repaint();
                 })
-            {
-                if let Ok(mut result) = value.result.lock() {
+                && let Ok(mut result) = value.result.lock() {
                     *result = Some(Err(error.to_string()));
                 }
-            }
             ui.ctx()
                 .data_mut(|data| data.insert_temp(id, value.clone()));
             value

@@ -189,8 +189,8 @@ fn phone_ranges(note_count: usize, phones: &[TimedPhone]) -> Result<Vec<std::ops
         }
         if phone.note_index > last_note {
             ranges[last_note] = start..idx;
-            for empty in (last_note + 1)..phone.note_index {
-                ranges[empty] = idx..idx;
+            for note_range in ranges.iter_mut().take(phone.note_index).skip(last_note + 1) {
+                (*note_range) = idx..idx;
             }
             last_note = phone.note_index;
             start = idx;
@@ -198,8 +198,8 @@ fn phone_ranges(note_count: usize, phones: &[TimedPhone]) -> Result<Vec<std::ops
     }
     if note_count > 0 && last_note < note_count {
         ranges[last_note] = start..phones.len();
-        for empty in (last_note + 1)..note_count {
-            ranges[empty] = phones.len()..phones.len();
+        for note_range in ranges.iter_mut().take(note_count).skip(last_note + 1) {
+            (*note_range) = phones.len()..phones.len();
         }
     }
     Ok(ranges)

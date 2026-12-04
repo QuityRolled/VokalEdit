@@ -22,7 +22,7 @@ impl Parameters {
     pub fn coefficients(self, sample_rate: u32) -> [f32; 6] {
         let normalized = (self.frequency / (sample_rate as f32 * 0.5)).clamp(0.001, 0.999);
         let mut g = (std::f32::consts::FRAC_PI_2 * normalized).tan();
-        let amplitude = if self.gain > -60.0 { (0.16609640419483185_f32 * self.gain).exp2() } else { 0.0 };
+        let amplitude = if self.gain > -60.0 { (0.166_096_4_f32 * self.gain).exp2() } else { 0.0 };
         let k = 1.0 / self.quality();
         let (m0, m1, m2) = match self.kind {
             Kind::Peak => (1.0, (amplitude - 1.0) * k, 0.0),

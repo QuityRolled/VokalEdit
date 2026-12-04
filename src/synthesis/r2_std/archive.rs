@@ -63,13 +63,12 @@ impl Archive {
                 let target = pair.u64()?;
                 if target != 0 {
                     let target = checked_offset(&data, target)?;
-                    if let Some(old) = members.insert(key, target) {
-                        if old != target {
+                    if let Some(old) = members.insert(key, target)
+                        && old != target {
                             return Err(Error::Unsupported(
                                 "different-offset member hash collision",
                             ));
                         }
-                    }
                 }
                 cursor += 12;
             }

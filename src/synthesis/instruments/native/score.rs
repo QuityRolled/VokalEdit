@@ -163,12 +163,12 @@ pub fn segments(notes: &[Note], frames: usize) -> Vec<(usize, usize, usize, u32)
         let before = if i == 0 {
             0
         } else {
-            (notes[i - 1].start + notes[i - 1].length + n.start + 1) / 2
+            (notes[i - 1].start + notes[i - 1].length + n.start).div_ceil(2)
         };
         let after = if i + 1 == notes.len() {
             frames
         } else {
-            (n.start + n.length + notes[i + 1].start + 1) / 2
+            (n.start + n.length + notes[i + 1].start).div_ceil(2)
         };
         if before < n.start {
             s.push((before, n.start, i, 1));
@@ -314,7 +314,7 @@ fn expand_table_512() -> &'static [f32] {
                 let j = c % QUARTER;
                 let freq = (1. + (j as f32 * 7.) / (QUARTER - 1) as f32).round_ties_even();
                 let angle = (((freq / 100.) * p) * 2.) * std::f32::consts::PI;
-                table[pos * WIDTH + c] = if (c / QUARTER) % 2 == 0 {
+                table[pos * WIDTH + c] = if (c / QUARTER).is_multiple_of(2) {
                     angle.sin()
                 } else {
                     angle.cos()
@@ -375,7 +375,7 @@ pub(super) fn expand_range(encoded: &Tensor, recs: &[Record], range: std::ops::R
                 let freq = (1. + (j as f32 * 7.) / (quarter - 1) as f32).round_ties_even();
                 let pos = if c < 2 * quarter { t } else { r.length - 1 - t }.min(100) as f32;
                 let angle = (((freq / 100.) * pos) * 2.) * std::f32::consts::PI;
-                let basis = if c / quarter % 2 == 0 {
+                let basis = if (c / quarter).is_multiple_of(2) {
                     angle.sin()
                 } else {
                     angle.cos()
@@ -417,12 +417,12 @@ impl PitchAssembler {
 
     pub fn assemble_until(&self, assembled_end_local: usize, out_pitch: &mut Vec<f32>) {
         const WEIGHTS: [f32; 6] = [
-            0.1464466154575348f32,
-            0.4999999701976776,
-            0.8535534143447876,
-            0.8535534143447876,
-            0.4999999701976776,
-            0.1464466154575348,
+            0.146_446_62_f32,
+            0.499_999_97,
+            0.853_553_4,
+            0.853_553_4,
+            0.499_999_97,
+            0.146_446_62,
         ];
         let raw_len = self.raw_midi.len();
         let start_local = out_pitch.len();
@@ -441,10 +441,10 @@ impl PitchAssembler {
                     let mut diff = self.raw_midi[j as usize] - v;
                     let mag = diff.abs();
                     if mag > 0.06 {
-                        diff = if mag >= 0.14999999105930328 {
+                        diff = if mag >= 0.149_999_99 {
                             0.
                         } else {
-                            (((0.14999999105930328 - mag) * 0.06) / 0.08999998867511749).copysign(diff)
+                            (((0.149_999_99 - mag) * 0.06) / 0.089_999_99).copysign(diff)
                         };
                     }
                     sum += w * diff;

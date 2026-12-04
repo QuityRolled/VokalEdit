@@ -71,15 +71,13 @@ impl PackedWeights {
                 for (tap, matrix) in taps.iter().enumerate() {
                     if let Some(source) =
                         source_row(pending, first_frame + frame, tap, inputs, config)
-                    {
-                        if !matrix.integer_frame(source, target, true) {
+                        && !matrix.integer_frame(source, target, true) {
                             for (channel, value) in target.iter_mut().enumerate() {
                                 for (&weight, &input) in matrix.row(channel).iter().zip(source) {
                                     *value += weight * input;
                                 }
                             }
                         }
-                    }
                 }
                 if let Some(bias) = bias {
                     for (value, bias) in target.iter_mut().zip(bias) {

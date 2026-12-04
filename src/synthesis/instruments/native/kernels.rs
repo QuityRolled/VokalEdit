@@ -34,7 +34,7 @@ impl Gru {
             return fail("Instrument GRU dimensions");
         }
         let start = if zero { 8 + weights as usize * 4 } else { 8 };
-        let values: Vec<f32> = bytes[start..].chunks_exact(4)
+        let values: Vec<f32> = bytes[start..].as_chunks::<4>().0.iter()
             .map(|b| f32::from_bits(u32at(b, 0))).collect();
         let (raw_weights, biases) = values.split_at(if zero { 0 } else { weights as usize });
         let (input_bias, recurrent_bias) = biases.split_at(3 * hidden);
@@ -98,7 +98,7 @@ impl Gru {
                 };
                 super::activation::gru_step(q, r, hidden);
                 out[(batch * shape[1] + t) * h..(batch * shape[1] + t + 1) * h]
-                    .copy_from_slice(&hidden);
+                    .copy_from_slice(hidden);
             }
         }
         Ok(Tensor::new(vec![shape[0], shape[1], h], out))

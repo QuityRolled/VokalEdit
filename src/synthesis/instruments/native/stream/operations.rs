@@ -108,7 +108,7 @@ impl Graph {
             let total = self.shapes[source][1];
             let hop = self.nodes[index].p(1);
             let sample_rate = self.nodes[index].p(0);
-            if range.start % hop != 0 || range.end % hop != 0 {
+            if !range.start.is_multiple_of(hop) || !range.end.is_multiple_of(hop) {
                 return Err("Instrument harmonic output alignment".into());
             }
             let first = if range.start == 0 {

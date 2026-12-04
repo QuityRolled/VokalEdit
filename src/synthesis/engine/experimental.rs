@@ -91,9 +91,7 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
         for (target,source,member) in &sources {
             if speaker_vectors {continue;}
             let target_voice=member.as_ref().unwrap_or(&source.prepared);
-            let identity=if target_voice.family.requires_identity() {Some(match source.identity_override {
-                Some(v)=>v,None=>0,
-            })}else{None};
+            let identity=if target_voice.family.requires_identity() {Some(source.identity_override.unwrap_or_default())}else{None};
             let mut other=input.clone();
             other.experiments.sources.clear();
             for database in [&mut other.voice.database,&mut other.voice.track_default_database] {
@@ -167,16 +165,17 @@ fn mix_rendered(primary:&mut RenderResult,phrase:&PreparedPhrase,input:&OwnerInp
     let count=usize::try_from(end-first).map_err(|_|VoiceError::new("Blend timeline overflow"))?;
     if count>90_000*SAMPLE_RATE as usize/200 {return Err(VoiceError::new("The blend segment is too long."));}
     let mut result=[vec![0.0;count],vec![0.0;count]];
-    for i in 0..count {
+    let [primary_mix, secondary_mix] = &mut result;
+    for (i, (primary_sample, secondary_sample)) in primary_mix.iter_mut().zip(secondary_mix.iter_mut()).enumerate() {
         if i%4096==0 {crate::synthesis::execution::checkpoint()?;}
         let time=(first+i as i64) as f64/rate;
         let total:f32=(0..targets.len()).map(|index|weight(index,time)).sum();
         for (index,(pcm,_)) in streams.iter().enumerate() {
             let weight=if index==0 {(1.0-total).max(0.0)}else{weight(index-1,time)/total.max(1.0)};
             let sample=first+i as i64-(pcm.start_seconds*rate).round() as i64;
-            if let Ok(sample)=usize::try_from(sample) {if sample<pcm.primary.len() {
-                result[0][i]+=pcm.primary[sample]*weight;result[1][i]+=pcm.secondary[sample]*weight;
-            }}
+            if let Ok(sample)=usize::try_from(sample)&& sample<pcm.primary.len() {
+                *primary_sample += pcm.primary[sample]*weight; *secondary_sample += pcm.secondary[sample]*weight;
+            }
         }
     }
     primary.state.components=PcmComponents {start_seconds:first as f64/rate,

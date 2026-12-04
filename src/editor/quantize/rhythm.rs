@@ -93,8 +93,8 @@ pub fn optimize(intervals: &mut [(i64, i64)], weight: f32) -> Result<(), String>
             *last = (*last).max(i + 1);
         }
     }
-    for t in 0..total {
-        let (first, last) = active[t];
+    for (t, active_note) in active.iter().enumerate().take(total) {
+        let (first, last) = *active_note;
         for i in first.min(last)..last {
             let (a, b) = values[i];
             let Some(offset) = t

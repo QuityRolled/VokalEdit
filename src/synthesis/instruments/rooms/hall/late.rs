@@ -30,7 +30,7 @@ impl Model {
         let phase=self.p.values(base+2,&[256])?;
         let weights=self.p.values(base+3,&[if common {1}else{4},64,256])?;
         let scale=self.p.values(base+4,&[])?[0];let normal=self.p.values(base+5,&[])?[0];
-        let input:Vec<_>=waves.chunks_exact(2).zip(phase).map(|(v,p)| ((v[1]*position[1]+v[0]*position[0])+p).cos()).collect();
+        let input:Vec<_>=waves.as_chunks::<2>().0.iter().zip(phase).map(|(v,p)| ((v[1]*position[1]+v[0]*position[0])+p).cos()).collect();
         let offset=if common {0} else {direction*64*256};
         Ok(std::array::from_fn(|i| {
             let row=&weights[offset+i*256..offset+(i+1)*256];

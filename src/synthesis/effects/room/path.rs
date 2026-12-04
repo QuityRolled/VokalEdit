@@ -14,7 +14,7 @@ impl Path {
         let delay=((seconds as f64*48000.0).round()as usize).min(RING-1);
         let attenuation=distance.log10()*(-20.0);
         let gain=std::array::from_fn(|i|{
-            let value=((attenuation+db[i])+(distance+(-1.0))*AIR[i])*0.16609640419483185_f32;
+            let value=((attenuation+db[i])+(distance+(-1.0))*AIR[i])*0.166_096_4_f32;
             let gain=value.exp2();let gain=if gain<0.001 {0.0}else{gain};
             if invert {-gain}else{gain}
         });
@@ -26,7 +26,7 @@ impl Path {
         let sample=self.ring[at];self.cursor=(self.cursor+1)%RING;
         for (i,value) in sample.into_iter().enumerate() {
             let value=value*self.gain[i];output[0]+=value;
-            for c in 0..3 {output[c+1]=value*self.direction[c]+output[c+1];}
+            for c in 0..3 {output[c+1] += value*self.direction[c];}
         }
     }
 }

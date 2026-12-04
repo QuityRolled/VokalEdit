@@ -187,7 +187,8 @@ fn near(left: &str, right: &str) -> bool {
     while i<a.len() && j<b.len() {
         if a[i]==b[j] {i+=1;j+=1;continue;}
         edits+=1; if edits>1 {return false;}
-        if a.len()>=b.len() {i+=1;} if b.len()>=a.len() {j+=1;}
+        if a.len()>=b.len() {i+=1;}
+ if b.len()>=a.len() {j+=1;}
     }
     edits+(a.len()-i)+(b.len()-j)<=1
 }

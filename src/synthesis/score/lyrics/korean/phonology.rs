@@ -119,7 +119,7 @@ pub(super) fn rewrite(mut parts: Vec<Syllable>) -> Vec<String> {
                 right.onset = "ss";
             }
         }
-        if right.onset == "" {
+        if right.onset.is_empty() {
             let (coda, onset) = liaison(left.coda);
             left.coda = coda;
             right.onset = match (onset, right.vowel) {

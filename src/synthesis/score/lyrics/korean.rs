@@ -29,8 +29,7 @@ impl Korean {
             .collect::<Result<Vec<_>>>()?;
         if !self.legacy
             && let Some(initial) = phones.first_mut().and_then(|phones| phones.first_mut())
-        {
-            if let Some(replacement) = match initial.as_str() {
+            && let Some(replacement) = match initial.as_str() {
                 "g" => Some("K"),
                 "d" => Some("T"),
                 "b" => Some("P"),
@@ -39,7 +38,6 @@ impl Korean {
             } {
                 *initial = replacement.into();
             }
-        }
         let mut offset = 0;
         Ok(counts
             .into_iter()

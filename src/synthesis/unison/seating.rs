@@ -45,7 +45,7 @@ fn rows(count:usize)->Vec<Vec<usize>> {
     while first<seats.len() {
         let end=first+seats[first..].iter().take_while(|s|s.0==seats[first].0).count();
         if reverse {seats[first..end].reverse()}
-        reverse=!reverse;first=end;
+        reverse= !reverse;first=end;
     }
     let mut result:Vec<_>=counts.iter().map(|&n|vec![0;n]).collect();
     for (index,(_,row,column)) in seats.into_iter().enumerate() {result[row][column]=index}

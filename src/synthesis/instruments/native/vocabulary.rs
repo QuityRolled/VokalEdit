@@ -22,18 +22,8 @@ fn parse_table(value: &Value, expected_channels: usize) -> Option<Vec<Row>> {
     if last.len() != 3 {
         return None;
     }
-    let Some((id_key, _)) = last
-        .iter()
-        .find(|(_, v)| matches!(v, Value::Int(4294967295)))
-    else {
-        return None;
-    };
-    let Some((value_key, _)) = last
-        .iter()
-        .find(|(_, v)| matches!(v, Value::Float(v) if *v == 666.666))
-    else {
-        return None;
-    };
+    let (id_key, _) = last.iter().find(|(_, value)| matches!(value, Value::Int(4294967295)))?;
+    let (value_key, _) = last.iter().find(|(_, value)| matches!(value, Value::Float(value) if *value == 666.666))?;
     let Some((channel_key, Value::Int(channels))) = last
         .iter()
         .find(|(k, _)| *k != id_key && *k != value_key)

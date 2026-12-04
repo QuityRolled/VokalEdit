@@ -9,6 +9,7 @@ pub(crate) struct Resources {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PitchMode {
+    #[expect(dead_code, reason = "Read by the standalone R2 renderer diagnostic")]
     NativeDefault,
     SharedAutomatic,
     HostComplete,
@@ -85,9 +86,11 @@ pub(crate) struct RenderedPhrase {
     pub pitch_origin_seconds: f64,
     pub pitch_hop_seconds: f64,
     pub generated_pitch_hz: Vec<f32>,
+    #[expect(dead_code, reason = "Read by the standalone R2 renderer diagnostic")]
     pub pitch_hz: Vec<f32>,
     pub phones: Vec<RealizedPhone>,
     pub note_failures: Vec<NoteFailure>,
+    #[expect(dead_code, reason = "Read by the standalone R2 renderer diagnostic")]
     pub accuracy_notes: Vec<&'static str>,
 }
 
@@ -146,6 +149,7 @@ impl NativeRenderer {
             release,
         })
     }
+    #[expect(dead_code, reason = "Used by the standalone R2 renderer diagnostic")]
     pub fn profile(&self) -> &super::BankProfile {
         &self.bank.profile
     }

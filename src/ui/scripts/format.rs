@@ -25,7 +25,7 @@ pub(super) fn number(format:&str,value:f64)->String{
     let Ok(format)=CString::new(format)else{return value.to_string()};
     let mut output=vec![0u8;512];
     let size=unsafe{rynthvx_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len())};
-    if size<0||size>65535{return value.to_string();}
+    if !(0..=65535).contains(&size){return value.to_string();}
     if size as usize>=output.len(){
         output.resize(size as usize+1,0);
         unsafe{rynthvx_script_format_number(format.as_ptr(),value,i32::from(integer),output.as_mut_ptr().cast(),output.len());}

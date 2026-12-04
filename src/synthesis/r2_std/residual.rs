@@ -103,16 +103,16 @@ impl Dense {
     }
     fn run(&self, input: &[f32]) -> Result<Vec<f32>> {
         let mut result = vec![0.0; self.rows];
-        for row in 0..self.rows {
+        for (row, result_value) in result.iter_mut().enumerate().take(self.rows) {
             let mut total = 0.0;
             for block in (0..self.columns).step_by(16) {
                 let mut partial = 0.0;
-                for col in block..block + 16 {
-                    partial += self.weights[col * self.rows + row] * input[col];
+                for (col, input_value) in input.iter().enumerate().skip(block).take(16) {
+                    partial += self.weights[col * self.rows + row] * (*input_value);
                 }
-                total = partial + total;
+                total += partial;
             }
-            result[row] = total + self.bias[row];
+            (*result_value) = total + self.bias[row];
         }
         if result.iter().any(|x| !x.is_finite()) {
             return Err(Error::Format("residual affine result"));

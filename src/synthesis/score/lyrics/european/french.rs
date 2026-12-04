@@ -11,8 +11,7 @@ pub(super) fn link(lyrics:&[&str],words:&mut [Vec<Vec<String>>],classes:&HashMap
         let spelling=lyrics[index].split_whitespace().next_back().unwrap_or("").to_lowercase();
         let key=spelling.split_once('\'').map_or(spelling.as_str(),|(_,tail)|tail);
         if WORDS.contains(&key) && let Some(phone)=liaison(key) {last.push(phone.into())}
-        if last.last().is_some_and(|p|!vowel(p)) {
-            let phone=last.pop().expect("nonempty last syllable");
+        if let Some(phone) = last.pop_if(|phone| !vowel(phone)) {
             next[0].insert(0,phone);
         }
     }

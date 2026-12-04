@@ -60,7 +60,8 @@ impl StdCurve {
  pub(super) fn sample(&self,time:f64,default:f64)->f64 {
   if self.points.is_empty(){return default;}
   let i=self.points.partition_point(|p|p.0<time);
-  if i==0{return self.points[0].1;} if i==self.points.len(){return self.points[i-1].1;}
+  if i==0{return self.points[0].1;}
+ if i==self.points.len(){return self.points[i-1].1;}
   let (x,a)=self.points[i-1];let(y,b)=self.points[i];a+(b-a)*((time-x)/(y-x))
  }
  pub(super) fn validate(&self)->Result<()> {
@@ -84,7 +85,7 @@ pub(crate) struct StdControls {
  pub european_pronunciation:bool,
 }
 #[derive(Clone,Debug)]
-pub(crate) struct StdPhoneme {pub symbol:String,pub start_seconds:f64,pub duration_seconds:f64,pub note_index:usize,pub leading:bool}
+pub(crate) struct StdPhoneme {pub symbol:String,pub start_seconds:f64,pub duration_seconds:f64,pub note_index:usize}
 #[derive(Clone,Debug)]
 pub(crate) struct StdNoteFailure {pub note_index:usize,pub message:String}
 #[derive(Clone,Debug)]

@@ -19,10 +19,10 @@ fn design(cutoff: f32) -> [f32;32] {
     frequency[hi]=(q-lo as f64) as f32;
     frequency[16]=frequency[15];for i in 17..32 {frequency[i]=frequency[32-i];}
     let mut work=[0.0f32;32];
-    for i in 0..32 {
+    for (i, work_value) in work.iter_mut().enumerate() {
         let step=i as f32*f32::from_bits(0x3e490fdb);let mut lanes=[0.0f32;4];
         for k in 0..32 {lanes[k%4]+=(f64::from(k as f32*step).cos() as f32)*frequency[k];}
-        work[i]=((lanes[2]+lanes[0])+(lanes[3]+lanes[1]))*0.03125;
+        (*work_value)=((lanes[2]+lanes[0])+(lanes[3]+lanes[1]))*0.03125;
     }
     std::array::from_fn(|i| {
         let cosine=(i as f64*std::f64::consts::TAU/31.0).cos();

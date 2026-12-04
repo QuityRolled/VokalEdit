@@ -33,7 +33,7 @@ impl Events {
     }
 
     pub fn send(&self, event: Event) -> Result<(), SendError<Event>> {
-        let urgent = matches!(&event, Event::Voice { .. } | Event::Ready | Event::ContextRequired { .. } | Event::Error { .. });
+        let urgent = matches!(&event, Event::Voice { .. } | Event::Ready | Event::Error { .. });
         self.sender.send(event)?;
         if urgent { self.wake.repaint.request_repaint_of(egui::ViewportId::ROOT); }
         else { self.wake.request(); }

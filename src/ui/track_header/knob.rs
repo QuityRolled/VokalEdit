@@ -1,6 +1,7 @@
 use crate::ui::theme::*;
 use eframe::egui::*;
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn show(
     ui: &mut Ui,
     id: (u64, &str),

@@ -19,6 +19,7 @@ fn arc(painter: &Painter, center: Pos2, radius: f32, value: f64, color: Color32)
     crate::ui::knob::arc(painter,center,radius,((value-low)/(high-low)) as f32,color);
 }
 
+#[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn show(ui: &mut Ui, rect: Rect, id: Id, source: [Option<f64>;3],
     component: Option<usize>, label: &str, snap: bool, unavailable: Option<&str>) -> Option<[f64;3]>
 {

@@ -273,7 +273,7 @@ impl Track {
             instrument: self.instrument.clone(),
             id: self.id,
             name: self.name.clone(),
-            disp_color: self.disp_color.clone(),
+            disp_color: self.disp_color,
             disp_order: self.disp_order,
             main_group: Group {
                 name: self.main_group.name.clone(),

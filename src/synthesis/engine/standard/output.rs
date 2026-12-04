@@ -22,11 +22,11 @@ pub(super) fn clip(output:NativeAudio,input:&OwnerInput,cancel:&AtomicBool,audio
     if first>=stop{return Err(VoiceError::new("STD output has no visible audio"));}
     let audio=if let Some(audio)=audio_override {audio} else {
     let audio=RenderedAudio::new(output.rate,output.origin+first as f64/rate,ChannelLayout::Mono,output.samples[first..stop].to_vec()).map_err(|error|VoiceError::new(error.to_string()))?;
-    let audio=if audio.sample_rate()!=input.sample_rate {
+
+    if audio.sample_rate()!=input.sample_rate {
         crate::synthesis::audio::conversion::convert_with_checkpoint(&audio,input.sample_rate,audio.layout(),checkpoint)
             .map_err(|error|VoiceError::new(error.to_string()))?
-    }else{audio};
-    audio
+    }else{audio}
     };
     let pitch=pitch_track(&output.pitch,output.pitch_origin,output.pitch_hop,audio.end_seconds())?;
     let phones=phone_track(output.phones,output.note_errors,input);

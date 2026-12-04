@@ -88,7 +88,7 @@ impl Picture {
 fn mesh<'a>(part: &wire::Mesh, bytes: &'a [u8], textures: &BTreeMap<u64, [usize; 2]>)
     -> Option<(ClippedPrimitive, &'a [u8])>
 {
-    if !textures.contains_key(&part.id) || part.indices % 3 != 0 || !part.clip.into_iter().all(f32::is_finite) {
+    if !textures.contains_key(&part.id) || !part.indices.is_multiple_of(3) || !part.clip.into_iter().all(f32::is_finite) {
         return None;
     }
     let (vertices, rest) = bytes.split_at_checked(part.vertices.checked_mul(20)?)?;
@@ -96,15 +96,15 @@ fn mesh<'a>(part: &wire::Mesh, bytes: &'a [u8], textures: &BTreeMap<u64, [usize;
     let mut mesh = Mesh::with_texture(TextureId::Managed(part.id));
     mesh.vertices.reserve(part.vertices);
     mesh.indices.reserve(part.indices);
-    for v in vertices.chunks_exact(20) {
+    for v in vertices.as_chunks::<20>().0 {
         let at = |index: usize| f32::from_le_bytes(v[index..index + 4].try_into().unwrap());
         let (x, y, u, w) = (at(0), at(4), at(8), at(12));
         if ![x, y, u, w].into_iter().all(f32::is_finite) { return None; }
         let color = Color32::from_rgba_premultiplied(v[16], v[17], v[18], v[19]);
         mesh.vertices.push(Vertex { pos: pos2(x, y), uv: pos2(u, w), color });
     }
-    for word in indices.chunks_exact(4) {
-        let index = u32::from_le_bytes(word.try_into().unwrap());
+    for word in indices.as_chunks::<4>().0 {
+        let index = u32::from_le_bytes(*word);
         if index as usize >= part.vertices { return None; }
         mesh.indices.push(index);
     }

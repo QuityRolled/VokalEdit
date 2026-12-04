@@ -38,6 +38,7 @@ pub struct InputUpdate<K, T> {
     pub owners: BTreeMap<K, T>,
 }
 
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub fn render<K: Ord + Send, T: Send>(provider: &Provider, preset: &RocoflexTrack, range: Range<usize>,
     updates: mpsc::Receiver<InputUpdate<K, T>>, cancel: &AtomicBool,
     mix: impl Fn(&BTreeMap<K, T>, Range<usize>, &mut [f32]) -> Result<(), String> + Send,
@@ -133,7 +134,7 @@ fn feed<K: Ord, T>(mut out: impl Write, range: Range<usize>, updates: mpsc::Rece
             let block = &mut samples[..count];
             block.fill(0.0);
             mix(&owners, at..end, block)?;
-            for (word, sample) in bytes.chunks_exact_mut(4).zip(block) {
+            for (word, sample) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(block) {
                 if !sample.is_finite() { return Err("Non-finite Rocoflex input".into()); }
                 word.copy_from_slice(&sample.to_le_bytes());
             }
@@ -177,7 +178,7 @@ impl Progress {
             let count = (available - self.frames).min(SAMPLE_RATE as usize);
             let mut bytes = vec![0; count * 4];
             file.read_exact(&mut bytes).map_err(io_error)?;
-            let samples = bytes.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
+            let samples = bytes.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect();
             let start = (range.start + self.frames) as f64 / f64::from(SAMPLE_RATE);
             let audio = RenderedAudio::new(SAMPLE_RATE, start, ChannelLayout::Mono, samples)
                 .map_err(|e| e.to_string())?;

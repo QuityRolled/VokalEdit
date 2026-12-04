@@ -5,6 +5,7 @@ use super::{
     warp,
 };
 
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn side(
     bank: &StdBank,
     model: &UnitCostModel,

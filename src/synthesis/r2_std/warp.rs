@@ -134,12 +134,12 @@ fn gradient(m: &Model, x: &[f32], s: &State) -> Vec<f32> {
         }
     }
     for i in 0..n {
-        a[i + n * i] = s.a[i] / s.sum + a[i + n * i];
+        a[i + n * i] += s.a[i] / s.sum;
     }
     let mut c = a.clone();
     for j in 0..n {
         for i in 1..n {
-            c[i + n * j] = c[i - 1 + n * j] + c[i + n * j];
+            c[i + n * j] += c[i - 1 + n * j];
         }
     }
     let plus = m.reconstruct(&s.c.iter().map(|v| 0.001 + *v).collect::<Vec<_>>());
@@ -172,13 +172,13 @@ fn gradient(m: &Model, x: &[f32], s: &State) -> Vec<f32> {
         for i in 0..n {
             let at = i + n * j;
             let packet = i >= lead && i < stop;
-            let one = (s.z[i] * t[at]) * if packet { s.w[i] * 2.0 } else { 2.0 * s.w[i] };
+            let one = (s.z[i] * t[at]) * (s.w[i] * 2.0);
             let two = if packet {
                 z2 * g[at]
             } else {
                 (s.z[j] * g[at]) * s.z[j]
             };
-            h[at] = if i >= stop { two + one } else { one + two };
+            h[at] = one + two;
         }
     }
     let second = multiply(&h, n, &s.r);
@@ -204,15 +204,14 @@ fn multiply(w: &[f32], n: usize, x: &[f32]) -> Vec<f32> {
             for c in start..(start + width).min(n) {
                 sum += w[c * n + row] * x[c];
             }
-            y[row] = sum + y[row];
+            y[row] += sum;
         }
     }
     y
 }
 pub(super) fn optimize(curve: &[f32], count: usize, q: f64, lambda: f64) -> Result<Vec<f32>> {
     if curve.len() < 5
-        || count < 5
-        || count > 4096
+        || !(5..=4096).contains(&count)
         || curve.len() > 8192
         || !q.is_finite()
         || q <= 0.0

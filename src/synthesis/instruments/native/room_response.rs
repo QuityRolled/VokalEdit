@@ -87,7 +87,7 @@ pub(super) fn prepare(a: &Archive, selected: &[String], selected_room: Option<&s
         let length = raw.len() / (4 * catalog.len());
         if length > 65536 { return Err("Instrument microphone correction exceeds limit".into()); }
         for ((name, _), row) in catalog.iter().zip(raw.chunks_exact(length.max(1)*4)) {
-            let values: Vec<_> = row.chunks_exact(4).map(|v| f32::from_le_bytes(v.try_into().unwrap())).collect();
+            let values: Vec<_> = row.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect();
             if values.iter().any(|v| !v.is_finite()) { return Err("Nonfinite microphone correction".into()); }
             correction.insert(name.clone(), values);
         }

@@ -114,7 +114,7 @@ impl Editor {
                     voice.insert("choirSeatingFullSize".into(), json!(seating.speakers.len()));
                     voice.insert(
                         "choirSeatingCenterIndex".into(),
-                        json!(seating.first + first + (members + 1) / 2),
+                        json!(seating.first + first + members.div_ceil(2)),
                     );
                 }
                 track.groups.push(reference);

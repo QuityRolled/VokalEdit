@@ -170,13 +170,11 @@ impl Phonetics {
         if let Some(phones) = self.direct.get(value) {
             return Ok(vec![phones.clone()]);
         }
-        if let Some(reading) = self.kana.get(value) {
-            if reading.len() == 1 {
-                if let Some(phones) = self.direct.get(&reading[0]) {
+        if let Some(reading) = self.kana.get(value)
+            && reading.len() == 1
+                && let Some(phones) = self.direct.get(&reading[0]) {
                     return Ok(vec![phones.clone()]);
                 }
-            }
-        }
         if value.bytes().all(|b| b.is_ascii_lowercase()) {
             return self.japanese_romaji(value);
         }

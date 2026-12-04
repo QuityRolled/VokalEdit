@@ -28,13 +28,13 @@ impl Compressor {
             self.envelope = (self.envelope - f64::from(energy)) * self.detector_decay + f64::from(energy);
             let over = (self.envelope.max(1e-8).log10() * 10.0) as f32 - self.parameters.threshold;
             let reduction = if over > 0.0 { over * slope } else { 0.0 };
-            let target = (reduction * -0.16609640419483185_f32).exp2();
+            let target = (reduction * -0.166_096_4_f32).exp2();
             let gain = self.gain.map_or(target, |previous| {
                 let decay = if target >= previous { release } else { attack };
                 (previous - target) * decay + target
             });
             self.gain = Some(gain);
-            for x in frame { *x = gain * *x; }
+            for x in frame { *x *= gain; }
         }
     }
 }

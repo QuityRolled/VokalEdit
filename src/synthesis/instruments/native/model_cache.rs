@@ -1,3 +1,7 @@
+type GruKey = ([u8; 16], bool);
+
+type ConditionalKey = ([u8; 16], u8, u16, bool);
+
 use super::{conditional::Conditional, convolution, kernels::Gru, tensor::Tensor};
 use std::{
     collections::{HashMap, VecDeque},
@@ -12,8 +16,8 @@ const STAGE_CACHE_CAPACITY: usize = 32;
 #[derive(Default)]
 pub(super) struct ModelCache {
     pub tensors: Mutex<HashMap<([u8; 16], u8), Tensor>>,
-    pub conditional: Mutex<HashMap<([u8; 16], u8, u16, bool), Arc<Conditional>>>,
-    pub gru: Mutex<HashMap<([u8; 16], bool), Arc<Gru>>>,
+    pub conditional: Mutex<HashMap<ConditionalKey, Arc<Conditional>>>,
+    pub gru: Mutex<HashMap<GruKey, Arc<Gru>>>,
     pub forward_convolution: Mutex<HashMap<convolution::Key, Arc<convolution::Forward>>>,
     pub transpose_convolution: Mutex<HashMap<convolution::Key, Arc<convolution::Transpose>>>,
     stage_outputs: Mutex<(VecDeque<u64>, HashMap<u64, Tensor>)>,

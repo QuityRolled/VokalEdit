@@ -22,8 +22,8 @@ impl Smoother {
             return Err(VoiceError::new("Invalid DDS smoothing stream input"));
         }
         let mut values = Vec::with_capacity(input.values.len());
-        for row in input.values.chunks_exact(72) {
-            let row: [f32; 72] = row.try_into().unwrap();
+        for row in input.values.as_chunks::<72>().0 {
+            let row = *row;
             if self.rows.is_empty() {
                 self.rows.extend([row, row]);
                 self.previous = Some(row);

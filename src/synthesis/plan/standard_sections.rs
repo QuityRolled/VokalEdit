@@ -11,8 +11,8 @@ pub(super) fn sections(input: &OwnerInput) -> Vec<(Option<u64>, OwnerInput)> {
     let mut first = 0;
     let mut covered_end = active.first().map_or(0, |(_, note)|
         note.onset.0.saturating_add(note.duration));
-    for i in 1..active.len() {
-        let (_, next) = active[i];
+    for (i, active_note) in active.iter().enumerate().skip(1) {
+        let (_, next) = *active_note;
         // Never sever a pending word/hold chain, including the kana hold alias.
         let continuation = next.phonemes.trim().is_empty()
             && matches!(next.lyrics.trim(), "+" | "-" | "ー" | "!con");

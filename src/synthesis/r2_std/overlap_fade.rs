@@ -51,7 +51,7 @@ fn evaluate(d: &[f32], lambda: f64, x: &[f32]) -> Result<(f32, Vec<f32>)> {
         for i in 0..n / 4 * 4 {
             let mut m = (-a[i] * p[j]) / sum;
             if i == j {
-                m = a[i] / sum + m;
+                m += a[i] / sum;
             }
             acc[i % 4] += m * b[i];
         }
@@ -59,7 +59,7 @@ fn evaluate(d: &[f32], lambda: f64, x: &[f32]) -> Result<(f32, Vec<f32>)> {
         for i in n / 4 * 4..n {
             let mut m = (-a[i] * p[j]) / sum;
             if i == j {
-                m = a[i] / sum + m;
+                m += a[i] / sum;
             }
             value += m * b[i];
         }

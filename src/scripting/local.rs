@@ -1,7 +1,7 @@
 use crate::model::{self,Automation,Group,GroupRef,Note,Parameter,Project,TimeAxis};
 use serde_json::{Value,json};
 pub fn request(method:&str,args:&[Value])->Option<Result<Value,String>> {
-    Some((||->Result<Value,String>{
+    let result = (||->Result<Value,String>{
         let arg=|index:usize|args.get(index).ok_or_else(||"Missing script argument".to_owned());
         match method {
             "uuid"=>Ok(json!(uuid::Uuid::new_v4().to_string())),
@@ -61,5 +61,6 @@ pub fn request(method:&str,args:&[Value])->Option<Result<Value,String>> {
             },
             _=>Err("Not a local request".into()),
         }
-    })()).filter(|_|method=="uuid"||method=="identity"||method=="translation"||method=="create"||method=="track.color"||method=="retake.generate"||method.starts_with("time.")||method.starts_with("automation."))
+    })();
+    (method=="uuid"||method=="identity"||method=="translation"||method=="create"||method=="track.color"||method=="retake.generate"||method.starts_with("time.")||method.starts_with("automation.")).then_some(result)
 }

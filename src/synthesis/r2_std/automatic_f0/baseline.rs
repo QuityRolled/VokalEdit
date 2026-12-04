@@ -12,7 +12,7 @@ pub(super) fn build(records:&[Record],hop:f64,count:usize)->Result<Vec<f32>>{
         let mut pair=vec![0.0;c-a];
         if current.boundary{
             p=f64::from(records[index.saturating_sub(1)].pitch);
-            for k in 0..left{pair[k]=(p+(q-p)*k as f64/left as f64)as f32;}
+            for (k, paired_value) in pair.iter_mut().enumerate().take(left){(*paired_value)=(p+(q-p)*k as f64/left as f64)as f32;}
             pair[left..].fill(q as f32);
         }else if next.boundary{
             q=f64::from(records[(index+2).min(records.len()-1)].pitch);
@@ -28,7 +28,7 @@ pub(super) fn build(records:&[Record],hop:f64,count:usize)->Result<Vec<f32>>{
             }
         }
         let pi=f64::from_bits(0x400921f9f01b866e);
-        for k in 0..left{let frame=a+k;let mut value=pair[k];
+        for (k, paired_value) in pair.iter().enumerate().take(left){let frame=a+k;let mut value=*paired_value;
             if index!=0{let t=(frame as f64*hop)as f32;let fraction=((f64::from(t)-origin)/duration)as f32;
                 value*=(((f64::from(fraction)+1.0)*pi).cos()*0.5+0.5)as f32;}
             result[frame]+=value;

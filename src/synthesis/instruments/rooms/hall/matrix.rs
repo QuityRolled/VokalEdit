@@ -22,8 +22,8 @@ unsafe fn portable(input:&[f32;64],coefficients:&[f32])->[f32;72] {
 unsafe fn hardware(input:&[f32;64],coefficients:&[f32])->[f32;72] {
     use std::arch::x86_64::*;
     let mut accumulators=[_mm256_setzero_ps();9];
-    for i in 0..64 {
-        let value=_mm256_set1_ps(input[i]);
+    for (i, input_value) in input.iter().enumerate().take(64) {
+        let value=_mm256_set1_ps(*input_value);
         for (block,sum) in accumulators.iter_mut().enumerate() {
             let row=unsafe{_mm256_loadu_ps(coefficients.as_ptr().add(i*72+block*8))};
             *sum=_mm256_fmadd_ps(value,row,*sum);

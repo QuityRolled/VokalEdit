@@ -142,11 +142,10 @@ pub(super) fn blend(a: Row, b: Row, w0: f32, w1: f32, w2: Option<f32>) -> Result
     output.0.source_pitch=source_pitch;
     let weight=w2.unwrap_or(w1);
     if let Some(existing)=&mut output.0.noise_wave { existing.gain *= 1.0-weight; }
-    if let Some(mut incoming)=incoming {
-        if output.0.noise_wave.is_none() || weight>0.5 {
+    if let Some(mut incoming)=incoming
+        && (output.0.noise_wave.is_none() || weight>0.5) {
             incoming.gain*=weight;output.0.noise_wave=Some(incoming);
         }
-    }
     if output.0.noise_wave.as_ref().is_some_and(|key|!key.gain.is_finite()) {
         return Err(Error::Format("embedded wave overlap gain"));
     }

@@ -100,14 +100,13 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
                     ui.add(DragValue::new(&mut target.transpose).range(-24..=24).suffix(crate::i18n::t("semitones")));
                 }
                 ui.checkbox(&mut target.inherit_modes,crate::i18n::t("Apply primary mode names to target"));
-                if let Some(config)=app.synthesis.inventory(&target.voice).and_then(|v|v.configuration.as_ref()) {
-                    if !config.speakers.is_empty() {
+                if let Some(config)=app.synthesis.inventory(&target.voice).and_then(|v|v.configuration.as_ref())
+                    && !config.speakers.is_empty() {
                         crate::ui::theme::dropdown("blend-member").selected_text(target.speaker_id.and_then(|id|config.speakers.iter().find(|m|m.id==id as usize)).map_or(crate::i18n::t("Default choir member"),|m|m.name.as_str())).show_ui(ui,|ui| {
                             ui.selectable_value(&mut target.speaker_id,None,crate::i18n::t("Default choir member"));
                             for member in &config.speakers {ui.selectable_value(&mut target.speaker_id,Some(member.id as i32),format!("{} · {}",member.name,member.part));}
                         });
                     }
-                }
             });
         }
         if let Some(index)=remove {controls.voices.remove(index);}

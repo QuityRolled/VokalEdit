@@ -27,6 +27,6 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
     if let Some(reason) = reason {
         ui.add_space(6.0);
-        ui.weak(crate::i18n::message(&reason));
+        ui.weak(crate::i18n::message(reason));
     }
 }

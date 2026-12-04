@@ -6,7 +6,7 @@ pub(super) fn encode(descriptors: &[f32; 16]) -> Result<[f32; 73]> {
         let value = descriptors[index];
         *output = if value.is_finite() { value } else { 0.0 };
     }
-    for (output, index) in row[8..24].chunks_exact_mut(4).zip([5, 6, 13, 14]) {
+    for (output, index) in row[8..24].as_chunks_mut::<4>().0.iter_mut().zip([5, 6, 13, 14]) {
         let value = descriptors[index];
         if !value.is_finite() {
             continue;

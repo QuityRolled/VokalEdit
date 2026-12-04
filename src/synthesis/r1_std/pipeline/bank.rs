@@ -54,7 +54,7 @@ pub(crate) fn r1_required_dicts(language:crate::model::Language)->&'static [&'st
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)]
 pub(super) struct Address {pub entry:usize,pub syllable:usize,pub phone:usize}
 #[derive(Clone)]
-pub(super) struct Syllable {pub phones:Vec<usize>,pub start:Vec<f32>,pub end:Vec<f32>,pub onset_start:Vec<f32>,pub onset_end:Vec<f32>,pub blend:Vec<f32>,pub enabled:Vec<bool>,pub features:Option<Vec<Vec<f32>>>,pub encodings:Option<Vec<Vec<f32>>>}
+pub(super) struct Syllable {pub phones:Vec<usize>,pub start:Vec<f32>,pub end:Vec<f32>,pub onset_end:Vec<f32>,pub blend:Vec<f32>,pub enabled:Vec<bool>,pub features:Option<Vec<Vec<f32>>>,pub encodings:Option<Vec<Vec<f32>>>}
 pub(crate) struct StdBank {pub(super) paths:StdBankPaths,pub(super) entries:Vec<Vec<Syllable>>,pub(super) phones:Vec<(String,String)>,
  pub(super) selectors:HashMap<String,usize>,pub(super) silence:usize,pub(super) bank_language:crate::model::Language,pub(super) qsa:Qsa,pub(super) kg:Option<Kg>,pub(super) rules:Vec<Rule>,pub(super) data:DataBank,pub(super) language:Language,pub(super) encoding_cache:Mutex<HashMap<[usize;3],Arc<super::models::Encoding>>>,pub(super) pools:Vec<Vec<Address>>}
 pub(super) struct Rule {pub ops:[u16;6],pub arguments:[u16;6],pub replace:[u16;3],pub values:[f32;3]}
@@ -118,9 +118,9 @@ fn syllables(r:&mut Reader,phones:usize,total:&mut usize,encodings:bool,features
  let n=r.count(65536)?;let mut entry=Vec::with_capacity(n);for _ in 0..n {
   let n=r.count(500)?;*total+=n;ensure(*total<=16_777_216,"R1 metadata phone capacity exceeded")?;
   let ids=r.words(n)?.into_iter().map(usize::from).collect::<Vec<_>>();ensure(ids.iter().all(|i|*i<phones),"R1 stored phone outside dictionary")?;
-  let(start,end,onset_start,onset_end,blend)=(r.floats(n)?,r.floats(n)?,r.floats(n)?,r.floats(n)?,r.floats(n)?);
+  let(start,end,_onset_start,onset_end,blend)=(r.floats(n)?,r.floats(n)?,r.floats(n)?,r.floats(n)?,r.floats(n)?);
   let enabled=r.take(n)?.iter().map(|b|*b!=0).collect();
   fn vectors(r:&mut Reader,n:usize)->Result<Vec<Vec<f32>>>{(0..n).map(|_|{let k=r.count(4096)?;r.floats(k)}).collect()}
   let encodings=if encodings{Some(vectors(r,n)?)}else{None};let features=if features{Some(vectors(r,n)?)}else{None};
-  entry.push(Syllable{phones:ids,start,end,onset_start,onset_end,blend,enabled,features,encodings});}Ok(entry)
+  entry.push(Syllable{phones:ids,start,end,onset_end,blend,enabled,features,encodings});}Ok(entry)
 }

@@ -257,7 +257,7 @@ fn smooth_odf(raw: &[f32]) -> Vec<f32> {
     let center = 14isize;
     let n = raw.len() as isize;
     let mut out = vec![0.0f32; raw.len()];
-    for t in 0..raw.len() {
+    for (t, output_value) in out.iter_mut().enumerate().take(raw.len()) {
         let mut acc = 0.0f32;
         for (tap_idx, &w) in ODF_SMOOTH_28.iter().enumerate() {
             let src = t as isize + tap_idx as isize - center;
@@ -265,7 +265,7 @@ fn smooth_odf(raw: &[f32]) -> Vec<f32> {
                 acc += raw[src as usize] * w;
             }
         }
-        out[t] = acc;
+        (*output_value) = acc;
     }
     out
 }
@@ -324,7 +324,7 @@ fn estimate_bpm_candidates(odf: &OdfSeries) -> Vec<f64> {
     }
 
     let mut smoothed = vec![0.0f32; num_lags];
-    for i in 0..num_lags {
+    for (i, smoothed_value) in smoothed.iter_mut().enumerate().take(num_lags) {
         let mut acc = 0.0f32;
         for (k, &w) in HIST_SMOOTH_7.iter().enumerate() {
             let src = i as isize + k as isize - 3;
@@ -332,7 +332,7 @@ fn estimate_bpm_candidates(odf: &OdfSeries) -> Vec<f64> {
                 acc += histogram[src as usize] * w;
             }
         }
-        smoothed[i] = acc;
+        (*smoothed_value) = acc;
     }
 
     let mut peaks: Vec<(f32, f64)> = Vec::new();
@@ -343,18 +343,15 @@ fn estimate_bpm_candidates(odf: &OdfSeries) -> Vec<f64> {
         }
     }
 
-    if peaks.is_empty() {
-        if let Some((best_idx, &best_h)) = smoothed
+    if peaks.is_empty()
+        && let Some((best_idx, &best_h)) = smoothed
             .iter()
             .enumerate()
             .max_by(|a, b| a.1.total_cmp(b.1))
-        {
-            if best_h > 0.0 {
+            && best_h > 0.0 {
                 let bpm = 60.0 * odf.fps / (lag_min as f64 + best_idx as f64);
                 peaks.push((best_h, (bpm * 100.0).round() / 100.0));
             }
-        }
-    }
 
     peaks.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut result = Vec::with_capacity(MAX_ALTERNATIVES);

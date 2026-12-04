@@ -459,10 +459,10 @@ fn center_native_pitch(pitch: &mut [f32], notes: &[FrontendNote], frame_seconds:
                         let duration_env = ((note_duration - 0.3) / 0.1).clamp(0.0, 1.0);
                         if duration_env > 0.0 {
                             let apply_end = end_frame.min(pitch.len());
-                            for index in start_frame..apply_end {
+                            for (index, pitch_value) in pitch.iter_mut().enumerate().take(apply_end).skip(start_frame) {
                                 let fade_in = ((index - start_frame) as f64 / 10.0).min(1.0);
                                 let fade_out = ((end_frame - index) as f64 / 10.0).min(1.0);
-                                pitch[index] = (f64::from(pitch[index])
+                                (*pitch_value) = (f64::from(*pitch_value)
                                     + fade_in * delta * duration_env * fade_out)
                                     as f32;
                             }

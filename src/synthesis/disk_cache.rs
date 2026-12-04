@@ -242,7 +242,7 @@ pub(crate) fn prune_dirs(dirs: &[PathBuf], limit_bytes: u64) {
 pub(crate) fn write_f32_slice(out: &mut impl Write, values: &[f32]) -> io::Result<()> {
     let mut buffer = [0u8; IO_CHUNK_FLOATS * 4];
     for block in values.chunks(IO_CHUNK_FLOATS) {
-        for (dst, value) in buffer.chunks_exact_mut(4).zip(block) {
+        for (dst, value) in buffer.as_chunks_mut::<4>().0.iter_mut().zip(block) {
             dst.copy_from_slice(&value.to_le_bytes());
         }
         out.write_all(&buffer[..block.len() * 4])?;
@@ -258,8 +258,8 @@ pub(crate) fn read_f32_vec(input: &mut impl Read, count: usize) -> io::Result<Ve
         input.read_exact(&mut buffer[..take * 4])?;
         values.extend(
             buffer[..take * 4]
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes(b.try_into().expect("four bytes"))),
+                .as_chunks::<4>().0.iter()
+                .map(|b| f32::from_le_bytes(*b)),
         );
     }
     Ok(values)

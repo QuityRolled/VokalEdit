@@ -139,7 +139,7 @@ pub(super) fn expression(app: &mut App, ui: &mut Ui) {
         }
     }
     if let Err(error) = &selection {
-        ui.weak(crate::i18n::message(&error));
+        ui.weak(crate::i18n::message(error));
     } else if selected.is_none() {
         ui.weak(crate::i18n::t("Select notes in the piano roll"));
     }

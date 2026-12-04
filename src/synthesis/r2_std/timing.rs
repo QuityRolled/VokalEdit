@@ -14,7 +14,6 @@ pub(super) struct Packet {
 }
 pub(super) struct PhoneTiming {
     pub duration: f64,
-    pub next_source_duration: f64,
 }
 pub(super) fn allocate(
     bank: &StdBank,
@@ -102,10 +101,9 @@ pub(super) fn allocate(
             next.push(right_end - ce);
         }
         let durations = allocation(total, &raw, &kinds, &packet.weights)?;
-        for (duration, next_source_duration) in durations.into_iter().zip(next) {
+        for (duration, _next_source_duration) in durations.into_iter().zip(next) {
             output.push(PhoneTiming {
                 duration,
-                next_source_duration,
             });
         }
         if !carry.is_finite() || carry < 0.0 {
@@ -118,7 +116,7 @@ pub(super) fn allocate(
     Ok(output)
 }
 fn midpoint(bank: &StdBank, h: Handle, cache: &mut HashMap<usize, Vec<f64>>) -> Result<f64> {
-    if !cache.contains_key(&h.unit) {
+    if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(h.unit) {
         let unit = &bank.units[h.unit];
         let mut name = unit.directory.clone();
         name.extend_from_slice(b"\x82\xa1\x82");
@@ -129,8 +127,8 @@ fn midpoint(bank: &StdBank, h: Handle, cache: &mut HashMap<usize, Vec<f64>>) -> 
         });
         name.extend_from_slice(b"\x81txtp");
         let mut ends = Vec::new();
-        if let Some(bytes) = bank.archive.named_optional(&name)? {
-            if !bytes.is_empty() {
+        if let Some(bytes) = bank.archive.named_optional(&name)?
+            && !bytes.is_empty() {
                 let mut reader = Reader::new(bytes);
                 if reader.u32()? != 0xfcfc {
                     return Err(Error::Format("secondary timeline header"));
@@ -152,8 +150,7 @@ fn midpoint(bank: &StdBank, h: Handle, cache: &mut HashMap<usize, Vec<f64>>) -> 
                 }
                 reader.end()?;
             }
-        }
-        cache.insert(h.unit, ends);
+        e.insert(ends);
     }
     let ends = &cache[&h.unit];
     let (start, end) = bounds(bank, h);

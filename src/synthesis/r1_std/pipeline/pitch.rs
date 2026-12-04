@@ -40,6 +40,7 @@ impl Pitch {
    ensure(frequency.is_finite(),"R1 pitch producer returned nonfinite frequency")?;if frequency>0.{rows.push((((first+i)as f64*hop-score.origin)as f32,frequency));}}
   ensure(!rows.is_empty(),"R1 pitch has no positive interpolation rows")?;Ok(Self{rows})
  }
- pub fn at(&self,time:f32)->f32{let i=self.rows.partition_point(|p|p.0<time);if i==0{return self.rows[0].1;}if i==self.rows.len(){return self.rows[i-1].1;}
+ pub fn at(&self,time:f32)->f32{let i=self.rows.partition_point(|p|p.0<time);if i==0{return self.rows[0].1;}
+ if i==self.rows.len(){return self.rows[i-1].1;}
   let(a,x)=self.rows[i-1];let(b,y)=self.rows[i];x+(time-a)*(y-x)/(b-a)}
 }

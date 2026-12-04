@@ -216,7 +216,7 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
         .show(ctx, |ui| {
             let text =
                 ui.painter()
-                    .layout(message.into(), FontId::proportional(12.0), MUTED(), 336.0);
+                    .layout(message, FontId::proportional(12.0), MUTED(), 336.0);
             let height = (text.size().y + 130.0).max(172.0);
             let (r, _) = ui.allocate_exact_size(vec2(420.0, height), Sense::hover());
             let p = ui.painter();

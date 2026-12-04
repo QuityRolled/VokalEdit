@@ -75,7 +75,7 @@ impl Widget{
                 }
                 if changed{*value=json!(number);}
             },
-            "Button"=>{if ui.add_sized(vec2(ui.available_width(),28.),Button::new(&self.text)).clicked(){*value=json!(true);changed=true;}},
+            "Button" if ui.add_sized(vec2(ui.available_width(),28.),Button::new(&self.text)).clicked()=> {*value=json!(true);changed=true;},
             _=>(),
         }
         changed

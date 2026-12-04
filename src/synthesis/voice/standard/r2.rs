@@ -102,7 +102,7 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         let models=config.strings("unitsynth")?;
         require(models.len()==2&&models.iter().all(|n|n.is_empty()==encoded),"Unsupported R2 STD source-model declaration")?;
         let mappings=config.strings("group_mapdir")?;
-        require(!mappings.is_empty()&&mappings.len()<=12&&mappings.len()%3==0&&mappings.chunks_exact(3).all(|v|!v[0].is_empty()&&!v[1].is_empty()),"Unsupported R2 STD source-directory geometry")?;
+        require(!mappings.is_empty()&&mappings.len()<=12&&mappings.len()%3==0&&mappings.as_chunks::<3>().0.iter().all(|v|!v[0].is_empty()&&!v[1].is_empty()),"Unsupported R2 STD source-directory geometry")?;
         let hop=config.numbers("ac_thop")?;
         require(hop.len()==2&&hop.iter().all(|v|v.is_finite()&&*v>0.0)&&hop[0]<2147483648.0&&(hop[0] as i32)>0,"Unsupported R2 STD source clock")?;
         let nyquist=if encoded{22050.0}else{24000.0};

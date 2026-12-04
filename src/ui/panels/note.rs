@@ -212,12 +212,11 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     let mut use_xsampa=xsampa;
     let mixed_alphabet=notes.iter().any(|note|(!note.has_legacy_phonemes()
         && note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"))!=xsampa);
-    if ui.add_enabled(crate::ui::phoneme_candidates::xsampa_enabled(app),Checkbox::new(&mut use_xsampa,crate::i18n::t("Use X-SAMPA phoneme symbols")).indeterminate(mixed_alphabet && crate::ui::phoneme_candidates::xsampa_enabled(app))).changed() {
-        if let (Some(language),Ok(catalog))=(crate::ui::phoneme_candidates::inherited_language(app),crate::ui::phoneme_candidates::catalog(app,ui.ctx())) {
+    if ui.add_enabled(crate::ui::phoneme_candidates::xsampa_enabled(app),Checkbox::new(&mut use_xsampa,crate::i18n::t("Use X-SAMPA phoneme symbols")).indeterminate(mixed_alphabet && crate::ui::phoneme_candidates::xsampa_enabled(app))).changed()
+        && let (Some(language),Ok(catalog))=(crate::ui::phoneme_candidates::inherited_language(app),crate::ui::phoneme_candidates::catalog(app,ui.ctx())) {
             app.commit_lyric();
             if let Err(error)=app.editor.set_note_phoneme_alphabet(use_xsampa,&catalog,language) {app.error=Some(error);}
         }
-    }
     let even = |note: &Note| {
         note.attributes
             .get("evenSyllableDuration")

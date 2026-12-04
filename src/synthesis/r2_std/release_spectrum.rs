@@ -23,13 +23,13 @@ pub(super) fn remap(values: &[f32], old: f32, next: f32, nyquist: f32) -> Result
         let hi = bin((destination[j + 1] * inv) * nf)?.min(n);
         let top = (((nf - start - 1.0) / width) * span + a) * inv;
         last = hi.min(bin(top * nf)?);
-        for i in lo..last {
+        for (i, result_value) in result.iter_mut().enumerate().take(last).skip(lo) {
             let position = ((((i as f32 * nyquist) * invn - a).max(0.0) / span) * width) + start;
             let k = bin(position)?;
             if k + 1 >= n {
                 return Err(Error::Format("release remap source index"));
             }
-            result[i] = (values[k + 1] - values[k]) * (position - k as f32) + values[k];
+            (*result_value) = (values[k + 1] - values[k]) * (position - k as f32) + values[k];
         }
     }
     if last == 0 || last > n {
@@ -136,9 +136,9 @@ pub(super) fn equalize(values: &mut [f32], points: &[f64], nyquist: f32) {
         } else {
             low
         };
-        for i in begin..end {
+        for (i, sample_value) in values.iter_mut().enumerate().take(end).skip(begin) {
             let fraction = (i - begin) as f32 / (end - begin) as f32;
-            values[i] = (f64::from(fraction) * (high - low) + low + f64::from(values[i])) as f32;
+            (*sample_value) = (f64::from(fraction) * (high - low) + low + f64::from(*sample_value)) as f32;
         }
     }
 }

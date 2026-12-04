@@ -25,6 +25,7 @@ pub(super) struct Defaults {
 }
 
 #[allow(dead_code)]
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn prepare(
     notes: &[FrontendNote],
     note_frames: &[usize],

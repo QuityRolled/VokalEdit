@@ -21,6 +21,7 @@ struct Note {
     dialect:crate::model::VietnameseDialect,
 }
 impl Key {
+    #[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
     pub fn new(notes:&[&NoteInput],joined:&[NoteInput],languages:&[Result<Language>],input:&OwnerInput,
         inherited:Language,settings:Settings,start:usize,len:usize)->Self {
         let has_english=languages.iter().any(|l|l.as_ref().is_ok_and(|l|*l==Language::English));

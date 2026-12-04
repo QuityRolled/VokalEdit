@@ -15,21 +15,21 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
     if open {
         let mut remove = None;
-        for index in 0..sources.len() {
-            let chips: Vec<&'static str> = DetectedPhonemeData::detect(&sources[index])
+        for (index, source) in sources.iter_mut().enumerate() {
+            let chips: Vec<&'static str> = DetectedPhonemeData::detect(source.as_path())
                 .into_iter()
                 .map(DetectedPhonemeData::label)
                 .collect();
             let row = FolderRow {
                 chips: &chips,
                 warning: chips.is_empty().then_some("No phoneme data found"),
-                ..FolderRow::new(&sources[index])
+                ..FolderRow::new(source.as_path())
             };
             match folder_row(ui, row) {
-                Some(RowAction::Show) => super::reveal(app, &sources[index]),
+                Some(RowAction::Show) => super::reveal(app, source.as_path()),
                 Some(RowAction::Change) => {
-                    if let Some(path) = super::pick_folder(Some(&sources[index])) {
-                        sources[index] = path;
+                    if let Some(path) = super::pick_folder(Some(source.as_path())) {
+                        *source = path;
                         changed = true;
                     }
                 }

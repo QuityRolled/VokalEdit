@@ -50,9 +50,9 @@ pub(crate) use api::{
     ControlProvider, ControlSample, NativeRenderer, PitchMode, RealizedPhone, RenderedPhrase,
     Resources, NoteFailure,
 };
-pub(crate) use bank::{BankProfile, SourceUnit, StdBank, TimelinePhone};
+pub(crate) use bank::{BankProfile, StdBank};
 pub(crate) use decoder::{DecodedFrame, SourceDecoder};
-pub(crate) use frames::{AcousticFrame, StoredFrame, StoredFrames};
+pub(crate) use frames::{AcousticFrame, StoredFrames};
 pub(crate) use score::{Note, Phrase, Tempo};
 pub(crate) use unit_cost::UnitCostModel;
 

@@ -248,14 +248,14 @@ impl Tensor {
         }
         let mut shape = vec![1; rank];
         for x in xs {
-            for i in 0..rank {
+            for (i, dimension) in shape.iter_mut().enumerate().take(rank) {
                 if i == axis {
                     continue;
                 }
-                if shape[i] != 1 && x.shape[i] != 1 && shape[i] != x.shape[i] {
+                if (*dimension) != 1 && x.shape[i] != 1 && (*dimension) != x.shape[i] {
                     return fail("Instrument concat broadcast");
                 }
-                shape[i] = shape[i].max(x.shape[i]);
+                (*dimension) = (*dimension).max(x.shape[i]);
             }
         }
         shape[axis] = xs.iter().map(|x| x.shape[axis]).sum();
@@ -412,10 +412,6 @@ pub(super) fn rows_mut(data: &mut [f32], width: usize, f: impl Fn(usize, &mut [f
     }
 }
 
-/// matrixmultiply's f32 K block. Up to this inner width a product is finished in one pass, so
-/// `C ← AB + C` rounds once, exactly like adding a separately computed `AB` to `C`.
-const SGEMM_KC: usize = 256;
-
 pub(super) fn accumulate(a: &mut [f32], b: &[f32]) {
     if a.len() >= PARALLEL {
         a.par_iter_mut().zip(b.par_iter()).for_each(|(a, b)| *a += b);
@@ -423,16 +419,6 @@ pub(super) fn accumulate(a: &mut [f32], b: &[f32]) {
         for (a, b) in a.iter_mut().zip(b) {
             *a += b;
         }
-    }
-}
-
-/// `y += x·wᵀ` with the same result as `accumulate(y, &affine(x, …, None))`, without the
-/// intermediate product buffer when the inner width allows it.
-pub(super) fn affine_accumulate(x: &[f32], rows: usize, input: usize, w: &[f32], output: usize, y: &mut [f32]) {
-    if input <= SGEMM_KC {
-        sgemm_rows(x, rows, input, w, output, 1., y);
-    } else {
-        accumulate(y, &affine(x, rows, input, w, output, None));
     }
 }
 

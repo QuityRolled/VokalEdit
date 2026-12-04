@@ -49,12 +49,11 @@ impl ReleaseModifier {
                     + accidental,
             );
         }
-        if below == 0.0 {
-            if let Some(pitch) = thresholds.into_iter().min() {
+        if below == 0.0
+            && let Some(pitch) = thresholds.into_iter().min() {
                 let exponent = (pitch - 69) as f32 * f32::from_bits(0x3daaaaab);
                 below = f64::from(exponent.exp2() * 440.0);
             }
-        }
         if !below.is_finite()
             || below < 0.0
             || !above.is_finite()
@@ -154,16 +153,14 @@ impl ReleaseModifier {
             spectral::equalize(&mut frame.vocal_tract_db, &self.voiced_eq, self.nyquist);
         }
         gain(&mut frame.noise_psd_db, lanes[2]);
-        if let Some(key)=&mut frame.noise_wave {
-            if lanes[2]!=1.0 { key.scale(lanes[2])?; }
-        }
+        if let Some(key)=&mut frame.noise_wave
+            && lanes[2]!=1.0 { key.scale(lanes[2])?; }
         let old_psd=frame.noise_wave.as_ref().map(|_|frame.noise_psd_db);
         spectral::equalize(&mut frame.noise_psd_db, &self.noise_eq, self.nyquist);
-        if !self.noise_eq.is_empty() {
-            if let (Some(key),Some(old))=(&mut frame.noise_wave,old_psd) {
+        if !self.noise_eq.is_empty()
+            && let (Some(key),Some(old))=(&mut frame.noise_wave,old_psd) {
                 key.adjust_psd(&old,&frame.noise_psd_db)?;
             }
-        }
         if !frame.rd.is_finite()
             || frame
                 .vocal_tract_db

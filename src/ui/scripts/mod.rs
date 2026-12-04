@@ -48,7 +48,7 @@ fn start_job(app:&mut App,state:&mut State,entry:&Entry,ctx:&Context,metadata:bo
 }
 pub fn poll(app:&mut App,ctx:&Context){
     let mut state=std::mem::take(&mut app.scripts);
-    if state.language!=Some(crate::i18n::language())&&state.scan.is_none(){if let Err(e)=state.scan(){app.error=Some(e);}}
+    if state.language!=Some(crate::i18n::language())&&state.scan.is_none()&& let Err(e)=state.scan(){app.error=Some(e);}
     if state.project.as_deref()!=Some(&app.editor.project.uuid){state.abort();state.project=Some(app.editor.project.uuid.clone());state.load_panels=true;}
     if state.load_panels&&state.scan.is_none()&&!app.editor.is_editing(){
         state.load_panels=false;
@@ -114,7 +114,7 @@ fn entry_button(ui:&mut Ui,state:&State,entry:&Entry)->bool{
 }
 pub fn menu(app:&mut App,ui:&mut Ui){
     let mut state=std::mem::take(&mut app.scripts);
-    if state.language!=Some(crate::i18n::language())&&state.scan.is_none(){if let Err(e)=state.scan(){app.error=Some(e);}}
+    if state.language!=Some(crate::i18n::language())&&state.scan.is_none()&& let Err(e)=state.scan(){app.error=Some(e);}
     if ui.button(crate::i18n::t("Rescan")).clicked(){if let Err(e)=state.scan(){app.error=Some(e);}ui.close();}
     if ui.button(crate::i18n::t("Open Scripts Folder")).clicked(){if let Err(e)=actions::open_folder(){app.error=Some(e);}ui.close();}
     if ui.add_enabled(!state.running.is_empty(),Button::new(crate::i18n::t("Abort All Running Scripts"))).clicked(){state.abort();state.scan=None;ui.close();}
@@ -146,9 +146,9 @@ pub fn panel(app:&mut App,ui:&mut Ui){
             ui.add_space(8.);
             ui.weak(crate::i18n::t("Custom UI widgets created by scripts are displayed in this panel."));
             ui.add_space(12.);
-            if ui.add_sized(vec2(ui.available_width(),32.),Button::new(crate::i18n::t("Open Scripts Folder"))).clicked(){if let Err(e)=actions::open_folder(){app.error=Some(e);}}
+            if ui.add_sized(vec2(ui.available_width(),32.),Button::new(crate::i18n::t("Open Scripts Folder"))).clicked()&& let Err(e)=actions::open_folder(){app.error=Some(e);}
             ui.add_space(4.);
-            if ui.add_sized(vec2(ui.available_width(),32.),Button::new(crate::i18n::t("Rescan Scripts"))).clicked(){if let Err(e)=state.scan(){app.error=Some(e);}}
+            if ui.add_sized(vec2(ui.available_width(),32.),Button::new(crate::i18n::t("Rescan Scripts"))).clicked()&& let Err(e)=state.scan(){app.error=Some(e);}
         });
     }
     app.scripts=state;

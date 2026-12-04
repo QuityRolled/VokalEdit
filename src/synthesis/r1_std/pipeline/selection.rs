@@ -47,9 +47,14 @@ fn transition(bank:&StdBank,previous:&Pair,current:&Pair,target:usize,cache:&mut
  let avg=|x:[f32;3]|(x[0]+x[1]+x[2])/3.;let m=mean(&[avg(a),avg(b),avg(align)],3.);
  Ok(if left==right{m}else{m+if left==target{b[2]}else{a[0]}})
 }
-fn sort(nodes:&mut[Pair]){fn order(v:&mut[Pair],mut l:usize,mut u:usize){while l<u{if v[u].rank<v[l].rank{v.swap(l,u);}if u-l==1{return;}let p=(l+u)/2;if v[p].rank<v[l].rank{v.swap(p,l);}else if v[u].rank<v[p].rank{v.swap(p,u);}if u-l==2{return;}
- let rank=v[p].rank;v.swap(p,u-1);let(mut a,mut b)=(l,u-1);loop{a+=1;while v[a].rank<rank{a+=1;}b-=1;while rank<v[b].rank{b-=1;}if b<a{v.swap(u-1,a);break;}v.swap(a,b);}
- if a-l<u-a{if a>l{order(v,l,a-1);}l=a+1;}else{if a<u{order(v,a+1,u);}if a==0{return;}u=a-1;}}}if nodes.len()>1{order(nodes,0,nodes.len()-1);}}
+fn sort(nodes:&mut[Pair]){fn order(v:&mut[Pair],mut l:usize,mut u:usize){while l<u{if v[u].rank<v[l].rank{v.swap(l,u);}
+ if u-l==1{return;}let p=(l+u)/2;if v[p].rank<v[l].rank{v.swap(p,l);}else if v[u].rank<v[p].rank{v.swap(p,u);}
+ if u-l==2{return;}
+ let rank=v[p].rank;v.swap(p,u-1);let(mut a,mut b)=(l,u-1);loop{a+=1;while v[a].rank<rank{a+=1;}b-=1;while rank<v[b].rank{b-=1;}
+ if b<a{v.swap(u-1,a);break;}v.swap(a,b);}
+ if a-l<u-a{if a>l{order(v,l,a-1);}l=a+1;}else{if a<u{order(v,a+1,u);}
+ if a==0{return;}u=a-1;}}}
+ if nodes.len()>1{order(nodes,0,nodes.len()-1);}}
 pub(super) fn select(bank:&StdBank,score:&Score,cancel:&AtomicBool)->Result<Vec<Pair>>{
  let mut cache=bank.encoding_cache.lock().map_err(|_|StdError::Native("R1 encoding cache is poisoned".into()))?;let mut layers=Vec::new();let mut total=0;
  for i in 0..score.phones.len(){super::cancel(cancel)?;let target=score.context(i,bank.silence);let forward=if i+1==score.phones.len(){[target[1],bank.silence,bank.silence]}else{score.context(i+1,bank.silence)};

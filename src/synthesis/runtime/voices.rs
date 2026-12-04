@@ -143,12 +143,6 @@ impl Runtime {
                 v.context_required = false;
                 updates.status = true;
             }
-            worker::Event::ContextRequired { error } => {
-                v.context_required = true;
-                v.error = Some(error);
-                updates.status = true;
-                updates.morph = true;
-            }
             worker::Event::Error { revision, error }
                 if revision.is_none_or(|r| r == v.revision) =>
             {

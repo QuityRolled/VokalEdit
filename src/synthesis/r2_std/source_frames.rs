@@ -29,6 +29,7 @@ impl SourceFrames {
             stored_crops: Vec::new(),
         }
     }
+    #[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
     pub fn prepare(
         &mut self,
         bank: &StdBank,
@@ -61,16 +62,15 @@ impl SourceFrames {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
             }
-            if !self.encoded.contains_key(&handle.unit) {
-                self.encoded
-                    .insert(handle.unit, bank.read_acoustic_frames(handle.unit)?);
+            if let std::collections::hash_map::Entry::Vacant(e) = self.encoded.entry(handle.unit) {
+                e.insert(bank.read_acoustic_frames(handle.unit)?);
             }
             if !bank.profile.encoder_only && !self.stored.contains_key(&handle.unit) {
                 self.stored
                     .insert(handle.unit, bank.read_stored_frames(handle.unit)?);
             }
-            if let Some(directions) = directions.as_mut() {
-                if let Some(value) = super::source_adaptation::adapt(
+            if let Some(directions) = directions.as_mut()
+                && let Some(value) = super::source_adaptation::adapt(
                     bank,
                     handle,
                     target,
@@ -82,7 +82,6 @@ impl SourceFrames {
                 )? {
                     self.adapted.insert(job, value);
                 }
-            }
             let n = self.counts[job];
             self.coordinates.push(super::source_coordinates::side(
                 bank,
@@ -203,22 +202,22 @@ impl SourceFrames {
         unit: usize,
         time: f32,
     ) -> Result<(DecodedFrame, [f32; 64])> {
-        if !self.encoded.contains_key(&unit) {
-            self.encoded.insert(unit, bank.read_acoustic_frames(unit)?);
+        if let std::collections::hash_map::Entry::Vacant(e) = self.encoded.entry(unit) {
+            e.insert(bank.read_acoustic_frames(unit)?);
         }
         let rows = &self.encoded[&unit];
         let (i, w) = position(time, bank.profile.source_period, rows.len())?;
         let mut row = [0.0; 72];
-        for k in 0..72 {
-            row[k] =
+        for (k, row_value) in row.iter_mut().enumerate() {
+            (*row_value) =
                 (f64::from(rows[i].0[k]) + f64::from(rows[i + 1].0[k] - rows[i].0[k]) * w) as f32;
         }
         let sp = row[3..67].try_into().unwrap();
         if bank.profile.encoder_only {
             Ok((decoder.decode(&AcousticFrame(row))?, sp))
         } else {
-            if !self.stored.contains_key(&unit) {
-                self.stored.insert(unit, bank.read_stored_frames(unit)?);
+            if let std::collections::hash_map::Entry::Vacant(e) = self.stored.entry(unit) {
+                e.insert(bank.read_stored_frames(unit)?);
             }
             let data = &self.stored[&unit];
             let (i, w) = position(time, f64::from(data.hop_seconds), data.frames.len())?;
@@ -349,10 +348,10 @@ pub(super) fn stored(left: &StoredFrame, right: &StoredFrame, weight: f32) -> Re
         vocal_tract_db = stored_vt::expand(step, &compact)?;
     }
     let mut noise_psd_db = [0.0; 256];
-    for i in 0..256 {
+    for (i, noise_db) in noise_psd_db.iter_mut().enumerate() {
         let a = (left.noise_psd[i] * f32::from_bits(0x3e13bb63)).exp2();
         let b = (right.noise_psd[i] * f32::from_bits(0x3e13bb63)).exp2();
-        noise_psd_db[i] = ((b - a) * weight + a).log2() * f32::from_bits(0x40ddce9e);
+        (*noise_db) = ((b - a) * weight + a).log2() * f32::from_bits(0x40ddce9e);
     }
     if !f0_hz.is_finite()
         || !rd.is_finite()

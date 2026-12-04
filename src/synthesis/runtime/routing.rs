@@ -56,14 +56,12 @@ impl Runtime {
             }
             for reference in track.references() {
                 let features=self.library.settings.experiments;
-                if features.enabled {
-                    if let Ok(controls)=crate::synthesis::experiments::ExperimentControls::effective(&reference.extra,features) {
-                        if let Some(group)=project.group(&reference.group_id) {
+                if features.enabled
+                    && let Ok(controls)=crate::synthesis::experiments::ExperimentControls::effective(&reference.extra,features)
+                        && let Some(group)=project.group(&reference.group_id) {
                             if features.voice_blending {required.extend(controls.voices.into_iter().filter(|v|v.active(&group.parameters,group.notes.iter().map(|n|&n.extra)).unwrap_or(false)).map(|v|v.voice));}
                             if features.dds_controls {required.extend(controls.dds.vocoder);}
                         }
-                    }
-                }
                 match self.resolve_voice(track, reference) {
                     Ok(Some(key)) => {
                         required.insert(key.clone());
@@ -156,7 +154,7 @@ impl Runtime {
             .collect();
         self.metronome.update(project);
         self.planner.experiments.settings=self.library.settings.experiments;
-        self.planner.experiments.sources=self.voices.iter().filter_map(|(key,_)| {
+        self.planner.experiments.sources=self.voices.keys().filter_map(|key| {
             let inventory=self.inventory(key)?;
             let config=inventory.configuration.as_ref()?;
             Some(crate::synthesis::experiments::BlendSource {

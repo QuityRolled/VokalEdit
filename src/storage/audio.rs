@@ -75,7 +75,7 @@ pub(super) fn save(project: &mut Project) {
                 if track.main_ref.blick_absolute_end == -1 || project.time.seconds_at(track.main_ref.blick_absolute_end) != end {
                     track.main_ref.blick_absolute_end=project.time.position_at(end);
                 }
-            } else { track.main_ref.blick_absolute_end=-1; }
+            } else { track.main_ref.blick_absolute_end= -1; }
             audio["filename"] = json!(clip.path);
             audio["duration"] = json!(clip.duration_seconds);
             audio["bpm"] = json!(clip.bpm);

@@ -10,6 +10,7 @@ use std::{
 
 const SENTINEL: f64 = 1e10;
 
+#[expect(clippy::too_many_arguments, reason = "Native synthesis contract keeps independent signal inputs, output buffers and cancellation explicit")]
 pub(super) fn refine(
     bank: &StdBank,
     model: &UnitCostModel,
@@ -72,7 +73,7 @@ pub(super) fn refine(
         for i in 1..scores.len() {
             let value = scores[i];
             let mut hole = i;
-            while hole > 0 && !(value.0 >= scores[hole - 1].0) {
+            while hole > 0 && matches!(value.0.partial_cmp(&scores[hole - 1].0), None | Some(std::cmp::Ordering::Less)) {
                 scores[hole] = scores[hole - 1];
                 hole -= 1;
             }
@@ -97,7 +98,7 @@ fn duration_penalty(
     prepared: f64,
     handle: Handle,
 ) -> Result<f64> {
-    if !cache.contains_key(&handle.unit) {
+    cache.entry(handle.unit).or_insert_with(|| {
         let labels = &bank.units[handle.unit].timeline;
         let mut values = vec![0.0; labels.len()];
         let mut start = 0;
@@ -110,12 +111,12 @@ fn duration_penalty(
                 total = 0.0;
             }
             let delta = phone.end_seconds - previous;
-            total = delta + total;
+            total += delta;
             previous = phone.end_seconds;
         }
         values[start..].fill(total);
-        cache.insert(handle.unit, values);
-    }
+        values
+    });
     let source = cache[&handle.unit].get(handle.phone).copied().unwrap_or(0.0);
     if !prepared.is_finite() || prepared <= 0.0 || !source.is_finite() || source <= 0.0 {
         return Err(Error::Format("selection refinement reached log duration"));

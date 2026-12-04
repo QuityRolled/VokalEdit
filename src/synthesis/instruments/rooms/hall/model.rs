@@ -52,8 +52,8 @@ impl Model {
             paths.extend(next.iter().cloned());previous=next;
         }
         let centers=p.values(0x213,&[13])?;
-        let microphones=p.values(0x206,&[7,3])?.chunks_exact(3).map(|v|v.try_into().unwrap()).collect();
-        let axes=p.values(0x20a,&[4,3])?.chunks_exact(3).map(|v|v.try_into().unwrap()).collect();
+        let microphones=p.values(0x206,&[7,3])?.as_chunks::<3>().0.to_vec();
+        let axes=p.values(0x20a,&[4,3])?.as_chunks::<3>().0.to_vec();
         let rate=p.integers(0x201,&[])?[0] as f64;let speed=p.values(0x205,&[])?[0];
         let epsilon=p.values(0x309,&[])?[0];
         if rate!=48000. || speed<=0. || !(0. ..0.01).contains(&epsilon) {

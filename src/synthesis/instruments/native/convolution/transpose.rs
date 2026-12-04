@@ -472,9 +472,9 @@ mod avx {
                     let ti = q - first - tp;
                     let x = _mm256_loadu_ps(batch_in.as_ptr().add(ti * 8));
                     let w_ptr = packed.as_ptr().add(tp * 64);
-                    for p in 0..8 {
+                    for (p, accumulator) in acc.iter_mut().enumerate() {
                         let w = _mm256_loadu_ps(w_ptr.add(p * 8));
-                        acc[p] = _mm256_fmadd_ps(x, w, acc[p]);
+                        (*accumulator) = _mm256_fmadd_ps(x, w, *accumulator);
                     }
                 }
                 let h01 = _mm256_hadd_ps(acc[0], acc[1]);

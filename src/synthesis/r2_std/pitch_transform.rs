@@ -30,7 +30,7 @@ impl PitchTransform {
             return Err(Error::Format("directory pitch-model pairs"));
         }
         let mut models = HashMap::new();
-        for pair in declarations.chunks_exact(2) {
+        for pair in declarations.as_chunks::<2>().0 {
             if pair.iter().any(|v| v.is_empty() || v.contains(&0)) || models.contains_key(&pair[0])
             {
                 return Err(Error::Format("directory pitch-model identity"));
@@ -107,9 +107,9 @@ impl PitchTransform {
         };
         let low = super::decoder::fast_log(50.0 * f32::from_bits(0x3abb3ee7) + 1.0);
         let high = super::decoder::fast_log(self.1 * f32::from_bits(0x3abb3ee7) + 1.0);
-        for i in 0..64 {
+        for (i, spectral_value) in sp.iter_mut().enumerate().take(64) {
             let hz = ((((i as f32) * (1.0 / 64.0)) * (high - low) + low).exp2() - 1.0) * 700.0;
-            sp[i] += (f64::from(super::spectrum::dense(source, self.1, hz))
+            (*spectral_value) += (f64::from(super::spectrum::dense(source, self.1, hz))
                 * f64::from_bits(0x3fbd7a786c22680a)) as f32;
         }
         let old_psd=frame.noise_wave.as_ref().map(|_|frame.noise_psd_db);
@@ -239,19 +239,15 @@ impl Component {
     }
     fn evaluate(&self, sp: &[f32; 64]) -> Result<Delta> {
         let mut logits = [0.0f32; 8];
-        for k in 0..8 {
+        for (k, logit) in logits.iter_mut().enumerate() {
             let mut total = 0.0f32;
-            for j in 0..64 {
-                let d = sp[j] - self.means[k * 64 + j];
+            for (j, spectral_value) in sp.iter().enumerate().take(64) {
+                let d = (*spectral_value) - self.means[k * 64 + j];
                 let term = d * d / self.variance[k * 64 + j];
-                total = if j % 4 == 0 {
-                    term + total
-                } else {
-                    total + term
-                };
+                total += term;
             }
             let density = (f64::from(self.normalizer[k]) * 0.5 - f64::from(total) * 0.5) as f32;
-            logits[k] = (f64::from(density) * f64::from(1.0f32 / 64.0)
+            (*logit) = (f64::from(density) * f64::from(1.0f32 / 64.0)
                 + f64::from(self.weights[k].ln())) as f32;
         }
         let mut maximum = f32::from_bits(0xccbebc20);
@@ -270,25 +266,25 @@ impl Component {
         }
         let inverse = 1.0 / sum;
         for x in &mut gamma {
-            *x = inverse * *x;
+            *x *= inverse;
         }
         let mut result = Delta {
             vt: vec![0.0; 1025],
             nm: vec![0.0; 256],
             rd: 0.0,
         };
-        for k in 0..8 {
-            let w = gamma[k];
+        for (k, weight) in gamma.iter().enumerate() {
+            let w = *weight;
             if f64::from(w) < f64::from_bits(0x3f50624dd2f1a9fc) {
                 continue;
             }
             for i in 0..256 {
-                result.nm[i] = w * self.nm[k * 256 + i] + result.nm[i];
+                result.nm[i] += w * self.nm[k * 256 + i];
             }
             for i in 0..1025 {
-                result.vt[i] = self.vt[k * 1025 + i] * w + result.vt[i];
+                result.vt[i] += self.vt[k * 1025 + i] * w;
             }
-            result.rd = self.scalar[k] * w + result.rd;
+            result.rd += self.scalar[k] * w;
         }
         if !result.rd.is_finite() || result.vt.iter().chain(&result.nm).any(|x| !x.is_finite()) {
             return Err(Error::Format("nonfinite pitch GMM output"));

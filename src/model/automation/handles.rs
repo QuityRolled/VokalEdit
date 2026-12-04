@@ -11,7 +11,7 @@ impl Automation {
             return BTreeMap::new();
         };
         values
-            .chunks_exact(3)
+            .as_chunks::<3>().0.iter()
             .filter_map(|h| Some((h[0].as_i64()?, (h[1].as_f64()? as f32, h[2].as_f64()? as f32))))
             .filter(|(blick, (_, offset))| offset.abs() >= 0.0001 && self.points.binary_search_by_key(blick, |p| p.0).is_ok())
             .collect()

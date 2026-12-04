@@ -11,8 +11,8 @@ fn statistics(rows: &[[f32; 64]]) -> Distribution {
     for row in rows {
         for j in 0..64 {
             let v = row[j].max(-6.0);
-            mean[j] = v + mean[j];
-            variance[j] = v * v + variance[j];
+            mean[j] += v;
+            variance[j] += v * v;
         }
     }
     let inverse = 1.0 / rows.len().max(1) as f32;
@@ -24,11 +24,11 @@ fn statistics(rows: &[[f32; 64]]) -> Distribution {
 }
 fn likelihood(stats: &Distribution, row: &[f32; 64]) -> f32 {
     let mut sum = 0.0;
-    for j in 0..64 {
+    for (j, row_value) in row.iter().enumerate().take(64) {
         let product = stats.variance[j] * f32::from_bits(0x40c90fdb);
         let basis =
             f32::from_bits(0x42affadd) - product.to_bits() as f32 * f32::from_bits(0x33b17218);
-        let diff = row[j].max(-6.0) - stats.mean[j];
+        let diff = (*row_value).max(-6.0) - stats.mean[j];
         sum += basis - ((diff * diff) / stats.variance[j]) * 0.5;
     }
     let z = ((sum / 64.0) * f32::from_bits(0x3fb8aa3b)).max(f32::from_bits(0xc2fc0000));
@@ -90,15 +90,15 @@ impl Correction {
     }
     fn metadata(&self, row: &mut [f32; 64], i: usize, old: bool) {
         let weight = if old { self.old[i] } else { self.next[i] };
-        for j in 0..64 {
-            row[j] += (f64::from(self.delta[j]) * weight) as f32;
+        for (j, row_value) in row.iter_mut().enumerate().take(64) {
+            (*row_value) += (f64::from(self.delta[j]) * weight) as f32;
         }
     }
     pub fn apply(&self, row: &mut Row, i: usize, old: bool, nyquist: f32) -> Result<()> {
         let weight = if old { self.old[i] } else { self.next[i] };
         let delta: [f32; 64] = std::array::from_fn(|j| (f64::from(self.delta[j]) * weight) as f32);
-        for j in 0..64 {
-            row.1[j] += delta[j];
+        for (j, delta_value) in delta.iter().enumerate() {
+            row.1[j] += *delta_value;
         }
         let scaled: Vec<_> = delta
             .iter()

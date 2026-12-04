@@ -43,7 +43,7 @@ pub(super) fn expand(step: f32, compact: &[f32]) -> Result<Vec<f32>> {
         }
         let ceiling = current.max(previous).max(following).max(last);
         let bulk = begin + (end - begin) / 8 * 8;
-        for i in begin..end {
+        for (i, output_value) in output.iter_mut().enumerate().take(end).skip(begin) {
             let t = (((i as f32) * (1.0 / N as f32)) * 24000.0 - (d as f32) * step) * (1.0 / step);
             let square = t * t;
             let cube = square * t;
@@ -57,7 +57,7 @@ pub(super) fn expand(step: f32, compact: &[f32]) -> Result<Vec<f32>> {
             if !value.is_finite() {
                 return Err(Error::Format("compact raster nonfinite"));
             }
-            output[i] = value.min(ceiling);
+            (*output_value) = value.min(ceiling);
         }
         tail = end;
         if end == N {

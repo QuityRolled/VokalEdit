@@ -72,7 +72,7 @@ pub(super) fn try_load_disk_cache(
             let range = job.request.input.publication_range();
             let visuals = Arc::new(RenderVisuals {
                 pitch,
-                waveform,
+                waveform: *waveform,
                 phonemes: phonemes.clone(),
             });
             let mut patches = Vec::with_capacity(mirrors.len());

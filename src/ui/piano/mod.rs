@@ -86,6 +86,5 @@ pub enum Gesture {
     },
     Parameter {
         lane: u64,
-        time: i64,
     },
 }

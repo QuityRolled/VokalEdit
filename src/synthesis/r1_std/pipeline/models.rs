@@ -14,7 +14,7 @@ pub(super) struct Encoding {center:Vec<f32>,right:Vec<f32>,left:Vec<f32>}
 #[derive(Clone)]
 pub(super) struct Qsa {pub selectors:usize,embedding:Layer,center:Layer,left:[Layer;3],right:[Layer;3],scorer:Layer}
 impl Qsa {
- pub fn read(data:&[u8])->Result<Self>{let mut r=Reader::new(data);let mut d=[0usize;6];for v in &mut d{let n=r.f32()?;ensure(n>=1.&&n<=4096.&&n==n.trunc(),"Invalid R1 QSA dimension")?;*v=n as usize;}
+ pub fn read(data:&[u8])->Result<Self>{let mut r=Reader::new(data);let mut d=[0usize;6];for v in &mut d{let n=r.f32()?;ensure((1. ..=4096.).contains(&n)&&n==n.trunc(),"Invalid R1 QSA dimension")?;*v=n as usize;}
   ensure(d[5]==3,"Unsupported R1 QSA output geometry")?;let(n,e,c,a,b)=(d[0],d[1],d[2],d[3],d[4]);
   let out=Self{selectors:n,embedding:Layer::read(&mut r,e,n)?,center:Layer::read(&mut r,c,n)?,
    left:[Layer::read(&mut r,a,e*2)?,Layer::read(&mut r,b,a)?,Layer::read(&mut r,c,b)?],
@@ -49,7 +49,7 @@ impl Qsa {
 pub(super) struct Kg {pub inputs:usize,first:Layer,second:Layer}
 impl Kg {
  pub fn read(data:&[u8])->Result<Self>{let mut r=Reader::new(data);let i=r.f32()?;let h=r.f32()?;
-  ensure(i>=1.&&i<=4096.&&h>=1.&&h<=4096.&&i==i.trunc()&&h==h.trunc(),"Invalid R1 KG dimensions")?;
+  ensure((1. ..=4096.).contains(&i)&&(1. ..=4096.).contains(&h)&&i==i.trunc()&&h==h.trunc(),"Invalid R1 KG dimensions")?;
   let out=Self{inputs:i as usize,first:Layer::read(&mut r,h as usize,i as usize)?,second:Layer::read(&mut r,3,h as usize)?};
   ensure(r.at==data.len(),"R1 KG parameter extent mismatch")?;Ok(out)
  }

@@ -29,34 +29,6 @@ struct VoiceContext {
     session_file: Option<PathBuf>,
 }
 
-pub(super) fn read(voice_name: &str, model_version: u8) -> Result<Option<u64>> {
-    let Some(context) = storage::load_saved(&context_path()?)? else {
-        return Ok(None);
-    };
-    let Some(entry) = find(&context, voice_name, model_version) else {
-        return Ok(None);
-    };
-    if let Some(path) = &entry.session_file {
-        return super::session::resolve_imported_identity(voice_name, model_version, path).map(Some);
-    }
-    if let Some(fingerprint) = &entry.machine_fingerprint {
-        #[cfg(not(windows))]
-        {
-            let _ = fingerprint;
-            return Err(VoiceError::new(
-                "This model context is bound to the original Windows device. Import a context file manually to save a portable context for the selected voice.",
-            ));
-        }
-        #[cfg(windows)]
-        if fingerprint != &machine_fingerprint()? {
-            return Err(VoiceError::new(
-                "The model context does not match the current Windows user or processor. Read this device's context again or import it manually.",
-            ));
-        }
-    }
-    Ok(Some(entry.identity))
-}
-
 pub(super) fn read_source(voice_name: &str, model_version: u8, path: &Path) -> Result<u64> {
     let context = storage::load_source(path)?;
     find(&context, voice_name, model_version)

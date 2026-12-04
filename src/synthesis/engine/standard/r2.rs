@@ -68,8 +68,7 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
                     token_index:p.token_index.unwrap_or(0),symbol:p.symbol.clone(),start:p.start_seconds+offset,end:p.end_seconds+offset,strength:1.0}).collect(),
                 errors:failures.iter().filter_map(|e|identities.get(e.note_index).copied().map(|id|(id,e.message.clone()))).collect(),pitch:Vec::new()},
             P::Pcm{origin,samples,pitch_origin,hop,pitch}=>{
-                let points=pitch.iter().enumerate().filter_map(|(i,&hz)|(hz.is_finite()&&hz>0.0).then(||
-                    (pitch_origin+offset+i as f64*hop,69.0+12.0*(f64::from(hz)/440.0).log2()))).collect::<Vec<_>>();
+                let points=pitch.iter().enumerate().filter(|&(_i,&hz)| hz.is_finite()&&hz>0.0).map(|(i,&hz)| (pitch_origin+offset+i as f64*hop,69.0+12.0*(f64::from(hz)/440.0).log2())).collect::<Vec<_>>();
                 emit(E::Pitch(&points)).map_err(|e|r2_std::Error::Text(e.to_string()))?;
                 E::Pcm {origin:origin+offset,samples}
             },
@@ -78,10 +77,8 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
     };
     let result=renderer.render_source_stream(&phrase,&frozen,cancel,&mut observer).map_err(|e|VoiceError::new(e.to_string()))?;
     let offset=input.tempo.origin_seconds;
-    let pitch=result.generated_pitch_hz.iter().enumerate().filter_map(|(i,&hz)|{
-        (hz.is_finite()&&hz>0.0).then(||(result.pitch_origin_seconds+offset+i as f64*result.pitch_hop_seconds,
-            69.0+12.0*(f64::from(hz)/440.0).log2()))
-    }).collect();
+    let pitch=result.generated_pitch_hz.iter().enumerate().filter(|&(_i,&hz)| hz.is_finite()&&hz>0.0).map(|(i,&hz)| (result.pitch_origin_seconds+offset+i as f64*result.pitch_hop_seconds,
+            69.0+12.0*(f64::from(hz)/440.0).log2())).collect();
     let phones=result.phones.into_iter().map(|p|NativePhone{
         note_id:p.note_index.and_then(|i|identities.get(i).copied()),token_index:p.token_index.unwrap_or(0),symbol:p.symbol,
         start:p.start_seconds+offset,end:p.end_seconds+offset,strength:1.0}).collect();

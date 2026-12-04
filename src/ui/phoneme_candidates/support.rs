@@ -1,3 +1,5 @@
+type CachedResults<K, V> = Arc<Mutex<HashMap<K, Result<V, String>>>>;
+
 use crate::{
     app::App,
     model::Language,
@@ -14,8 +16,8 @@ use std::{
 pub(crate) struct Support {
     frontend: Arc<LyricFrontend>,
     voice: Arc<PreparedVoice>,
-    validation: Arc<Mutex<HashMap<(Language, String, bool), Result<(), String>>>>,
-    upgrades: Arc<Mutex<HashMap<(Language, String), Result<String, String>>>>,
+    validation: CachedResults<(Language, String, bool), ()>,
+    upgrades: CachedResults<(Language, String), String>,
 }
 
 impl Support {
@@ -131,11 +133,10 @@ pub(in crate::ui) fn spell_check(
             }
         }
     }
-    if issues.is_empty() {
-        if let Err(error) = support.validate(language, text, xsampa) {
+    if issues.is_empty()
+        && let Err(error) = support.validate(language, text, xsampa) {
             issues.push((0..characters.len(), error));
         }
-    }
     let painter = ui.painter().with_clip_rect(output.text_clip_rect);
     for (range, _) in &issues {
         let begin = output

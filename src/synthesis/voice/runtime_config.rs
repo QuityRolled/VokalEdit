@@ -67,7 +67,7 @@ fn hex_word(text: &str) -> Result<Zeroizing<[u8; 32]>> {
         }
     }
     let mut result = Zeroizing::new([0; 32]);
-    for (output, pair) in result.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+    for (output, pair) in result.iter_mut().zip(text.as_bytes().as_chunks::<2>().0.iter()) {
         *output = nibble(pair[0])? << 4 | nibble(pair[1])?;
     }
     Ok(result)

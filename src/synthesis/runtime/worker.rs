@@ -52,9 +52,6 @@ pub(super) enum Event {
         elapsed: Duration,
     },
     Ready,
-    ContextRequired {
-        error: String,
-    },
     Error {
         revision: Option<u64>,
         error: String,
@@ -105,6 +102,7 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
     pub fn spawn(
         path: PathBuf,
         dictionaries: PathBuf,

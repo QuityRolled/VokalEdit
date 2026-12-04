@@ -99,19 +99,17 @@ impl Editor {
         if let Some(n) = self
             .group_mut()
             .and_then(|g| g.notes.iter_mut().find(|n| n.id == id))
-        {
-            if n.lyrics!=lyric {
+            && n.lyrics!=lyric {
                 n.lyrics = lyric;
                 n.phonemes.clear();
                 n.attributes.remove("phonemes");
             }
-        }
         self.finish();
     }
     pub fn set_phonemes(&mut self, id: EntityId, phonemes: String) {
         self.begin("Edit the phonemes");
-        if let Some(note)=self.group_mut().and_then(|g|g.notes.iter_mut().find(|n|n.id==id)) {
-            if note.phonemes!=phonemes || note.has_legacy_phonemes() {
+        if let Some(note)=self.group_mut().and_then(|g|g.notes.iter_mut().find(|n|n.id==id))
+            && (note.phonemes!=phonemes || note.has_legacy_phonemes()) {
                 if note.has_legacy_phonemes() {
                     note.attributes.insert("phoneset".into(), "system".into());
                 }
@@ -119,7 +117,6 @@ impl Editor {
                 note.extra.remove("rynthvLegacyPhonemes");
                 note.attributes.remove("phonemes");
             }
-        }
         self.finish();
     }
 }

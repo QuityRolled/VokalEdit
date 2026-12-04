@@ -34,7 +34,7 @@ pub(super) fn begin(app: &mut App, lane: u64, time: i64) {
         points,
         origin,
     });
-    app.gesture = Some(Gesture::Parameter { lane, time });
+    app.gesture = Some(Gesture::Parameter { lane });
 }
 pub(super) fn update(app: &mut App, lane: u64, point: (i64, f64)) {
     if !matches!(app.gesture,Some(Gesture::Parameter {lane:active,..}) if active==lane) {

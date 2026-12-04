@@ -27,9 +27,9 @@ impl Matrix {
         let mut y = vec![0.0; self.rows];
         for start in (0..self.columns).step_by(width) {
             let mut part = vec![0.0; self.rows];
-            for c in start..(start + width).min(self.columns) {
-                for row in 0..self.rows {
-                    part[row] += self.weights[c * self.rows + row] * x[c];
+            for (c, input_value) in x.iter().enumerate().take((start + width).min(self.columns)).skip(start) {
+                for (row, partial_value) in part.iter_mut().enumerate().take(self.rows) {
+                    (*partial_value) += self.weights[c * self.rows + row] * (*input_value);
                 }
             }
             for row in 0..self.rows {

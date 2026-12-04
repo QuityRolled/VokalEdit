@@ -13,7 +13,7 @@ pub(super) fn positions(center:[f64;2],count:usize)->Result<Vec<[f64;2]>,String>
     while start<seats.len() {
         let mut end=start+1;
         while end<seats.len() && (seats[end].0-seats[start].0).abs()<=0.01 {end+=1;}
-        if !forward {seats[start..end].reverse();}forward=!forward;start=end;
+        if !forward {seats[start..end].reverse();}forward= !forward;start=end;
     }
     let spacing=0.7f32;
     Ok(seats.into_iter().map(|(_,row,column)| {

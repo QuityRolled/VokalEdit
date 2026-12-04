@@ -9,12 +9,6 @@ pub struct LyricSelection {
     forward_notes: Vec<EntityId>,
 }
 
-impl LyricSelection {
-    pub fn len(&self) -> usize {
-        self.notes.len()
-    }
-}
-
 impl Editor {
     pub fn lyric_selection(&self) -> Option<(LyricSelection, String)> {
         let reference = self.active_ref()?;

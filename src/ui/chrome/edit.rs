@@ -207,10 +207,7 @@ pub(crate) fn paste(app: &mut App, ctx: &Context) {
     }
     if lanes::parameter_active(app) {
         lanes::parameter_paste(app, ctx);
-    } else if anchors(app) {
-        ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
-    } else if can_paste(app) {
-
+    } else if anchors(app) || can_paste(app) {
         ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
     }
 }

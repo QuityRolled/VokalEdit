@@ -98,8 +98,8 @@ fn minimum_phase(magnitude: &[f32]) -> Result<Vec<f32>> {
     log.insert(0, log[0]);
     let end = positions[count] + positions[count] - positions[count - 1];
     let mut full = vec![Complex::default(); n];
-    for i in 0..=half {
-        full[i].re = f64::from(dense(&log, end, i as f32));
+    for (i, spectrum_value) in full.iter_mut().enumerate().take(half + 1) {
+        spectrum_value.re = f64::from(dense(&log, end, i as f32));
     }
     full[half] = full[half - 1];
     for i in half + 1..n {

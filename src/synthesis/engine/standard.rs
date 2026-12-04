@@ -12,7 +12,7 @@ use crate::synthesis::{voice::{Result,standard::{StdVoice,StdResources}},plan::O
 #[derive(Clone)]
 struct NativePhone {note_id:Option<u64>,token_index:usize,symbol:String,start:f64,end:f64,strength:f32}
 struct NativeAudio {samples:Vec<f32>,rate:u32,origin:f64,pitch_origin:f64,pitch_hop:f64,pitch:Vec<(f64,f64)>,phones:Vec<NativePhone>,note_errors:std::collections::BTreeMap<u64,String>}
-enum Backend {R1(crate::synthesis::r1_std::pipeline::StdBank),R2(crate::synthesis::r2_std::NativeRenderer)}
+enum Backend {R1(Box<crate::synthesis::r1_std::pipeline::StdBank>),R2(Box<crate::synthesis::r2_std::NativeRenderer>)}
 
 /// A bank-bound offline renderer shared by editor scheduling and CLI export.
 pub struct StandardRenderer {descriptor:StdVoice,backend:Backend}
@@ -20,8 +20,8 @@ impl StandardRenderer {
     pub fn open(profile:&Path)->Result<Self> {Self::from_voice(StdVoice::load(profile)?)}
     pub(crate) fn from_voice(descriptor:StdVoice)->Result<Self> {
         let backend=match descriptor.resources.clone() {
-            StdResources::R1 {metadata,data,language_directory,renderer_library}=>Backend::R1(r1::open(metadata,data,language_directory,renderer_library)?),
-            StdResources::R2 {bank,classifier_directory,f0_model}=>Backend::R2(r2::open(bank,classifier_directory,f0_model)?),
+            StdResources::R1 {metadata,data,language_directory,renderer_library}=>Backend::R1(Box::new(r1::open(metadata,data,language_directory,renderer_library)?)),
+            StdResources::R2 {bank,classifier_directory,f0_model}=>Backend::R2(Box::new(r2::open(bank,classifier_directory,f0_model)?)),
         };
         Ok(Self {descriptor,backend})
     }
