@@ -29,7 +29,6 @@ pub use note::show as note_panel;
 pub(super) use note::{HEADER_HEIGHT as NOTES_HEADER_HEIGHT, show_header as notes_header};
 pub use panel::show as track_panel;
 pub use selector::{popup, waveform_picker};
-pub use settings::show as settings;
 
 pub fn label(column: Column) -> &'static str {
     crate::i18n::t(match column {

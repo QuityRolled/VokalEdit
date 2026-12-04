@@ -4,12 +4,12 @@ mod checkbox;
 mod pages;
 mod experiments;
 mod diagnostics;
-mod phoneme_conversion;
 mod override_controls;
 mod vocoder;
 mod waveform;
 mod preferences;
 mod recording;
+mod resources;
 mod shortcuts;
 mod widgets;
 
@@ -59,7 +59,7 @@ impl Page {
     ];
     fn label(self) -> &'static str {
         match self {
-            Self::Resources=>crate::i18n::t("Manage Resources"),
+            Self::Resources => crate::i18n::t("Resources"),
             Self::General => crate::i18n::t("General"),
             Self::Appearance => crate::i18n::t("Appearance"),
             Self::Audio => crate::i18n::t("Audio & MIDI"),
@@ -73,8 +73,16 @@ impl Page {
     }
 }
 
+const PAGE_ID: &str = "settings-page";
+
+/// Opens Settings on the Resources page.
+pub fn open_resources(app: &mut App, ctx: &Context) {
+    ctx.data_mut(|data| data.insert_temp(Id::new(PAGE_ID), Page::Resources));
+    app.settings = true;
+}
+
 pub fn show(app: &mut App, ctx: &Context) {
-    let id = Id::new("settings-page");
+    let id = Id::new(PAGE_ID);
     let mut page = ctx.data_mut(|data| data.get_temp::<Page>(id).unwrap_or_default());
     let size = (ctx.content_rect().size() - vec2(40.0, 48.0))
         .min(vec2(800.0, 610.0))
@@ -151,21 +159,17 @@ pub fn show(app: &mut App, ctx: &Context) {
                 .id_salt(("settings-page-scroll", page))
                 .show(&mut content, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(
-                        RichText::new(page.label())
-                            .font(settings_font(15.0)),
-                    );
+                    if page == Page::Resources {
+                        resources::title(app, ui, page.label());
+                    } else {
+                        ui.label(
+                            RichText::new(page.label())
+                                .font(settings_font(15.0)),
+                        );
+                    }
                     ui.add_space(18.0);
                     match page {
-                        Page::Resources=>{
-                            ui.horizontal(|ui|{
-                                if ui.button(crate::i18n::t("Manage Voices")).clicked(){app.voice_manager=true;app.settings=false;}
-                                if ui.button(crate::i18n::t("Manage Instruments")).clicked(){app.instrument_manager=true;app.settings=false;}
-                            });
-                            crate::ui::voice_library::settings(app,ui);
-                            phoneme_conversion::show(app, ui);
-                            ui.separator();crate::ui::instruments::settings(app,ui);
-                        },
+                        Page::Resources => resources::show(app, ui),
                         Page::General => pages::general(app, ui),
                         Page::Appearance => appearance::show(app, ui),
                         Page::Audio => audio::show(app, ui),

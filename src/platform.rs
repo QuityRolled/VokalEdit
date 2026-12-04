@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 mod windows;
@@ -12,6 +12,21 @@ pub fn context_directory() -> Result<PathBuf, String> {
     {
         config_directory()
     }
+}
+
+pub fn open_in_file_manager(path: &Path) -> Result<(), String> {
+    let command = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(command)
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub fn config_directory() -> Result<PathBuf, String> {

@@ -175,7 +175,9 @@ impl SynthesisSettings {
         {
             return Some(configured);
         }
-        for (_, root) in self.scan_roots() {
+        let roots = self.phoneme_sources.iter().cloned()
+            .chain(self.scan_roots().into_iter().map(|(_, root)| root));
+        for root in roots {
             let candidate = resolve_phoneme_directory(version, &root);
             if has_phoneme_files(version, &candidate) {
                 return Some(candidate);

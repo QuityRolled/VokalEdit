@@ -306,6 +306,19 @@ impl Runtime {
     pub fn render_cache_size_bytes(&self) -> u64 {
         crate::synthesis::disk_cache::cache_size_bytes()
     }
+    pub fn set_phoneme_sources(&mut self, paths: Vec<PathBuf>) {
+        let mut normalized: Vec<PathBuf> = Vec::new();
+        for path in paths {
+            if !normalized.iter().any(|existing| SynthesisSettings::canonical_same(existing, &path)) {
+                normalized.push(path);
+            }
+        }
+        let mut settings = self.library.settings.clone();
+        settings.phoneme_sources = normalized;
+        if settings != self.library.settings && self.library.update(settings) {
+            self.rescan_voices();
+        }
+    }
     pub fn set_phoneme_data(&mut self,version:crate::synthesis::settings::PhonemeVersion,path:Option<PathBuf>) {
         let mut settings=self.library.settings.clone();settings.phoneme_data.set(version,path);
         if settings!=self.library.settings && self.library.update(settings){self.rescan_voices();}

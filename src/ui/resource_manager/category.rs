@@ -23,13 +23,11 @@ pub fn dialogs(app: &mut App, ctx: &Context) {
             "product-manager",
             app,
             |app, ui, rect| {
-                super::header(ui, rect, crate::i18n::t("Close Product Manager"), |ui| {
-                    if app.instrument_manager {
-                        crate::ui::instruments::settings(app, ui);
-                    } else {
-                        crate::ui::voice_library::settings(app, ui);
-                    }
-                })
+                let action = super::header(ui, rect, crate::i18n::t("Close Product Manager"));
+                if action.resources {
+                    crate::ui::settings::open_resources(app, ui.ctx());
+                }
+                action.close || action.resources
             },
             |app, ui| {
                 if app.instrument_manager {

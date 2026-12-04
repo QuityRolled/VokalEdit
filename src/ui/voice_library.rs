@@ -30,7 +30,7 @@ use eframe::egui::*;
 
 pub use management::content as manager_content;
 pub use panel::show;
-pub use paths::settings;
+pub use paths::{add_source, choose_phoneme_data};
 pub use selector::popup;
 
 pub fn dialogs(app: &mut App, ctx: &Context) {

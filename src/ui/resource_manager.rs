@@ -78,19 +78,19 @@ pub fn dialog<T>(
         });
     close || (modal.is_top_modal && !modal.any_popup_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)))
 }
-pub fn header(
-    ui: &mut Ui,
-    rect: Rect,
-    close_label: &'static str,
-    settings: impl FnOnce(&mut Ui),
-) -> bool {
+pub struct HeaderAction {
+    pub close: bool,
+    pub resources: bool,
+}
+
+pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderAction {
     let main = Rect::from_min_max(
         rect.min + vec2(22., 12.),
         pos2(rect.right() - 18., rect.top() + 54.),
     );
     let mut bar = child(ui, main, "resource-manager-header");
     bar.spacing_mut().interact_size.y = 34.;
-    let mut close = false;
+    let mut action = HeaderAction { close: false, resources: false };
     bar.horizontal(|ui| {
         if rect.width() >= 420. {
             let (logo, _) = ui.allocate_exact_size(Vec2::splat(27.), Sense::hover());
@@ -108,33 +108,23 @@ pub fn header(
                 .color(MUTED()),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            close = ui
+            action.close = ui
                 .add(
                     IconButton::new(Icon::Close, close_label)
                         .size(Vec2::splat(28.))
                         .icon_size(15.),
                 )
                 .clicked();
-            let resources = ui.add(
-                IconButton::new(Icon::Settings, crate::i18n::t("Resource Directories"))
-                    .size(Vec2::splat(28.))
-                    .icon_size(18.),
-            );
-            Popup::from_toggle_button_response(&resources)
-                .width((ui.ctx().content_rect().width() - 48.).clamp(180., 380.))
-                .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                        ui.spacing_mut().item_spacing.y = 8.;
-                        ScrollArea::vertical()
-                            .id_salt("resource-manager-directories")
-                            .max_height((ui.ctx().content_rect().height() - 100.).max(120.))
-                            .show(ui, settings);
-                    });
-                });
+            action.resources = ui
+                .add(
+                    IconButton::new(Icon::Settings, crate::i18n::t("Resources"))
+                        .size(Vec2::splat(28.))
+                        .icon_size(18.),
+                )
+                .clicked();
         });
     });
-    close
+    action
 }
 pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 40.), Sense::hover());
