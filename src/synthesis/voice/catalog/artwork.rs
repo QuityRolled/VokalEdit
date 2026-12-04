@@ -13,10 +13,12 @@ impl ArtworkRole {
             | 0xa6417d1ec535696a90c40e50c2e08b17
             | 0x99eff93490e55c939ed832f19d9542ec
             | 0x7605328cd3c57e0a0e271b4c590ef368
-            | 0xdb7c34f026a76005fbc94064770cf7a9 => Some(Self::Avatar),
+            | 0xdb7c34f026a76005fbc94064770cf7a9
+            | 0x550be9026df5898b6e70beebf545946d => Some(Self::Avatar),
             0x175803adc810aba27ec51bb4df92d5e3
             | 0xd9034be2ee55b382bf88c39ef6a56150
-            | 0x6548e7845b2ad4599d1416ed08e96272 => Some(Self::Portrait),
+            | 0x6548e7845b2ad4599d1416ed08e96272
+            | 0x691000f1b4fc53217efbb81d34ddccdd => Some(Self::Portrait),
             _ => None,
         }
     }

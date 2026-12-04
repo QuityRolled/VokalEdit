@@ -207,20 +207,19 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
         ),
     );
 
-    row(ui, crate::i18n::t("Render Cache Level"), |ui| {
-        ComboBox::from_id_salt("render-cache-level")
-            .width(ui.available_width())
-            .selected_text(app.preferences.render_cache_level.label())
-            .show_ui(ui, |ui| {
-                for level in RenderCacheLevel::ALL {
-                    ui.selectable_value(
-                        &mut app.preferences.render_cache_level,
-                        level,
-                        level.label(),
-                    );
-                }
-            });
-    });
+    ui.label(crate::i18n::t("Render Cache Level"));
+    ComboBox::from_id_salt("render-cache-level")
+        .width(ui.available_width())
+        .selected_text(app.preferences.render_cache_level.label())
+        .show_ui(ui, |ui| {
+            for level in RenderCacheLevel::ALL {
+                ui.selectable_value(
+                    &mut app.preferences.render_cache_level,
+                    level,
+                    level.label(),
+                );
+            }
+        });
 
     section(ui, crate::i18n::t("Live Preview"));
     description(

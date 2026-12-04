@@ -23,12 +23,10 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.heading(crate::i18n::t("Project Conversion"));
             ui.label(crate::i18n::t(
-                "The project to import was created with the version 1 of Synthesizer V Studio. Some features may not work as expected in the current version.",
+                "This project was created with Synthesizer V Studio 1. If you plan to use R3 voice banks, you may want to update its pitch and expression settings.",
             ));
             ui.add_space(2.0);
-            ui.label(crate::i18n::t(
-                "We recommend applying the following changes:",
-            ));
+            ui.label(crate::i18n::t("Choose which changes to apply:"));
 
             let items = [
                 (
@@ -66,12 +64,16 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
                 {
                     action = Some(ConversionAction::ApplyChanges);
                 }
-                if ui
-                    .add_sized(
-                        vec2(180.0, 30.0),
-                        Button::new(crate::i18n::t("Import Without Changes")),
-                    )
-                    .clicked()
+                let import_btn =
+                    Button::new(crate::i18n::t("Import Without Changes")).corner_radius(4);
+                if crate::ui::prompt::action_button(
+                    ui,
+                    import_btn,
+                    vec2(180.0, 30.0),
+                    true,
+                    crate::ui::theme::BUTTON(),
+                )
+                .clicked()
                 {
                     action = Some(ConversionAction::ImportWithoutChanges);
                 }

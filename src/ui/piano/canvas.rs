@@ -94,7 +94,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             && !app.view_pan.is_active(),
     );
     super::background::draw(app, ui, canvas);
-    super::portrait::paint(app, ui, canvas);
     super::keyboard::show(app, ui, all, canvas);
     super::scale_guide::draw_tonic_lines(app, ui, canvas);
     grid(
@@ -104,6 +103,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.editor.project.time,
         app.view.step(),
     );
+    super::portrait::paint(app, ui, canvas);
     let hover_position = loop_region::show(
         ui,
         Id::new("piano-ruler"),
