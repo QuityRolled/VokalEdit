@@ -56,7 +56,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
     ui.spacing_mut().button_padding.x = 0.0;
     ui.horizontal_centered(|ui| {
         let (r, response) = ui.allocate_exact_size(vec2(GUTTER, HEIGHT), Sense::drag());
-        Icon::Curve.paint(ui, Rect::from_center_size(r.center(), vec2(GUTTER, 10.0)), MUTED());
+        Icon::Curve.paint(ui, Rect::from_center_size(r.center(), Vec2::splat(22.0)), MUTED());
         response.dnd_set_drag_payload(DragPayload::Lane(lane.id));
         ui.add_space(12.0);
         selector(app, ui, &mut lane.foreground, &modes,&extra,TEXT());

@@ -40,7 +40,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     );
     let canvas = Rect::from_min_max(
         pos2(ruler.left(), ruler.bottom() + 20.0),
-        all.max - vec2(0.0, 6.0),
+        all.max,
     );
     crate::ui::scripts::set_viewport(ui.ctx(),"piano",canvas);
     if canvas.height() < 8.0 {
@@ -194,22 +194,28 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     {
         lyric(app, ui, canvas, &reference);
     }
+    let viewport_hovered = ui.rect_contains_pointer(all);
     crate::ui::scrollbars::horizontal(
         ui,
         "piano-scrollbar",
         Rect::from_min_max(
-            pos2(canvas.left() + 2.0, all.bottom() - 6.0),
-            all.max - vec2(8.0, 0.0),
+            pos2(canvas.left(), canvas.bottom() - 12.0),
+            canvas.max - vec2(12.0, 0.0),
         ),
         &mut app.view.piano,
         beats(app.editor.project.end()) + 32.0,
+        viewport_hovered,
     );
     crate::ui::scrollbars::vertical(
         ui,
-        Rect::from_min_max(pos2(canvas.right() - 6.0, canvas.top()), canvas.max),
+        Rect::from_min_max(pos2(canvas.right() - 12.0, canvas.top()), canvas.max - vec2(0.0, 12.0)),
         &mut app.view.top_pitch,
         app.view.row_height,
+        viewport_hovered,
     );
+    if viewport_hovered {
+        ui.painter().rect_filled(Rect::from_min_max(canvas.max - Vec2::splat(12.0), canvas.max), 0, crate::ui::scrollbars::backdrop_color());
+    }
 }
 fn interaction(
     app: &mut App,

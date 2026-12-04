@@ -7,7 +7,11 @@ pub fn horizontal(
     rect: Rect,
     view: &mut Viewport,
     project_end: f64,
+    viewport_hovered: bool,
 ) {
+    if rect.width() <= 6.0 || rect.height() <= 6.0 {
+        return;
+    }
     let visible = rect.width() as f64 / view.beat_width as f64;
     let total = project_end.max(128.0).max(view.start + visible);
     let width = handle_length(rect.width() * (visible / total) as f32, 16.0, rect.width());
@@ -19,13 +23,14 @@ pub fn horizontal(
         } else {
             0.0
         };
-    let handle = Rect::from_min_size(pos2(x, rect.center().y - 1.5), vec2(width, 3.0));
+    let handle = Rect::from_min_size(pos2(x, rect.top()), vec2(width, rect.height())).shrink(3.0);
     let response = ui
         .interact(rect, Id::new(id), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::ResizeHorizontal);
+    paint_backdrop(ui, rect, viewport_hovered, &response);
     ui.painter().rect_filled(
         handle,
-        1,
+        2,
         if response.hovered() || response.dragged_by(PointerButton::Primary) {
             TEXT()
         } else {
@@ -43,20 +48,24 @@ pub fn horizontal(
     }
 }
 
-pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
+pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32, viewport_hovered: bool) {
+    if rect.width() <= 6.0 || rect.height() <= 6.0 {
+        return;
+    }
     let visible = rect.height() / row_height;
     let minimum_top = (visible - 1.0).clamp(0.0, 127.0);
     let pitch_span = 127.0 - minimum_top;
     let height = handle_length(rect.height() * visible / 128.0, 18.0, rect.height());
     let span = (rect.height() - height).max(1.0);
     let y = rect.top() + (127.0 - *top_pitch) / pitch_span.max(1.0) * span;
-    let handle = Rect::from_min_size(pos2(rect.center().x - 1.5, y), vec2(3.0, height));
+    let handle = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), height)).shrink(3.0);
     let response = ui
         .interact(rect, Id::new("pitch-scrollbar"), Sense::click_and_drag())
         .on_hover_cursor(CursorIcon::ResizeVertical);
+    paint_backdrop(ui, rect, viewport_hovered, &response);
     ui.painter().rect_filled(
         handle,
-        1,
+        2,
         if response.hovered() || response.dragged_by(PointerButton::Primary) {
             TEXT()
         } else {
@@ -70,6 +79,18 @@ pub fn vertical(ui: &mut Ui, rect: Rect, top_pitch: &mut f32, row_height: f32) {
     {
         *top_pitch = (127.0 - (p.y - rect.top() - height / 2.0) / span * pitch_span).clamp(minimum_top, 127.0);
     }
+}
+
+fn paint_backdrop(ui: &Ui, rect: Rect, viewport_hovered: bool, response: &Response) {
+    if viewport_hovered || response.hovered() || response.dragged_by(PointerButton::Primary) {
+        ui.painter().rect_filled(rect, 0, backdrop_color());
+    }
+}
+
+pub(crate) fn backdrop_color() -> Color32 {
+    // SV2 2.3.1, RVA 0xaf6870: panel color (0xffff003), alpha 0xb2.
+    let panel = PANEL();
+    Color32::from_rgba_unmultiplied(panel.r(), panel.g(), panel.b(), 0xb2)
 }
 
 /// Scrollbar handle length. `f32::clamp` panics when the bar is shorter than

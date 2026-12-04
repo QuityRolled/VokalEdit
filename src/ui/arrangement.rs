@@ -98,7 +98,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     };
     let body = Rect::from_min_max(
         pos2(ruler.left(), header.bottom()),
-        rect.max - vec2(0.0, 6.0),
+        rect.max,
     );
     super::scripts::set_viewport(ui.ctx(),"arrangement",body);
     let pan = app.view_pan.drag(
@@ -213,7 +213,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     }
     let tracks_rect = Rect::from_min_max(
         pos2(rect.left(), header.bottom() + time_height),
-        rect.max - vec2(0.0, 6.0),
+        rect.max,
     );
     super::arrangement_tracks::show(
         app,
@@ -227,11 +227,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui,
         "arrangement-scrollbar",
         Rect::from_min_max(
-            pos2(ruler.left() + 2.0, rect.bottom() - 6.0),
-            rect.max - vec2(2.0, 0.0),
+            pos2(ruler.left(), rect.bottom() - 12.0),
+            rect.max,
         ),
         &mut app.view.arrangement,
         beats(app.editor.project.end()) + 32.0,
+        ui.rect_contains_pointer(rect),
     );
     if let Some(position) = hover_position {
         hover_playhead(ui,Rect::from_min_max(ruler.min,body.max),ruler.bottom(),&app.view.arrangement,position);
