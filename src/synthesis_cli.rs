@@ -19,6 +19,7 @@ use std::{
 };
 
 fn main() -> ExitCode {
+    if rynthvx::synthesis::phone_conversion::run_extraction_helper() { return ExitCode::SUCCESS; }
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

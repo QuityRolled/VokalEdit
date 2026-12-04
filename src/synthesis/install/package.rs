@@ -23,16 +23,30 @@ pub(super) fn install_archive(path: &Path) -> Result<Installed, String> {
 }
 
 pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
-    let config = if path.join("package-config").is_file() { "package-config" } else { "config.json" };
-    let name = match std::fs::read(path.join(config)) {
-        Ok(config) => voice_name(&config, path)?,
-        Err(_) => folder_name(&super::file_name(path))?,
-    };
+    let name = folder_voice_name(path)?;
     staged(|staging| {
         let voice = staging.join(&name);
         super::copy_dir(path, &voice)?;
         settle(&voice, &name)
     })
+}
+
+/// Whether the unpacked voice folder `path` is already in the R2 AI or R2 AI Flat library.
+pub(super) fn is_installed(path: &Path) -> bool {
+    let Ok(name) = folder_voice_name(path) else {
+        return false;
+    };
+    [Kind::R2Voice, Kind::R2FlatVoice]
+        .into_iter()
+        .any(|kind| folders::folder(kind).is_ok_and(|library| library.join(&name).exists()))
+}
+
+fn folder_voice_name(path: &Path) -> Result<String, String> {
+    let config = if path.join("package-config").is_file() { "package-config" } else { "config.json" };
+    match std::fs::read(path.join(config)) {
+        Ok(config) => voice_name(&config, path),
+        Err(_) => folder_name(&super::file_name(path)),
+    }
 }
 
 /// Classifies the assembled voice and moves it into its library folder.

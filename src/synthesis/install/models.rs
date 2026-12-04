@@ -104,6 +104,17 @@ fn is_model(path: &Path) -> bool {
     path.is_file() && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("dnni"))
 }
 
+/// Whether every revision inside the `<id>` folder `path` is already in the library.
+pub(super) fn is_installed(path: &Path) -> bool {
+    let Some(id) = identifier(path) else {
+        return false;
+    };
+    subfolders(path)
+        .iter()
+        .filter_map(|revision| Some((revision_name(revision)?, folder_kind(revision)?)))
+        .all(|(revision, kind)| folders::folder(kind).is_ok_and(|target| target.join(&id).join(revision).exists()))
+}
+
 fn identifier(folder: &Path) -> Option<String> {
     let name = folder.file_name()?.to_str()?;
     uuid::Uuid::parse_str(name).ok().map(|_| name.to_owned())

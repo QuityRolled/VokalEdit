@@ -1,6 +1,9 @@
 mod parse;
 mod rewrite;
 mod discovery;
+mod installed;
+mod helper;
+pub use helper::run_extraction_helper;
 
 use std::{collections::HashMap, path::Path};
 use crate::synthesis::voice::{Result, VoiceError};
@@ -27,18 +30,20 @@ struct State { final_cost: Option<i32>, arcs: Vec<Arc> }
 struct Arc { input: usize, output: usize, target: usize, cost: i32 }
 
 impl PhoneConversion {
+    const BYTE_LENGTH: usize = 8143;
+    const SIGNATURE: [u8; 5] = [0xc7, 0x51, 0x9f, 0x3a, 1];
     pub fn identity(&self) -> &'static str { Self::IDENTITY }
 
     const IDENTITY: &'static str = "2307db43cd330d2d386681aa71fecd8ac929532634db83ae5305d0b1b03e3be2";
 
     pub fn load(path: &Path) -> Result<Self> {
         let file=std::fs::File::open(path).map_err(|error|VoiceError::new(format!("{}: {error}",path.display())))?;
-        if file.metadata().map_err(|error|VoiceError::new(error.to_string()))?.len()!=8143 {
+        if file.metadata().map_err(|error|VoiceError::new(error.to_string()))?.len()!=Self::BYTE_LENGTH as u64 {
             return Err(invalid());
         }
         use std::io::Read;
         let mut bytes=Vec::new();
-        file.take(8144).read_to_end(&mut bytes).map_err(|error|VoiceError::new(error.to_string()))?;
+        file.take(Self::BYTE_LENGTH as u64 + 1).read_to_end(&mut bytes).map_err(|error|VoiceError::new(error.to_string()))?;
         Self::from_bytes(&bytes)
     }
 }

@@ -17,6 +17,18 @@ pub fn context_directory() -> Result<PathBuf, String> {
     }
 }
 
+/// The current user's roaming application data folder (`%APPDATA%`).
+#[cfg(windows)]
+pub fn roaming_directory() -> Option<PathBuf> {
+    windows::roaming_directory().ok()
+}
+
+/// The current user's Documents folder, following any redirection.
+#[cfg(windows)]
+pub fn documents_directory() -> Option<PathBuf> {
+    windows::documents_directory()
+}
+
 pub fn open_in_file_manager(path: &Path) -> Result<(), String> {
     let command = if cfg!(windows) {
         "explorer.exe"

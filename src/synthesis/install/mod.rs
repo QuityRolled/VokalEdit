@@ -6,6 +6,7 @@
 mod folders;
 mod models;
 mod package;
+pub mod apps;
 mod zip;
 
 pub use folders::{Kind, folder, root, voices_root};
@@ -29,10 +30,22 @@ pub fn install(path: &Path) -> Result<Installed, String> {
 }
 
 fn install_folder(path: &Path) -> Result<Installed, String> {
-    if path.join("info.nofs").is_file() || path.join("voice.nofs").is_file() {
+    if is_voice_package(path) {
         return package::install_folder(path);
     }
     models::install_folder(path)
+}
+
+/// Whether installing the folder `path` would add nothing new to the library.
+fn is_installed(path: &Path) -> bool {
+    if is_voice_package(path) {
+        return package::is_installed(path);
+    }
+    models::is_installed(path)
+}
+
+fn is_voice_package(path: &Path) -> bool {
+    path.join("info.nofs").is_file() || path.join("voice.nofs").is_file()
 }
 
 fn file_name(path: &Path) -> String {

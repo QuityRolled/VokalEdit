@@ -50,15 +50,23 @@ pub(super) fn machine_string(subkey: &str, value: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..end]).trim().to_owned())
 }
 
-pub(super) fn roaming_directory() -> Result<PathBuf, String> {
-    let mut buffer = [0u16; 260];
+const CSIDL_PERSONAL: i32 = 0x05;
+const CSIDL_APPDATA: i32 = 0x1a;
 
-    if unsafe { SHGetSpecialFolderPathW(ptr::null_mut(), buffer.as_mut_ptr(), 0x1a, 0) } == 0 {
-        return Err("Could not locate the current user's roaming configuration directory.".into());
+pub(super) fn roaming_directory() -> Result<PathBuf, String> {
+    special_folder(CSIDL_APPDATA)
+        .ok_or_else(|| "Could not locate the current user's roaming configuration directory.".into())
+}
+
+pub(super) fn documents_directory() -> Option<PathBuf> {
+    special_folder(CSIDL_PERSONAL)
+}
+
+fn special_folder(folder: i32) -> Option<PathBuf> {
+    let mut buffer = [0u16; 260];
+    if unsafe { SHGetSpecialFolderPathW(ptr::null_mut(), buffer.as_mut_ptr(), folder, 0) } == 0 {
+        return None;
     }
-    let end = buffer
-        .iter()
-        .position(|unit| *unit == 0)
-        .ok_or("The current user's roaming configuration directory path is invalid.")?;
-    Ok(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
+    let end = buffer.iter().position(|unit| *unit == 0)?;
+    Some(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
 }

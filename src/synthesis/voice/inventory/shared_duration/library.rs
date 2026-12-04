@@ -21,33 +21,8 @@ struct CachedFile {
     models: Vec<Candidate>,
 }
 
-fn discover(root: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
-    let entries = match fs::read_dir(root) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        let path = entry.path();
-        if kind.is_dir() {
-            discover(&path, paths)?;
-        } else if kind.is_file()
-            && path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("dnni"))
-        {
-            paths.push(path);
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
-    let mut paths = Vec::new();
-    discover(root, &mut paths)?;
-    paths.sort();
+    let paths = crate::synthesis::duration_models::model_files(root)?;
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedFile>>> = OnceLock::new();
     let mut cache = CACHE
         .get_or_init(Default::default)
@@ -79,8 +54,8 @@ pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
                         .index(node.resource)
                         .ok_or_else(|| VoiceError::new("Shared model root is absent"))?;
                     let prefix = archive.prefix(index, 16)?;
-                    let legacy = &prefix[..]
-                        == &crate::synthesis::stages::compatible_duration::ROOT_TYPE_ID[..];
+                    let legacy = prefix[..]
+                        == crate::synthesis::stages::compatible_duration::ROOT_TYPE_ID[..];
                     PreparedTree::prepare_execution(Arc::clone(&archive), graph, legacy)?
                 }
                 LoadedTree::Embedded { resource_index } => {

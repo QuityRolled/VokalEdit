@@ -10,6 +10,7 @@ mod ui;
 use rynthvx::{midi, model, storage, synthesis};
 
 fn main() -> eframe::Result {
+    if synthesis::phone_conversion::run_extraction_helper() { return Ok(()); }
     crash_log::install();
     let path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let mut gpu = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();

@@ -1,6 +1,7 @@
 mod language_detection;
 mod editing_preferences;
 mod export;
+mod first_run;
 mod instrumental;
 mod library_install;
 mod clipboard;
@@ -15,6 +16,7 @@ mod transport_preferences;
 mod voice;
 pub use midi::{MidiImport, MidiImportMode, MidiImportPhase};
 pub use instrumental::ExtractNotesPhase;
+pub use first_run::FirstRun;
 pub use recording::Recording;
 
 fn blank_project(instrument: bool)->Project {
@@ -69,6 +71,7 @@ pub struct App {
     pub voice_manager: bool,
     pub instrument_manager: bool,
     pub library_install: library_install::LibraryInstall,
+    pub first_run: Option<FirstRun>,
     pub instrument_mixer:bool,
     pub resource_picker_requested: bool,
     pub unison_split: Option<ui::unison_split::Dialog>,
@@ -252,6 +255,7 @@ impl App {
             voice_manager: false,
             instrument_manager: false,
             library_install: Default::default(),
+            first_run: None,
             instrument_mixer:false,
             resource_picker_requested: false,
             unison_split: None,
@@ -306,6 +310,7 @@ impl App {
         if let Err(error) = app.synthesis.set_midi_input(&app.preferences.midi_input) {
             app.error = Some(crate::lformat!("MIDI input: {error}"));
         }
+        app.begin_first_run();
         if let Some(path) = path {
             app.open_path(path);
         }
@@ -549,9 +554,8 @@ impl App {
                 None => {}
             }
         }
-        if let Some(error) = self.error.clone() {
-            if ui::prompt::error(ctx,&error){self.error=None;}
-        }
+        if let Some(error) = self.error.clone()
+            && ui::prompt::error(ctx,&error){self.error=None;}
         ui::about::dialog(self, ctx);
         if self.settings {
             ui::settings::show(self, ctx);
@@ -579,6 +583,7 @@ impl eframe::App for App {
         self.poll_midi_import();
         self.poll_project_import(&ctx);
         self.poll_library_install();
+        self.poll_first_run();
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().map(|f|f.path().to_path_buf()).collect::<Vec<_>>());
         if (self.voice_manager || self.instrument_manager) && !dropped.is_empty() {
             self.install_library_files(dropped, &ctx);
@@ -623,6 +628,7 @@ impl eframe::App for App {
             && !self.voice_manager
             && !self.instrument_manager
             && !self.instrument_mixer
+            && self.first_run.is_none()
             && self.unison_split.is_none()
             && self.synthesis.context_import.dialog.is_none()
             && !self.about
@@ -664,6 +670,7 @@ impl eframe::App for App {
             ui::group_edit::finish(self);
         }
         self.dialogs(&ctx);
+        ui::first_run::show(self, &ctx);
         ui::recording::dialog(self, &ctx);
         ui::rename::show(self, &ctx);
         if self.pending.is_none() && self.error.is_none() {

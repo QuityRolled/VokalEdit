@@ -20,7 +20,10 @@ mod routing;
 use rynthvx::synthesis::{engine, score::ExplicitScore, voice::{VoiceInventory,VoiceFamily}};
 use serde_json::json;
 use std::{fs,path::PathBuf,process::ExitCode,time::Instant};
-fn main()->ExitCode { match run(){Ok(())=>ExitCode::SUCCESS,Err(e)=>{eprintln!("{e}");ExitCode::FAILURE}} }
+fn main()->ExitCode {
+ if rynthvx::synthesis::phone_conversion::run_extraction_helper() {return ExitCode::SUCCESS;}
+ match run(){Ok(())=>ExitCode::SUCCESS,Err(e)=>{eprintln!("{e}");ExitCode::FAILURE}}
+}
 fn run()->Result<(),Box<dyn std::error::Error>> {
  let mut args:Vec<_>=std::env::args_os().skip(1).collect();
  if args.first().is_some_and(|arg|arg=="--phone-routing") {return routing::run(&args[1..]);}

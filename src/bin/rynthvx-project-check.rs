@@ -23,6 +23,7 @@ mod project_transforms;
 mod project_tempo;
 
 fn main()->ExitCode {
+    if rynthvx::synthesis::phone_conversion::run_extraction_helper() { return ExitCode::SUCCESS; }
     match run(){Ok(value)=>{println!("{value}");ExitCode::SUCCESS},Err(error)=>{eprintln!("{error}");ExitCode::FAILURE}}
 }
 fn run()->Result<Value,Box<dyn std::error::Error>> {
@@ -145,7 +146,7 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     let inventory=VoiceInventory::load(&PathBuf::from(&args[1]))?;
     let voice=inventory.prepare()?;
     let config=inventory.configuration.as_ref().ok_or("Missing voice metadata")?;
-    let lexicon=LyricFrontend::for_voice(&PathBuf::from(&args[2]),config)?;
+    let lexicon=LyricFrontend::for_voice(PathBuf::from(&args[2]),config)?;
     let mut results=Vec::new();
     for path in &args[3..] {
         let project=rynthvx::storage::load(&PathBuf::from(path))?;

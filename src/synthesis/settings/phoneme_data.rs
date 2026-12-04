@@ -139,11 +139,8 @@ impl SynthesisSettings {
                 && matches!(PhonemeVersion::family(family, false, revision),
                     Some(PhonemeVersion::R3Ai2Earlier | PhonemeVersion::R3Ai2Beta2041));
         if !supported {return Ok(None)}
-        match self.phone_conversion.as_deref() {
-            Some(path) if path.is_file() => Ok(Some(path)),
-            Some(_) => Err(crate::i18n::t("PHONE_CONVERSION_REQUIRED").into()),
-            None => Ok(None), // The frontend discovers user-installed conversion data.
-        }
+        // Missing overrides must not block discovery from the user's installed editor.
+        Ok(self.phone_conversion.as_deref().filter(|path| path.is_file()))
     }
     pub fn phoneme_version(&self,entry:&VoiceCatalogEntry)->Option<PhonemeVersion> {
         let version=PhonemeVersion::entry(entry)?;

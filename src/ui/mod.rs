@@ -4,6 +4,7 @@ pub mod arrangement_tracks;
 pub mod chrome;
 pub mod extract_notes;
 pub mod fill_lyrics;
+pub mod first_run;
 pub mod group_edit;
 pub mod group_geometry;
 pub mod icons;
