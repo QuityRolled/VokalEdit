@@ -6,7 +6,6 @@
 mod folders;
 mod models;
 mod package;
-pub mod sv2;
 mod zip;
 
 pub use folders::{Kind, folder, root, voices_root};

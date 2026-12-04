@@ -46,8 +46,6 @@ pub struct Preferences {
     pub recording_quantization: crate::midi::recording::Quantization,
     pub recording_overwrite: bool,
     pub recent_projects: Vec<std::path::PathBuf>,
-    /// Set once the first-open setup prompt is finished or skipped.
-    pub setup_complete: bool,
 }
 
 impl Default for Preferences {
@@ -92,7 +90,6 @@ impl Default for Preferences {
             recording_quantization: Default::default(),
             recording_overwrite: false,
             recent_projects: Vec::new(),
-            setup_complete: false,
         }
     }
 }
