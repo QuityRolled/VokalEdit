@@ -1,6 +1,6 @@
 use super::Editor;
 use crate::{
-    model::{EntityId, Extra, PublicModeComponent, PublicModeMap},
+    model::{EntityId, Extra, GroupRef, PublicModeComponent, PublicModeMap},
     synthesis::voice::{VoiceInventory, VoiceFamily},
 };
 use serde_json::{Map, Value};
@@ -38,6 +38,14 @@ impl VocalModeEditCapability {
     }
 
     pub fn independent_lanes(&self)->bool {self.independent_lanes}
+
+    fn inherits_track_modes(&self, reference: &GroupRef, main_reference_id: EntityId) -> bool {
+        reference.id != main_reference_id
+            && reference.extra.get("voice")
+                .and_then(|voice| voice.get("vocalModeInherited"))
+                .and_then(Value::as_bool)
+                .unwrap_or(self.native_sv1)
+    }
 }
 
 pub struct VocalModeSelection {
@@ -60,10 +68,7 @@ impl Editor {
         let mut selection = self.vocal_mode_selection()?;
         let track = self.current_track();
         let reference = self.active_ref().unwrap_or(&track.main_ref);
-        if reference.id != track.main_ref.id
-            && reference.extra.get("voice").and_then(|voice| voice.get("vocalModeInherited"))
-                .and_then(Value::as_bool).unwrap_or(capability.native_sv1)
-        {
+        if capability.inherits_track_modes(reference, track.main_ref.id) {
             selection.controls = controls(&track.main_ref.extra)?;
         }
         Ok(selection)
@@ -110,10 +115,11 @@ impl Editor {
             return Ok(false);
         }
         let reference = self.active_ref().unwrap_or(&self.current_track().main_ref);
+        let inherits_track_modes = capability.inherits_track_modes(reference, self.current_track().main_ref.id);
         let mut next = reference.extra.clone();
         let voice = next.entry("voice".into()).or_insert_with(|| Value::Object(Map::new()))
             .as_object_mut().ok_or("voice must be an object")?;
-        if capability.native_sv1 || voice.get("vocalModeInherited").and_then(Value::as_bool) == Some(true) {
+        if inherits_track_modes {
             voice.insert("vocalModeInherited".into(), Value::Bool(false));
             voice.insert("vocalModeParams".into(), serde_json::to_value(&selected.controls)
                 .map_err(|error| error.to_string())?);
