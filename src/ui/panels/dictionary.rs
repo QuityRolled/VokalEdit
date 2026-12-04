@@ -1,3 +1,5 @@
+mod table;
+
 use super::controls::*;
 use crate::{
     app::App,
@@ -64,6 +66,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         let mut selected = original.clone();
         crate::ui::theme::dropdown("dictionary-select")
             .width(ui.available_width())
+            .wrap_mode(TextWrapMode::Truncate)
             .selected_text(if original.is_empty() {
                 crate::i18n::t("(inherit track defaults)")
             } else {
@@ -185,55 +188,14 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             error(ui, message);
         }
 
-        let height =
-            (viewport_height - (ui.next_widget_position().y - content_top) - 32.0).max(210.0);
-        Frame::new()
-            .fill(BACKGROUND())
-            .inner_margin(8)
-            .show(ui, |ui| {
-                ui.set_min_height(height);
-                ui.set_width(ui.available_width());
-                let half = (ui.available_width() * 0.3).max(25.0);
-                let phone_width=(ui.available_width()*0.42).max(25.0);
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        vec2(half, 24.0),
-                        Label::new(RichText::new(crate::i18n::t("Word")).color(MUTED())),
-                    );
-                    ui.add_sized(vec2(phone_width,24.0),Label::new(crate::i18n::t("Pronun.")));
-                    ui.weak(crate::i18n::t("Phoneset"));
-                });
-                ScrollArea::vertical()
-                    .id_salt("dictionary-entries")
-                    .max_height(height - 28.0)
-                    .show(ui, |ui| {
-                        if let Some(dictionary) = app.editor.project.dictionaries.get(&name) {
-                            for (word, phones) in &dictionary.entries {
-                                ui.horizontal(|ui| {
-                                    if ui
-                                        .add_sized(
-                                            vec2(half, 26.0),
-                                            Button::selectable(state.word == *word, word),
-                                        )
-                                        .clicked()
-                                    {
-                                        state.word.clone_from(word);
-                                        state.phones = crate::ui::phoneme_candidates::dictionary_text(app, ui.ctx(), dictionary, word)
-                                            .unwrap_or_else(|_| phones.clone());
-                                        state.xsampa=!dictionary.legacy_entries.contains(word) && dictionary.xsampa_entries.contains(word);
-                                    }
-                                    if ui.add_sized(vec2(phone_width,26.0),Label::new(phones).sense(Sense::click())).clicked() {
-                                        state.word.clone_from(word);
-                                        state.phones = crate::ui::phoneme_candidates::dictionary_text(app, ui.ctx(), dictionary, word)
-                                            .unwrap_or_else(|_| phones.clone());
-                                        state.xsampa=!dictionary.legacy_entries.contains(word) && dictionary.xsampa_entries.contains(word);
-                                    }
-                                    ui.weak(if dictionary.xsampa_entries.contains(word){"X-SAMPA"}else{""});
-                                });
-                            }
-                        }
-                    });
-            });
+        let height = (viewport_height - (ui.next_widget_position().y - content_top) - 32.0).max(60.0);
+        if let Some(word) = table::show(ui, app.editor.project.dictionaries.get(&name), &state.word, height)
+            && let Some(dictionary) = app.editor.project.dictionaries.get(&name) {
+            state.word = word;
+            state.phones = crate::ui::phoneme_candidates::dictionary_text(app, ui.ctx(), dictionary, &state.word)
+                .unwrap_or_else(|_| dictionary.entries[&state.word].clone());
+            state.xsampa = !dictionary.legacy_entries.contains(&state.word) && dictionary.xsampa_entries.contains(&state.word);
+        }
     });
     ui.ctx().data_mut(|d| d.insert_temp(id, state));
 }
