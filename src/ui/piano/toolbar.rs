@@ -135,7 +135,7 @@ fn title(app: &mut App, ui: &mut Ui) {
 
 fn editing_tools(app: &mut App, ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(160.0, 24.0), Sense::hover());
-    ui.painter().rect_filled(rect, 3, BUTTON());
+    ui.painter().rect_filled(rect, CONTROL_RADIUS, BUTTON());
     let mut group = crate::ui::child(ui, rect, "piano-editing-tools");
     group.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;

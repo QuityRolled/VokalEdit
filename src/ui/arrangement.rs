@@ -78,8 +78,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
     });
     if app.view.arrangement_collapsed {
-        ui.painter()
-            .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+        super::card::finish(ui, rect);
         return;
     }
     let ruler = Rect::from_min_max(
@@ -262,8 +261,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // The scrollbar fills belong below the card/lane divider and panel outline.
     ui.painter()
         .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE()));
-    ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+    super::card::finish(ui, rect);
 }
 
 /// A horizontal divider between arrangement rows. Paint it after the fills on both sides of it.

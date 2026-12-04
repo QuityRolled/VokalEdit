@@ -185,16 +185,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.painter()
             .rect_stroke(r, 0, Stroke::new(1.0, crate::ui::theme::accent(ui)), StrokeKind::Inside);
     }
-    if let Some(position) = hover_position {
-        hover_playhead(ui,Rect::from_min_max(ruler.min,canvas.max),ruler.bottom(),&app.view.piano,position);
-    }
-    playhead(
-        ui,
-        Rect::from_min_max(ruler.min, canvas.max),
-        ruler.bottom(),
-        &app.view.piano,
-        app.editor.transport.position,
-    );
     if !app.editor.current_track().is_instrument() && !app.piano_tool.is_pitch()
         && let Some(reference) = app.editor.active_ref().cloned()
     {
@@ -225,6 +215,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let corner = Rect::from_min_max(canvas.max - Vec2::splat(12.0), canvas.max);
         crate::ui::scrollbars::backdrop(ui, corner, &group_outlines);
     }
+    if let Some(position) = hover_position {
+        hover_playhead(ui,Rect::from_min_max(ruler.min,canvas.max),ruler.bottom(),&app.view.piano,position);
+    }
+    playhead(
+        ui,
+        Rect::from_min_max(ruler.min, canvas.max),
+        ruler.bottom(),
+        &app.view.piano,
+        app.editor.transport.position,
+    );
 }
 fn interaction(
     app: &mut App,

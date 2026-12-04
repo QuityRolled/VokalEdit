@@ -2,6 +2,7 @@ pub mod about;
 pub mod arrangement;
 pub mod arrangement_tracks;
 pub mod chrome;
+mod card;
 pub mod extract_notes;
 pub mod fill_lyrics;
 pub mod first_run;

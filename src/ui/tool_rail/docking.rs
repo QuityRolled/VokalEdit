@@ -1,12 +1,26 @@
 use crate::{
     app::App,
-    ui::{child, state::ToolRailDock, theme::*},
+    ui::{
+        child,
+        state::{Column, ToolRailDock},
+        theme::*,
+    },
 };
 use eframe::egui::*;
+
+/// Space between the docked rail and the cards beside it.
+pub const GAP: f32 = 5.0;
 
 #[derive(Clone, Copy)]
 struct RailDrag {
     offset: Vec2,
+}
+
+/// A place between two cards the rail can snap into: the column on its left and the gap's
+/// horizontal centre.
+pub struct Slot {
+    pub after: Column,
+    pub center: f32,
 }
 
 fn floating_size(app: &App, workspace: Rect) -> Vec2 {
@@ -34,7 +48,71 @@ fn constrain(origin: Pos2, size: Vec2, workspace: Rect) -> Pos2 {
     )
 }
 
-pub fn workspace(app: &mut App, ui: &mut Ui, workspace: Rect) -> Rect {
+/// The dock in effect for the displayed `columns`. A rail docked after a column that is hidden
+/// or last on screen sits at the right edge.
+pub fn resolve(dock: ToolRailDock, columns: &[Column]) -> ToolRailDock {
+    match dock {
+        ToolRailDock::After(column)
+            if !columns[..columns.len().saturating_sub(1)].contains(&column) =>
+        {
+            ToolRailDock::Right
+        }
+        dock => dock,
+    }
+}
+
+/// The workspace left for the cards once a docked rail takes its width. A rail between cards
+/// takes its width from the right; the card layout inserts it after its column.
+pub fn cards_area(app: &App, workspace: Rect) -> Rect {
+    let reserved = super::WIDTH + GAP;
+    match app.view.tool_rail_dock {
+        ToolRailDock::Left => Rect::from_min_max(workspace.min + vec2(reserved, 0.0), workspace.max),
+        ToolRailDock::Right | ToolRailDock::After(_) => {
+            Rect::from_min_max(workspace.min, workspace.max - vec2(reserved, 0.0))
+        }
+        ToolRailDock::Floating => workspace,
+    }
+}
+
+fn edge(workspace: Rect, dock: ToolRailDock) -> Rect {
+    let x = match dock {
+        ToolRailDock::Left => workspace.left(),
+        _ => workspace.right() - super::WIDTH,
+    };
+    Rect::from_min_size(pos2(x, workspace.top()), vec2(super::WIDTH, workspace.height()))
+}
+
+/// The dock the pointer at `x` snaps to, with the rect it would take, or floating.
+fn snap_target(x: f32, workspace: Rect, slots: &[Slot]) -> (ToolRailDock, Option<Rect>) {
+    let edges = [
+        (ToolRailDock::Left, workspace.left() + super::WIDTH / 2.0),
+        (ToolRailDock::Right, workspace.right() - super::WIDTH / 2.0),
+    ];
+    let candidates = edges.into_iter().chain(
+        slots
+            .iter()
+            .map(|slot| (ToolRailDock::After(slot.after), slot.center)),
+    );
+    let nearest = candidates
+        .map(|(dock, center)| (dock, center, (x - center).abs()))
+        .filter(|(_, _, distance)| *distance <= super::WIDTH)
+        .min_by(|a, b| a.2.total_cmp(&b.2));
+    match nearest {
+        Some((dock @ ToolRailDock::After(_), center, _)) => (
+            dock,
+            Some(Rect::from_center_size(
+                pos2(center, workspace.center().y),
+                vec2(super::WIDTH, workspace.height()),
+            )),
+        ),
+        Some((dock, _, _)) => (dock, Some(edge(workspace, dock))),
+        None => (ToolRailDock::Floating, None),
+    }
+}
+
+/// Shows the rail, either in `docked` or floating over `workspace`, and handles dragging it to a
+/// workspace edge, into one of the `slots` between cards, or anywhere else to float.
+pub fn show(app: &mut App, ui: &mut Ui, workspace: Rect, docked: Option<Rect>, slots: &[Slot]) {
     let id = Id::new("tool-rail-docking-drag");
     if !ui.input(|input| {
         input.pointer.primary_down() || input.pointer.button_released(PointerButton::Primary)
@@ -44,28 +122,22 @@ pub fn workspace(app: &mut App, ui: &mut Ui, workspace: Rect) -> Rect {
     let drag = ui.ctx().data(|data| data.get_temp::<RailDrag>(id));
     let size = floating_size(app, workspace);
     let travel = (workspace.size() - size).max(Vec2::ZERO);
-    let saved = workspace.min + travel * Vec2::from(app.view.tool_rail_position);
-    let docked = match app.view.tool_rail_dock {
-        ToolRailDock::Left => {
-            Rect::from_min_size(workspace.min, vec2(super::WIDTH, workspace.height()))
-        }
-        ToolRailDock::Right => Rect::from_min_max(
-            pos2(workspace.right() - super::WIDTH, workspace.top()),
-            workspace.max,
-        ),
-        ToolRailDock::Floating => Rect::from_min_size(saved, size),
-    };
-    let floating = drag.is_some() || app.view.tool_rail_dock == ToolRailDock::Floating;
+    let saved = Rect::from_min_size(
+        workspace.min + travel * Vec2::from(app.view.tool_rail_position),
+        size,
+    );
+    let resting = docked.unwrap_or(saved);
+    let floating = drag.is_some() || docked.is_none();
     let origin = drag
         .and_then(|drag| {
             ui.input(|input| input.pointer.interact_pos())
                 .map(|pointer| pointer - drag.offset)
         })
-        .unwrap_or(docked.min);
+        .unwrap_or(resting.min);
     let rect = if floating {
         Rect::from_min_size(constrain(origin, size, workspace), size)
     } else {
-        docked
+        resting
     };
     let response = if floating {
         Area::new(Id::new("floating-action-bar"))
@@ -92,29 +164,11 @@ pub fn workspace(app: &mut App, ui: &mut Ui, workspace: Rect) -> Rect {
     }
     if response.dragged() || response.drag_stopped() {
         let pointer = response.interact_pointer_pos().unwrap_or(rect.center());
-        let target = if pointer.x < workspace.left() + super::WIDTH * 1.5 {
-            ToolRailDock::Left
-        } else if pointer.x > workspace.right() - super::WIDTH * 1.5 {
-            ToolRailDock::Right
-        } else {
-            ToolRailDock::Floating
-        };
-        let preview = match target {
-            ToolRailDock::Left => Some(Rect::from_min_size(
-                workspace.min,
-                vec2(super::WIDTH, workspace.height()),
-            )),
-            ToolRailDock::Right => Some(Rect::from_min_max(
-                pos2(workspace.right() - super::WIDTH, workspace.top()),
-                workspace.max,
-            )),
-            ToolRailDock::Floating => None,
-        };
+        let (target, preview) = snap_target(pointer.x, workspace, slots);
         if let Some(preview) = preview {
-            ui.painter()
-                .rect_filled(preview, 3, accent(ui).gamma_multiply(0.20));
-            ui.painter()
-                .rect_stroke(preview, 3, Stroke::new(1.0, accent(ui)), StrokeKind::Inside);
+            let painter = ui.painter();
+            painter.rect_filled(preview, 3, accent(ui).gamma_multiply(0.20));
+            painter.rect_stroke(preview, 3, Stroke::new(1.0, accent(ui)), StrokeKind::Inside);
         }
         if response.drag_stopped() {
             app.view.tool_rail_dock = target;
@@ -130,13 +184,12 @@ pub fn workspace(app: &mut App, ui: &mut Ui, workspace: Rect) -> Rect {
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         ui.ctx().request_repaint();
     }
-    match app.view.tool_rail_dock {
-        ToolRailDock::Left => {
-            Rect::from_min_max(workspace.min + vec2(super::WIDTH + 5.0, 0.0), workspace.max)
-        }
-        ToolRailDock::Right => {
-            Rect::from_min_max(workspace.min, workspace.max - vec2(super::WIDTH + 5.0, 0.0))
-        }
-        ToolRailDock::Floating => workspace,
+}
+
+/// The rail's rect when docked at a workspace edge.
+pub fn edge_rect(workspace: Rect, dock: ToolRailDock) -> Option<Rect> {
+    match dock {
+        ToolRailDock::Left | ToolRailDock::Right => Some(edge(workspace, dock)),
+        _ => None,
     }
 }

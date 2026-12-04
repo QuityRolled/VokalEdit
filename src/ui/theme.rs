@@ -5,6 +5,9 @@ pub mod palette;
 pub use fonts::install as fonts;
 pub use palette::{Palette, Slot};
 
+/// Corner radius of buttons, dropdowns and toggle groups, so adjacent controls round alike.
+pub const CONTROL_RADIUS: u8 = 3;
+
 /// Semantic success color; deliberately independent of the theme.
 pub const GREEN: Color32 = Color32::from_rgb(125, 178, 53);
 
@@ -153,7 +156,7 @@ fn restyle(ctx: &Context) {
             state.weak_bg_fill = fill;
             state.bg_stroke = Stroke::new(0.5, BORDER());
             state.fg_stroke.color = foreground;
-            state.corner_radius = CornerRadius::same(2);
+            state.corner_radius = CornerRadius::same(CONTROL_RADIUS);
         }
         widgets.open.bg_fill = BACKGROUND();
         widgets.open.weak_bg_fill = PANEL();

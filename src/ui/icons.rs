@@ -219,10 +219,10 @@ impl Widget for IconButton {
             } else {
                 self.background.unwrap_or(BUTTON())
             };
-            ui.painter().rect_filled(rect, 3, fill);
+            ui.painter().rect_filled(rect, CONTROL_RADIUS, fill);
         }
         if self.selected && let Some(color) = self.tint {
-            ui.painter().rect_stroke(rect, 3, Stroke::new(1.0, color), StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, CONTROL_RADIUS, Stroke::new(1.0, color), StrokeKind::Inside);
         }
         let tint = self.tint.unwrap_or_else(|| if self.selected {
             TEXT()

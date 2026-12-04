@@ -7,7 +7,7 @@ use super::{
 use crate::app::App;
 use eframe::egui::*;
 mod docking;
-pub use docking::workspace;
+pub use docking::{GAP, Slot, cards_area, edge_rect, resolve, show as dock};
 
 pub const WIDTH: f32 = 42.0;
 

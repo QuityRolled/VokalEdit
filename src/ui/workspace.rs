@@ -10,7 +10,7 @@ mod resize;
 pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
     super::instruments::dynamics::finish_released(app, ui.ctx());
     let rect = ui.max_rect();
-    let main = super::tool_rail::workspace(app, ui, rect);
+    let main = super::tool_rail::cards_area(app, rect);
     let selected: Vec<_> = app
         .view
         .columns
@@ -41,6 +41,9 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
     );
     let panels = columns.len() - 1;
     let editor_width = (main.width() - panels as f32 * (panel_width + 5.0)).max(200.0);
+    let dock = super::tool_rail::resolve(app.view.tool_rail_dock, &columns);
+    let mut rail = super::tool_rail::edge_rect(rect, dock);
+    let mut slots = Vec::new();
     let mut x = main.left();
     let mut drop = None;
     for (index, column) in columns.iter().enumerate() {
@@ -78,6 +81,18 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
         x += width + 5.0;
         if index + 1 < columns.len() {
             let divider = Rect::from_min_size(pos2(x - 5.0, r.top()), vec2(5.0, r.height()));
+            let gap_start = r.right();
+            if dock == super::state::ToolRailDock::After(*column) {
+                rail = Some(Rect::from_min_size(
+                    pos2(x, r.top()),
+                    vec2(super::tool_rail::WIDTH, r.height()),
+                ));
+                x += super::tool_rail::WIDTH + super::tool_rail::GAP;
+            }
+            slots.push(super::tool_rail::Slot {
+                after: *column,
+                center: (gap_start + x) / 2.0,
+            });
             let response = ui
                 .interact(divider, Id::new(("column-divider", column)), Sense::drag())
                 .on_hover_cursor(CursorIcon::ResizeHorizontal);
@@ -88,6 +103,7 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
             }
         }
     }
+    super::tool_rail::dock(app, ui, rect, rail, &slots);
     super::instruments::finish_effects_frame(app, ui.ctx());
     if let Some((source, mut index)) = drop
         && let Some(old) = app.view.columns.iter().position(|c| *c == source)
@@ -214,10 +230,9 @@ fn piano_stack(app: &mut App, ui: &mut Ui) {
     let toolbar = Rect::from_min_size(rect.min, vec2(rect.width(), super::piano::TOOLBAR_HEIGHT));
     let tabs = Rect::from_min_max(pos2(rect.left(), rect.bottom() - super::lane_tabs::HEIGHT), rect.max);
     ui.painter().rect_filled(rect, 4, PANEL());
-    ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
     super::piano::toolbar(app, &mut child(ui, toolbar, "piano-toolbar"));
     if app.piano_collapsed || rect.height() <= super::piano::TOOLBAR_HEIGHT {
+        super::card::finish(ui, rect);
         return;
     }
     let instrument = app.editor.current_track().is_instrument();
@@ -321,4 +336,5 @@ fn piano_stack(app: &mut App, ui: &mut Ui) {
     }
     let mut tab_ui = child(ui, tabs, "lane-tabs");
     super::lane_tabs::show(app, &mut tab_ui);
+    super::card::finish(ui, rect);
 }

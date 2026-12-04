@@ -87,6 +87,8 @@ pub enum ToolRailDock {
     Left,
     #[default]
     Right,
+    /// Docked in the gap to the right of this column, between two cards.
+    After(Column),
     Floating,
 }
 

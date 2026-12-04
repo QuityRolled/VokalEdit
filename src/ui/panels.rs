@@ -91,6 +91,5 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
                 Column::Editor => {}
             }
         });
-    ui.painter()
-        .rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+    super::card::finish(ui, rect);
 }

@@ -25,7 +25,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, header: Rect, track: &Track) {
         .interact(hit, Id::new(("track-strip", track.id)), Sense::drag())
         .on_hover_cursor(CursorIcon::Grabbing);
     let color_rect = Rect::from_min_max(hit.min + vec2(COLOR_INSET, 0.0), hit.max);
-    paint_color(ui, color_rect, TrackColors::new(track).accent);
+    ui.painter()
+        .rect_filled(color_rect, 0, TrackColors::new(track).accent);
 
     // SV2 8a97f0: two columns of three 1 px grip dots, four pixels apart vertically.
     if ui.rect_contains_pointer(header) || response.dragged_by(PointerButton::Primary) {
@@ -121,41 +122,4 @@ pub(in crate::ui) fn finish_drag(app: &mut App, ui: &Ui, rows: &[(EntityId, Rect
         ui.ctx().data_mut(|data| data.remove::<Drag>(drag_id()));
         ui.ctx().stop_dragging();
     }
-}
-
-fn paint_color(ui: &Ui, rect: Rect, color: Color32) {
-    let horizontal_radius = (rect.width() * 0.5).min(5.0);
-    let vertical_radius = (rect.height() * 0.5).min(5.0);
-    let left = rect.left();
-    let top = rect.top();
-    let bottom = rect.bottom();
-    // SV2 8a97f0 rounds only the left corners, with separate X/Y radii and 0.45 controls.
-    let curve = |points| {
-        epaint::CubicBezierShape::from_points_stroke(
-            points,
-            false,
-            Color32::TRANSPARENT,
-            Stroke::NONE,
-        )
-        .flatten(Some(0.1))
-    };
-    let mut points = curve([
-        pos2(left, top + vertical_radius),
-        pos2(left, top + vertical_radius * 0.45),
-        pos2(left + horizontal_radius * 0.45, top),
-        pos2(left + horizontal_radius, top),
-    ]);
-    points.extend([
-        rect.right_top(),
-        rect.right_bottom(),
-        pos2(left + horizontal_radius, bottom),
-    ]);
-    points.extend(curve([
-        pos2(left + horizontal_radius, bottom),
-        pos2(left + horizontal_radius * 0.45, bottom),
-        pos2(left, bottom - vertical_radius * 0.45),
-        pos2(left, bottom - vertical_radius),
-    ]));
-    ui.painter()
-        .add(Shape::convex_polygon(points, color, Stroke::NONE));
 }
