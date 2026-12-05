@@ -9,7 +9,7 @@ mod swatches;
 use crate::{
     app::App,
     ui::theme::{
-        MUTED, Palette, TEXT,
+        Palette, TEXT,
         library::{self, Custom, ThemeFile},
     },
 };
@@ -97,7 +97,7 @@ fn save_row(app: &mut App, ui: &mut Ui) {
         let name_width = (ui.available_width() - 250.0).clamp(120.0, 260.0);
         super::widgets::text_field(ui,
             TextEdit::singleline(&mut app.appearance.name)
-                .hint_text(crate::i18n::t("Theme name"))
+                .hint_text(crate::i18n::t("Theme Name"))
                 .desired_width(name_width)
                 .char_limit(64),
         );
@@ -130,13 +130,7 @@ fn save_row(app: &mut App, ui: &mut Ui) {
         Some(Message::Error(text)) => {
             ui.label(RichText::new(text).size(11.0).color(Color32::from_rgb(218, 142, 126)));
         }
-        None => {
-            ui.label(
-                RichText::new(crate::i18n::t("Themes are saved as .rvtheme files in your RynthVX settings folder."))
-                    .size(11.0)
-                    .color(MUTED()),
-            );
-        }
+        None => {}
     }
 }
 

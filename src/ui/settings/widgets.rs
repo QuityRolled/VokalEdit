@@ -14,43 +14,61 @@ pub(super) fn row_with_hint(
     hint: Option<&str>,
     content: impl FnOnce(&mut Ui) -> Option<Response>,
 ) {
-    let stacked = ui.available_width() < 360.0;
+    row_sized(ui, label, hint, 200.0, content);
+}
+
+pub(super) fn row_sized(
+    ui: &mut Ui,
+    label: &str,
+    hint: Option<&str>,
+    requested_width: f32,
+    content: impl FnOnce(&mut Ui) -> Option<Response>,
+) {
+    let hint = hint.or_else(|| super::help::text(label));
+    let width = ui.available_width();
+    let control_width = requested_width.min((width - 120.0).max(width * 0.5));
+    let label_width = (width - control_width - 12.0).max(1.0);
+    let label_height = ui
+        .painter()
+        .layout(
+            label.to_owned(),
+            TextStyle::Body.resolve(ui.style()),
+            TEXT(),
+            (label_width - if hint.is_some() { 20.0 } else { 0.0 }).max(1.0),
+        )
+        .size()
+        .y;
     let (rect, row_response) = ui.allocate_exact_size(
-        vec2(ui.available_width(), if stacked { 70.0 } else { 46.0 }),
+        vec2(width, 36.0_f32.max(label_height + 8.0)),
         Sense::hover(),
     );
-    let control_width = (rect.width() * 0.44).clamp(160.0, 250.0).min(rect.width());
-    let controls = if stacked {
-        Rect::from_min_max(rect.min + vec2(0.0, 30.0), rect.max - vec2(0.0, 8.0))
-    } else {
-        Rect::from_min_max(
-            pos2(rect.right() - control_width, rect.top() + 7.0),
-            rect.max - vec2(0.0, 7.0),
-        )
-    };
-    let label_rect = if stacked {
-        Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 26.0))
-    } else {
-        Rect::from_min_max(rect.min, pos2(controls.left() - 12.0, rect.bottom()))
-    };
+    let controls = Rect::from_min_max(
+        pos2(rect.right() - control_width, rect.top() + 4.0),
+        rect.max - vec2(0.0, 4.0),
+    );
+    let label_rect = Rect::from_min_max(rect.min, pos2(controls.left() - 12.0, rect.bottom()));
     let mut title = child(ui, label_rect, row_response.id.with("label"));
     title.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        ui.add(
-            Label::new(RichText::new(label).color(TEXT()))
-                .selectable(false)
-                .wrap(),
-        );
+        if let Some(hint) = hint {
+            let label = ui.painter().layout(
+                label.to_owned(),
+                TextStyle::Body.resolve(ui.style()),
+                TEXT(),
+                (ui.available_width() - 20.0).max(1.0),
+            );
+            let (rect, _) = ui.allocate_exact_size(label.size(), Sense::hover());
+            ui.painter().galley(rect.min, label, TEXT());
+            super::help::circle(ui, hint);
+        } else {
+            ui.add(
+                Label::new(RichText::new(label).color(TEXT()))
+                    .selectable(false)
+                    .wrap(),
+            );
+        }
     });
     let mut control = child(ui, controls, row_response.id.with("control"));
-    let inner = control
-        .with_layout(Layout::right_to_left(Align::Center), content)
-        .inner;
-    if let Some(hint) = hint {
-        row_response.on_hover_text(hint);
-        if let Some(inner) = inner {
-            inner.on_hover_text(hint);
-        }
-    }
+    control.with_layout(Layout::right_to_left(Align::Center), content);
 }
 
 pub(super) fn toggle(ui: &mut Ui, label: &str, value: &mut bool) {
@@ -103,7 +121,7 @@ pub(super) fn description(ui: &mut Ui, text: &str) {
 }
 
 pub(super) fn speaker(ui: &Ui, rect: Rect) {
-    let r = Rect::from_center_size(rect.center(), vec2(10.0, 16.0));
+    let r = Rect::from_center_size(rect.center().round(), vec2(10.0, 16.0));
     ui.painter()
         .rect_stroke(r, 2, Stroke::new(1.0, MUTED()), StrokeKind::Inside);
     for (offset, radius) in [(-4.0, 1.5), (3.0, 2.5)] {
@@ -132,4 +150,39 @@ pub(super) fn keyboard(ui: &Ui, rect: Rect) {
         [r.center() + vec2(-3.0, 3.0), r.center() + vec2(3.0, 3.0)],
         Stroke::new(1.0, MUTED()),
     );
+}
+
+/// Width needed by the longest option, including the dropdown arrow and button padding.
+pub(super) fn option_width<'a>(ui: &Ui, labels: impl IntoIterator<Item = &'a str>) -> f32 {
+    let text = labels
+        .into_iter()
+        .map(|label| {
+            WidgetText::from(label)
+                .into_galley(
+                    ui,
+                    Some(TextWrapMode::Extend),
+                    f32::INFINITY,
+                    TextStyle::Button,
+                )
+                .size()
+                .x
+        })
+        .fold(0.0_f32, f32::max);
+    text + ui.spacing().icon_width + ui.spacing().icon_spacing + 2.0 * ui.spacing().button_padding.x
+}
+
+pub(super) fn commentary(ui: &mut Ui, text: &str) {
+    Frame::new()
+        .fill(PANEL())
+        .corner_radius(0)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                Label::new(RichText::new(text).size(12.0).color(MUTED()))
+                    .selectable(false)
+                    .wrap(),
+            );
+        });
+    ui.add_space(4.0);
 }

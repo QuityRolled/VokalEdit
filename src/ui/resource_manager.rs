@@ -127,7 +127,7 @@ pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderActio
     action
 }
 pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 40.), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 36.), Sense::hover());
     ui.painter()
         .rect_filled(rect, 4, Color32::from_rgb(43, 43, 43));
     let center = rect.left_center() + vec2(19., -1.);
@@ -153,7 +153,7 @@ pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
             .font(FontId::proportional(14.))
             .hint_text(hint)
             .vertical_align(Align::Center)
-            .margin(vec2(0., 9.)),
+            .margin(Vec2::ZERO),
     );
     if has_text {
         let mut clear = child(

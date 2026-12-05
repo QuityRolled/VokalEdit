@@ -13,7 +13,9 @@ mod preferences;
 mod recording;
 mod resources;
 mod shortcuts;
+mod heading;
 mod widgets;
+mod help;
 
 use crate::{
     app::App,
@@ -63,7 +65,7 @@ impl Page {
         match self {
             Self::Resources => crate::i18n::t("Resources"),
             Self::General => crate::i18n::t("General"),
-            Self::Appearance => crate::i18n::t("Appearance"),
+            Self::Appearance => crate::i18n::t("Theme"),
             Self::Audio => crate::i18n::t("Audio & MIDI"),
             Self::Editing => crate::i18n::t("Editor"),
             Self::Recording => crate::i18n::t("Recording"),
@@ -102,22 +104,14 @@ pub fn show(app: &mut App, ctx: &Context) {
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
             let header = Rect::from_min_size(rect.min, vec2(rect.width(), 50.0));
-            let mut title = child(ui, header.shrink2(vec2(18.0, 10.0)), "settings-title");
-            title.spacing_mut().interact_size.y = 30.0;
-            title.horizontal(|ui| {
-                let (icon, _) = ui.allocate_exact_size(Vec2::splat(17.0), Sense::hover());
-                Icon::Settings.paint(ui, icon, MUTED());
-                ui.label(RichText::new(crate::i18n::t("Settings")).font(section_title_font()));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    close = ui
-                        .add(
-                            IconButton::new(Icon::Close, crate::i18n::t("Close Settings"))
-                                .size(Vec2::splat(24.0))
-                                .icon_size(13.0),
-                        )
-                        .clicked();
-                });
-            });
+            heading::dialog_title(ui, header, crate::i18n::t("Settings"));
+            let close_rect = Rect::from_center_size(
+                pos2(header.right()-28.0, header.center().y), Vec2::splat(24.0),
+            );
+            close = ui.put(close_rect,
+                IconButton::new(Icon::Close, crate::i18n::t("Close Settings"))
+                    .size(Vec2::splat(24.0)).icon_size(13.0),
+            ).clicked();
             ui.painter().hline(
                 header.x_range(),
                 header.bottom(),
@@ -146,14 +140,14 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Stroke::new(1.0, DIVIDER()),
             );
             let content_rect = Rect::from_min_max(
-                pos2(split + 20.0, header.bottom() + 18.0),
-                rect.max - vec2(20.0, 18.0),
+                pos2(split + 20.0, header.bottom() + 8.0),
+                rect.max - vec2(16.0, 12.0),
             );
             let mut content = child(ui, content_rect, ("settings-content", page));
             content.style_mut().text_styles.insert(TextStyle::Body, settings_font(13.0));
             content.style_mut().text_styles.insert(TextStyle::Button, settings_font(13.0));
             content.spacing_mut().item_spacing.y = 8.0;
-            content.spacing_mut().interact_size.y = 30.0;
+            content.spacing_mut().interact_size.y = 28.0;
             content.visuals_mut().widgets.inactive.bg_fill = BUTTON_HOVER();
             content.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON_HOVER();
             crate::ui::theme::set_widget_corner_radius(&mut content, 4);
@@ -161,15 +155,13 @@ pub fn show(app: &mut App, ctx: &Context) {
                 .id_salt(("settings-page-scroll", page))
                 .show(&mut content, |ui| {
                     ui.set_width(ui.available_width());
-                    if page == Page::Resources {
-                        resources::title(app, ui, page.label());
-                    } else {
-                        ui.label(
-                            RichText::new(page.label())
-                                .font(settings_font(15.0)),
-                        );
+                    if page != Page::Shortcuts {
+                        let title = heading::show(ui, page.label());
+                        if page == Page::Resources {
+                            resources::title_actions(app, ui, title.controls);
+                        }
+                        ui.add_space(12.0);
                     }
-                    ui.add_space(18.0);
                     match page {
                         Page::Resources => resources::show(app, ui),
                         Page::General => pages::general(app, ui),
@@ -180,7 +172,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                         Page::Rendering => pages::rendering(app, ui),
                         Page::Experiments => experiments::show(app,ui),
                         Page::Diagnostics => diagnostics::show(app, ui),
-                        Page::Shortcuts => shortcuts::show(ui),
+                        Page::Shortcuts => shortcuts::show(app, ui),
                     }
                 });
         });
@@ -209,9 +201,9 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
     }
     let icon = Rect::from_center_size(rect.left_center() + vec2(19.0, 0.0), Vec2::splat(18.0));
     match page {
-        Page::Resources=>Icon::Cloud.paint(ui,icon,MUTED()),
-        Page::Experiments => Icon::Settings.paint(ui,icon,MUTED()),
-        Page::Diagnostics => Icon::Settings.paint(ui, icon, MUTED()),
+        Page::Resources => Icon::Resources.paint(ui, icon, MUTED()),
+        Page::Experiments => Icon::Experiments.paint(ui, icon, MUTED()),
+        Page::Diagnostics => Icon::Diagnostics.paint(ui, icon, MUTED()),
         Page::General => Icon::Settings.paint(ui, icon, MUTED()),
         Page::Appearance => Icon::Palette.paint(ui, icon, MUTED()),
         Page::Editing => Icon::Notes.paint(ui, icon, MUTED()),
@@ -223,13 +215,11 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
         Page::Audio => widgets::speaker(ui, icon),
         Page::Shortcuts => widgets::keyboard(ui, icon),
     }
-    ui.painter().text(
-        rect.left_center() + vec2(37.0, 0.0),
-        Align2::LEFT_CENTER,
-        page.label(),
-        settings_font(13.0),
-        TEXT(),
-    );
+    let painter = ui.painter();
+    let label = painter.layout_no_wrap(page.label().to_owned(), settings_font(13.0), TEXT());
+    let cap = painter.layout_no_wrap("H".to_owned(), settings_font(13.0), TEXT()).mesh_bounds;
+    let origin = pos2(rect.left() + 37.0, (rect.center().y - cap.center().y).round());
+    painter.galley(origin, label, TEXT());
     response.widget_info(|| {
         WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, page.label())
     });

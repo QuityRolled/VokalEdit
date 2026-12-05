@@ -25,7 +25,7 @@ pub struct VoiceFinetuningState {
 
 const EXPORT_TARGETS: [&str; 7] = ["RFX", "R3 AI 2", "R3 AI", "R2 AI", "R2 AI Flat", "R2 STD", "R1 STD"];
 
-pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCatalog,
+pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCatalog, compact: &mut bool,
     mut canvas: impl FnMut(&mut Ui, usize, &mut Draft))
 {
     if state.drafts.is_empty() { state.drafts.push(Draft::default()); }
@@ -82,7 +82,7 @@ pub fn show(ctx: &Context, state: &mut VoiceFinetuningState, catalog: &VoiceCata
         });
         details.add_space(8.0);
         details.separator();
-        donors(details, catalog, &mut draft.donor);
+        donors(details, catalog, &mut draft.donor, compact);
         canvas(&mut super::child(ui, right, "voice-lab-canvas"), state.selected, draft);
     });
 }
@@ -113,12 +113,12 @@ fn artwork(ui: &mut Ui, label: &str, path: &mut Option<PathBuf>) {
     ui.end_row();
 }
 
-fn donors(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Option<VoiceSelection>) {
+fn donors(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Option<VoiceSelection>, compact: &mut bool) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(t("VOICE_LAB_DONOR")).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if donor.is_some() && ui.small_button(t("VOICE_LAB_CLEAR_DONOR")).clicked() { *donor = None; }
         });
     });
-    super::voice_library::donor_picker(ui, catalog, donor);
+    super::voice_library::donor_picker(ui, catalog, donor, compact);
 }

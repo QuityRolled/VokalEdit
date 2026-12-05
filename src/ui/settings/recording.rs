@@ -1,13 +1,12 @@
-use super::widgets::{row, section, toggle_hint};
+use super::widgets::{row, toggle_hint};
 use crate::{app::App, midi::recording::Quantization};
 use eframe::egui::*;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
-    section(ui, crate::i18n::t("When Recording Finishes"));
     row(ui, crate::i18n::t("Quantize Recorded Notes"), |ui| {
         let selected = app.preferences.recording_quantization.label();
         crate::ui::theme::dropdown("recording-quantization")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(crate::i18n::t(selected))
             .show_ui(ui, |ui| {
                 for mode in Quantization::ALL {
@@ -27,6 +26,4 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         )),
         &mut app.preferences.recording_overwrite,
     );
-    ui.add_space(12.0);
-    ui.label(crate::i18n::t("Select a note track, place the playhead, then press Record or R. Press Record, Space, or Stop to finish."));
 }

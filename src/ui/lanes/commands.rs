@@ -8,7 +8,7 @@ pub fn parameter_keyboard(app: &mut App, ctx: &Context) -> bool {
     if parameter_active(app) && !capability_allowed(app) {
         use eframe::egui::{Key,Modifiers};
         for key in [Key::ArrowLeft,Key::ArrowRight,Key::ArrowDown,Key::ArrowUp] {
-            ctx.input_mut(|i|i.consume_key(Modifiers::NONE,key));
+            app.preferences.shortcuts.consume(ctx, key, Modifiers::NONE);
         }
         return true;
     }
@@ -24,7 +24,7 @@ pub fn parameter_keyboard(app: &mut App, ctx: &Context) -> bool {
         (Key::ArrowDown, 0, -(high - low) * 0.01),
         (Key::ArrowUp, 0, (high - low) * 0.01),
     ] {
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+        if app.preferences.shortcuts.consume(ctx, key, Modifiers::NONE) {
             shift_selected(app, time, value);
             return true;
         }

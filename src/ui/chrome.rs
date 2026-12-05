@@ -14,7 +14,7 @@ pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bo
     let response = ui.add_enabled(
         enabled,
         Button::new(text)
-            .shortcut_text(shortcut_text(shortcut))
+            .shortcut_text(super::shortcuts::menu_label(ui.ctx(), shortcut))
             .min_size(vec2(180.0, 22.0)),
     );
     if response.clicked() {
@@ -49,7 +49,7 @@ pub(crate) fn checkbox_item(
     let mut content = Atoms::new(text);
     if !shortcut.is_empty() {
         content.push_right(Atom::grow());
-        content.push_right(RichText::new(shortcut_text(shortcut)).weak());
+        content.push_right(RichText::new(super::shortcuts::menu_label(ui.ctx(), shortcut)).weak());
     }
     ui.add_enabled(enabled, Checkbox::new(value, content)).clicked()
 }
@@ -103,6 +103,7 @@ fn recent_menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
 
 pub fn menus(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
+    ctx.data_mut(|data| data.insert_temp(Id::new("shortcut-menu-bindings"), app.preferences.shortcuts.clone()));
     MenuBar::new().ui(ui, |ui| {
         ui.spacing_mut().button_padding = vec2(11.0, 4.0);
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -316,7 +317,8 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     if ctx.egui_wants_keyboard_input() || app.lyric.is_some() {
         return;
     }
-    let command = |key, modifiers| ctx.input_mut(|i| i.consume_key(modifiers, key));
+    let bindings = app.preferences.shortcuts.clone();
+    let command = |key, modifiers| bindings.consume(ctx, key, modifiers);
     // COMMAND is ⌘ on macOS and Ctrl elsewhere; matching the platform's
     // primary modifier keeps the registered shortcuts consistent with the
     // hints shown in the menus.

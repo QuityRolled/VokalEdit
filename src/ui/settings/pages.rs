@@ -4,7 +4,7 @@ use eframe::egui::*;
 
 pub(super) fn general(app: &mut App, ui: &mut Ui) {
     row(ui, crate::i18n::t("Interface Language"), |ui| {
-        crate::ui::theme::dropdown("interface-language").width(ui.available_width())
+        crate::ui::theme::dropdown("interface-language").width(ui.available_width()).truncate()
             .selected_text(app.preferences.language.name()).show_ui(ui,|ui| {
                 for language in crate::i18n::Language::ALL {
                     if ui.selectable_value(&mut app.preferences.language,language,language.name()).changed() {
@@ -13,12 +13,12 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
                 }
             });
     });
-    row(ui, crate::i18n::t("Default initial track"), |ui| {
+    row(ui, crate::i18n::t("Default Initial Track"), |ui| {
         crate::ui::theme::dropdown("default-initial-track")
-            .width(ui.available_width())
-            .selected_text(crate::i18n::t(if app.preferences.default_instrument_track { "Instrument Track" } else { "Voice track" }))
+            .width(ui.available_width()).truncate()
+            .selected_text(crate::i18n::t(if app.preferences.default_instrument_track { "Instrument Track" } else { "Voice Track" }))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut app.preferences.default_instrument_track, false, crate::i18n::t("Voice track"));
+                ui.selectable_value(&mut app.preferences.default_instrument_track, false, crate::i18n::t("Voice Track"));
                 ui.selectable_value(&mut app.preferences.default_instrument_track, true, crate::i18n::t("Instrument Track"));
             });
     });
@@ -47,25 +47,23 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Help and Guidance"));
     toggle(ui, crate::i18n::t("Show Status Bar"), &mut app.preferences.show_status_bar);
     toggle(ui, crate::i18n::t("Show Control Hints"), &mut app.preferences.control_hints);
-    section(ui, crate::i18n::t("Workspace"));
-    row(ui, crate::i18n::t("Tool Panel Width"), |ui| {
-        crate::ui::slider::value(ui,"panel-width",&mut app.view.panel_width,140.,420.,crate::ui::state::ViewState::default().panel_width,1.," px");
-    });
-    row(ui, crate::i18n::t("Layout"), |ui| {
-        if ui.button(crate::i18n::t("Reset Workspace Layout")).clicked() {
-            app.view = Default::default();
-        }
-    });
     section(ui, "Rocoflex");
-    row(ui, crate::i18n::t("ROCOFLEX_EXECUTABLE"), |ui| {
-        let status = crate::ui::rocoflex::status(app).to_owned();
+    let status = crate::ui::rocoflex::status(app).to_owned();
+    let browse = crate::i18n::t("ROCOFLEX_BROWSE");
+    let unload = crate::i18n::t("ROCOFLEX_UNLOAD");
+    let font = TextStyle::Button.resolve(ui.style());
+    let controls_width = [status.as_str(), browse, unload].iter().map(|text| {
+        ui.painter().layout_no_wrap((*text).to_owned(), font.clone(), crate::ui::theme::TEXT()).size().x
+    }).sum::<f32>() + 4.0 * ui.spacing().button_padding.x + 2.0 * ui.spacing().item_spacing.x;
+    row_sized(ui, crate::i18n::t("ROCOFLEX_EXECUTABLE"), None, controls_width, |ui| {
         if ui.button(crate::i18n::t("ROCOFLEX_BROWSE")).clicked() {
             crate::ui::rocoflex::choose_executable(app, ui.ctx());
         }
         if ui.add_enabled(crate::ui::rocoflex::can_unload(app), Button::new(crate::i18n::t("ROCOFLEX_UNLOAD"))).clicked() {
             crate::ui::rocoflex::unload(app, ui.ctx());
         }
-        ui.add(Label::new(status).truncate());
+        ui.add(Label::new(status).extend());
+        None
     });
     if let Some(error) = crate::ui::rocoflex::diagnostic(app) {
         ui.label(RichText::new(crate::i18n::message(error)).color(crate::ui::theme::MUTED()));
@@ -123,7 +121,7 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     );
 
     section(ui, crate::i18n::t("Render Cache"));
-    description(
+    commentary(
         ui,
         crate::i18n::t(
             "Render Cache stores synthesized phoneme, pitch and audio data on the disk to speed up re-opening projects and reduce memory usage. The cache for all projects are stored in a central location and can grow over time.",
@@ -145,7 +143,7 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
 
     row(
         ui,
-        &format!("{}: {}", crate::i18n::t("Current cache size"), format_cache_size(size_bytes)),
+        &format!("{}: {}", crate::i18n::t("Current Cache Size"), format_cache_size(size_bytes)),
         |ui| {
             if ui.button(crate::i18n::t("Clear Render Cache")).clicked() {
                 app.confirm_clear_cache = true;
@@ -154,8 +152,8 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
         },
     );
     let location_label = disk_cache::root_dir()
-        .map(|root| format!("{}: {}", crate::i18n::t("Cache location"), root.display()))
-        .unwrap_or_else(|| crate::i18n::t("Cache location").to_owned());
+        .map(|root| format!("{}: {}", crate::i18n::t("Cache Location"), root.display()))
+        .unwrap_or_else(|| crate::i18n::t("Cache Location").to_owned());
     row(ui, &location_label, |ui| {
         if ui.button(crate::i18n::t("Change Cache Location...")).clicked()
             && let Some(path) = rfd::FileDialog::new()
@@ -207,36 +205,20 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
         ),
     );
 
-    ui.label(crate::i18n::t("Render Cache Level"));
-    let option_width = RenderCacheLevel::ALL
-        .into_iter()
-        .map(|level| {
-            WidgetText::from(level.label())
-                .into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, TextStyle::Button)
-                .size()
-                .x
-        })
-        .fold(0.0_f32, f32::max);
-    let dropdown_width = option_width
-        + ui.spacing().icon_width
-        + ui.spacing().icon_spacing
-        + 2.0 * ui.spacing().button_padding.x;
-    crate::ui::theme::dropdown("render-cache-level")
-        .width(dropdown_width.min(ui.available_width()))
-        .truncate()
-        .selected_text(app.preferences.render_cache_level.label())
-        .show_ui(ui, |ui| {
-            for level in RenderCacheLevel::ALL {
-                ui.selectable_value(
-                    &mut app.preferences.render_cache_level,
-                    level,
-                    level.label(),
-                );
-            }
-        });
+    let width = option_width(ui, RenderCacheLevel::ALL.map(|level| level.label()));
+    row_sized(ui, crate::i18n::t("Render Cache Level"), None, width, |ui| {
+        Some(crate::ui::theme::dropdown("render-cache-level")
+            .width(ui.available_width()).truncate()
+            .selected_text(app.preferences.render_cache_level.label())
+            .show_ui(ui, |ui| {
+                for level in RenderCacheLevel::ALL {
+                    ui.selectable_value(&mut app.preferences.render_cache_level, level, level.label());
+                }
+            }).response)
+    });
 
     section(ui, crate::i18n::t("Live Preview"));
-    description(
+    commentary(
         ui,
         crate::i18n::t(
             "Live Preview is for continuously re-rendering and visualizing the pitch when you modify a parameter or control point by dragging or freehand drawing. While offering quick visual feedback, it may cause performance issues when the area being modified is large. The following settings control the threshold for Live Preview to be enabled.",
@@ -256,11 +238,11 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     });
 
     section(ui, crate::i18n::t("Audio Export"));
-    row(ui, crate::i18n::t("Audio converter (FFmpeg)"), |ui| {
+    row(ui, crate::i18n::t("Audio Converter (FFmpeg)"), |ui| {
         if let Some(path) = &app.synthesis.library.settings.audio_converter {
             ui.add(Label::new(path.display().to_string()).wrap());
         } else {
-            ui.weak(crate::i18n::t("Find automatically"));
+            ui.weak(crate::i18n::t("Find Automatically"));
         }
         ui.horizontal(|ui| {
             if ui.button(crate::i18n::t("Choose file…")).clicked()
@@ -268,7 +250,7 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
                 app.synthesis.set_audio_converter(Some(path));
             }
             if app.synthesis.library.settings.audio_converter.is_some()
-                && ui.button(crate::i18n::t("Find automatically")).clicked() {
+                && ui.button(crate::i18n::t("Find Automatically")).clicked() {
                 app.synthesis.set_audio_converter(None);
             }
         });

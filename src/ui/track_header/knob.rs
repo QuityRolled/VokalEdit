@@ -1,6 +1,8 @@
 use crate::ui::theme::*;
 use eframe::egui::*;
 
+const RADIUS: f32 = 9.5;
+
 #[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 pub(super) fn show(
     ui: &mut Ui,
@@ -25,9 +27,13 @@ pub(super) fn show(
         value
     };
     let painter = ui.painter();
+    painter.add(
+        Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(110) }
+            .as_shape(Rect::from_center_size(center, Vec2::splat(RADIUS * 2.0)), 10),
+    );
     painter.circle_filled(
         center,
-        9.5,
+        RADIUS,
         if response.hovered() || response.dragged() {
             BUTTON_HOVER()
         } else {
@@ -41,7 +47,7 @@ pub(super) fn show(
     };
     let angle = (-225.0 + normalized as f32 * 270.0).to_radians();
     painter.line_segment(
-        [center, center + vec2(angle.cos(), angle.sin()) * 8.0],
+        [center, center + vec2(angle.cos(), angle.sin()) * RADIUS],
         Stroke::new(1.0, MUTED()),
     );
     if response.hovered() || response.dragged() {

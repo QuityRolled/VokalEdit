@@ -11,20 +11,20 @@ enum Action {
     Record,
 }
 
-fn action(key: Key, modifiers: Modifiers) -> Option<Action> {
-    match key {
-        Key::Space if modifiers.matches_exact(Modifiers::COMMAND) => Some(Action::Stop),
-        Key::Space if modifiers.matches_exact(Modifiers::NONE) => Some(Action::Toggle),
-        Key::End if modifiers.matches_exact(Modifiers::COMMAND) => Some(Action::End),
-        Key::L if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleLoop),
-        Key::M if modifiers.matches_exact(Modifiers::ALT) => Some(Action::ToggleMetronome),
-        Key::R if modifiers.matches_exact(Modifiers::NONE) => Some(Action::Record),
-        _ => None,
-    }
+fn action(bindings: &crate::ui::shortcuts::Shortcuts, key: Key, modifiers: Modifiers) -> Option<Action> {
+    [
+        (Key::Space, Modifiers::COMMAND, Action::Stop),
+        (Key::Space, Modifiers::NONE, Action::Toggle),
+        (Key::End, Modifiers::COMMAND, Action::End),
+        (Key::L, Modifiers::ALT, Action::ToggleLoop),
+        (Key::M, Modifiers::ALT, Action::ToggleMetronome),
+        (Key::R, Modifiers::NONE, Action::Record),
+    ].into_iter().find(|(default_key, default_modifiers, _)| bindings.matches(*default_key, *default_modifiers, key, modifiers))
+        .map(|(_, _, action)| action)
 }
 
 pub fn shortcuts(app: &mut App, ctx: &Context) {
-    if !ctx.input(|input| input.focused)
+    if app.settings || !ctx.input(|input| input.focused)
         || app.recording.has_dialog()
         || ctx.text_edit_focused() || app.lyric.is_some() || app.rocoflex.text_edit_focused(ctx)
     {
@@ -35,7 +35,7 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
         let mut space = false;
         input.events.retain(|event| {
             if let Event::Key { key, modifiers, pressed, repeat, .. } = event
-                && let Some(action) = action(*key, *modifiers)
+                && let Some(action) = action(&app.preferences.shortcuts, *key, *modifiers)
             {
                 space |= *key == Key::Space;
                 if *pressed && !*repeat {

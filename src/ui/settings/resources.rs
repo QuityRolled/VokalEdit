@@ -8,16 +8,29 @@ use crate::app::App;
 use eframe::egui::*;
 use std::path::{Path, PathBuf};
 
-pub(super) fn title(app: &mut App, ui: &mut Ui, label: &str) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(label).font(super::settings_font(15.0)));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.button(crate::i18n::t("Open Product Manager ↗")).clicked() {
-                app.voice_manager = true;
-                app.settings = false;
-            }
-        });
-    });
+pub(super) fn title_actions(app: &mut App, ui: &mut Ui, available: Rect) {
+    if !available.is_positive() {
+        return;
+    }
+    let label = crate::i18n::t("Open Product Manager ↗");
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(
+            label.to_owned(),
+            TextStyle::Button.resolve(ui.style()),
+            ui.visuals().text_color(),
+        )
+        .size()
+        .x;
+    let width = (text_width + 2.0 * ui.spacing().button_padding.x).min(available.width());
+    let rect = Rect::from_center_size(
+        pos2(available.right() - width * 0.5, available.center().y),
+        vec2(width, 28.0),
+    );
+    if ui.put(rect, Button::new(label).truncate()).clicked() {
+        app.voice_manager = true;
+        app.settings = false;
+    }
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {

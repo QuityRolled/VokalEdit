@@ -18,7 +18,8 @@ pub(super) fn show(ui: &mut Ui, checked: &mut bool) -> Response {
             Stroke::new(0.5, border),
             StrokeKind::Inside,
         );
-        if *checked {
+        let transition = ui.ctx().animate_bool_with_time(response.id.with("checked"), *checked, 0.12);
+        if transition > 0.0 {
             let origin = rect.center() - Vec2::splat(8.0);
             ui.painter().add(Shape::line(
                 vec![
@@ -28,7 +29,7 @@ pub(super) fn show(ui: &mut Ui, checked: &mut bool) -> Response {
                 ],
                 Stroke::new(
                     1.0,
-                    Color32::from_rgb(237, 237, 242).gamma_multiply(opacity),
+                    Color32::from_rgb(237, 237, 242).gamma_multiply(opacity * transition),
                 ),
             ));
         }

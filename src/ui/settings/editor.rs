@@ -22,11 +22,24 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Transport"));
     toggle(
         ui,
+        crate::i18n::t("Follow Playheads During Playback"),
+        &mut app.preferences.follow_playhead,
+    );
+    toggle(
+        ui,
         crate::i18n::t("Snap Playhead to the Grid"),
         &mut app.preferences.editor.snap_playhead,
     );
     section(ui, crate::i18n::t("Navigation"));
     let settings = &mut app.preferences.editor;
+    row(ui, crate::i18n::t("Horizontal Scroll Speed"), |ui| {
+        let mut percent = settings.horizontal_scroll_speed * 100.0;
+        if crate::ui::slider::value(
+            ui, "horizontal-scroll-speed", &mut percent, 25.0, 400.0, 100.0, 5.0, "%",
+        ).changed() {
+            settings.horizontal_scroll_speed = percent / 100.0;
+        }
+    });
     for (index, label) in [
         "Horizontal Navigation",
         "Horizontal Zooming",
@@ -97,11 +110,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             "note-pasting",
             &mut app.preferences.editor.paste_position,
             &[
-                (PastePosition::NotSet, "Not set"),
-                (PastePosition::Playhead, "Paste at playhead"),
+                (PastePosition::NotSet, "Not Set"),
+                (PastePosition::Playhead, "Paste at Playhead"),
                 (
                     PastePosition::ScreenPosition,
-                    "Paste at the same screen position",
+                    "Paste at the Same Screen Position",
                 ),
             ],
         );
@@ -143,13 +156,12 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             "group-pasting",
             &mut app.preferences.editor.group_paste,
             &[
-                (GroupPaste::Copies, "Separate copies"),
-                (GroupPaste::Linked, "Linked groups"),
-                (GroupPaste::NotSet, "Always ask"),
+                (GroupPaste::Copies, "Separate Copies"),
+                (GroupPaste::Linked, "Linked Groups"),
+                (GroupPaste::NotSet, "Always Ask"),
             ],
         );
     });
-    description(ui, crate::i18n::t("Pasting into an existing group merges notes. This setting controls pastes that create new groups."));
     toggle(
         ui,
         crate::i18n::t("Prevent Group Overlap During Resizing"),
@@ -167,8 +179,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             "parameter-erasing",
             &mut app.preferences.editor.parameter_erase,
             &[
-                (EraseBehavior::SetToZero, "Set to zero"),
-                (EraseBehavior::RemovePoints, "Remove the points"),
+                (EraseBehavior::SetToZero, "Set to Zero"),
+                (EraseBehavior::RemovePoints, "Remove the Points"),
             ],
         );
     });
@@ -176,6 +188,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         ui,
         crate::i18n::t("Auto Insert Anchor Points"),
         &mut app.preferences.editor.auto_insert_anchor_points,
+    );
+    toggle(
+        ui,
+        crate::i18n::t("Sync Parameters with Note Movement"),
+        &mut app.preferences.sync_note_parameters,
     );
     toggle(
         ui,
@@ -195,7 +212,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut experiments = app.synthesis.library.settings.experiments;
     if toggle_changed(
         ui,
-        crate::i18n::t("Double expression display range"),
+        crate::i18n::t("Double Expression Display Range"),
         &mut experiments.extended_expression,
     ) {
         app.synthesis.set_experiments(experiments);
@@ -241,8 +258,8 @@ fn choose<T: PartialEq + Clone>(ui: &mut Ui, id: &str, value: &mut T, options: &
         .find(|(choice, _)| choice == value)
         .map_or("", |(_, label)| *label);
     crate::ui::theme::dropdown(id)
-        .width(ui.available_width())
-        .selected_text(crate::i18n::t(text))
+        .width(ui.available_width()).truncate()
+            .selected_text(crate::i18n::t(text))
         .show_ui(ui, |ui| {
             for (choice, label) in options {
                 ui.selectable_value(value, choice.clone(), crate::i18n::t(label));

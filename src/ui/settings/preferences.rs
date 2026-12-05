@@ -6,12 +6,15 @@ use std::path::Path;
 #[serde(default)]
 pub struct Preferences {
     pub editor: super::editor::EditorPreferences,
+    pub shortcuts: crate::ui::shortcuts::Shortcuts,
     pub language: crate::i18n::Language,
     pub zoom: f32,
     pub default_instrument_track: bool,
     pub agent_bridge: bool,
     pub show_status_bar: bool,
     pub control_hints: bool,
+    pub compact_resource_cards: bool,
+    pub instrument_articulation_grid: bool,
     pub show_silence_indicators: bool,
     pub prevent_note_overlap_drag: bool,
     pub prevent_note_overlap_resize: bool,
@@ -54,12 +57,15 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             editor: Default::default(),
+            shortcuts: Default::default(),
             language: Default::default(),
             zoom: 1.0,
             default_instrument_track: false,
             agent_bridge: false,
             show_status_bar: true,
             control_hints: false,
+            compact_resource_cards: false,
+            instrument_articulation_grid: false,
             show_silence_indicators: true,
             prevent_note_overlap_drag: true,
             prevent_note_overlap_resize: true,
@@ -132,6 +138,11 @@ impl Preferences {
             }
         }
         value.render_threads = value.render_threads.min(crate::synthesis::disk_cache::MAX_RENDER_THREADS);
+        value.editor.horizontal_scroll_speed = if value.editor.horizontal_scroll_speed.is_finite() {
+            value.editor.horizontal_scroll_speed.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
         value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
         value.live_preview_max_notes = value.live_preview_max_notes.clamp(1, 16);
         value.live_preview_max_quarters = value.live_preview_max_quarters.clamp(1, 16);

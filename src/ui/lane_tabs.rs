@@ -85,8 +85,8 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
     let id = ui.id().with(("lane-tab", lane));
     let response = ui.interact(label_rect, id, Sense::click());
     response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, active, text));
-    if response.hovered() {
-        ui.painter().rect_filled(label_rect, 0, BUTTON());
+    if ui.is_enabled() && ui.rect_contains_pointer(rect) {
+        ui.painter().rect_filled(rect, 0, BUTTON());
     }
     icon.paint(
         ui,

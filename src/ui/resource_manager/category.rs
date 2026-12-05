@@ -68,7 +68,7 @@ pub fn search_products(
         + 36.0;
     let selector_width = selector_width.min(width * 0.5);
     ui.allocate_ui_with_layout(
-        vec2(width, 40.0),
+        vec2(width, 36.0),
         Layout::left_to_right(Align::Center),
         |ui| {
             let search_width = (width - selector_width - ui.spacing().item_spacing.x).max(0.0);

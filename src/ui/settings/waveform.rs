@@ -14,10 +14,10 @@ use std::path::PathBuf;
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut settings = app.synthesis.library.settings.instruments.clone();
     let before = settings.clone();
-    section(ui, t("Waveform program override"));
+    section(ui, t("Waveform Program Override"));
     toggle(
         ui,
-        t("Override instrument waveform programs"),
+        t("Override Instrument Waveform Programs"),
         &mut settings.waveform_override_enabled,
     );
     if settings.waveform_override_enabled {
@@ -37,7 +37,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         if controls::source_choices(
             ui,
             &mut choice,
-            &["Waveform model file", "Instrument model"],
+            &["Waveform Model File", "Instrument Model"],
         ) {
             settings.waveform_override = None;
             controls::clear_validation::<PathBuf>(ui, id);

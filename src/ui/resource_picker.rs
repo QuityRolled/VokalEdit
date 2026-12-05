@@ -91,7 +91,7 @@ pub fn card(ui: &mut Ui, selected: bool, enabled: bool, compact: bool) -> (Respo
     );
     (response, art, content)
 }
-pub fn header(ui: &mut Ui, title: &str) -> bool {
+pub fn header(ui: &mut Ui, title: &str, compact: &mut bool) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
     ui.painter().text(
         rect.left_center() + vec2(8.0, 0.0),
@@ -100,20 +100,17 @@ pub fn header(ui: &mut Ui, title: &str) -> bool {
         section_title_font(),
         TEXT(),
     );
-    let mode_id = Id::new("resource-picker-compact-view");
-    let mut compact = ui.ctx().data(|data| data.get_temp::<bool>(mode_id)).unwrap_or(false);
     let button_rect = Rect::from_center_size(rect.right_center() - vec2(16.0, 0.0), Vec2::splat(28.0));
     let mut button_ui = ui.new_child(UiBuilder::new().max_rect(button_rect));
-    let icon = if compact { Icon::ViewDetailed } else { Icon::ViewCompact };
-    let label = crate::i18n::t(if compact { "Detailed View" } else { "Compact View" });
+    let icon = if *compact { Icon::ViewDetailed } else { Icon::ViewCompact };
+    let label = crate::i18n::t(if *compact { "Detailed View" } else { "Compact View" });
     let response = button_ui.add(crate::ui::icons::IconButton::new(icon, label)
-        .size(button_rect.size()).icon_size(15.5).selected(compact));
+        .size(button_rect.size()).icon_size(15.5).selected(*compact));
     if response.clicked() {
-        compact = !compact;
-        ui.ctx().data_mut(|data| data.insert_temp(mode_id, compact));
+        *compact = !*compact;
         ui.ctx().request_repaint();
     }
-    compact
+    *compact
 }
 
 pub fn menu_row(ui: &mut Ui, label: &str, icon: Option<Icon>, enabled: bool) -> Response {

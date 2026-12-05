@@ -109,9 +109,8 @@ fn midi_input(app: &mut App, ui: &mut Ui) {
             format!("{before} (not connected)")
         };
         crate::ui::theme::dropdown("settings-midi-input")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(selected)
-            .truncate()
             .show_ui(ui, |ui| {
                 ui.selectable_value(
                     &mut app.preferences.midi_input,
@@ -125,7 +124,7 @@ fn midi_input(app: &mut App, ui: &mut Ui) {
                 }
             });
     });
-    if ui.button(crate::i18n::t("Refresh MIDI devices")).clicked() {
+    if ui.button(crate::i18n::t("Refresh MIDI Devices")).clicked() {
         devices.ports = Some(Runtime::midi_inputs());
     }
     if app.preferences.midi_input != before {
@@ -167,7 +166,7 @@ fn host_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
         };
         let current = current.to_owned();
         crate::ui::theme::dropdown("settings-audio-system")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(&current)
             .show_ui(ui, |ui| {
                 for (index, host) in devices.hosts.iter().enumerate() {
@@ -180,7 +179,10 @@ fn host_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
 }
 
 fn device_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
-    row(ui, crate::i18n::t("Output Device"), |ui| {
+    let outputs = devices.outputs.as_deref().unwrap_or_default();
+    let width = option_width(ui, std::iter::once(crate::i18n::t("System Default Output Device"))
+        .chain(outputs.iter().map(|device| device.name.as_str())));
+    row_sized(ui, crate::i18n::t("Output Device"), None, width.max(200.0), |ui| {
         let outputs = devices.outputs.as_deref().unwrap_or_default();
         let selected = if audio.device.is_empty() {
             crate::i18n::t("System Default Output Device").to_owned()
@@ -192,15 +194,14 @@ fn device_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
                 .unwrap_or_else(|| crate::i18n::t("Not connected (using system default)").to_owned())
         };
         crate::ui::theme::dropdown("settings-output-device")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(selected)
-            .truncate()
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut audio.device, String::new(), crate::i18n::t("System Default Output Device"));
                 for device in outputs {
                     ui.selectable_value(&mut audio.device, device.id.clone(), &device.name);
                 }
-            });
+            }).response.into()
     });
 }
 
@@ -212,7 +213,7 @@ fn rate_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
         });
         let selected = if audio.sample_rate == 0 { default.clone() } else { format!("{} Hz", audio.sample_rate) };
         crate::ui::theme::dropdown("settings-sample-rate")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(selected)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut audio.sample_rate, 0, default);
@@ -224,12 +225,12 @@ fn rate_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
 }
 
 fn buffer_row(ui: &mut Ui, audio: &mut OutputSettings, devices: &Devices) {
-    row(ui, crate::i18n::t("Buffer Size (samples)"), |ui| {
+    row(ui, crate::i18n::t("Buffer Size (Samples)"), |ui| {
         let range = devices.capabilities.as_ref().ok().and_then(|c| c.buffer);
         let automatic = crate::lformat!("Automatic ({})", output::AUTO_BUFFER);
         let selected = if audio.buffer_frames == 0 { automatic.clone() } else { audio.buffer_frames.to_string() };
         crate::ui::theme::dropdown("settings-buffer-size")
-            .width(ui.available_width())
+            .width(ui.available_width()).truncate()
             .selected_text(selected)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut audio.buffer_frames, 0, automatic);

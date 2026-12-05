@@ -1,5 +1,6 @@
 use eframe::egui::*;
 mod fonts;
+mod dropdown;
 pub mod library;
 pub mod palette;
 pub use fonts::install as fonts;
@@ -95,13 +96,8 @@ pub fn set_widget_corner_radius(ui: &mut Ui, radius: u8) {
 
 /// The app's combo box. Its options are drawn without a frame until highlighted, so the
 /// theme's fractional border on that frame would nudge their text; the popup drops it.
-pub fn dropdown(id_salt: impl AsIdSalt) -> ComboBox {
-    ComboBox::from_id_salt(id_salt).popup_style(style::StyleModifier::new(|style: &mut Style| {
-        let widgets = &mut style.visuals.widgets;
-        for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
-            state.bg_stroke = Stroke::NONE;
-        }
-    }))
+pub fn dropdown(id_salt: impl AsIdSalt) -> dropdown::Dropdown {
+    dropdown::Dropdown::new(id_salt)
 }
 
 pub fn install(ctx: &Context) {

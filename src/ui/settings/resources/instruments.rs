@@ -90,7 +90,7 @@ fn options(app: &mut App, ui: &mut Ui, settings: &mut InstrumentSettings) {
     ui.add_enabled_ui(installed || settings.local_performance, |ui| {
         toggle_hint(
             ui,
-            t("Offline performance (experimental)"),
+            t("Offline Performance (Experimental)"),
             (!installed).then_some(t("Optional instrument performance controller is not installed.")),
             &mut settings.local_performance,
         );

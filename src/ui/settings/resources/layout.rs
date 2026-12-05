@@ -88,7 +88,7 @@ pub(super) fn folder_row(ui: &mut Ui, row: FolderRow<'_>) -> Option<RowAction> {
     let mut inner = child(ui, rect.shrink2(vec2(8.0, 0.0)), ui.id().with(("folder-row", row.path)));
     inner.horizontal_centered(|ui| {
         let (icon, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-        folder_icon(ui, icon);
+        Icon::Folder.paint(ui, icon, MUTED());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             crate::ui::resource_manager::more(ui, crate::i18n::t("Folder Actions"), |ui| {
                 if ui.button(crate::i18n::t("Show in Explorer")).clicked() {
@@ -148,17 +148,6 @@ fn tag(ui: &mut Ui, label: &str) {
     let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(12.0, 2.0), Sense::hover());
     ui.painter().rect_stroke(rect, 4, Stroke::new(1.0, BORDER()), StrokeKind::Inside);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, MUTED());
-}
-
-fn folder_icon(ui: &Ui, rect: Rect) {
-    let r = Rect::from_center_size(rect.center(), vec2(14.0, 11.0));
-    let stroke = Stroke::new(1.1, MUTED());
-    let body = Rect::from_min_max(r.min + vec2(0.0, 2.5), r.max);
-    ui.painter().rect_stroke(body, 1.5, stroke, StrokeKind::Inside);
-    ui.painter().line(
-        vec![r.min + vec2(0.5, 2.5), r.min + vec2(1.5, 0.5), r.min + vec2(5.5, 0.5), r.min + vec2(6.5, 2.5)],
-        stroke,
-    );
 }
 
 pub(super) enum OverrideAction {

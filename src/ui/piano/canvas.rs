@@ -29,7 +29,7 @@ const RULER_HEIGHT: f32 = 32.0;
 pub fn show(app: &mut App, ui: &mut Ui) {
     if app.editor.current_track().is_instrument()&&app.piano_tool.is_pitch(){app.piano_tool=super::Tool::NoteSelect;}
     let all = ui.max_rect();
-    if ui.input(|i|i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p|all.contains(p))) {
+    if ui.is_enabled() && ui.rect_contains_pointer(all) && ui.input(|i| i.pointer.any_pressed()) {
         app.editor.group_focus=false;
         app.editor.track_focus=false;
     }

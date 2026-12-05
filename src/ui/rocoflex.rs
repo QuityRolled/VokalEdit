@@ -262,7 +262,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     if app.voice_finetuning.open {
         let empty = crate::synthesis::voice::VoiceCatalog::default();
         let catalog = app.synthesis.library.catalog().unwrap_or(&empty);
-        voice_finetuning::show(ctx, &mut app.voice_finetuning, catalog, |ui, index, draft| {
+        voice_finetuning::show(ctx, &mut app.voice_finetuning, catalog, &mut app.preferences.compact_resource_cards, |ui, index, draft| {
             if integration.draft != Some(index) { integration.lab.disconnect(); integration.draft = Some(index); }
             let lab = &mut integration.lab;
             lab.sync(draft.morph.as_ref());

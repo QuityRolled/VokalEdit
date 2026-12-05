@@ -95,7 +95,7 @@ fn show(app: &mut App, ui: &mut Ui) -> Response {
     );
     content.add_space(5.0);
     if content
-        .add(button(Icon::Cloud, crate::i18n::t("Product Manager")))
+        .add(button(Icon::Product, crate::i18n::t("Product Manager")))
         .clicked()
     {
         if instrument {

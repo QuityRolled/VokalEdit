@@ -42,7 +42,7 @@ enum Choice { Voice(VoiceSelection), Manage, Clear }
 pub fn popup(app: &mut App, anchor: &Response) {
     let selected = app.voice_selection();
     match voice_picker(anchor, app.synthesis.library.catalog(), selected.as_ref(), true,
-        app.has_voice(), app.synthesis.library.is_scanning(), app.synthesis.library.catalog_error().is_some(), None)
+        app.has_voice(), app.synthesis.library.is_scanning(), app.synthesis.library.catalog_error().is_some(), None, &mut app.preferences.compact_resource_cards)
     {
         Some(Choice::Voice(voice)) => app.select_voice(voice),
         Some(Choice::Manage) => app.voice_manager = true,
@@ -51,25 +51,25 @@ pub fn popup(app: &mut App, anchor: &Response) {
     }
 }
 
-pub(crate) fn donor_picker(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Option<VoiceSelection>) {
+pub(crate) fn donor_picker(ui: &mut Ui, catalog: &VoiceCatalog, donor: &mut Option<VoiceSelection>, compact: &mut bool) {
     let entry = donor.as_ref().and_then(|donor| catalog.entries.iter().find(|entry| entry.selection() == *donor));
     let anchor = selection_card(ui, entry, crate::i18n::t("Select a Voice..."));
-    if let Some(Choice::Voice(voice)) = voice_picker(&anchor, Some(catalog), donor.as_ref(), false, false, false, false, None) {
+    if let Some(Choice::Voice(voice)) = voice_picker(&anchor, Some(catalog), donor.as_ref(), false, false, false, false, None, compact) {
         *donor = Some(voice);
     }
 }
 
-pub(crate) fn vocoder_picker(ui: &mut Ui, catalog: Option<&VoiceCatalog>, donor: &mut Option<VoiceSelection>, scanning: bool, r3: bool) {
+pub(crate) fn vocoder_picker(ui: &mut Ui, catalog: Option<&VoiceCatalog>, donor: &mut Option<VoiceSelection>, scanning: bool, r3: bool, compact: &mut bool) {
     let entry = donor.as_ref().and_then(|key| catalog?.entries.iter().find(|entry| entry.selection() == *key));
     let anchor = selection_card(ui, entry, crate::i18n::t("Select a Voice..."));
-    if let Some(Choice::Voice(voice)) = voice_picker(&anchor, catalog, donor.as_ref(), false, false, scanning, false, Some(r3)) {
+    if let Some(Choice::Voice(voice)) = voice_picker(&anchor, catalog, donor.as_ref(), false, false, scanning, false, Some(r3), compact) {
         *donor = Some(voice);
     }
 }
 
 #[expect(clippy::too_many_arguments, reason = "Immediate-mode widget contract keeps identity, geometry, value and presentation explicit")]
 fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Option<&VoiceSelection>,
-    track_actions: bool, can_clear: bool, scanning: bool, catalog_error: bool, generation: Option<bool>) -> Option<Choice>
+    track_actions: bool, can_clear: bool, scanning: bool, catalog_error: bool, generation: Option<bool>, compact: &mut bool) -> Option<Choice>
 {
     let picker_height = crate::ui::resource_picker::height(&anchor.ctx);
     let mut choice = None;
@@ -95,7 +95,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             ui.set_width(280.0);
             ui.set_height(picker_height);
             ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
-            let compact = crate::ui::resource_picker::header(ui,crate::i18n::t("VOICE"));
+            let compact = crate::ui::resource_picker::header(ui,crate::i18n::t("VOICE"), compact);
             let input_id=search_id.with("input");
             let focus = ui.ctx().data(|data| data.get_temp::<bool>(focus_id)).unwrap_or(false);
             if focus {ui.ctx().memory_mut(|memory|memory.request_focus(input_id));}
@@ -118,7 +118,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
             ui.ctx().data_mut(|data| data.insert_temp(filter_id, filter));
             separator(ui);
             if track_actions {
-                if menu_row(ui, crate::i18n::t("Manage Voices"), Some(Icon::Cloud), true).clicked() {
+                if menu_row(ui, crate::i18n::t("Manage Voices"), Some(Icon::Product), true).clicked() {
                     choice = Some(Choice::Manage);
                     ui.close();
                 }
@@ -136,7 +136,7 @@ fn voice_picker(anchor: &Response, catalog: Option<&VoiceCatalog>, selected: Opt
                 });
             }
             let needle = query.trim().to_lowercase();
-            let representatives = representative_entries(catalog, selected, !track_actions);
+            let representatives = representatives(catalog, selected, !track_actions, |entry| filter.includes(entry));
             let entries: Vec<_> = representatives.iter().copied()
                 .filter(|entry| filter.includes(entry) && entry.localized_display_name().to_lowercase().contains(&needle)).collect();
             if catalog_error {
@@ -192,7 +192,13 @@ pub(super) fn category_of(entry:&VoiceCatalogEntry)->u8 {
 pub(crate) fn representative_entries<'a>(catalog: Option<&'a VoiceCatalog>, selected: Option<&VoiceSelection>,
     loadable_only: bool) -> Vec<&'a VoiceCatalogEntry>
 {
-    let mut banks: BTreeMap<&str, &VoiceCatalogEntry> = BTreeMap::new();
+    representatives(catalog, selected, loadable_only, |_| true)
+}
+
+fn representatives<'a>(catalog: Option<&'a VoiceCatalog>, selected: Option<&VoiceSelection>,
+    loadable_only: bool, include: impl Fn(&VoiceCatalogEntry) -> bool) -> Vec<&'a VoiceCatalogEntry>
+{
+    let mut banks = BTreeMap::new();
     let rank = |entry: &VoiceCatalogEntry| {
         (
             selected.is_some_and(|s| {
@@ -204,8 +210,8 @@ pub(crate) fn representative_entries<'a>(catalog: Option<&'a VoiceCatalog>, sele
     };
     if let Some(catalog) = catalog {
         for entry in &catalog.entries {
-            if loadable_only && !entry.availability.is_loadable() { continue; }
-            let current = banks.entry(&entry.database_id).or_insert(entry);
+            if !include(entry) || loadable_only && !entry.availability.is_loadable() { continue; }
+            let current = banks.entry(entry.product_key()).or_insert(entry);
             if rank(entry) > rank(current) {
                 *current = entry;
             }

@@ -189,7 +189,7 @@ pub fn anchor_keyboard(app: &mut App, ctx: &Context) -> bool {
         return false;
     }
     reconcile(app);
-    if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+    if app.preferences.shortcuts.consume(ctx, Key::Escape, Modifiers::NONE) {
         if matches!(app.gesture, Some(Gesture::Anchor(_))) {
             gesture::finish(app, ctx, true);
         } else {
@@ -200,30 +200,28 @@ pub fn anchor_keyboard(app: &mut App, ctx: &Context) -> bool {
     if app.gesture.is_some() || blocked(app, ctx) {
         return false;
     }
-    if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A)) {
+    if app.preferences.shortcuts.consume(ctx, Key::A, Modifiers::COMMAND) {
         anchor_select_all(app);
         return true;
     }
-    if ctx.input_mut(|input|input.consume_key(Modifiers::COMMAND,Key::D)) {
+    if app.preferences.shortcuts.consume(ctx, Key::D, Modifiers::COMMAND) {
         anchor_duplicate(app);
         return true;
     }
     for (key, up) in [(Key::ArrowUp, true), (Key::ArrowDown, false)] {
-        if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND, key)) {
+        if app.preferences.shortcuts.consume(ctx, key, Modifiers::COMMAND) {
             anchor_shift_octave(app, up);
             return true;
         }
         if !app.piano_anchor.ids.is_empty()
-            && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, key))
+            && app.preferences.shortcuts.consume(ctx, key, Modifiers::NONE)
         {
             anchor_transpose(app, if up { 1.0 } else { -1.0 });
             return true;
         }
     }
-    if ctx.input_mut(|input| {
-        input.consume_key(Modifiers::NONE, Key::Delete)
-            || input.consume_key(Modifiers::NONE, Key::Backspace)
-    }) {
+    if app.preferences.shortcuts.consume(ctx, Key::Delete, Modifiers::NONE)
+        || ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Backspace)) {
         anchor_delete(app);
         return true;
     }

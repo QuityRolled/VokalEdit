@@ -133,7 +133,7 @@ fn pick(
             ui.set_width(280.0);
             ui.set_height(crate::ui::resource_picker::height(ui.ctx()));
             ui.spacing_mut().item_spacing = vec2(0., 4.);
-            let compact = crate::ui::resource_picker::header(ui, crate::i18n::t("Instrument"));
+            let compact = crate::ui::resource_picker::header(ui, crate::i18n::t("Instrument"), &mut app.preferences.compact_resource_cards);
             let pending_focus = ui
                 .ctx()
                 .data(|d| d.get_temp::<bool>(focus))
@@ -161,7 +161,7 @@ fn pick(
                 if crate::ui::resource_picker::menu_row(
                     ui,
                     crate::i18n::t("Manage Instruments"),
-                    Some(Icon::Cloud),
+                    Some(Icon::Product),
                     true,
                 ).clicked() {
                     app.instrument_manager = true;

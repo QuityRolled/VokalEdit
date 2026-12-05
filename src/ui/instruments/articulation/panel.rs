@@ -51,7 +51,7 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
             {
                 super::super::smart::toggle(app);
             }
-            let icon = if app.view.instrument_articulation_grid {
+            let icon = if app.preferences.instrument_articulation_grid {
                 Icon::ViewDetailed
             } else {
                 Icon::ViewCompact
@@ -64,7 +64,7 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
                 )
                 .clicked()
             {
-                app.view.instrument_articulation_grid = !app.view.instrument_articulation_grid;
+                app.preferences.instrument_articulation_grid = !app.preferences.instrument_articulation_grid;
             }
         })
         .body_unindented(|ui| {
@@ -74,7 +74,7 @@ pub(in crate::ui::instruments) fn show(app: &mut App, ui: &mut Ui) {
                 .into_iter()
                 .filter(|(name, ..)| shown(&supported, name))
                 .collect();
-            if app.view.instrument_articulation_grid {
+            if app.preferences.instrument_articulation_grid {
                 super::grid::show(app, ui, &toggles);
             } else {
                 for (name, icon, description) in toggles {

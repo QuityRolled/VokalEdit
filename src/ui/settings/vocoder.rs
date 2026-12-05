@@ -51,6 +51,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, settings: &mut ExperimentalSettin
                 voice,
                 library.is_scanning(),
                 library.settings.vocoder_r3,
+                &mut app.preferences.compact_resource_cards,
             );
         });
         if voice != before {
