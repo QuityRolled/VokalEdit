@@ -11,6 +11,7 @@ pub(super) fn show(
     selected: bool,
     width: f32,
     icon_size: f32,
+    right_edge: bool,
 ) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
     response.widget_info(|| {
@@ -20,9 +21,9 @@ pub(super) fn show(
         rect,
         CornerRadius {
             nw: 0,
-            ne: 3,
+            ne: if right_edge { 3 } else { 0 },
             sw: 0,
-            se: 3,
+            se: if right_edge { 3 } else { 0 },
         },
         PANEL(),
     );

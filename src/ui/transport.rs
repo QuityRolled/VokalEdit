@@ -1,5 +1,7 @@
 mod toggle;
+mod follow_groups;
 mod keyboard;
+pub(crate) use follow_groups::follow_note_groups;
 pub mod seek_measure;
 pub use keyboard::shortcuts;
 
@@ -15,7 +17,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let rect = ui.max_rect();
     let controls = Rect::from_center_size(
         pos2(rect.center().x, rect.center().y - 1.0),
-        vec2(520.0, 30.0),
+        vec2(transport_width(), 30.0),
     );
     let mut bar = child(ui, controls, "transport-buttons");
     bar.horizontal_centered(|ui| {
@@ -82,6 +84,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui,
             &format!("{}/{}", meter.numerator, meter.denominator),
             46.0,
+            left_corners(),
         )
         .on_hover_text(crate::i18n::t("Edit Current Time Signature"))
         .clicked()
@@ -95,6 +98,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui,
             &format!("{:.2}", app.editor.project.time.bpm_at(position)),
             super::tempo_input::WIDTH,
+            CornerRadius::ZERO,
         )
         .on_hover_text(crate::i18n::t("Edit Current Tempo"))
         .clicked()
@@ -110,6 +114,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             metronome,
             38.0,
             21.0,
+            true,
         )
         .clicked()
         {
@@ -127,6 +132,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 (seconds.fract() * 100.0) as u64
             ),
             92.0,
+            left_corners(),
         );
         ui.add_space(1.0);
         if toggle::show(
@@ -136,12 +142,36 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.editor.transport.return_on_pause,
             34.0,
             20.0,
+            false,
         )
         .clicked()
         {
             app.editor.transport.return_on_pause = !app.editor.transport.return_on_pause;
             app.preferences.return_on_pause = app.editor.transport.return_on_pause;
         }
+        ui.add_space(1.0);
+        let follow = toggle::show(
+            ui,
+            Icon::FollowPlayhead,
+            crate::i18n::t("Follow Playhead"),
+            app.preferences.follow_playhead,
+            34.0,
+            20.0,
+            true,
+        );
+        if follow.clicked() {
+            app.preferences.follow_playhead = !app.preferences.follow_playhead;
+        }
+        follow.context_menu(|ui| {
+            ui.checkbox(
+                &mut app.preferences.follow_playhead_continuous,
+                crate::i18n::t("Continuous Scrolling"),
+            );
+            ui.checkbox(
+                &mut app.preferences.follow_note_groups,
+                crate::i18n::t("Follow Note Groups"),
+            );
+        });
     });
     Icon::Brand.paint(
         ui,
@@ -149,9 +179,20 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Color32::WHITE,
     );
 }
-fn display(ui: &mut Ui, text: &str, width: f32) -> Response {
+
+fn transport_width() -> f32 {
+    let playback_buttons = 6.0 * 32.0;
+    let meter_and_tempo = 46.0 + 1.0 + super::tempo_input::WIDTH + 1.0 + 38.0;
+    let clock_and_follow = 92.0 + 1.0 + 34.0 + 1.0 + 34.0;
+    playback_buttons + 22.0 + meter_and_tempo + 16.0 + clock_and_follow
+}
+fn left_corners() -> CornerRadius {
+    CornerRadius { nw: 3, sw: 3, ne: 0, se: 0 }
+}
+
+fn display(ui: &mut Ui, text: &str, width: f32, corners: CornerRadius) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
-    ui.painter().rect_filled(rect, 3, PANEL());
+    ui.painter().rect_filled(rect, corners, PANEL());
     ui.painter().text(
         rect.center(),
         Align2::CENTER_CENTER,

@@ -3,8 +3,10 @@ use crate::model::{TimeAxis, beats, ticks};
 use eframe::egui::*;
 
 mod drawing;
+mod follow;
 pub mod loop_region;
 pub use drawing::{draw_ruler, grid, playhead, playhead_line, hover_playhead};
+pub use follow::follow_playhead;
 
 /// Keyboard and lane-icon column width; SV2 2.3.1 uses 50.
 pub const GUTTER: f32 = 50.0;
@@ -44,32 +46,6 @@ pub fn reveal(view:&mut Viewport,width:f32,position:i64) {
     else if beat>view.start+visible {view.start=(beat-visible).max(0.0);}
 }
 
-pub fn follow_playhead(ui: &Ui, rect: Rect, view: &mut Viewport, position: i64, playing: bool) {
-    if !playing || rect.width() <= 12.0 {
-        return;
-    }
-
-    let interacting = ui.input(|input| {
-        input.pointer.any_down()
-            || (input.pointer.hover_pos().is_some_and(|p| rect.contains(p))
-                && input
-                    .raw
-                    .events
-                    .iter()
-                    .any(|event| matches!(event, Event::MouseWheel { .. })))
-    });
-    if interacting {
-        return;
-    }
-    let visible = f64::from(rect.width() - 8.0) / f64::from(view.beat_width);
-    let position = beats(position).max(0.0);
-    let relative = position - view.start;
-    if relative < 0.0 || relative >= visible {
-
-        view.start = (view.start + (relative / visible).floor() * visible).max(0.0);
-    }
-}
-
 pub fn scroll(ui: &Ui, response: &Response, rect: Rect, view: &mut Viewport, zoom: std::ops::RangeInclusive<f32>, settings: &super::settings::EditorPreferences) -> f32 {
     if !response.contains_pointer() { return 0.0; }
     let delta = wheel_delta(ui, rect.height());
@@ -82,11 +58,11 @@ pub fn scroll(ui: &Ui, response: &Response, rect: Rect, view: &mut Viewport, zoo
         view.start = (anchor - f64::from(x - rect.left()) / f64::from(view.beat_width)).max(0.0);
     } else if settings.two_dimensional_scroll && modifiers.is_none() {
         let horizontal = if settings.horizontal_navigation_reversed { -delta.x } else { delta.x };
-        view.start = (view.start - f64::from(horizontal) / f64::from(view.beat_width)).max(0.0);
+        view.start = (view.start - f64::from(horizontal * settings.horizontal_scroll_speed) / f64::from(view.beat_width)).max(0.0);
         return if settings.vertical_navigation_reversed { -delta.y } else { delta.y };
     } else if settings.horizontal_navigation.matches(modifiers) || (delta.x != 0.0 && modifiers.is_none()) {
         let direction = if settings.horizontal_navigation_reversed { -1.0 } else { 1.0 };
-        view.start = (view.start - f64::from((delta.x + delta.y) * direction) / f64::from(view.beat_width)).max(0.0);
+        view.start = (view.start - f64::from((delta.x + delta.y) * direction * settings.horizontal_scroll_speed) / f64::from(view.beat_width)).max(0.0);
     } else if settings.vertical_navigation.matches(modifiers) {
         return if settings.vertical_navigation_reversed { -delta.y } else { delta.y };
     }

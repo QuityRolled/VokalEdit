@@ -71,7 +71,9 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(mut edit) = app.bpm_edit.take() else {
         return;
     };
-    let input = ui.add_sized(
+    let input = ui.scope(|ui| {
+        crate::ui::theme::set_widget_corner_radius(ui, 0);
+        ui.add_sized(
         vec2(WIDTH, 28.0),
         TextEdit::singleline(&mut edit.text)
             .id(Id::new("transport-bpm-input"))
@@ -81,7 +83,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             .margin(vec2(4.0, 0.0))
             .horizontal_align(Align::Center)
             .vertical_align(Align::Center),
-    );
+        )
+    }).inner;
     if edit.focus {
         input.request_focus();
         if let Some(mut state) = TextEdit::load_state(ui.ctx(), input.id) {

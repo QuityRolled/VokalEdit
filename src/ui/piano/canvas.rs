@@ -92,6 +92,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             && app.group_gesture.is_none()
             && app.audio_drag.is_none()
             && !app.view_pan.is_active(),
+        app.preferences.follow_playhead_continuous,
     );
     super::background::draw(app, ui, canvas);
     super::keyboard::show(app, ui, all, canvas);
