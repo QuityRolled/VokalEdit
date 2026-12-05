@@ -93,7 +93,7 @@ impl StdVoice {
             .or_else(||self.configuration.version.parse::<u32>().ok().map(VoiceRevision::release)).unwrap_or(VoiceRevision::release(0));
         VoiceCatalogEntry {database_id:self.database_id.clone(),revision,
             model_version:Some(self.configuration.model_version),family:Some(self.resources.family()),directory:self.profile.clone(),
-            display_name:self.configuration.name.clone(),vendor:self.configuration.vendor.clone(),localized_names:Default::default(),localized_vendors:Default::default(),genres:Vec::new(),pitch_range:None,
+            display_name:self.configuration.name.clone(),vendor:self.configuration.vendor.clone(),localized_names:Default::default(),localized_vendors:Default::default(),genres:Vec::new(),gender:None,pitch_range:None,
             languages:self.configuration.supported_languages.clone(),icon:None,portrait:None,availability:VoiceAvailability::Loadable,
             configuration:Some(self.configuration.clone())}
     }

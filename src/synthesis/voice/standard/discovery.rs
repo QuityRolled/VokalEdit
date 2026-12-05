@@ -32,7 +32,7 @@ impl Discovered {
             .map(|path|super::super::catalog::VoiceArtwork::File {path});
         VoiceCatalogEntry {database_id:self.id(),revision:self.revision,model_version:Some(self.family.model_version()),
             family:Some(self.family),directory:self.path.clone(),display_name:self.name.clone(),vendor:self.vendor.clone(),localized_names:Default::default(),localized_vendors:Default::default(),
-            genres:Vec::new(),pitch_range:None,languages:vec![self.language.clone()],icon:artwork("profile.png"),portrait:artwork("background.png"),
+            genres:Vec::new(),gender:None,pitch_range:None,languages:vec![self.language.clone()],icon:artwork("profile.png"),portrait:artwork("background.png"),
             availability,configuration:Some(self.configuration())}
     }
 }

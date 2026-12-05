@@ -191,6 +191,13 @@ pub struct Copied {
 /// Anything already in the library is left as it is.
 pub fn copy(apps: &[FoundApp]) -> Copied {
     let mut copied = Copied::default();
+    // Collect official bank-local duration files before installing banks that
+    // may need one of those models as their shared fallback.
+    for app in apps.iter().filter(|app| app.family == Family::Studio2) {
+        if let Some(library) = &app.library
+            && let Err(error) = crate::synthesis::duration_models::import_from(library)
+        { copied.errors.push(error); }
+    }
     for app in apps {
         if app.family == Family::Studio2
             && let Err(error) = crate::synthesis::phone_conversion::PhoneConversion::discover(&app.install, None)

@@ -65,6 +65,7 @@ pub(super) fn revision(
         localized_names: Default::default(),
         localized_vendors: Default::default(),
         genres: Vec::new(),
+        gender: None,
         pitch_range: None,
         languages: Vec::new(),
         icon: None,
@@ -89,7 +90,10 @@ pub(super) fn revision(
                 entry.availability = if configuration.model_version == 2 {
                     VoiceAvailability::IndependentTiming
                 } else {
-                    VoiceAvailability::Loadable
+                    match super::super::VoiceInventory::validate_shared_duration(&entry.directory) {
+                        Ok(()) => VoiceAvailability::Loadable,
+                        Err(error) => VoiceAvailability::Unsupported(error.to_string()),
+                    }
                 };
             } else if !missing.is_empty() {
                 entry.availability = VoiceAvailability::Unsupported(format!(
@@ -104,6 +108,7 @@ pub(super) fn revision(
             entry.portrait = configuration.portrait;
             if let Some(display) = metadata.lookup(&entry.display_name, &entry.vendor) {
                 entry.genres.clone_from(&display.genres);
+                entry.gender.clone_from(&display.gender);
                 entry.pitch_range.clone_from(&display.pitch_range);
 
                 if !display.languages.is_empty() {

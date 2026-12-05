@@ -1,3 +1,5 @@
+mod files;
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -38,3 +40,15 @@ fn collect_models(folder: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Seed shared duration models from standalone DNNI files inside a voice library.
+pub fn import_from(root: &Path) -> Result<usize, String> {
+    crate::synthesis::voice::VoiceInventory::import_duration_models(root).map_err(|error| error.to_string())
+}
+
+/// Retain a usable local duration model, or install a compatible shared copy.
+pub fn prepare_bank(directory: &Path) -> Result<(), String> {
+    crate::synthesis::voice::VoiceInventory::prepare_duration_files(directory).map_err(|error| error.to_string())
+}
+
+pub(crate) use files::copy_into;

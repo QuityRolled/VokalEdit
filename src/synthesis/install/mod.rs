@@ -1,9 +1,11 @@
 //! Installs dropped voice and instrument banks into RynthVX's library folders.
 //!
-//! Only the bank itself is installed; auxiliary data (shared models, dictionaries, ...) still
-//! comes from the folders the user configures.
+//! Voice-local duration DNNI files are retained. A compatible shared duration model
+//! is copied into DNNI banks that need one.
 
 mod folders;
+mod removal;
+pub use removal::voice_removal_path;
 mod models;
 mod package;
 pub mod apps;

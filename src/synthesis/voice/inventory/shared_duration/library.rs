@@ -1,6 +1,7 @@
 use super::super::{LoadedTree, inspect};
-use crate::synthesis::voice::{
-    PreparedTree, Result, VoiceError, archive::Archive, format::FormatContext,
+use crate::synthesis::{
+    stages::{compatible_duration::CompatibleDurationStage, duration::DurationStage},
+    voice::{PreparedTree, Result, VoiceError, archive::Archive, format::FormatContext},
 };
 use std::{
     collections::HashMap,
@@ -30,6 +31,7 @@ pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
         .map_err(|_| VoiceError::new("Shared model cache is unavailable"))?;
     cache.retain(|path, _| paths.contains(path));
     let mut models = Vec::new();
+    let mut failure = None;
     for path in paths {
         let metadata = fs::metadata(&path)?;
         let modified = metadata.modified().ok();
@@ -40,45 +42,64 @@ pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>> {
             models.extend(cached.models.iter().cloned());
             continue;
         }
-        let archive = Arc::new(Archive::load(&path, &FormatContext::dnni_v3())?);
-        let (file, trees) = inspect::file(&path, &archive)?;
-        let mut prepared = Vec::new();
-        for (summary, source) in file.graphs.iter().zip(&trees) {
-            if summary.role != "duration" {
-                continue;
+        match read(&path) {
+            Ok(prepared) => {
+                models.extend(prepared.iter().cloned());
+                cache.insert(
+                    path,
+                    CachedFile {
+                        modified,
+                        bytes: metadata.len(),
+                        models: prepared,
+                    },
+                );
             }
-            let tree = match source {
-                LoadedTree::Indexed(graph) => {
-                    let node = graph.root();
-                    let index = archive
-                        .index(node.resource)
-                        .ok_or_else(|| VoiceError::new("Shared model root is absent"))?;
-                    let prefix = archive.prefix(index, 16)?;
-                    let legacy = prefix[..]
-                        == crate::synthesis::stages::compatible_duration::ROOT_TYPE_ID[..];
-                    PreparedTree::prepare_execution(Arc::clone(&archive), graph, legacy)?
-                }
-                LoadedTree::Embedded { resource_index } => {
-                    PreparedTree::prepare_embedded_execution(
-                        &archive.read(*resource_index, None)?,
-                        true,
-                    )?
-                }
-            };
-            prepared.push(Candidate {
-                path: path.clone(),
-                tree: Arc::new(tree),
-            });
+            Err(error) => failure = Some(error),
         }
-        models.extend(prepared.iter().cloned());
-        cache.insert(
-            path,
-            CachedFile {
-                modified,
-                bytes: metadata.len(),
-                models: prepared,
-            },
-        );
+    }
+    if models.is_empty()
+        && let Some(error) = failure
+    {
+        return Err(error);
     }
     Ok(models)
+}
+
+pub(super) fn read(path: &Path) -> Result<Vec<Candidate>> {
+    let archive = Arc::new(Archive::load(path, &FormatContext::dnni_v3())?);
+    if !inspect::duration_only(&archive) {
+        return Ok(Vec::new());
+    }
+    let (file, trees) = inspect::file(path, &archive)?;
+    let mut prepared = Vec::new();
+    for (summary, source) in file.graphs.iter().zip(&trees) {
+        if summary.role != "duration" {
+            continue;
+        }
+        let tree = match source {
+            LoadedTree::Indexed(graph) => {
+                let index = archive
+                    .index(graph.root().resource)
+                    .ok_or_else(|| VoiceError::new("Shared model root is absent"))?;
+                let legacy = archive.prefix(index, 16)?[..]
+                    == crate::synthesis::stages::compatible_duration::ROOT_TYPE_ID[..];
+                PreparedTree::prepare_execution(Arc::clone(&archive), graph, legacy)?
+            }
+            LoadedTree::Embedded { resource_index } => PreparedTree::prepare_embedded_execution(
+                &archive.read(*resource_index, None)?,
+                true,
+            )?,
+        };
+        if CompatibleDurationStage::validate(&tree).is_err()
+            && DurationStage::prepare(&tree, 0, None).is_err()
+            && DurationStage::prepare(&tree, 0, Some(0)).is_err()
+        {
+            continue;
+        }
+        prepared.push(Candidate {
+            path: path.to_owned(),
+            tree: Arc::new(tree),
+        });
+    }
+    Ok(prepared)
 }

@@ -68,6 +68,9 @@ fn dialog(ctx: &Context, setup: &mut FirstRun) -> Option<Action> {
             ui.label(t(
                 "RynthVX found these apps on this computer. Select the apps whose voices and instruments you want to use in RynthVX.",
             ));
+            for error in &setup.duration_detection_errors {
+                ui.colored_label(Color32::LIGHT_RED, crate::i18n::message(error));
+            }
             ui.add_space(10.0);
             ui.add_enabled_ui(!busy, |ui| {
                 let duration_models = setup.duration_models;

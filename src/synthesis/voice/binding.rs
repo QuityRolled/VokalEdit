@@ -2,6 +2,8 @@ use super::{VoiceAvailability, VoiceCatalog, VoiceCatalogEntry, VoiceRevision};
 use crate::{model::effective_singer_database, synthesis::settings::VoiceSelection};
 use serde_json::Value;
 
+mod selection;
+
 impl VoiceCatalogEntry {
     pub fn selection(&self) -> VoiceSelection {
         VoiceSelection {
@@ -12,12 +14,21 @@ impl VoiceCatalogEntry {
 }
 
 impl VoiceCatalog {
-    pub fn is_bank_installed(&self,track:&Value,instance:&Value)->Option<bool> {
-        let selected=effective_singer_database(track,instance);
-        let id=selected.get("id").and_then(Value::as_str).unwrap_or("");
-        let name=selected.get("name").and_then(Value::as_str).unwrap_or("");
-        if id.is_empty() && name.is_empty(){return None}
-        Some(self.entries.iter().any(|e|(id.is_empty()||e.database_id==id)&&(name.is_empty()||e.display_name==name)))
+    pub fn is_bank_installed(&self, track: &Value, instance: &Value) -> Option<bool> {
+        let selected = effective_singer_database(track, instance);
+        let id = selected.get("id").and_then(Value::as_str).unwrap_or("");
+        let name = selected.get("name").and_then(Value::as_str).unwrap_or("");
+        if id.is_empty() && name.is_empty() {
+            return None;
+        }
+        Some(self.entries.iter().any(|e| {
+            if id.is_empty() {
+                e.display_name == name
+                    && selection::backend_preference(e, selected.get("backendType").and_then(Value::as_str).unwrap_or("")).is_some()
+            } else {
+                e.database_id == id
+            }
+        }))
     }
     pub fn entry(&self, selection: &VoiceSelection) -> Option<&VoiceCatalogEntry> {
         self.entries
@@ -56,38 +67,31 @@ impl VoiceCatalog {
                     .map_err(|_| format!("Invalid voice revision: {version}"))?,
             )
         };
-        let matches: Vec<_> = self
-            .entries
-            .iter()
-            .filter(|e| {
-                (id.is_empty() || e.database_id == id)
-                    && (name.is_empty() || e.display_name == name)
-            })
-            .collect();
-        if id.is_empty()
-            && matches.iter().any(|e| {
-                matches
-                    .first()
-                    .is_some_and(|first| first.database_id != e.database_id)
-            })
-        {
-            return Err(format!("Multiple voices share the name {name}; select the track's singer again"));
-        }
-
-        let entry = matches.iter().copied().filter(|e|Some(e.revision)==revision)
-            .max_by_key(|e|e.availability.is_loadable())
-            .or_else(||matches.into_iter().max_by_key(|e|(e.revision,e.availability.is_loadable())))
-            .ok_or_else(|| {
-                format!(
-                    "Voice {} (revision {}) not found; check the databases directory",
-                    if name.is_empty() { id } else { name },
-                    if version.is_empty() {
-                        "Default"
-                    } else {
-                        version
-                    }
-                )
-            })?;
+        let matches = self.entries.iter().filter(|e| {
+            if id.is_empty() {
+                e.display_name == name
+            } else {
+                e.database_id == id
+            }
+        });
+        let entry = selection::choose(
+            matches,
+            revision,
+            text("backendType")?,
+            !id.is_empty(),
+            name,
+        )?
+        .ok_or_else(|| {
+            format!(
+                "Voice {} (revision {}) not found; check the databases directory",
+                if name.is_empty() { id } else { name },
+                if version.is_empty() {
+                    "Default"
+                } else {
+                    version
+                }
+            )
+        })?;
         if let VoiceAvailability::Unsupported(reason) = &entry.availability {
             return Err(format!(
                 "Voice {} (revision {}) is unavailable: {reason}",

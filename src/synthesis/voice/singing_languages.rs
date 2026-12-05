@@ -9,6 +9,9 @@ impl VoiceConfiguration {
         let host = Language::Vietnamese.model_language();
         if self.family == VoiceFamily::Sv2
             && languages.iter().any(|id| Language::parse(id) == Some(host))
+            && !languages
+                .iter()
+                .any(|id| Language::parse(id) == Some(Language::Vietnamese))
         {
             languages.push(Language::Vietnamese.id().to_owned());
         }

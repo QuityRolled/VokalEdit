@@ -36,6 +36,7 @@ pub(super) fn install_file(path: &Path) -> Result<Installed, String> {
                     .map_err(|e| format!("Cannot copy {}: {e}", file.display()))?;
             }
         }
+        prepare_duration(kind, &assembled)?;
         place(&assembled, &folders::folder(kind)?.join(&id).join(&revision), &name)?;
         Ok(Installed { name: name.clone(), kind })
     })
@@ -60,6 +61,7 @@ pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
                 let revision_name = file_name(revision);
                 let assembled = staging.join(&revision_name);
                 super::copy_dir(revision, &assembled)?;
+                prepare_duration(kind, &assembled)?;
                 place(&assembled, &target.join(&revision_name), &name)?;
             }
             Ok(Installed { name: name.clone(), kind })
@@ -76,6 +78,7 @@ pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
     staged(|staging| {
         let assembled = staging.join(&revision);
         super::copy_dir(path, &assembled)?;
+        prepare_duration(kind, &assembled)?;
         place(&assembled, &folders::folder(kind)?.join(&id).join(&revision), &name)?;
         Ok(Installed { name: name.clone(), kind })
     })
@@ -134,4 +137,9 @@ fn subfolders(path: &Path) -> Vec<PathBuf> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn prepare_duration(kind: Kind, directory: &Path) -> Result<(), String> {
+    if kind == Kind::R3Voice { crate::synthesis::duration_models::prepare_bank(directory)?; }
+    Ok(())
 }

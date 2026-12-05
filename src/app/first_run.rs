@@ -23,20 +23,28 @@ pub struct FirstRun {
     pub copy: bool,
     pub duration_folder: Option<PathBuf>,
     pub duration_models: usize,
+    pub duration_detection_errors: Vec<String>,
     job: Option<Receiver<Copied>>,
 }
 
 impl FirstRun {
     fn detect() -> Self {
-        let apps = apps::detect()
+        let apps: Vec<AppChoice> = apps::detect()
             .into_iter()
             .map(|app| AppChoice { selected: !app.items.is_empty(), app })
             .collect();
+        let mut duration_detection_errors = Vec::new();
+        for choice in apps.iter().filter(|choice| choice.app.family == Family::Studio2) {
+            if let Some(library) = &choice.app.library
+                && let Err(error) = duration_models::import_from(library)
+            { duration_detection_errors.push(error); }
+        }
         let mut setup = Self {
             apps,
             copy: false,
             duration_folder: duration_models::directory().ok(),
             duration_models: 0,
+            duration_detection_errors,
             job: None,
         };
         setup.count_duration_models();

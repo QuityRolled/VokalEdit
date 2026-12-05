@@ -25,6 +25,7 @@ pub(super) fn entry(path: &Path) -> Result<VoiceCatalogEntry> {
         localized_names: Default::default(),
         localized_vendors: Default::default(),
         genres: Vec::new(),
+        gender: None,
         pitch_range: None,
         languages: Vec::new(),
         icon: icon_path.map(|path| super::VoiceArtwork::File {path}),

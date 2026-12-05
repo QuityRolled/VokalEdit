@@ -84,12 +84,16 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
     let mut models = ModelPresence::default();
     let mut icon = None;
     let mut portrait = None;
+    let mut file_failure = None;
     for path in files {
         if matches!(crate::synthesis::dnni_kind::read(&path),
             Ok(crate::synthesis::dnni_kind::DnniKind::Instrument)) {
             continue;
         }
-        let metadata = read_metadata(&path, context, &mut models)?;
+        let metadata = match read_metadata(&path, context, &mut models) {
+            Ok(metadata) => metadata,
+            Err(error) => { file_failure = Some(error); continue; }
+        };
         if metadata.icon.is_some() {icon=metadata.icon;}
         if metadata.portrait.is_some() {portrait=metadata.portrait;}
         if let Some(bytes) = metadata.configuration {
@@ -99,7 +103,10 @@ pub(super) fn configuration(directory: &Path, context: &FormatContext) -> Result
             configuration = Some(parse_configuration(&bytes)?);
         }
     }
-    let mut configuration = configuration.ok_or_else(|| VoiceError::new("The voice lacks a name configuration resource"))?;
+    let mut configuration = configuration.ok_or_else(|| file_failure.clone().unwrap_or_else(|| VoiceError::new("The voice lacks a name configuration resource")))?;
+    if let Some(error) = file_failure && models.missing(configuration.model_version).iter().any(|role| *role != "Duration") {
+        return Err(error);
+    }
     configuration.models = models;
     configuration.icon = icon;
     configuration.portrait = portrait;

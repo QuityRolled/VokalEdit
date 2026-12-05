@@ -1,4 +1,5 @@
 mod inspect;
+mod preparation;
 mod nofs;
 mod styles;
 mod shared_duration;
@@ -17,8 +18,7 @@ use super::{
     archive::Archive,
     config::{CONFIGURATION_ID, VoiceConfiguration},
     format::FormatContext,
-    preparation::{PreparedFile, PreparedModel, PreparedVoice},
-    prepared::PreparedTree,
+    preparation::PreparedVoice,
     tree::ModuleTree,
 };
 
@@ -108,59 +108,18 @@ impl VoiceInventory {
         if self.standard.is_some(){return Err(VoiceError::new("STD banks use their dedicated inference backend"));}
         self.preparation
             .get_or_init(|| {
-                let files = self
-                    ._models
-                    .iter()
-                    .zip(&self.files)
-                    .map(|(model, metadata)| {
-                        let trees = metadata
-                            .graphs
-                            .iter()
-                            .enumerate()
-                            .map(|(index, graph)| {
-                                let native_dds = self.configuration.as_ref().is_some_and(|c|
-                                    c.family == super::VoiceFamily::Sv1 && matches!(graph.role, "f0" | "timbre" | "vocoder"));
-                                let legacy_integer = native_dds || self.configuration.as_ref().is_some_and(|c|
-                                    c.family == super::VoiceFamily::Sv2Compatible && matches!(graph.role, "f0" | "timbre"));
-                                let tree = match model {
-                                    LoadedModel::Dnni { archive, trees } => match &trees[index] {
-                                        LoadedTree::Indexed(tree) => {
-                                            PreparedTree::prepare_execution(Arc::clone(archive), tree,legacy_integer)?
-                                        }
-                                        LoadedTree::Embedded { resource_index } => {
-                                            PreparedTree::prepare_embedded_execution(
-                                                &archive.read(*resource_index, None)?,
-                                                legacy_integer,
-                                            )?
-                                        }
-                                    },
-                                    LoadedModel::Nofs { trees } => {
-                                        PreparedTree::prepare_embedded_execution(&trees[index],native_dds)?
-                                    }
-                                };
-                                Ok(PreparedModel {
-                                    role: graph.role,
-                                    tree: Arc::new(tree),
-                                })
-                            })
-                            .collect::<Result<Vec<_>>>()?;
-                        Ok(PreparedFile {
-                            name: metadata.name.clone(),
-                            trees,
-                        })
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let configuration = self
-                    .configuration
-                    .as_ref()
+                let configuration = self.configuration.as_ref()
                     .ok_or_else(|| VoiceError::new("Voice configuration is missing"))?;
+                let files = self._models.iter().zip(&self.files)
+                    .map(|(model, metadata)| preparation::file(model, metadata, configuration))
+                    .collect::<Result<Vec<_>>>()?;
                 let mut voice = PreparedVoice::new(
                     files,
                     configuration.family,
                     configuration.f0_enhancement,
                     configuration.speakers.clone(),
                 );
-                shared_duration::attach(&mut voice)?;
+                shared_duration::attach(&mut voice, &self.directory)?;
                 Ok(Arc::new(voice.with_vocoder_override(self.vocoder_override.clone())
                 .with_acoustic_version(&configuration.version)
                 .with_sv1_features(configuration.sv1_features.clone())
@@ -171,6 +130,24 @@ impl VoiceInventory {
 
     pub fn preparation(&self) -> Option<&Arc<PreparedVoice>> {
         self.preparation.get()?.as_ref().ok()
+    }
+
+    pub(crate) fn import_duration_models(root: &Path) -> Result<usize> { shared_duration::import(root) }
+
+    pub(crate) fn prepare_duration_files(directory: &Path) -> Result<()> {
+        Self::load_source(directory)?.prepare().map(|_| ())
+    }
+
+    pub(super) fn validate_shared_duration(directory: &Path) -> Result<()> {
+        // Use the loader's descriptor and topology checks instead of accepting
+        // an arbitrary shared DNNI merely because the duration folder exists.
+        let inventory = Self::load_source(directory)?;
+        let voice = inventory.prepare()?;
+        voice.model("duration").map(|_| ()).map_err(|_| {
+            VoiceError::new(
+                "No compatible shared duration model is installed for this voice",
+            )
+        })
     }
 
     pub fn identity(&self) -> &str {
@@ -289,9 +266,16 @@ impl VoiceInventory {
             preparation: OnceLock::new(),
             vocoder_override: None,
         };
+        let mut file_failure = None;
         for path in paths {
-            let archive = Arc::new(Archive::load(&path, &context)?);
-            let (file, trees) = inspect::file(&path, &archive)?;
+            let loaded = Archive::load(&path, &context).and_then(|archive| {
+                let archive = Arc::new(archive);
+                inspect::file(&path, &archive).map(|(file, trees)| (archive, file, trees))
+            });
+            let (archive, file, trees) = match loaded {
+                Ok(loaded) => loaded,
+                Err(error) => { file_failure = Some(error); continue; }
+            };
             if let Some(index) = archive.index(CONFIGURATION_ID) {
                 if inventory.configuration.is_some() {
                     return Err(VoiceError::new(
@@ -303,6 +287,12 @@ impl VoiceInventory {
             }
             inventory.files.push(file);
             inventory._models.push(LoadedModel::Dnni { archive, trees });
+        }
+        let complete_core = ["f0", "timbre", "vocoder"].iter().all(|role| {
+            inventory.files.iter().flat_map(|file| &file.graphs).any(|graph| graph.role == *role)
+        });
+        if let Some(error) = file_failure && (inventory.configuration.is_none() || !complete_core) {
+            return Err(error);
         }
         let names = if inventory.configuration.is_some() {
             inventory.embedded_style_names()?

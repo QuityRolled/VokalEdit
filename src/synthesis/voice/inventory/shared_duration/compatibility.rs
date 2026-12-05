@@ -28,6 +28,31 @@ fn descriptors(tree: &PreparedTree) -> Result<Vec<Vec<u8>>> {
         .collect()
 }
 
+fn covers_legacy_phone_tables(pitch: &PreparedTree, duration: &PreparedTree) -> bool {
+    let required = tables(pitch);
+    let available = tables(duration);
+    // Legacy stages resolve language and phone names in their own tables.
+    // Newer shared models can add languages and phones while retaining the
+    // complete vocabulary used by an older bank.
+    !required.is_empty()
+        && required.iter().all(|source| {
+            available
+                .iter()
+                .find(|target| target.name == source.name)
+                .is_some_and(|target| {
+                    source.symbols.iter().all(|symbol| {
+                        source
+                            .lookup(symbol)
+                            .zip(target.lookup(symbol))
+                            .is_some_and(|(left, right)| {
+                                left.class == right.class
+                                    && left.mapped_symbol == right.mapped_symbol
+                            })
+                    })
+                })
+        })
+}
+
 pub(super) fn matches(voice: &PreparedVoice, duration: &PreparedTree) -> Result<bool> {
     let root = duration.node(duration.root_index())?;
     let pitch = voice.model("f0")?;
@@ -54,6 +79,7 @@ pub(super) fn matches(voice: &PreparedVoice, duration: &PreparedTree) -> Result<
             {
                 return Ok(false);
             }
+            return Ok(covers_legacy_phone_tables(pitch, duration));
         }
         _ => return Ok(false),
     }

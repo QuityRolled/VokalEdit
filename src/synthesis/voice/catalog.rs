@@ -5,6 +5,8 @@ mod nofs;
 mod resource;
 mod flat;
 mod names;
+mod product;
+pub use product::VoiceProductKey;
 
 use std::{
     fs,
@@ -47,6 +49,8 @@ pub struct VoiceCatalogEntry {
     #[serde(skip)]
     pub localized_vendors: std::collections::BTreeMap<String, String>,
     pub genres: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gender: Option<String>,
     pub pitch_range: Option<String>,
     pub languages: Vec<String>,
     pub icon: Option<VoiceArtwork>,

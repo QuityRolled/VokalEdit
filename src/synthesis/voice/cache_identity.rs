@@ -81,6 +81,40 @@ fn configuration(hash: &mut Sha256, configuration: &VoiceConfiguration) -> Resul
     let encoded =
         serde_json::to_vec(configuration).map_err(|error| VoiceError::new(error.to_string()))?;
     bytes(hash, &encoded);
+    // An omitted SV1 setting inherits the model payload, which can differ from
+    // the displayed default. Keep omission distinct from an explicit override.
+    if configuration.family == super::VoiceFamily::Sv1 {
+        let config = &configuration.sv1_features.f0_configs;
+        for value in [
+            config.temperature_override,
+            config.position_scale_override,
+            config.flagged_temperature_scale_override,
+        ] {
+            match value {
+                Some(value) => {
+                    hash.update([1]);
+                    hash.update(value.to_bits().to_le_bytes());
+                }
+                None => hash.update([0]),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn independent_duration(hash: &mut Sha256) -> Result<()> {
+    bytes(hash, b"independent-duration");
+    let module = crate::synthesis::duration_models::module_path().map_err(VoiceError::new)?;
+    resource(hash, &module)?;
+    let data = module.with_extension("json");
+    match fs::metadata(&data) {
+        Ok(_) => {
+            hash.update([1]);
+            resource(hash, &data)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => hash.update([0]),
+        Err(error) => return Err(error.into()),
+    }
     Ok(())
 }
 
@@ -98,7 +132,11 @@ pub(crate) fn prepared(
     ]);
     for role in ["duration", "f0", "timbre", "vocoder"] {
         bytes(&mut hash, role.as_bytes());
-        hash.update(model(voice.model(role)?)?);
+        if role == "duration" && voice.uses_independent_timing() {
+            independent_duration(&mut hash)?;
+        } else {
+            hash.update(model(voice.model(role)?)?);
+        }
     }
     resource(&mut hash, dictionaries)?;
     bytes(&mut hash, conversion.unwrap_or_default().as_bytes());

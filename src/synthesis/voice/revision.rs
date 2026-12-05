@@ -17,14 +17,38 @@ enum RevisionSuffix {
 }
 
 impl VoiceRevision {
+    pub fn distance(self, other: Self) -> (u32, u8, u32) {
+        let (stage, build) = self.suffix.position();
+        let (other_stage, other_build) = other.suffix.position();
+        (
+            self.number.abs_diff(other.number),
+            stage.abs_diff(other_stage),
+            build.abs_diff(other_build),
+        )
+    }
+
     pub const fn beta(number: u32, build: u32) -> Self {
-        Self { number, suffix: RevisionSuffix::Beta(build) }
+        Self {
+            number,
+            suffix: RevisionSuffix::Beta(build),
+        }
     }
 
     pub const fn release(number: u32) -> Self {
         Self {
             number,
             suffix: RevisionSuffix::Release,
+        }
+    }
+}
+
+impl RevisionSuffix {
+    fn position(self) -> (u8, u32) {
+        match self {
+            Self::Alpha(build) => (0, build),
+            Self::Beta(build) => (1, build),
+            Self::Release => (2, 0),
+            Self::Update(build) => (3, build),
         }
     }
 }

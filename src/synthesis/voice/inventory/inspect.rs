@@ -154,3 +154,12 @@ fn indexed_role(id: ResourceId) -> &'static str {
         _ => "unconfirmed",
     }
 }
+
+pub(super) fn duration_only(archive: &Archive) -> bool {
+    archive.index(CONFIGURATION_ID).is_none()
+        && archive.resources.iter().any(|resource| indexed_role(resource.id) == "duration")
+        && archive.resources.iter().all(|resource| {
+            embedded_role(resource.id).is_none()
+                && !matches!(indexed_role(resource.id), "f0" | "timbre" | "vocoder")
+        })
+}
