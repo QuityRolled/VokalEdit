@@ -137,16 +137,45 @@ impl SessionVisuals {
         let start = visuals.input.tempo.position_at(model.start as f64 / rate).0;
         let end = visuals.input.tempo.position_at(model.end as f64 / rate).0;
         let visible = visuals.bounds.clone();
-        for range in [visible.start..start, end..visible.end] {
-            if let Some(range) = visuals.clip(range) {
-                visuals.patches.push(VisualPatch {
-                    input: Arc::clone(&visuals.input),
-                    range,
-                    data: None,
-                    highlight: false,
-                    audio_ready: true,
-                });
-            }
+        if let Some(range) = visuals.clip(visible.start..start) {
+            visuals.patches.push(VisualPatch {
+                input: Arc::clone(&visuals.input),
+                range,
+                data: None,
+                highlight: false,
+                audio_ready: true,
+            });
+        }
+        // Publish Stage 1 pitch/phonemes right away while keeping audio_ready=false
+        // so white lines appear before Stage 2 vocoder PCM arrives without clearing the loader.
+        if let Some(range) = visuals.clip(start..end) {
+            let waveform = Waveform::from_pitch_mask(
+                SAMPLE_RATE,
+                (model.start as f64 / rate).max(0.0),
+                (model.end as f64 / rate).max(0.0),
+                visuals.pitch.frame_seconds,
+                Vec::new(),
+            );
+            visuals.patches.push(VisualPatch {
+                input: Arc::clone(&visuals.input),
+                range,
+                data: Some(Arc::new(RenderVisuals {
+                    phonemes: visuals.phonemes.clone(),
+                    pitch: visuals.pitch.clone(),
+                    waveform,
+                })),
+                highlight: false,
+                audio_ready: false,
+            });
+        }
+        if let Some(range) = visuals.clip(end..visible.end) {
+            visuals.patches.push(VisualPatch {
+                input: Arc::clone(&visuals.input),
+                range,
+                data: None,
+                highlight: false,
+                audio_ready: true,
+            });
         }
         Ok(visuals)
     }

@@ -2,8 +2,10 @@ use crate::app::App;
 use eframe::egui::*;
 
 pub fn status(app: &App) -> &'static str {
+    if let Some(failure) = app.synthesis.failure_status() {
+        return failure;
+    }
     if !app.editor.current_track().is_instrument() {
-        if app.synthesis.instruments.busy() {return "Synthesizing voice";}
         return app.synthesis.status();
     }
     let library = &app.synthesis.instruments;

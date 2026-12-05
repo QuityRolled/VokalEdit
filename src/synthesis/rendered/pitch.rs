@@ -94,8 +94,10 @@ impl PitchTrack {
                 for (frame, weight) in display_weights.iter_mut().enumerate().take(stop).skip(begin) {
                     let distance = if frame < cursor {
                         cursor - frame
+                    } else if frame >= end {
+                        frame - end + 1
                     } else {
-                        frame.saturating_sub(end)
+                        0
                     };
                     // Computed-pitch view uses exponential note-context
                     // weights and publishes only frames with total weight >= .01.
@@ -109,9 +111,11 @@ impl PitchTrack {
                 "Rendered pitch does not cover the prepared note timeline",
             ));
         }
+        let mut values = prediction.pitch;
         let mut segments: Vec<Range<usize>> = Vec::new();
         for (frame, weight) in display_weights.into_iter().enumerate() {
             if weight < 0.01 {
+                values[frame] = f32::NAN;
                 continue;
             }
             if let Some(previous) = segments.last_mut()
@@ -125,7 +129,7 @@ impl PitchTrack {
         Ok(Self {
             start_seconds: phrase.start_seconds,
             frame_seconds: prediction.frame_seconds,
-            values: prediction.pitch.into(),
+            values: values.into(),
             segments,
             rap_controls: rap_controls.into(),
             unison_range: None,

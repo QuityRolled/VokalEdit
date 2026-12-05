@@ -83,7 +83,7 @@ pub(super) fn prepare_acoustics_with_host(
     if voice.family==VoiceFamily::Sv2 {
         crate::synthesis::engine::articulation::restore(&mut prepared_phrase, &mut duration)?;
         crate::synthesis::score::gaps::publish(&prepared_phrase, &mut duration, voice.phoneme_model()?)?;
-        crate::synthesis::score::vietnamese::apply_timing(&prepared_phrase, &mut duration, voice.model("duration")?)?;
+        crate::synthesis::score::vietnamese::apply_timing(&prepared_phrase, &mut duration, voice.phoneme_model()?)?;
         crate::synthesis::score::phonemes::apply(&prepared_phrase,&mut duration)?;
     }
     let phrase = &prepared_phrase;
@@ -217,16 +217,23 @@ pub(super) fn prepare_acoustics_with_host(
             (pitch, Some(features))
         }
     };
+    let note_pitch = if voice.family == VoiceFamily::Sv2 {
+        Some(crate::synthesis::engine::pitch::preservation::NotePitchCache::capture(
+            &prepared_phrase, &pitch.pitch,
+        )?)
+    } else {
+        None
+    };
     if voice.family != VoiceFamily::Sv2 {
         crate::synthesis::engine::pitch::apply_dds_curves(&prepared_phrase, &mut pitch)?;
     }
     if let Some(sampler) = host_pitch {
         crate::synthesis::engine::pitch::apply_host_dds_pitch(&prepared_phrase, &mut pitch, sampler)?;
     }
-    crate::synthesis::engine::pitch::apply_deviation(&prepared_phrase,&mut pitch);
     let frames = 0..pitch.pitch.len();
-    crate::synthesis::engine::pitch::apply_tones(&prepared_phrase, &mut pitch, frames)?;
-    crate::synthesis::engine::pitch::apply_growl(&prepared_phrase,&mut pitch)?;
+    crate::synthesis::engine::pitch::apply_deviation(&prepared_phrase, &mut pitch, frames.clone());
+    crate::synthesis::engine::pitch::apply_tones(&prepared_phrase, &mut pitch, frames.clone())?;
+    crate::synthesis::engine::pitch::apply_growl(&prepared_phrase, &mut pitch, frames)?;
     let pitch_ms = started.elapsed().as_secs_f64() * 1000.0;
     #[cfg(feature = "synth-profile")]
     drop(profile);
@@ -257,6 +264,7 @@ pub(super) fn prepare_acoustics_with_host(
             phrase: prepared_phrase,
             phones,
             features,
+            note_pitch,
         },
     })
 }

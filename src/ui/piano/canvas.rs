@@ -168,6 +168,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         None
     };
     super::silence_indicators::draw(app, ui, canvas, &groups, &silence_gaps, hovered_gap);
+    super::rendered::pitch_underlay(app, ui, canvas, &groups);
     scene::draw_notes(app, ui, canvas, &groups);
     crate::ui::recording::preview(app, ui, canvas);
     if !app.editor.current_track().is_instrument(){super::phonemes::draw(app,ui,canvas,&groups);}

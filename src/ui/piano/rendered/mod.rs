@@ -43,16 +43,43 @@ pub fn waveforms(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
     }
 }
 
+pub fn pitch_underlay(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
+    if !app.show_pitch
+        || app.piano_tool.is_pitch()
+        || app.editor.current_track().is_instrument()
+    {
+        return;
+    }
+    paint_pitch(app, ui, canvas, groups, pitch::draw_underlay);
+}
+
 pub fn pitch(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
     if !app.show_pitch {
         return;
     }
-    if app.editor.current_track().is_instrument(){crate::ui::instruments::visuals::show(app,ui,canvas,true);return;}
+    if app.editor.current_track().is_instrument() {
+        crate::ui::instruments::visuals::show(app, ui, canvas, true);
+        return;
+    }
+    paint_pitch(app, ui, canvas, groups, pitch::draw_overlay);
+}
+
+fn paint_pitch(
+    app: &App,
+    ui: &Ui,
+    canvas: Rect,
+    groups: &[SceneGroup],
+    draw_piece: fn(&App, &Painter, Rect, &SceneGroup, &crate::synthesis::rendered::VisualSnapshot),
+) {
     for group in groups {
-        for piece in app.synthesis.visuals(OwnerId::new(group.reference.id)).flat_map(|v|v.pieces()) {
+        for piece in app
+            .synthesis
+            .visuals(OwnerId::new(group.reference.id))
+            .flat_map(|v| v.pieces())
+        {
             let painter = painter(ui, canvas, app, &piece.range);
             if painter.clip_rect().is_positive() {
-                pitch::draw(app, &painter, canvas, group, &piece.snapshot);
+                draw_piece(app, &painter, canvas, group, &piece.snapshot);
             }
         }
     }

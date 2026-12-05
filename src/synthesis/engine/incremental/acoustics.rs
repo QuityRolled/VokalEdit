@@ -74,7 +74,10 @@ pub fn recompute(
     } else {
         fresh
     };
-    let controls = crate::synthesis::engine::pitch::sv2_controls(phrase)?;
+    let saved_pitch = base.prepared.note_pitch.as_ref()
+        .ok_or_else(|| VoiceError::new("Incremental SV2 synthesis lacks saved note pitch"))?;
+    let explicit = crate::synthesis::engine::pitch::sv2_controls(phrase)?;
+    let controls = saved_pitch.controls(phrase, &edit.changed_note_ids, explicit)?;
     let expressiveness = crate::synthesis::engine::pitch::expressiveness(
         phrase,
         crate::synthesis::score::FRAME_SECONDS,
@@ -92,7 +95,7 @@ pub fn recompute(
         PitchInputControls {
             vocal_modes: prepared_phrase.mode_coefficients.as_ref(),
             pitch_seeds: Some(&pitch_seeds),
-            absolute_pitch: controls.as_deref(),
+            absolute_pitch: Some(&controls),
             expressiveness: expressiveness.as_deref(),
             post_rest_splits: &phrase.f0_post_rest_splits,
         },
@@ -108,13 +111,26 @@ pub fn recompute(
         ));
     }
     let local = write_frames.start - work_frames.start..write_frames.end - work_frames.start;
+    let note_pitch = Some(saved_pitch.update(
+        phrase, &edit.changed_note_ids, write_frames.clone(), &patch.pitch[local.clone()],
+    )?);
     let mut pitch = base.pitch.clone();
     pitch.pitch[write_frames.clone()].copy_from_slice(&patch.pitch[local.clone()]);
-    crate::synthesis::engine::pitch::apply_tones(phrase, &mut pitch, write_frames.clone())?;
     pitch.predicted_controls.slope[write_frames.clone()]
         .copy_from_slice(&patch.predicted_controls.slope[local.clone()]);
-    pitch.predicted_controls.offset[write_frames]
+    pitch.predicted_controls.offset[write_frames.clone()]
         .copy_from_slice(&patch.predicted_controls.offset[local]);
+    crate::synthesis::engine::pitch::apply_deviation(
+        &prepared_phrase,
+        &mut pitch,
+        write_frames.clone(),
+    );
+    crate::synthesis::engine::pitch::apply_tones(
+        &prepared_phrase,
+        &mut pitch,
+        write_frames.clone(),
+    )?;
+    crate::synthesis::engine::pitch::apply_growl(&prepared_phrase, &mut pitch, write_frames)?;
     let pitch_ms = started.elapsed().as_secs_f64() * 1000.0;
 
     checkpoint(RenderStage::Timbre)?;
@@ -129,6 +145,7 @@ pub fn recompute(
             prepared: PreparedAcoustics {
                 phrase: prepared_phrase,
                 phones,
+                note_pitch,
                 features: PreparedModelFeatures::Sv2 {
                     pitch: pitch_features,
                     timbre: timbre_features,

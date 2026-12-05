@@ -42,7 +42,7 @@ impl EnsemblePitch {
         let mut segments:Vec<std::ops::Range<usize>>=Vec::new();
         for (index,&count) in self.counts.iter().enumerate() {
             if count==0 {
-                self.sums[index]=0.0;self.minimum[index]=0.0;self.maximum[index]=0.0;
+                self.sums[index]=f32::NAN;self.minimum[index]=f32::NAN;self.maximum[index]=f32::NAN;
             }else{
                 self.sums[index]/=f32::from(count);
                 if let Some(segment)=segments.last_mut() && segment.end==index {segment.end+=1}

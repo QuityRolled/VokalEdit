@@ -19,6 +19,7 @@ pub struct IncrementalEdit {
     pub write_frames: Range<usize>,
     pub first_block: usize,
     pub stop_block: usize,
+    pub(crate) changed_note_ids: std::collections::BTreeSet<u64>,
 }
 
 impl IncrementalEdit {
@@ -119,6 +120,9 @@ impl IncrementalEdit {
             return Ok(None);
         }
         Ok(Some(Self {
+            changed_note_ids: old.notes.iter().zip(&new.notes)
+                .filter(|(previous, current)| previous != current)
+                .map(|(_, note)| note.id).collect(),
             previous_records,
             work_records,
             write_frames,

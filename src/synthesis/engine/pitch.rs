@@ -1,6 +1,7 @@
 mod assembly;
 mod growl;
 mod tones;
+pub(crate) mod preservation;
 pub(super) use tones::apply as apply_tones;
 pub(super) use growl::apply as apply_growl;
 pub(super) use assembly::assemble as assemble_note_curves;
@@ -88,11 +89,12 @@ pub(super) fn expressiveness(
         .transpose()
 }
 
-pub(super) fn apply_deviation(phrase:&PreparedPhrase,pitch:&mut PitchResult) {
+pub(super) fn apply_deviation(phrase:&PreparedPhrase,pitch:&mut PitchResult,frames:std::ops::Range<usize>) {
     let Some(curves)=phrase.automation.as_ref().filter(|c|c.has("pitchDelta")) else{return};
-    for (frame,value) in pitch.pitch.iter_mut().enumerate() {
+    let end=frames.end.min(pitch.pitch.len());
+    for frame in frames.start..end {
         let cents=curves.value("pitchDelta",phrase.start_seconds+frame as f64*pitch.frame_seconds,0.0);
-        if cents!=0.0 {*value+=cents/100.0;}
+        if cents!=0.0 {pitch.pitch[frame]+=cents/100.0;}
     }
 }
 

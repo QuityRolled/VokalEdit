@@ -290,13 +290,26 @@ impl Runtime {
             .fold(self.recordings.end as f64 / 48_000.0, f64::max);
         (seconds > 0.0).then_some(seconds)
     }
+    pub fn failure_status(&self) -> Option<&'static str> {
+        if self.recording_error.is_some() {
+            Some("Instrumental mixing failed · see Render panel")
+        } else if !self.instruments.errors.is_empty() {
+            Some("Instrument rendering failed")
+        } else if self.error.is_some() || self.stats.failed > 0
+            || self.project_error.is_some() || !self.binding_errors.is_empty()
+            || !self.failures.is_empty()
+        {
+            Some("Voice synthesis failed · see Render panel")
+        } else {
+            None
+        }
+    }
+
     pub fn status(&self) -> &'static str {
-        if self.instruments.busy(){
+        if let Some(failure) = self.failure_status() {
+            failure
+        } else if self.instruments.busy(){
             "Rendering Instrument"
-        }else if !self.instruments.errors.is_empty(){
-            "Instrument rendering failed"
-        }else if self.recording_error.is_some() {
-            "Instrumental mixing failed · see Render panel"
         } else if !self.recordings.pending.is_empty() {
             "Instrumental audio not ready · see instrumental track"
         } else if self.library.is_scanning() {
@@ -309,8 +322,6 @@ impl Runtime {
             "Preparing audio near the playback position"
         } else if self.stats.running > 0 || self.stats.queued > 0 {
             "Synthesizing voice"
-        } else if self.error.is_some() || self.stats.failed > 0 {
-            "Voice synthesis failed · see Render panel"
         } else if self.has_audio() {
             "Audio ready"
         } else if self.voices.values().any(|v| v.ready) {

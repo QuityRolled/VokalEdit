@@ -383,12 +383,7 @@ pub(crate) fn enqueue_write(key: u64, input: &OwnerInput, clip: &RenderedClip) {
     let generation = clear_generation();
 
     let pitch = &clip.visuals.pitch;
-    let visibility_mask: Vec<bool> = (0..pitch.values.len())
-        .map(|i| {
-            let seconds = pitch.start_seconds + i as f64 * pitch.frame_seconds;
-            clip.visuals.waveform.pitch_visible(seconds)
-        })
-        .collect();
+    let visibility_mask: Vec<bool> = pitch.values.iter().map(|value| value.is_finite()).collect();
     let (has_components, component_offset, component_len) = if caches_audio {
         clip.audio
             .components_parts()

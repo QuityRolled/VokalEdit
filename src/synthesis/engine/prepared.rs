@@ -13,6 +13,7 @@ pub struct PreparedAcoustics {
     pub phrase: PreparedPhrase,
     pub phones: Vec<TimedPhone>,
     pub features: PreparedModelFeatures,
+    pub(crate) note_pitch: Option<super::pitch::preservation::NotePitchCache>,
 }
 
 #[derive(Debug)]
@@ -58,6 +59,7 @@ impl OwnerSynthesis {
             .saturating_add(phrase.phone_sources.iter().map(vector_bytes).sum::<usize>())
             .saturating_add(vector_bytes(&phrase.retake_seeds))
             .saturating_add(vector_bytes(&prepared.phones));
+        bytes = bytes.saturating_add(prepared.note_pitch.as_ref().map_or(0, |pitch| pitch.memory_bytes()));
         if let Some(controls) = &phrase.performance_controls {
             bytes = bytes.saturating_add(controls.memory_bytes());
         }
