@@ -6,6 +6,7 @@ use crate::{
         group_edit,
         group_geometry::*,
         theme::*,
+        timeline::x_at,
         track_color::{TrackColors, foreground},
     },
 };
@@ -16,6 +17,7 @@ pub struct SceneGroup {
     pub reference: GroupRef,
     pub notes: Vec<Note>,
     issues: BTreeMap<u64, String>,
+    label_end: i64,
 }
 
 #[derive(Clone)]
@@ -47,9 +49,29 @@ pub fn snapshot(app: &App, ctx: &Context) -> Arc<Vec<SceneGroup>> {
                 issues: crate::synthesis::plan::note_issues::timeline(g.notes.iter().map(|note|
                     (note.id, note.onset, note.duration,
                         note.pitch.saturating_add(r.pitch_offset), note.muted()))),
+                label_end: r.blick_absolute_end,
             })
         })
         .collect();
+    let mut starts: Vec<_> = groups.iter()
+        .map(|group| group.reference.blick_absolute_begin)
+        .collect();
+    starts.sort_unstable();
+    starts.dedup();
+    for group in &mut groups {
+        if group.label_end < 0 {
+            group.label_end = group.notes.iter()
+                .filter_map(|note| group.reference.note_range(note).map(|(_, end)| end))
+                .max()
+                .unwrap_or(group.reference.blick_absolute_begin);
+        }
+        // Sticky labels hand over in timeline order, independently of which
+        // group is selected and therefore painted last.
+        let next = starts.partition_point(|&start| start <= group.reference.blick_absolute_begin);
+        if let Some(&next_start) = starts.get(next) {
+            group.label_end = group.label_end.min(next_start);
+        }
+    }
     groups.sort_by_key(|g| app.editor.reference == Some(g.reference.id));
     let groups = Arc::new(groups);
     if !app.editor.is_editing() {
@@ -163,10 +185,9 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
             let note_clip = r.intersect(painter.clip_rect());
             if app.editor.current_track().is_instrument() {
                 let label = crate::ui::pitch_name(note.pitch + g.reference.pitch_offset);
-                let galley = painter.layout_no_wrap(label, FontId::proportional(11.0), text_color);
-                let label_pos = pos2(r.left() + 5.0, r.center().y - galley.size().y * 0.5);
-                let symbols_start = label_pos.x + galley.size().x + 3.0;
-                painter.with_clip_rect(note_clip).galley(label_pos, galley, text_color);
+                let symbols_start = super::note_label::paint(
+                    &painter.with_clip_rect(note_clip), r, &label, FontId::proportional(11.0), text_color,
+                ) + 3.0;
                 crate::ui::instruments::articulation::note_symbols(
                     app,
                     g.reference.id,
@@ -179,12 +200,9 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 );
                 continue;
             }
-            painter.with_clip_rect(note_clip).text(
-                r.left_center() + vec2(6.0, 0.0),
-                Align2::LEFT_CENTER,
-                &note.lyrics,
-                FontId::proportional(12.0),
-                text_color,
+            super::note_label::paint(
+                &painter.with_clip_rect(note_clip), r, &note.lyrics,
+                FontId::proportional(12.0), text_color,
             );
         }
     }
@@ -198,10 +216,10 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
     let drawing_pitch = app.piano_tool.is_pitch();
     for g in groups {
         let r = group_rect(&g.reference, canvas, &app.view.piano);
-        let color = if app.editor.reference == Some(g.reference.id) {
+        let border = if app.editor.reference == Some(g.reference.id) {
             colors.accent
         } else {
-            colors.note
+            colors.accent.gamma_multiply(0.5)
         };
         let header_clip = Rect::from_min_max(pos2(canvas.left(), canvas.top() - 20.0), canvas.max)
             .intersect(ui.clip_rect());
@@ -212,7 +230,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
         if !g.reference.mute {
             crate::ui::render_progress::paint(app, ui, track, g.reference.id, r, canvas, &app.view.piano);
         }
-        let outline = Shape::rect_stroke(r, 2, Stroke::new(1.0, color), StrokeKind::Inside);
+        let outline = Shape::rect_stroke(r, 2, Stroke::new(1.0, border), StrokeKind::Inside);
         painter.add(outline.clone());
         outlines.push(outline);
         let name = app
@@ -221,10 +239,14 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             .group(&g.reference.group_id)
             .map(|group| app.editor.current_track().group_display_name(group))
             .unwrap_or_default();
-        let ink = foreground(color);
+        let ink = Color32::BLACK;
         let name = name.into_owned();
         let text = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0), ink);
-        if let Some(tag) = label_rect(r, canvas, text.size().x + 12.0) {
+        let label_bounds = Rect::from_min_max(
+            r.min,
+            pos2(x_at(canvas, &app.view.piano, beats(g.label_end)), r.bottom()),
+        );
+        if let Some(tag) = label_rect(label_bounds, canvas, text.size().x + 12.0) {
             painter.rect_filled(
                 tag,
                 CornerRadius {
@@ -233,10 +255,10 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                     sw: 0,
                     se: 0,
                 },
-                color,
+                border,
             );
             let response = ui.interact(
-                tag,
+                tag.intersect(header_clip),
                 Id::new(("group-label", g.reference.id)),
                 if drawing_pitch {
                     Sense::click()
@@ -277,7 +299,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             response.context_menu(|ui| group_edit::context_menu(app, ui, track, &g.reference, None));
             let edit_rect = Rect::from_min_size(
                 tag.min,
-                vec2(r.right().min(canvas.right()) - tag.left(), tag.height()),
+                vec2(label_bounds.right().min(canvas.right()) - tag.left(), tag.height()),
             );
             if !crate::ui::rename::group_field(app, ui, edit_rect, g.reference.id, FontId::proportional(12.0), ink) {
                 painter.with_clip_rect(tag.intersect(header_clip)).galley(

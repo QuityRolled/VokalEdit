@@ -13,6 +13,7 @@ mod rendered;
 mod retakes;
 mod scale_guide;
 mod scene;
+mod note_label;
 mod navigation;
 mod silence_indicators;
 mod toolbar;

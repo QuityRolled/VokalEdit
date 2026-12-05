@@ -140,10 +140,15 @@ fn choices_inner(
             let gap = 8.0;
             let total_buttons: f32 = widths.iter().sum::<f32>() + gap * (labels.len().saturating_sub(1) as f32);
             let width = (total_buttons + 120.0).max(420.0);
-            let (r, _) = ui.allocate_exact_size(vec2(width, 172.0), Sense::hover());
+            let message_height = ui.painter()
+                .layout(message.to_owned(), FontId::proportional(12.0), MUTED(), width - 88.0)
+                .size().y;
+            let available_height = (ctx.content_rect().height() - 48.0).max(172.0);
+            let height = (message_height + 116.0).max(172.0).min(available_height);
+            let (r, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
             let p = ui.painter();
             p.rect_filled(
-                Rect::from_min_size(r.min, vec2(40.0, 172.0)),
+                Rect::from_min_size(r.min, vec2(40.0, height)),
                 CornerRadius {
                     nw: 4,
                     ne: 0,
@@ -153,7 +158,7 @@ fn choices_inner(
                 Color32::from_rgb(48, 70, 72),
             );
             p.text(
-                r.min + vec2(20.0, 86.0),
+                pos2(r.left() + 20.0, r.center().y),
                 Align2::CENTER_CENTER,
                 "?",
                 FontId::proportional(29.0),
@@ -168,10 +173,16 @@ fn choices_inner(
             );
             let body = Rect::from_min_max(r.min + vec2(64.0, 52.0), r.max - vec2(24.0, 64.0));
             let mut text = super::child(ui, body, (id, "message"));
-            text.add(Label::new(RichText::new(message).size(12.0).color(MUTED())).wrap());
+            ScrollArea::vertical()
+                .id_salt((id, "message-scroll"))
+                .max_height(body.height())
+                .auto_shrink([false, true])
+                .show(&mut text, |ui| {
+                    ui.add(Label::new(RichText::new(message).size(12.0).color(MUTED())).wrap());
+                });
             let mut x = r.right() - 24.0 - total_buttons;
             for (i, label) in labels.iter().enumerate() {
-                let rect = Rect::from_min_size(pos2(x, r.top() + 116.0), vec2(widths[i], 32.0));
+                let rect = Rect::from_min_size(pos2(x, r.bottom() - 56.0), vec2(widths[i], 32.0));
                 x += widths[i] + gap;
                 let mut button = super::child(ui, rect, (id, "choice", i));
                 let is_confirm = i == last_index && (labels.len() > 2 || !destructive);

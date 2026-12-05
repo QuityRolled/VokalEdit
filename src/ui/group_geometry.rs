@@ -35,12 +35,12 @@ pub fn visible_note_rect(
 }
 
 pub fn label_rect(group: Rect, canvas: Rect, width: f32) -> Option<Rect> {
-    let left = group.left().max(canvas.left());
-    let right = group.right().min(canvas.right());
-    (right > left).then(|| {
-        Rect::from_min_size(
-            pos2(left, canvas.top() - 20.0),
-            vec2(width.min(right - left), 20.0),
-        )
-    })
+    let width = width.min(group.width());
+    let left = group.left().max(canvas.left()).min(group.right() - width);
+    let tag = Rect::from_min_size(
+        pos2(left, canvas.top() - 20.0),
+        vec2(width, 20.0),
+    );
+    (tag.width() > 0.0 && tag.right() > canvas.left() && tag.left() < canvas.right())
+        .then_some(tag)
 }

@@ -64,9 +64,17 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
             let manual = if note.phonemes.is_empty() { String::new() }
                 else { crate::ui::phoneme_candidates::manual_text(app, ui.ctx(), note).unwrap_or_else(|_| note.phonemes.clone()) };
             let value=if error.is_some() {"!"} else if !note.phonemes.is_empty() {manual.as_str()}else{&computed};
-            painter.with_clip_rect(label).text(label.left_center()+vec2(4.0,0.0),Align2::LEFT_CENTER,
-                value,FontId::proportional(12.0),if error.is_some(){Color32::LIGHT_RED}
-                    else if !note.phonemes.trim().is_empty(){GREEN}else{TEXT()});
+            let note_rect = super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
+            let color = if error.is_some() {Color32::LIGHT_RED}
+                else if !note.phonemes.trim().is_empty() {GREEN} else {TEXT()};
+            let bounds = super::note_label::bounds(Rect::from_min_max(
+                pos2(note_rect.left(), note_rect.top()-18.0), note_rect.right_top(),
+            ));
+            if let Some(galley) = super::note_label::fit(&painter, bounds, value, FontId::proportional(12.0), color) {
+                painter.with_clip_rect(label).galley(
+                    pos2(bounds.left(), bounds.center().y-galley.size().y*0.5), galley, color,
+                );
+            }
             if let Some(error)=error {
                 let note_rect=super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
                 ui.interact(label.union(note_rect).intersect(canvas),ui.id().with(("note-phoneme-error",group.reference.id,note.id)),Sense::hover())

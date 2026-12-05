@@ -47,7 +47,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
     padded(ui, |ui| {
         ui.weak(crate::i18n::t("Current Dictionary"));
         let mut selected = original.clone();
-        crate::ui::theme::dropdown("dictionary-select")
+        let dictionary_selector = crate::ui::theme::dropdown("dictionary-select")
             .width(ui.available_width())
             .wrap_mode(TextWrapMode::Truncate)
             .selected_text(if original.is_empty() {
@@ -69,8 +69,15 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
         pair(ui, |ui, width| {
             let create = ui.add_sized(vec2(width, 28.0), Button::new(crate::i18n::t("New...")));
             if create.clicked() {
-                state.creation = Some(create::Draft::new(app));
+                state.creation = if state.creation.is_some() { None } else { Some(create::Draft::new(app)) };
             }
+            create::show(
+                app,
+                ui,
+                &create,
+                dictionary_selector.response.rect.width(),
+                &mut state.creation,
+            );
             if ui
                 .add_enabled(
                     !name.is_empty(),
@@ -155,6 +162,5 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
             state.xsampa = !dictionary.legacy_entries.contains(&state.word) && dictionary.xsampa_entries.contains(&state.word);
         }
     });
-    create::show(app, ui.ctx(), &mut state.creation);
     ui.ctx().data_mut(|d| d.insert_temp(id, state));
 }
