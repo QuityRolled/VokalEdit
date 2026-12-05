@@ -82,5 +82,12 @@ pub(super) fn menu(
                 ui.close();
             }
         }
+        ui.separator();
+        if ui.add_enabled(!app.synthesis.library.is_scanning() && !super::super::super::removal::busy(ui.ctx()),
+            Button::new(crate::i18n::t("Delete Voicebank..."))).clicked()
+        {
+            super::super::super::removal::request(app, ui.ctx(), entry);
+            ui.close();
+        }
     });
 }

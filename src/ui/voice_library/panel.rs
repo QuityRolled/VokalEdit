@@ -1,7 +1,7 @@
 use super::{language, selected_entry, selector, vocal_modes, weak};
 use crate::{
     app::App,
-    synthesis::{runtime::VoiceState, settings::VoiceSelection},
+    synthesis::runtime::VoiceState,
     ui::theme::*,
 };
 use eframe::egui::*;
@@ -49,37 +49,33 @@ fn version(app: &mut App, ui: &mut Ui) {
     let explicit=!requested.is_empty() && requested!="-2";
     let missing=explicit && app.synthesis.library.catalog().is_some_and(|catalog|
         !catalog.entries.iter().any(|entry|entry.database_id==selected.database_id && entry.revision.to_string()==requested));
-    let label=if missing {crate::lformat!("{} (not installed)",requested)}else{selected.revision.to_string()};
-    let mut revision = None;
+    let label = selected.revision.to_string();
+    let mut choice = None;
     ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 28.0;
         ui.visuals_mut().widgets.inactive.bg_fill = BORDER();
         crate::ui::theme::set_widget_corner_radius(ui, 4);
-        crate::ui::theme::dropdown("voice-revision")
+        let response = crate::ui::theme::dropdown("voice-revision")
             .width(ui.available_width())
             .selected_text(label)
             .show_ui(ui, |ui| {
                 if let Some(catalog) = app.synthesis.library.catalog() {
-                    for entry in catalog
-                        .entries
-                        .iter()
-                        .filter(|entry| entry.database_id == selected.database_id)
-                    {
+                    for entry in catalog.product_revisions(&selected) {
                         ui.add_enabled_ui(entry.availability.is_loadable(), |ui| {
-                            if ui.selectable_label(!missing && entry.revision==selected.revision,
-                                entry.revision.to_string()).clicked() {revision=Some(entry.revision);ui.close();}
+                            if ui.selectable_label(entry.selection() == selected,
+                                entry.revision.to_string()).clicked() {choice=Some(entry.selection());ui.close();}
                         })
                         .response
                         .on_disabled_hover_text(crate::i18n::t("Synthesis is not supported for this revision"));
                     }
                 }
             });
+        if missing {
+            response.response.on_hover_text(crate::lformat!("{} (not installed)", requested));
+        }
     });
-    if let Some(revision)=revision {
-        app.select_voice(VoiceSelection {
-            database_id: selected.database_id,
-            revision,
-        });
+    if let Some(selection)=choice {
+        app.select_voice(selection);
     }
 }
 

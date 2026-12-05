@@ -15,6 +15,7 @@ pub(crate) use selector::{donor_picker, vocoder_picker};
 mod family_filter;
 mod vocal_modes;
 mod style_presets;
+mod removal;
 pub use style_presets::PresetLibrary;
 mod mode_controls;
 mod mode_knob;
@@ -35,6 +36,7 @@ pub use selector::popup;
 
 pub fn dialogs(app: &mut App, ctx: &Context) {
     style_presets::dialog(app, ctx);
+    removal::dialog(app, ctx);
 }
 
 fn selected_entry(app: &App) -> Option<&VoiceCatalogEntry> {
@@ -46,7 +48,7 @@ fn family_name(entry: &VoiceCatalogEntry) -> &'static str {
         Some(VoiceFamily::R1Std) => "R1 STD",
         Some(VoiceFamily::R2Std) => "R2 STD",
         Some(VoiceFamily::Sv1) => if entry.database_id.starts_with("flat:"){ "R2 AI Flat" }else{ "R2 AI" },
-        Some(VoiceFamily::Sv2Compatible) => "R3 AI",
+        Some(VoiceFamily::Sv2Compatible) => "R2 AI",
         Some(VoiceFamily::Sv2) => "R3 AI 2",
         None => crate::i18n::t("Unknown Format"),
     }

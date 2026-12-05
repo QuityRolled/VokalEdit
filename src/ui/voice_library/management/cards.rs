@@ -11,7 +11,7 @@ use crate::{
 use eframe::egui::*;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry, state: &mut State) {
-    ui.push_id((&entry.database_id, "voice-product"), |ui| {
+    ui.push_id((entry.product_key(), "voice-product"), |ui| {
         crate::ui::resource_manager::product(ui, |ui| {
             let compact = ui.available_width() < 620.0;
             let (rect, _) = ui.allocate_exact_size(
@@ -106,7 +106,7 @@ fn version(
                 .intersect(ui.clip_rect()),
         )
         .galley(rect.min + vec2(0.0, 3.0), galley, MUTED());
-    let mut revision = entry.revision;
+    let mut selected = entry.selection();
     let mut controls = child(
         ui,
         Rect::from_min_size(rect.min + vec2(vendor_width + 8.0, 0.0), vec2(68.0, 24.0)),
@@ -118,17 +118,13 @@ fn version(
     controls.visuals_mut().widgets.inactive.weak_bg_fill = BUTTON();
     crate::ui::theme::dropdown("version")
         .width(64.0)
-        .selected_text(format!("v{}", revision))
+        .selected_text(format!("v{}", selected.revision))
         .show_ui(&mut controls, |ui| {
             if let Some(catalog) = app.synthesis.library.catalog() {
-                for version in catalog.entries.iter().filter(|v| {
-                    v.database_id == entry.database_id
-                        && (state.language.is_empty() || v.languages.contains(&state.language))
-                        && (state.vendor.is_empty() || v.vendor == state.vendor)
-                }) {
+                for version in catalog.product_revisions(&entry.selection()).into_iter().filter(|version| state.filters.matches(version)) {
                     ui.selectable_value(
-                        &mut revision,
-                        version.revision,
+                        &mut selected,
+                        version.selection(),
                         crate::lformat!(
                             "Version {}{}",
                             version.revision,
@@ -142,8 +138,11 @@ fn version(
                 }
             }
         });
-    if revision != entry.revision {
-        state.versions.insert(entry.database_id.clone(), revision);
+    if selected != entry.selection() {
+        if state.expanded.as_deref() == Some(&entry.database_id) {
+            state.expanded = Some(selected.database_id.clone());
+        }
+        state.versions.insert(entry.product_key(), selected);
         true
     } else {
         false

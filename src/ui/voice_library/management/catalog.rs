@@ -16,20 +16,19 @@ pub(super) fn selection(entry: &VoiceCatalogEntry) -> VoiceSelection {
 }
 
 pub(super) fn entries(app: &App, state: &State) -> Vec<VoiceCatalogEntry> {
-    let mut banks: BTreeMap<&str, &VoiceCatalogEntry> = BTreeMap::new();
+    let mut banks = BTreeMap::new();
     let query = state.query.trim().to_lowercase();
     if let Some(catalog) = app.synthesis.library.catalog() {
         let rank = |entry: &VoiceCatalogEntry| {
             (
-                state.versions.get(&entry.database_id) == Some(&entry.revision),
+                state.versions.get(&entry.product_key()) == Some(&entry.selection()),
                 app.voice_selection().as_ref() == Some(&selection(entry)),
                 entry.availability.is_loadable(),
                 entry.revision,
             )
         };
         for entry in &catalog.entries {
-            if !state.language.is_empty() && !entry.languages.contains(&state.language)
-                || !state.vendor.is_empty() && entry.vendor != state.vendor
+            if !state.filters.matches(entry)
             {
                 continue;
             }
@@ -46,7 +45,7 @@ pub(super) fn entries(app: &App, state: &State) -> Vec<VoiceCatalogEntry> {
             if !matches {
                 continue;
             }
-            let current = banks.entry(&entry.database_id).or_insert(entry);
+            let current = banks.entry(entry.product_key()).or_insert(entry);
             if rank(entry) > rank(current) {
                 *current = entry;
             }

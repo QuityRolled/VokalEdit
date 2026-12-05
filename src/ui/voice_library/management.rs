@@ -3,6 +3,7 @@ mod catalog;
 mod details;
 mod feedback;
 mod toolbar;
+mod filters;
 
 use super::{error_label, paths, text};
 use crate::{app::App, ui::theme::*};
@@ -14,9 +15,9 @@ use crate::ui::resource_manager::{ACCENT, CARD, INK, Sort};
 struct State {
     query: String,
     sort: Sort,
-    language: String,
-    vendor: String,
-    versions: BTreeMap<String, crate::synthesis::voice::VoiceRevision>,
+    filters: filters::Filters,
+    filter_open: bool,
+    versions: BTreeMap<crate::synthesis::voice::VoiceProductKey, crate::synthesis::settings::VoiceSelection>,
     expanded: Option<String>,
     root: Option<PathBuf>,
     sv1_root: Option<PathBuf>,
@@ -100,7 +101,7 @@ fn empty(app: &mut App, ui: &mut Ui, state: &mut State) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(100.0);
-            if !state.query.is_empty() || !state.language.is_empty() || !state.vendor.is_empty() {
+            if !state.query.is_empty() || state.filters.count() > 0 {
                 text(
                     ui,
                     RichText::new(crate::i18n::t("No matching voices"))
@@ -109,8 +110,7 @@ fn empty(app: &mut App, ui: &mut Ui, state: &mut State) {
                 );
                 if ui.button(crate::i18n::t("Clear Search and Filters")).clicked() {
                     state.query.clear();
-                    state.language.clear();
-                    state.vendor.clear();
+                    state.filters = filters::Filters::default();
                 }
             } else {
                 text(
