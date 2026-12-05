@@ -3,6 +3,7 @@ pub mod clipboard;
 pub mod model;
 pub mod platform;
 pub mod storage;
+pub mod settings_store;
 pub mod style_presets;
 pub mod project_import;
 pub mod synthesis;

@@ -48,6 +48,11 @@ pub fn config_directory() -> Result<PathBuf, String> {
     config_root().map(|root| root.join("RynthV"))
 }
 
+/// Fork-specific settings; installed libraries and caches keep their existing data paths.
+pub fn settings_directory() -> Result<PathBuf, String> {
+    config_root().map(|root| root.join("RynthVX"))
+}
+
 #[cfg(windows)]
 fn config_root() -> Result<PathBuf, String> {
     std::env::var_os("LOCALAPPDATA")

@@ -114,7 +114,7 @@ pub struct App {
     bridge: crate::agent_bridge::Bridge,
     settings_path: Option<PathBuf>,
     last_layout: String,
-    last_preferences: String,
+    last_preferences: Option<String>,
     last_persist: Instant,
     recovery: recovery::RecoveryState,
     window_title: String,
@@ -193,8 +193,8 @@ impl App {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         ui::theme::install(&cc.egui_ctx);
         let mut error = ui::theme::fonts(&cc.egui_ctx).err();
-        let settings_path = match rynthvx::platform::config_directory() {
-            Ok(directory) => Some(directory.join("workspace.json")),
+        let settings_path = match rynthvx::settings_store::path("workspace.json") {
+            Ok(path) => Some(path),
             Err(message) => {
                 error = Some(message);
                 None
@@ -217,13 +217,16 @@ impl App {
                 Err(e) => error = Some(crate::lformat!("Could not read workspace: {e}")),
             }
         }
+        let mut preferences_loaded = true;
         let preferences = match settings_path
             .as_ref()
-            .map(|path| ui::settings::Preferences::load(&path.with_file_name("preferences.json")))
+            .map(|_| rynthvx::settings_store::path("preferences.json")
+                .and_then(|path| ui::settings::Preferences::load(&path)))
             .transpose()
         {
             Ok(preferences) => preferences.unwrap_or_default(),
             Err(message) => {
+                preferences_loaded = false;
                 error = Some(message);
                 ui::settings::Preferences::default()
             }
@@ -234,8 +237,8 @@ impl App {
             #[cfg(not(target_os = "macos"))]
             options.quit_shortcuts.clear();
         });
-        let last_preferences =
-            serde_json::to_string_pretty(&preferences).expect("valid interface preferences");
+        let last_preferences = preferences_loaded.then(||
+            serde_json::to_string_pretty(&preferences).expect("valid interface preferences"));
         let mut app = Self {
             recording: Recording::default(),
             editor: Editor::new(blank_project(preferences.default_instrument_track)),
@@ -489,15 +492,14 @@ impl App {
         let Some(settings_path) = self.settings_path.as_ref() else {
             return;
         };
-        if let Ok(json) = serde_json::to_string_pretty(&self.preferences)
-            && json != self.last_preferences
+        if let Some(previous) = &self.last_preferences
+            && let Ok(json) = serde_json::to_string_pretty(&self.preferences)
+            && json != *previous
         {
             let path = settings_path.with_file_name("preferences.json");
-            let result = std::fs::create_dir_all(path.parent().unwrap())
-                .map_err(|e| e.to_string())
-                .and_then(|_| storage::atomic_write(&path, json.as_bytes()));
+            let result = rynthvx::settings_store::save(&path, &self.preferences);
             match result {
-                Ok(()) => self.last_preferences = json,
+                Ok(()) => self.last_preferences = Some(json),
                 Err(error) => self.error = Some(error),
             }
         }

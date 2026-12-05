@@ -8,7 +8,6 @@ pub use duration_keys::VoiceDurationKeyOverride;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -137,43 +136,22 @@ impl SynthesisSettings {
     }
 
     pub fn path() -> Result<PathBuf, String> {
-        crate::platform::config_directory().map(|path| path.join("synthesis.json"))
+        crate::settings_store::path("synthesis.json")
     }
 
     pub fn load() -> Result<Self, String> {
         let path = Self::path()?;
-        match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error|format!("Cannot read synthesis settings {}: {error}",path.display())),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(format!("Could not read synthesis settings {}: {error}", path.display())),
-        }
+        crate::settings_store::load(&path).map_err(|_| crate::lformat!(
+            "Your resource settings could not be opened. Voice and instrument paths are temporarily unavailable. Your saved file has been kept and will not be overwritten.\n\nSettings file: {}",
+            path.display()
+        ))
     }
 
     pub fn save(&self) -> Result<(), String> {
         let path = Self::path()?;
 
         Self::load()?;
-        let parent = path.parent().expect("settings path has a parent");
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("Could not create synthesis settings directory {}: {error}", parent.display()))?;
-        let bytes = serde_json::to_vec_pretty(self)
-            .map_err(|error| format!("Could not serialize synthesis settings: {error}"))?;
-        let temporary = parent.join(format!("synthesis-{}.tmp", uuid::Uuid::new_v4()));
-        let result = (|| -> std::io::Result<()> {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&temporary, &path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        result.map_err(|error| format!("Could not save synthesis settings {}: {error}", path.display()))
+        crate::settings_store::save(&path, self)
     }
 
     pub fn selected_directory(&self) -> Result<PathBuf, String> {

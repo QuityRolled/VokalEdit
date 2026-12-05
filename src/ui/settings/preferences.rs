@@ -108,26 +108,28 @@ impl Preferences {
         self.recent_projects.truncate(RECENT_LIMIT);
     }
     pub fn load(path: &Path) -> Result<Self, String> {
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Self::default());
-            }
-            Err(error) => return Err(crate::lformat!("Could not read interface preferences: {error}")),
-        };
-        let mut value: Self =
-            serde_json::from_slice(&bytes).map_err(|e| crate::lformat!("Could not read interface preferences: {e}"))?;
+        let mut value: Self = rynthvx::settings_store::load_with_repair(
+            path, rynthvx::settings_store::recover_fields::<Self>,
+        )
+            .map_err(|_| crate::lformat!(
+                "Your interface settings could not be opened. Temporary defaults are in use. Your saved file has been kept and will not be overwritten.\n\nSettings file: {}",
+                path.display()
+            ))?;
         if !value.zoom.is_finite() || !(0.25..=2.0).contains(&value.zoom) {
-            return Err(crate::i18n::t("Interface scaling must be between 25% and 200%").into());
+            value.zoom = Self::default().zoom;
         }
         if !value.background_transparency.is_finite() || !(0.0..=1.0).contains(&value.background_transparency) {
-            return Err(crate::i18n::t("Image transparency must be between 0% and 100%").into());
+            value.background_transparency = Self::default().background_transparency;
         }
         if !value.smart_quantization_simplicity.is_finite()
             || !(-5.0..=5.0).contains(&value.smart_quantization_simplicity)
-            || [value.ornament_attack_tendency, value.ornament_release_tendency]
-                .iter().any(|value| !value.is_finite() || !(50.0..=150.0).contains(value)) {
-            return Err("Invalid note processing preferences".into());
+        {
+            value.smart_quantization_simplicity = Self::default().smart_quantization_simplicity;
+        }
+        for tendency in [&mut value.ornament_attack_tendency, &mut value.ornament_release_tendency] {
+            if !tendency.is_finite() || !(50.0..=150.0).contains(tendency) {
+                *tendency = 80.0;
+            }
         }
         value.render_threads = value.render_threads.min(crate::synthesis::disk_cache::MAX_RENDER_THREADS);
         value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
