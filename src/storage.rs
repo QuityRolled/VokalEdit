@@ -3,11 +3,13 @@ use std::{collections::HashSet, fs, io::Write, path::Path};
 
 mod identity;
 mod phoneme_migration;
+mod sv1_import;
 pub mod sv1_migration;
 pub mod ust_export;
 mod audio;
 mod instrument;
 mod native_export;
+mod rvp;
 mod tunelab;
 
 pub use sv1_migration::{SV1_VERSION_MAX, Sv1MigrationOptions, apply_sv1_migration};
@@ -21,7 +23,9 @@ pub struct LoadedProject {
 
 impl LoadedProject {
     pub fn needs_sv1_migration(&self) -> bool {
-        self.format == ProjectFormat::Svp && self.source_version <= SV1_VERSION_MAX
+        self.format == ProjectFormat::Svp
+            && self.source_version <= SV1_VERSION_MAX
+            && !sv1_migration::has_remembered_decision(&self.project)
     }
 }
 
@@ -105,7 +109,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
         serde_json::from_slice(bytes).map_err(|e| format!("Project parsing failed: {e}"))?
     };
     match format {
-        ProjectFormat::Rvp if project.version != RVP_VERSION => return Err("RVP_UNSUPPORTED_VERSION".into()),
+        ProjectFormat::Rvp => rvp::validate_version(&project)?,
         ProjectFormat::Svp if !(113..=SVP_VERSION).contains(&project.version) => {
             return Err(crate::lformat!("Supported SVP versions: 113–{}. File version: {}.", SVP_VERSION, project.version));
         }
@@ -113,9 +117,12 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
             if project.version < 203 { phoneme_migration::mark(&mut project); }
             for track in &mut project.tracks { track.rocoflex = None; }
         }
-        ProjectFormat::Rvp|ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
+        ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
     }
     let source_version = project.version;
+    if matches!(format, ProjectFormat::Svp | ProjectFormat::Rvp) {
+        sv1_import::prepare(&mut project);
+    }
     project.version = RVP_VERSION;
     audio::load(&mut project)?;
     validate(&project)?;

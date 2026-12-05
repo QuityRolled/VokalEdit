@@ -17,6 +17,7 @@ enum Phase {
         imported: Imported,
         saved_path: Option<PathBuf>,
         options: Sv1MigrationOptions,
+        remember: bool,
     },
     /// Waiting for the voice catalog scan before checking for missing voices.
     VoiceScan {
@@ -217,10 +218,14 @@ impl App {
                 mut imported,
                 saved_path,
                 mut options,
-            } => match ui::sv1_migration::dialog(ctx, &mut options) {
+                mut remember,
+            } => match ui::sv1_migration::dialog(ctx, &mut options, &mut remember) {
                 Some(ui::sv1_migration::ConversionAction::ApplyChanges) => {
                     let source_version = imported.svp_source_version.unwrap_or(179);
                     apply_sv1_migration(&mut imported.project, source_version, options);
+                    if remember {
+                        rynthvx::storage::sv1_migration::remember_decision(&mut imported.project, true);
+                    }
                     self.advance_project_import(
                         import.source,
                         import.mode,
@@ -232,11 +237,14 @@ impl App {
                     );
                 }
                 Some(ui::sv1_migration::ConversionAction::ImportWithoutChanges) => {
+                    if remember {
+                        rynthvx::storage::sv1_migration::remember_decision(&mut imported.project, false);
+                    }
                     self.advance_project_import(
                         import.source,
                         import.mode,
                         import.mark_imported_on_open,
-                        false,
+                        remember,
                         imported,
                         saved_path,
                         Step::Voices,
@@ -251,6 +259,7 @@ impl App {
                             imported,
                             saved_path,
                             options,
+                            remember,
                         },
                         ..import
                     });
@@ -373,16 +382,25 @@ impl App {
         source: PathBuf,
         mode: MidiImportMode,
         mark_imported_on_open: bool,
-        modified_on_open: bool,
-        imported: Imported,
+        mut modified_on_open: bool,
+        mut imported: Imported,
         saved_path: Option<PathBuf>,
         from: Step,
     ) {
-        let phase = if from <= Step::Sv1 && imported.needs_sv1_migration() {
+        use rynthvx::storage::sv1_migration::Sv1ProjectHandling;
+        let needs_migration = from <= Step::Sv1 && imported.needs_sv1_migration();
+        let handling = self.preferences.editor.sv1_project_handling;
+        if needs_migration && handling == Sv1ProjectHandling::AlwaysMigrate {
+            let source_version = imported.svp_source_version.unwrap_or(179);
+            apply_sv1_migration(&mut imported.project, source_version, Sv1MigrationOptions::default());
+            modified_on_open = true;
+        }
+        let phase = if needs_migration && handling == Sv1ProjectHandling::AlwaysAsk {
             Phase::Sv1Migration {
                 imported,
                 saved_path,
                 options: Sv1MigrationOptions::default(),
+                remember: false,
             }
         } else if from <= Step::Voices && self.synthesis.library.is_scanning() {
             Phase::VoiceScan {

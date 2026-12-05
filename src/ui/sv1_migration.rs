@@ -9,7 +9,7 @@ pub enum ConversionAction {
 }
 
 /// Renders the R2 "Project Conversion" dialog.
-pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<ConversionAction> {
+pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions, remember: &mut bool) -> Option<ConversionAction> {
     let mut action = None;
     let modal = Modal::new(Id::new("sv1-project-conversion"))
         .frame(
@@ -52,6 +52,8 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions) -> Option<Conver
                 ui.checkbox(flag, crate::i18n::t(label));
             }
 
+            ui.add_space(6.0);
+            ui.checkbox(remember, crate::i18n::t("Do Not Ask Again for This Project"));
             ui.add_space(6.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);

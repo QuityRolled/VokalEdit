@@ -22,7 +22,11 @@ pub(super) fn inherit_voice_properties(voice: &mut crate::synthesis::plan::Voice
     };
     for (name, value) in defaults {
         if name != "vocalModeParams" && name != "vocalModeInherited" && name != "vocalModePreset" {
-            local.entry(name).or_insert(value);
+            let inherited = local.get(&name)
+                .is_none_or(|value| value.is_null() || value.as_str() == Some("default"));
+            if inherited {
+                local.insert(name, value);
+            }
         }
     }
 }

@@ -96,7 +96,9 @@ impl LyricFrontend {
         let mut pending = Vec::new();
         let mut language = None;
         for index in 0..notes.len() {
-            if notes[index].kind != 0 || notes[index].note_error.is_some() {
+            // Recoverable note errors do not change the phone alphabet. Those
+            // phones still need conversion before model validation.
+            if notes[index].kind != 0 {
                 self.convert_score_run(notes, &mut pending, &mut language, tree)?;
                 continue;
             }

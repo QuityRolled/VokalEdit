@@ -18,5 +18,6 @@ pub(super) fn attributes(source: &Extra) -> Extra {
 pub(super) fn extensions(source: &Extra) -> Extra {
     let mut extensions = super::synthesis_extensions(source);
     extensions.remove("connectsTo");
+    extensions.remove("phonemeSource");
     extensions
 }

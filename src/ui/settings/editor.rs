@@ -5,6 +5,20 @@ use eframe::egui::*;
 pub use preferences::{EditorPreferences, EraseBehavior, GroupPaste, PastePosition, WheelModifier};
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
+    use rynthvx::storage::sv1_migration::Sv1ProjectHandling;
+    section(ui, crate::i18n::t("Projects"));
+    row(ui, crate::i18n::t("Opening SV1 Projects"), |ui| {
+        choose(
+            ui,
+            "sv1-project-handling",
+            &mut app.preferences.editor.sv1_project_handling,
+            &[
+                (Sv1ProjectHandling::NeverMigrate, "Never Migrate"),
+                (Sv1ProjectHandling::AlwaysMigrate, "Always Migrate"),
+                (Sv1ProjectHandling::AlwaysAsk, "Always Ask"),
+            ],
+        );
+    });
     section(ui, crate::i18n::t("Transport"));
     toggle(
         ui,

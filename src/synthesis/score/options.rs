@@ -13,10 +13,12 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
         let parameter = crate::model::Parameter::ALL.into_iter().find(|p|p.key()==name);
         let neutral = parameter.as_ref().is_some_and(|p|curve.points.iter().all(|(_,value)|*value==p.default_value()));
         if curve.extra.keys().any(|key|key!="scriptData")
-            || (!curve.points.is_empty() && !matches!(name.as_str(),"pitchDelta"|"vibratoEnv"|"mouthOpening"|"toneShift"|"loudness"|"tension"|"breathiness"|"voicing"|"gender") && !name.starts_with("vocalMode_") && !neutral) {
+            || (!curve.points.is_empty() && !matches!(name.as_str(),"pitchDelta"|"vibratoEnv"|"mouthOpening"|"toneShift"|"loudness"|"tension"|"breathiness"|"voicing"|"gender"|"rapIntonation") && !name.starts_with("vocalMode_") && !neutral) {
             return unsupported(format!("automation {name}"));
         }
     }
+    // SV2 stores parameter slot 10 but does not marshal it into synthesis.
+    // The Rap Intonation lane uses per-note rIntonation/rTone instead.
     for control in &input.pitch_controls {
         if matches!(control, PitchControl::Point(_)) && family != VoiceFamily::Sv2 {
             return Err(VoiceError::new(

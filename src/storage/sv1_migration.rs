@@ -1,4 +1,6 @@
 mod evaluator;
+mod choice;
+pub use choice::{Sv1ProjectHandling, has_remembered_decision, remember_decision};
 
 use crate::model::{
     Automation, Extra, Group, GroupRef, Note, PitchControl, PitchCurve, PitchPoint, Project,

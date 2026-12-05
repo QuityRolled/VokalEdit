@@ -52,7 +52,9 @@ pub struct VoiceInput {
 impl VoiceInput {
     pub fn voice_property(&self, name: &str) -> Option<&Value> {
         self.instance_options.get("voice").and_then(|voice| voice.get(name))
-            .or_else(|| self.track_default_options.get("voice").and_then(|voice| voice.get(name)))
+            .filter(|value| !value.is_null() && value.as_str() != Some("default"))
+            .or_else(|| self.track_default_options.get("voice").and_then(|voice| voice.get(name))
+                .filter(|value| !value.is_null() && value.as_str() != Some("default")))
     }
 }
 
@@ -343,7 +345,14 @@ fn reference_extensions(extra: &Extra) -> Extra {
 fn project_extensions(extra: &Extra) -> Extra {
     let mut options = synthesis_extensions(extra);
 
-    for key in ["loopBegin", "loopEnd", "loopEnabled"] {options.remove(key);}
+    // Editor decisions and source-container metadata never enter synthesis or
+    // its cache identity; retain them in the saved project only.
+    for key in [
+        "loopBegin", "loopEnd", "loopEnabled", "rynthvSv1Migration",
+        "rynthvProject", "rynthvTuneLab", "instantModeEnabled",
+    ] {
+        options.remove(key);
+    }
 
     if let Some(Value::Object(mixer)) = options.get_mut("projectMixer") {
         if mixer.get("linkRoomSettings").is_some_and(Value::is_boolean) {
