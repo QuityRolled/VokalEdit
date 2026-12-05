@@ -8,6 +8,7 @@ pub struct AudioDrag {
     pointer_x: f32,
     beat: f64,
     beat_width: f32,
+    kind: crate::editor::GroupEdit,
 }
 
 pub fn create_menu(app: &mut App, ui: &mut Ui) {
@@ -35,11 +36,18 @@ pub fn update_drag(app: &mut App, ctx: &Context) {
         return;
     }
     if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
-        let beat = app
-            .view
-            .snap_beat(drag.beat + f64::from((pos.x - drag.pointer_x) / drag.beat_width));
+        let beat = drag.beat + f64::from((pos.x - drag.pointer_x) / drag.beat_width);
+        let beat = if ctx.input(|input| input.modifiers.alt) {
+            beat
+        } else {
+            app.view.snap_beat(beat)
+        };
         let seconds = app.editor.project.time.seconds_at(ticks(beat));
-        app.editor.move_audio_clip(drag.track, seconds);
+        match drag.kind {
+            crate::editor::GroupEdit::Move => app.editor.move_audio_clip(drag.track, seconds),
+            crate::editor::GroupEdit::Left => app.editor.trim_audio_clip(drag.track, true, seconds),
+            crate::editor::GroupEdit::Right => app.editor.trim_audio_clip(drag.track, false, seconds),
+        }
     }
     if ctx.input(|i| i.pointer.button_released(PointerButton::Primary) || !i.pointer.primary_down())
     {

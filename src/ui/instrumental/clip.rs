@@ -74,7 +74,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         clip.name().to_owned()
     };
     painter.text(
-        pos2(visible.left() + 6.0, region.top() + 4.0),
+        pos2(region.left() + 6.0, region.top() + 4.0),
         Align2::LEFT_TOP,
         title,
         FontId::proportional(11.0),
@@ -118,13 +118,28 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         },
         crate::i18n::message,
     );
+    let kind_at = |pointer: Pos2| {
+        if (pointer.x - region.left()).abs() < 6.0 {
+            crate::editor::GroupEdit::Left
+        } else if (pointer.x - region.right()).abs() < 6.0 {
+            crate::editor::GroupEdit::Right
+        } else {
+            crate::editor::GroupEdit::Move
+        }
+    };
+    let cursor = ui.input(|input| input.pointer.hover_pos()).map_or(CursorIcon::Grab, |pointer| {
+        match kind_at(pointer) {
+            crate::editor::GroupEdit::Move => CursorIcon::Grab,
+            _ => CursorIcon::ResizeHorizontal,
+        }
+    });
     let response = ui
         .interact(
             visible,
             Id::new(("audio-clip", track.id)),
             Sense::click_and_drag(),
         )
-        .on_hover_cursor(CursorIcon::Grab)
+        .on_hover_cursor(cursor)
         .on_hover_text(hover);
     if response.clicked() || response.secondary_clicked() {
         app.commit_lyric();
@@ -137,12 +152,22 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         && let Some(pointer) = ui.input(|i| i.pointer.press_origin())
     {
         app.commit_lyric();
-        app.editor.begin(crate::i18n::t("Move Instrumental Audio"));
+        let kind = kind_at(pointer);
+        let anchor = match kind {
+            crate::editor::GroupEdit::Move => clip.onset_seconds,
+            crate::editor::GroupEdit::Left => visible_begin,
+            crate::editor::GroupEdit::Right => visible_end,
+        };
+        app.editor.begin(match kind {
+            crate::editor::GroupEdit::Move => crate::i18n::t("Move Instrumental Audio"),
+            _ => crate::i18n::t("Adjust Note Group Range"),
+        });
         app.audio_drag = Some(AudioDrag {
             track: track.id,
             pointer_x: pointer.x,
-            beat: beats(app.editor.project.time.position_at(clip.onset_seconds)),
+            beat: beats(app.editor.project.time.position_at(anchor)),
             beat_width: app.view.arrangement.beat_width,
+            kind,
         });
     }
     response.context_menu(|ui| {

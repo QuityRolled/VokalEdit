@@ -2,6 +2,34 @@ use super::Editor;
 use crate::model::*;
 
 impl Editor {
+    /// Trim the visible window without moving or replacing the underlying audio.
+    pub fn trim_audio_clip(&mut self, id: EntityId, left: bool, seconds: f64) {
+        if !seconds.is_finite() {
+            return;
+        }
+        let Some(track) = self.project.tracks.iter_mut().find(|track| track.id == id) else {
+            return;
+        };
+        let Some(clip) = track.instrumental.as_mut().and_then(|track| track.clip.as_mut()) else {
+            return;
+        };
+        let (begin, end) = clip.window();
+        let minimum = (1.0 / 48_000.0_f64).min(clip.duration_seconds);
+        if left {
+            let begin = seconds.clamp(clip.onset_seconds, (end - minimum).max(clip.onset_seconds));
+            clip.trim_begin_seconds = (begin > clip.onset_seconds).then_some(begin);
+            track.main_ref.blick_absolute_begin = self.project.time.position_at(begin);
+        } else {
+            let end = seconds.clamp((begin + minimum).min(clip.end_seconds()), clip.end_seconds());
+            clip.trim_end_seconds = (end < clip.end_seconds()).then_some(end);
+            track.main_ref.blick_absolute_end = if clip.trim_end_seconds.is_some() {
+                self.project.time.position_at(end)
+            } else {
+                -1
+            };
+        }
+    }
+
     pub fn add_instrumental_track(&mut self) -> EntityId {
         self.begin("Create Instrumental Track");
         let mut track = Track::new(self.project.tracks.len());

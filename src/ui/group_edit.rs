@@ -8,7 +8,8 @@ pub struct GroupGesture {
     pub kind: GroupEdit,
     pub beat_width: f32,
     pub arrangement: bool,
-    baselines: Vec<(EntityId, Vec<GroupRef>)>,
+    end: i64,
+    baselines: Vec<(EntityId, GroupRef, Vec<GroupRef>)>,
 }
 pub fn start(
     app: &mut App,
@@ -25,6 +26,18 @@ pub fn start(
         GroupEdit::Move => crate::i18n::t("Move the group"),
         _ => crate::i18n::t("Adjust Note Group Range"),
     });
+    let end = if original.blick_absolute_end >= 0 {
+        original.blick_absolute_end
+    } else {
+        app.editor
+            .project
+            .group(&original.group_id)
+            .into_iter()
+            .flat_map(|group| &group.notes)
+            .filter_map(|note| original.note_range(note).map(|(_, end)| end))
+            .max()
+            .unwrap_or(original.blick_absolute_begin)
+    };
     app.group_gesture = Some(GroupGesture {
         original: original.clone(),
         source_track: track,
@@ -32,7 +45,10 @@ pub fn start(
         kind,
         beat_width,
         arrangement,
-        baselines: app.editor.project.tracks.iter().map(|track| (track.id, track.groups.clone())).collect(),
+        end,
+        baselines: app.editor.project.tracks.iter()
+            .map(|track| (track.id, track.main_ref.clone(), track.groups.clone()))
+            .collect(),
     });
 }
 pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
@@ -44,7 +60,7 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
     };
     let raw = ticks((pointer.x - drag.origin.x) as f64 / drag.beat_width as f64);
     let anchor = match drag.kind {
-        GroupEdit::Right => drag.original.visible_end(),
+        GroupEdit::Right => drag.end,
         _ => drag.original.blick_absolute_begin,
     };
     let delta = if app.view.snap && !ctx.input(|i| i.modifiers.alt) {
@@ -52,7 +68,9 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
     } else {
         raw
     };
-    let target = if matches!(drag.kind, GroupEdit::Move) {
+    let main = drag.baselines.iter()
+        .any(|(id, reference, _)| *id == drag.source_track && reference.id == drag.original.id);
+    let target = if matches!(drag.kind, GroupEdit::Move) && !main {
         target_track.unwrap_or(app.editor.track)
     } else {
         drag.source_track
@@ -62,9 +80,10 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
     } else {
         ticks(0.01)
     };
-    for (id, baseline) in &drag.baselines {
+    for (id, main, baseline) in &drag.baselines {
         if let Some(track) = app.editor.project.tracks.iter_mut().find(|track| track.id == *id) {
             track.groups.clone_from(baseline);
+            track.main_ref.clone_from(main);
         }
     }
     let prevent_overlap = match drag.kind {

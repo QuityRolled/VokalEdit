@@ -108,7 +108,7 @@ impl Editor {
             .project
             .tracks
             .iter()
-            .position(|t| t.groups.iter().any(|r| r.id == original.id))
+            .position(|t| t.references().any(|r| r.id == original.id))
         else {
             return;
         };
@@ -118,12 +118,20 @@ impl Editor {
         if self.project.tracks[target].is_instrumental() {
             return;
         }
-        let Some(index) = self.project.tracks[source]
-            .groups
-            .iter()
-            .position(|r| r.id == original.id)
-        else {
+        let main = self.project.tracks[source].main_ref.id == original.id;
+        if main && source != target {
             return;
+        }
+        let end = if original.blick_absolute_end >= 0 {
+            original.blick_absolute_end
+        } else {
+            self.project
+                .group(&original.group_id)
+                .into_iter()
+                .flat_map(|group| &group.notes)
+                .filter_map(|note| original.note_range(note).map(|(_, end)| end))
+                .max()
+                .unwrap_or(original.blick_absolute_begin.saturating_add(minimum))
         };
         let mut updated = original.clone();
         match kind {
@@ -136,19 +144,29 @@ impl Editor {
                 updated.blick_offset += delta;
             }
             GroupEdit::Left => {
-                updated.blick_absolute_begin = (original.blick_absolute_begin + delta)
-                    .clamp(0, original.visible_end().saturating_sub(minimum).max(0))
+                updated.blick_absolute_begin = original
+                    .blick_absolute_begin
+                    .saturating_add(delta)
+                    .clamp(0, end.saturating_sub(minimum).max(0))
             }
             GroupEdit::Right => {
-                updated.blick_absolute_end = (original.visible_end().saturating_add(delta))
+                updated.blick_absolute_end = end.saturating_add(delta)
                     .max(original.blick_absolute_begin.saturating_add(minimum))
             }
         }
-        if source == target {
-            self.project.tracks[source].groups[index] = updated;
-        } else {
-            self.project.tracks[source].groups.remove(index);
-            self.project.tracks[target].groups.push(updated);
+        if main {
+            self.project.tracks[source].main_ref = updated;
+        } else if let Some(index) = self.project.tracks[source]
+            .groups
+            .iter()
+            .position(|reference| reference.id == original.id)
+        {
+            if source == target {
+                self.project.tracks[source].groups[index] = updated;
+            } else {
+                self.project.tracks[source].groups.remove(index);
+                self.project.tracks[target].groups.push(updated);
+            }
         }
         self.track = destination;
         self.reference = Some(original.id);

@@ -214,15 +214,10 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     if !missing && !reference.mute {
         super::render_progress::paint(app, ui, track.id, reference.id, region, body, &app.view.arrangement);
     }
-    let editable = reference.blick_absolute_end >= 0;
     let response = ui.interact(
         clip,
         Id::new(("arrangement-group", reference.id)),
-        if editable {
-            Sense::click_and_drag()
-        } else {
-            Sense::click()
-        },
+        Sense::click_and_drag(),
     );
     if missing {response.clone().on_hover_text(crate::i18n::t("NOT INSTALLED"));}
     let split_context_id = Id::new(("group-split-position", reference.id));
@@ -259,8 +254,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
             GroupEdit::Move
         }
     };
-    if editable
-        && let Some(p) = ui.input(|i| i.pointer.hover_pos())
+    if let Some(p) = ui.input(|i| i.pointer.hover_pos())
         && clip.contains(p)
     {
         response.clone().on_hover_cursor(match kind_at(p) {
