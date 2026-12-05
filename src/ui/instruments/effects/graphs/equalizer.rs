@@ -1,6 +1,6 @@
 use crate::{
     synthesis::effects::{
-        analysis::Analysis,
+        analysis::SPECTRUM_BINS,
         equalizer::{Kind, Parameters},
     },
     ui::{icons::Icon, theme::*},
@@ -41,8 +41,8 @@ fn parameters(value: &Value) -> [Parameters; 4] {
     })
 }
 
-fn response(parameters: Parameters, frequency: f64) -> f64 {
-    let [a, b, c, m0, m1, m2] = parameters.coefficients(48000).map(f64::from);
+fn response(coefficients: [f64; 6], frequency: f64) -> f64 {
+    let [a, b, c, m0, m1, m2] = coefficients;
     let z = Complex64::from_polar(1.0, std::f64::consts::TAU * frequency / 48000.0);
     let a11 = 2.0 * a - 1.0;
     let a12 = -2.0 * b;
@@ -54,6 +54,20 @@ fn response(parameters: Parameters, frequency: f64) -> f64 {
     let output =
         m0 + m1 * b + m2 * c + state1 * (m1 * a + m2 * b) + state2 * (-m1 * b + m2 * (1.0 - c));
     20.0 * output.norm().max(1e-12).log10()
+}
+
+#[derive(Clone)]
+struct Curve {
+    bands: [Parameters; 4],
+    rect: Rect,
+    pixels_per_point: f32,
+    points: std::sync::Arc<Vec<Pos2>>,
+}
+
+#[derive(Clone)]
+struct Spectrum {
+    values: [f32; SPECTRUM_BINS],
+    time: f64,
 }
 
 pub(in crate::ui::instruments::effects) struct Equalizer {
@@ -108,34 +122,61 @@ impl Equalizer {
         Self { rect, selected }
     }
 
-    pub fn paint(&self, ui: &Ui, value: &Value, analysis: Option<&Analysis>) {
+    pub fn paint(&self, ui: &Ui, value: &Value, analysis: Option<&[f32; SPECTRUM_BINS]>) {
         let rect = self.rect;
         let area = rect.shrink(7.0);
         let painter = super::background(ui, rect);
         let y = |gain: f32| area.center().y - gain / 48.0 * area.height();
-        if ui.is_enabled()
-            && let Some(analysis) = analysis
-        {
-            let points: Vec<_> = analysis
-                .spectrum
-                .iter()
-                .enumerate()
-                .map(|(index, db)| {
-                    pos2(
-                        lerp(
-                            rect.x_range(),
-                            index as f32 / (analysis.spectrum.len() - 1) as f32,
-                        ),
-                        rect.bottom() - ((db + 120.0) / 120.0).clamp(0.0, 1.0) * rect.height(),
-                    )
-                })
-                .collect();
-            super::filled_curve(
-                &painter,
-                &points,
-                rect.bottom(),
-                MUTED().gamma_multiply(0.25),
-            );
+        let spectrum_id = ui.make_persistent_id("eq-spectrum-display");
+        if ui.is_enabled() {
+            let now = ui.input(|input| input.time);
+            let previous = ui.ctx().data(|data| data.get_temp::<Spectrum>(spectrum_id));
+            if analysis.is_some() || previous.is_some() {
+                let target = analysis.copied().unwrap_or([-120.0; SPECTRUM_BINS]);
+                let mut display = previous.unwrap_or(Spectrum {
+                    values: target,
+                    time: now,
+                });
+                let elapsed = (now - display.time).clamp(0.0, 0.25) as f32;
+                let mut moving = false;
+                for (value, target) in display.values.iter_mut().zip(target) {
+                    // SV2 bc1440: 0.4 attack, 0.05 release, independent of frame rate.
+                    let retention: f32 = if target > *value { 0.6 } else { 0.95 };
+                    *value += (target - *value) * (1.0 - retention.powf(elapsed * 60.0));
+                    moving |= (target - *value).abs() > 0.1;
+                }
+                display.time = now;
+                let points: Vec<_> = display
+                    .values
+                    .iter()
+                    .enumerate()
+                    .map(|(index, db)| {
+                        pos2(
+                            lerp(rect.x_range(), index as f32 / (SPECTRUM_BINS - 1) as f32),
+                            rect.bottom() - ((db + 120.0) / 120.0).clamp(0.0, 1.0) * rect.height(),
+                        )
+                    })
+                    .collect();
+                super::filled_curve(
+                    &painter,
+                    &points,
+                    rect.bottom(),
+                    MUTED().gamma_multiply(0.25),
+                );
+                painter.add(Shape::line(
+                    points,
+                    Stroke::new(0.75, MUTED().gamma_multiply(0.4)),
+                ));
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(spectrum_id, display));
+                if moving || analysis.is_some() {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
+                }
+            }
+        } else {
+            ui.ctx()
+                .data_mut(|data| data.remove::<Spectrum>(spectrum_id));
         }
         for (frequency, label) in [(100.0, "100"), (1000.0, "1K"), (10000.0, "10K")] {
             let x = lerp(rect.x_range(), position(frequency));
@@ -149,21 +190,52 @@ impl Equalizer {
             );
         }
         let bands = parameters(value);
-        let curve: Vec<_> = (0..=200)
-            .map(|index| {
-                let t = index as f32 / 200.0;
-                let gain = bands
-                    .iter()
-                    .map(|band| response(*band, frequency(t)))
-                    .sum::<f64>() as f32;
-                pos2(lerp(rect.x_range(), t), y(gain))
-            })
-            .collect();
+        let curve_id = ui.make_persistent_id("eq-response-curve");
+        let pixels_per_point = ui.ctx().pixels_per_point();
+        let cached = ui
+            .ctx()
+            .data(|data| data.get_temp::<Curve>(curve_id))
+            .filter(|curve| {
+                curve.bands == bands
+                    && curve.rect == rect
+                    && curve.pixels_per_point == pixels_per_point
+            });
+        let curve = cached.unwrap_or_else(|| {
+            let coefficients = bands.map(|band| band.coefficients(48000).map(f64::from));
+            let segments = (rect.width() * pixels_per_point).ceil().clamp(2.0, 4096.0) as usize;
+            let points = (0..=segments)
+                .map(|index| {
+                    let t = index as f32 / segments as f32;
+                    let gain = coefficients
+                        .iter()
+                        .map(|coefficients| response(*coefficients, frequency(t)))
+                        .sum::<f64>() as f32;
+                    pos2(lerp(rect.x_range(), t), y(gain))
+                })
+                .collect();
+            let curve = Curve {
+                bands,
+                rect,
+                pixels_per_point,
+                points: std::sync::Arc::new(points),
+            };
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(curve_id, curve.clone()));
+            curve
+        });
         let color = if ui.is_enabled() { TEXT() } else { MUTED() };
         if ui.is_enabled() {
-            super::filled_curve(&painter, &curve, area.center().y, color.gamma_multiply(0.1));
+            super::filled_curve(
+                &painter,
+                curve.points.as_ref(),
+                area.center().y,
+                color.gamma_multiply(0.1),
+            );
         }
-        painter.add(Shape::line(curve, Stroke::new(1.0, color)));
+        painter.add(Shape::line(
+            curve.points.as_ref().clone(),
+            Stroke::new(1.25, color),
+        ));
         for (index, band) in bands.iter().enumerate() {
             let point = pos2(
                 lerp(rect.x_range(), position(f64::from(band.frequency))),

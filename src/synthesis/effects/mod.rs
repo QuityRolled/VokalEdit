@@ -60,14 +60,17 @@ impl Processor {
         if let Some(compressor) = &mut self.compressor {
             compressor.process(frames);
         }
-        let output_db = analysis::level(frames);
+        let meter = self.compressor_meter().unwrap_or(analysis::CompressorMeter {
+            input_db,
+            gain_db: 0.0,
+        });
         if let Some(reverb) = &mut self.reverb {
             reverb.process(frames);
         }
         analysis::Analysis {
             spectrum,
-            input_db,
-            output_db,
+            input_db: meter.input_db,
+            gain_db: meter.gain_db,
         }
     }
 
@@ -75,6 +78,10 @@ impl Processor {
         self.compressor
             .as_ref()
             .map_or(-50.0, compressor::Compressor::input_level)
+    }
+
+    pub(crate) fn compressor_meter(&self) -> Option<analysis::CompressorMeter> {
+        self.compressor.as_ref().map(compressor::Compressor::meter)
     }
 
     pub(crate) fn can_update(&self, configuration: &Configuration) -> bool {

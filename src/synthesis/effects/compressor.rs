@@ -23,6 +23,13 @@ impl Compressor {
     pub fn set_threshold(&mut self, threshold: f32) { self.parameters.threshold = threshold; }
     pub fn input_level(&self) -> f32 { (self.envelope.max(1e-5).log10() * 10.0) as f32 }
 
+    pub fn meter(&self) -> super::analysis::CompressorMeter {
+        super::analysis::CompressorMeter {
+            input_db: (self.envelope.max(1e-10).log10() * 10.0) as f32,
+            gain_db: 20.0 * self.gain.unwrap_or(1.0).max(1e-5).log10(),
+        }
+    }
+
     pub fn process(&mut self, frames: &mut [[f32; 4]]) {
         let attack = (-1.0 / (self.sample_rate as f32 * self.parameters.attack.max(0.005))).exp();
         let release = (-1.0 / (self.sample_rate as f32 * 0.005)).exp();

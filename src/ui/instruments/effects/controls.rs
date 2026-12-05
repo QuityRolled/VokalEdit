@@ -88,29 +88,16 @@ pub(super) fn section(
                 if response.clicked() {
                     enabled = !enabled;
                 }
+                let transition = ui.ctx().animate_bool_with_time(response.id.with("enabled"), enabled, 0.12);
                 let rail = Rect::from_center_size(rect.center(), vec2(24.0, 8.0));
-                ui.painter()
-                    .rect_filled(rail, 4, if enabled { MUTED() } else { EDGE() });
+                ui.painter().rect_filled(rail, 4, EDGE().lerp_to_gamma(MUTED(), transition));
                 let center = pos2(
-                    if enabled {
-                        rail.right() - 3.0
-                    } else {
-                        rail.left() + 3.0
-                    },
+                    lerp((rail.left() + 3.0)..=(rail.right() - 3.0), transition),
                     rail.center().y,
                 );
-                ui.painter()
-                    .circle(center, 8.0, BUTTON(), Stroke::new(1.0, BORDER()));
-                ui.painter()
-                    .circle_filled(center, 3.0, if enabled { TEXT() } else { MUTED() });
-                response.widget_info(|| {
-                    WidgetInfo::selected(
-                        WidgetType::Checkbox,
-                        ui.is_enabled(),
-                        enabled,
-                        crate::i18n::t(label),
-                    )
-                });
+                ui.painter().circle(center, 8.0, BUTTON(), Stroke::new(1.0, BORDER()));
+                ui.painter().circle_filled(center, 3.0, MUTED().lerp_to_gamma(TEXT(), transition));
+
             });
         })
         .body_unindented(|ui| {

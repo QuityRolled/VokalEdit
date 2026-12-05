@@ -1,3 +1,5 @@
+mod monitor;
+mod meter;
 use super::TrackGains;
 use crate::synthesis::effects::{Configuration, voice::VoiceProcessor};
 use std::sync::{
@@ -29,6 +31,8 @@ struct Shared {
     end_frame: AtomicUsize,
     control: Mutex<Control>,
     dsp: Mutex<Dsp>,
+    monitor: monitor::Monitor,
+    meter: meter::History,
 }
 
 /// Playback owns a continuous DSP state; editing publishes parameters separately from export.
@@ -52,6 +56,8 @@ impl VoiceEffects {
             gains,
             live_gains: None,
             shared: Arc::new(Shared {
+                monitor: monitor::Monitor::default(),
+                meter: meter::History::default(),
                 end_frame: AtomicUsize::new(input.end_frame()),
                 input: Mutex::new(input),
                 dsp: Mutex::new(Dsp {
@@ -65,6 +71,16 @@ impl VoiceEffects {
                 }),
             }),
         }
+    }
+
+    pub fn spectrum(
+        &self,
+    ) -> Option<Arc<[f32; crate::synthesis::effects::analysis::SPECTRUM_BINS]>> {
+        self.shared.monitor.spectrum()
+    }
+
+    pub fn compressor_history(&self, start: i64, end: i64) -> Option<Vec<(f64, crate::synthesis::effects::analysis::CompressorMeter)>> {
+        self.shared.meter.range(start, end)
     }
 
     pub fn key(&self) -> usize {
@@ -147,9 +163,16 @@ impl VoiceEffects {
         }
         if dsp.cursor != Some(start) {
             dsp.processor.reset();
+            self.shared.monitor.reset();
+            self.shared.meter.reset();
         }
-        dsp.processor
-            .process_live(&mut primary[..ready], &mut aspiration[..ready]);
+        let meter = dsp.processor
+            .process_live(&mut primary[..ready], &mut aspiration[..ready], |input| {
+                self.shared.monitor.push(input)
+            });
+        if let Some(meter) = meter {
+            self.shared.meter.push(start + ready, meter);
+        }
         for index in 0..ready {
             output[index] = dsp.processor.decode(primary[index], aspiration[index]);
         }

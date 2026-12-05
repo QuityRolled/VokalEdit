@@ -1,4 +1,4 @@
-use crate::{synthesis::effects::analysis::Analysis, ui::theme::*};
+use crate::{synthesis::effects::analysis::CompressorMeter, ui::theme::*};
 use eframe::egui::*;
 use serde_json::{Value, json};
 
@@ -33,16 +33,15 @@ impl Compressor {
         }
     }
 
-    pub fn paint(&self, ui: &Ui, value: &Value, history: &[(f64, Analysis)], seconds: Option<f64>) {
+    pub fn paint(&self, ui: &Ui, value: &Value, history: &[(f64, CompressorMeter)], seconds: Option<f64>) {
         let rect = self.rect;
         let painter = super::background(ui, rect);
         let y = |db: f32| rect.bottom() - ((db + 70.0) / 82.0).clamp(0.0, 1.0) * rect.height();
         if ui.is_enabled()
             && let Some(seconds) = seconds
         {
-            let points: Vec<_> = history
+            let mut points: Vec<_> = history
                 .iter()
-                .filter(|(time, _)| *time >= seconds - 3.0 && *time <= seconds)
                 .map(|(time, sample)| {
                     (
                         pos2(
@@ -53,6 +52,11 @@ impl Compressor {
                     )
                 })
                 .collect();
+            if let Some(&(point, sample)) = points.last()
+                && point.x < rect.right()
+            {
+                points.push((pos2(rect.right(), point.y), sample));
+            }
             let input: Vec<_> = points.iter().map(|(point, _)| *point).collect();
             super::filled_curve(
                 &painter,
@@ -60,12 +64,15 @@ impl Compressor {
                 rect.bottom(),
                 MUTED().gamma_multiply(0.25),
             );
-            let output: Vec<_> = points
+            if input.len() >= 2 {
+                painter.add(Shape::line(input, Stroke::new(1.0, MUTED())));
+            }
+            let reduction: Vec<_> = points
                 .iter()
-                .map(|(point, sample)| pos2(point.x, y(sample.output_db)))
+                .map(|(point, sample)| pos2(point.x, y(sample.gain_db)))
                 .collect();
-            if output.len() >= 2 {
-                painter.add(Shape::line(output, Stroke::new(1.0, TEXT())));
+            if reduction.len() >= 2 {
+                painter.add(Shape::line(reduction, Stroke::new(1.0, TEXT())));
             }
         }
         let threshold = super::super::number(value, "threshold", -10.0) as f32;

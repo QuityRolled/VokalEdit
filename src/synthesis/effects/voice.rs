@@ -45,11 +45,13 @@ impl VoiceProcessor {
         analysis
     }
 
-    pub(crate) fn process_live(&mut self, primary: &mut [[f32; 4]], aspiration: &mut [[f32; 4]]) {
+    pub(crate) fn process_live(&mut self, primary: &mut [[f32; 4]], aspiration: &mut [[f32; 4]], monitor: impl FnOnce(&[[f32; 4]])) -> Option<super::analysis::CompressorMeter> {
         let _environment = floating_point::Guard::enter();
         self.prepare(primary, aspiration);
+        monitor(primary);
         self.primary.process(primary);
         self.aspiration.process(aspiration);
+        self.primary.compressor_meter()
     }
 
     fn prepare(&mut self, primary: &mut [[f32; 4]], aspiration: &mut [[f32; 4]]) {
