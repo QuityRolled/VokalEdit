@@ -123,7 +123,7 @@ pub(super) fn persist_disk_cache(key: Option<u64>, input: &OwnerInput, clip: &Re
 pub(super) struct SessionVisuals {
     input: Arc<OwnerInput>,
     pitch: PitchTrack,
-    phonemes:crate::synthesis::rendered::PhonemeTrack,
+    pub(super) phonemes:crate::synthesis::rendered::PhonemeTrack,
     patches: Vec<VisualPatch>,
     bounds: Range<i64>,
 }

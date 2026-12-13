@@ -199,7 +199,7 @@ pub(super) fn run(
                     continue;
                 }
                 let result = score::validate_voice(&job.request.input, &name, &version, &database_id)
-                    .and_then(|()| pending.start(job.clone(), &preparation_context, state.reset_generation, state.revision));
+                    .and_then(|()| pending.start(job.clone(), &preparation_context, state.reset_generation, state.revision, super::state::equivalent_owners(&state.cache, owner)));
                 if let Err(error) = result {
                     finish_error(&mut state, &events, &job, error.to_string());
                 }

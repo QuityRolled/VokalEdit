@@ -6,6 +6,7 @@ mod prepare;
 mod ensemble;
 mod dispatch;
 mod diagnostics;
+pub(crate) mod duration_preview;
 
 use cursor::SingleCursor;
 pub use dispatch::{Cursor, PreparedRender};

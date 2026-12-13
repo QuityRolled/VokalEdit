@@ -65,8 +65,7 @@ pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events
                                 let _=events.send(Event::VisualPatches {revision:state.revision,patches:silence_patches});
                             }
                         }
-                        for &mirror in &mirrors {let _=events.send(Event::Phonemes {revision:state.revision,owner:mirror,
-                            snapshot:PhonemeSnapshot {input:Arc::clone(&job.request.input),phones:phones.clone()}});}
+                        super::publication::phonemes(&events,state.revision,&mirrors,&job.request.input,&phones);
                     },
                     E::Audio {audio,visuals}=>{
                         super::publication::morph_input(&state.plan,&events,state.revision,&mirrors,Some(Arc::clone(&audio)),None);

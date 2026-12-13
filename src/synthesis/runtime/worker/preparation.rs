@@ -56,6 +56,7 @@ impl Queue {
         context: &Context,
         generation: u64,
         revision: u64,
+        mirrors: Vec<crate::synthesis::plan::OwnerId>,
     ) -> Result<()> {
         let pool = inference::compute_pool().map_err(VoiceError::new)?;
         let key = job.cancellation_flag() as *const _ as usize;
@@ -68,22 +69,35 @@ impl Queue {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 execution::render_scope(job.cancellation(), zero, || {
                     execution::checkpoint()?;
-                    progressive::prepare(
-                        &context.voice,
-                        context.identity,
-                        &job.request.input,
-                        &context.lexicon,
-                        job.base.as_deref(),
-                        |stage| {
-                            execution::checkpoint()?;
-                            let _ = context.events.send(Event::Progress {
-                                revision,
-                                owner: job.request.owner,
-                                stage: stage.label().into(),
-                            });
-                            Ok(())
-                        },
-                    )
+                    progressive::duration_preview::listen(|| {
+                        progressive::prepare(
+                            &context.voice,
+                            context.identity,
+                            &job.request.input,
+                            &context.lexicon,
+                            job.base.as_deref(),
+                            |stage| {
+                                execution::checkpoint()?;
+                                if stage == crate::synthesis::engine::RenderStage::Pitch
+                                    && let Some(phones) = progressive::duration_preview::take()
+                                {
+                                    super::publication::phonemes(
+                                        &context.events,
+                                        revision,
+                                        &mirrors,
+                                        &job.request.input,
+                                        &phones,
+                                    );
+                                }
+                                let _ = context.events.send(Event::Progress {
+                                    revision,
+                                    owner: job.request.owner,
+                                    stage: stage.label().into(),
+                                });
+                                Ok(())
+                            },
+                        )
+                    })
                 })
             }))
             .unwrap_or_else(|panic| {
