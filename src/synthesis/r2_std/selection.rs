@@ -19,6 +19,7 @@ pub(super) struct Handle {
 }
 pub(super) struct Target {
     pub context: [String; 5],
+    pub alternate: usize,
     pub current: String,
     pub next: String,
 }
@@ -35,6 +36,7 @@ impl Target {
                     }
                 });
                 Self {
+                    alternate: 0,
                     current: context[2].clone(),
                     next: context[3].clone(),
                     context,

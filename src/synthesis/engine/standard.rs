@@ -3,6 +3,7 @@ mod jitter;
 mod r1;
 mod r1_sections;
 mod r2;
+mod r2_timing;
 mod output;
 mod stream;
 pub use stream::StreamEvent;
@@ -42,9 +43,10 @@ impl StandardRenderer {
             if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std && note.pitch.saturating_add(input.pitch_offset)==0 {
                 errors.insert(note.id,"Note pitch is out of range".into());
             }
-            if self.descriptor.configuration.family==crate::synthesis::voice::VoiceFamily::R2Std &&
-                note.attributes.get("phonemes").is_some_and(|value|value.as_array().is_none_or(|rows|!rows.is_empty())) {
-                errors.insert(note.id,"This voice does not support manual phoneme timing".into());
+            if self.descriptor.configuration.family == crate::synthesis::voice::VoiceFamily::R2Std
+                && let Err(error) = r2_timing::read(note)
+            {
+                errors.insert(note.id, error.to_string());
             }
             if let Err(error) = crate::synthesis::sv1_defaults::note_jitter(&note.attributes, &note.extensions) {
                 errors.insert(note.id, error.to_string());

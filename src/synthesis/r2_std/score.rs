@@ -3,7 +3,19 @@ use super::{Error, Result};
 pub(crate) const TICKS_PER_QUARTER: i64 = 705_600_000;
 
 #[derive(Clone, Debug)]
+pub(crate) struct PhoneEdit {
+    pub alternate: usize,
+    pub weight: f64,
+    pub editor_strength: f32,
+    pub left_offset: Option<f64>,
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct Note {
+    pub pitch_seed: u32,
+    pub pitch_expression: f32,
+    pub pitch_enhancement: f32,
+    pub timing: Vec<PhoneEdit>,
     pub local_tick: i64,
     pub duration_ticks: i64,
     pub midi_pitch: u8,
@@ -16,6 +28,10 @@ pub(crate) struct Tempo {
     pub bpm: f64,
 }
 pub(crate) struct Phrase {
+    pub improvise: bool,
+    pub group_expression: f32,
+    pub group_enhancement: f32,
+    pub consonants: crate::synthesis::std_phonemes::Consonants,
     pub notes: Vec<Note>,
     pub tempos: Vec<Tempo>,
     pub anchor_tick: i64,

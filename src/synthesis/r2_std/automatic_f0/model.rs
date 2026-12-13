@@ -1,26 +1,41 @@
 use super::super::{Error, Result};
 
-pub(super) struct Node { pub op:String, pub body:Vec<u8>, pub children:Vec<Node> }
+pub(super) struct Node {
+    identity: [u8; 16],
+    pub body: Vec<u8>,
+    pub children: Vec<Node>,
+}
 impl Node {
     pub fn parse(bytes:&[u8])->Result<Self> {
-        if bytes.len()<8 || word(bytes,0)?!=0x7fca00ff || word(bytes,4)?!=1 {return Err(Error::Format("loose F0 v1 header"));}
-        fn read(bytes:&[u8],at:&mut usize,depth:usize)->Result<Node> {
-            if depth>64 || *at+20>bytes.len(){return Err(Error::Format("loose F0 tree extent"));}
-            let marker=word(bytes,*at)?;
-            if marker!=0x7fca40ff && marker!=0x7fca41ff{return Err(Error::Format("loose F0 node marker"));}
-            let op=std::str::from_utf8(&bytes[*at+4..*at+12]).map_err(|_|Error::Format("F0 node tag"))?.trim_end_matches('\0').to_owned();
-            let count=word(bytes,*at+12)? as usize;let len=word(bytes,*at+16)? as usize;*at+=20;
-            let end=at.checked_add(len).filter(|v|*v<=bytes.len()).ok_or(Error::Format("F0 payload extent"))?;
-            let body=bytes[*at..end].to_vec();*at=end;
-            if count>4096{return Err(Error::Format("F0 child count"));}
-            let children=(0..count).map(|_|read(bytes,at,depth+1)).collect::<Result<_>>()?;
-            Ok(Node{op,body,children})
+        use crate::synthesis::voice::embedded;
+        let records = embedded::parse(bytes).map_err(|err| Error::Archive(err.to_string()))?;
+        let mut nodes: Vec<Option<(Node, usize)>> = Vec::with_capacity(records.len());
+        for record in records {
+            let identity = record.bytes[..16].try_into().unwrap();
+            if record.children.len() > 4096 {
+                return Err(Error::Format("F0 child count"));
+            }
+            let mut children = Vec::with_capacity(record.children.len());
+            let mut depth = 0;
+            for index in record.children {
+                let (child, level) = nodes[index].take().ok_or(Error::Format("F0 child"))?;
+                depth = depth.max(level + 1);
+                if depth > 64 {
+                    return Err(Error::Format("F0 tree depth"));
+                }
+                children.push(child);
+            }
+            let node = Node { identity, body: record.bytes[16..].to_vec(), children };
+            nodes.push(Some((node, depth)));
         }
-        let mut at=8;let root=read(bytes,&mut at,0)?;
-        if at!=bytes.len(){return Err(Error::Format("F0 trailing bytes"));}Ok(root)
+        nodes.pop().flatten().map(|(root, _)| root).ok_or(Error::Format("Empty F0 model"))
     }
+    pub fn is(&self, tag: &str) -> bool {
+        crate::synthesis::voice::embedded::matches_tag(self.identity, tag)
+    }
+
     pub fn require(&self,op:&str,count:usize)->Result<()> {
-        if self.op!=op || self.children.len()!=count{return Err(Error::Format("F0 graph geometry"));}Ok(())
+        if !self.is(op) || self.children.len()!=count{return Err(Error::Format("F0 graph geometry"));}Ok(())
     }
     pub fn vector(&self)->Result<Vec<f32>> {
         self.require("prim1",0)?;let n=word(&self.body,0)? as usize;
@@ -70,7 +85,7 @@ impl Matrix {
 pub(super) struct Linear {pub matrix:Matrix,pub bias:Vec<f32>}
 impl Linear {
     pub fn read(node:&Node)->Result<Self>{
-        if node.op!="modl0"||!(1..=2).contains(&node.children.len()){return Err(Error::Format("F0 linear geometry"));}
+        if !node.is("modl0")||!(1..=2).contains(&node.children.len()){return Err(Error::Format("F0 linear geometry"));}
         let matrix=Matrix::read(&node.children[0])?;
         let bias=if node.children.len()==2{node.children[1].vector()?}else{vec![0.0;matrix.output]};
         if bias.len()!=matrix.output{return Err(Error::Format("F0 linear bias"));}Ok(Self{matrix,bias})
@@ -80,7 +95,7 @@ impl Linear {
 pub(super) struct Conv {pub taps:Vec<Matrix>,pub bias:Vec<f32>,pub dilation:usize}
 impl Conv {
     pub fn read(node:&Node)->Result<Self>{
-        if node.op!="modl1"||node.body.len()!=20{return Err(Error::Format("F0 convolution"));}
+        if !node.is("modl1")||node.body.len()!=20{return Err(Error::Format("F0 convolution"));}
         let k=word(&node.body,0)? as usize;let dilation=(word(&node.body,8)? as usize).max(1);
         if !matches!(k,1|3)||node.children.len()!=k+1||dilation>81{return Err(Error::Format("F0 convolution geometry"));}
         let taps=node.children[..k].iter().map(Matrix::read).collect::<Result<Vec<_>>>()?;let bias=node.children[k].vector()?;

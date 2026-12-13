@@ -43,7 +43,7 @@ pub(super) fn refine(
             .ok_or(Error::Format("selection refinement initial membership"))?);
     }
     let mut grouped = HashMap::new();
-    for t in (0..n).rev().chain(0..n) {
+    for (pass_index, t) in (0..n).rev().chain(0..n).enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
@@ -79,7 +79,15 @@ pub(super) fn refine(
             }
             scores[hole] = value;
         }
-        selected[t] = if scores[0].0 < SENTINEL { scores[0].1 } else { before };
+        // Flat 367270 / 361020 applies the requested rank only on the forward pass.
+        let rank = targets[t].alternate;
+        selected[t] = if pass_index >= n && rank > 0 && rank < scores.len() {
+            scores[rank].1
+        } else if scores[0].0 < SENTINEL {
+            scores[0].1
+        } else {
+            before
+        };
     }
     Ok(selected.iter().enumerate().map(|(t, &c)| candidates[t][c]).collect())
 }

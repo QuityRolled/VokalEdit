@@ -85,6 +85,10 @@ impl Archive {
         self.named_optional(name)?
             .ok_or(Error::Format("required named bank member absent"))
     }
+    pub(super) fn contains(&self, name: &[u8]) -> bool {
+        self.members.contains_key(&name_key(name))
+    }
+
     pub fn named_optional(&self, name: &[u8]) -> Result<Option<&[u8]>> {
         let Some(&offset) = self.members.get(&name_key(name)) else {
             return Ok(None);

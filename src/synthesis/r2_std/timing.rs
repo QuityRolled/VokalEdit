@@ -6,6 +6,15 @@ use super::{
 };
 use std::collections::HashMap;
 
+/// Keep both adjacent phones audible without shifting later boundaries.
+/// For a pair shorter than two frames, split the available span evenly.
+pub(crate) fn edited_boundary(start: f64, end: f64, requested: f64) -> f64 {
+    if end - start <= 0.010 {
+        return start + (end - start) * 0.5;
+    }
+    requested.clamp(start + 0.005, end - 0.005)
+}
+
 pub(super) struct Packet {
     pub begin: usize,
     pub count: usize,

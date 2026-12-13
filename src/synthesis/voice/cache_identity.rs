@@ -163,7 +163,8 @@ pub(crate) fn standard(voice: &StdVoice) -> Result<String> {
             classifier_directory,
             f0_model,
         } => {
-            for path in [bank, classifier_directory, f0_model] {
+            hash.update(b"r2-std-embedded-pitch-v4");
+            for path in [bank, classifier_directory].into_iter().chain(f0_model.iter()) {
                 resource(&mut hash, path)?;
             }
         }

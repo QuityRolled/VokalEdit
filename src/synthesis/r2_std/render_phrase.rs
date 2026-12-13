@@ -93,7 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resources = Resources {
         bank_path: PathBuf::from(&args[0]),
         clf_directory: PathBuf::from(&args[1]),
-        shared_f0_path: PathBuf::from(&args[2]),
+        shared_f0_path: Some(PathBuf::from(&args[2])),
     };
     let mut renderer = NativeRenderer::open(resources)?;
     let quarter = 705_600_000;
@@ -106,9 +106,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             midi_pitch: [60, 64, 67, 62, 65, 69, 63, 60][i % 8],
             lyric: lyric.to_string_lossy().into_owned(),
             pronunciation: None,
+            pitch_seed: 0,
+            pitch_expression: 0.0,
+            pitch_enhancement: 0.0,
+            timing: Vec::new(),
         })
         .collect();
     let phrase = Phrase {
+        improvise: true,
+        group_expression: 0.0,
+        group_enhancement: 0.0,
+        consonants: Default::default(),
         notes,
         tempos: vec![Tempo {
             tick: 0,

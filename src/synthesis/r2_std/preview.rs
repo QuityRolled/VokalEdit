@@ -32,6 +32,7 @@ impl NativeRenderer {
         for (phone, timing) in prepared.phones.iter().zip(&prepared.timing) {
             phones.push(RealizedPhone {
                 note_index: phone.note,
+                strength: phone.editor_strength,
                 token_index: phone.token,
                 symbol: phone.symbol.clone(),
                 start_seconds: clock,
@@ -52,17 +53,13 @@ impl NativeRenderer {
             Some(super::pitch_baseline::PitchBaseline::new(phrase)?)
         };
         let automatic = if controls.pitch_mode() == PitchMode::SharedAutomatic {
-            self.bank.require_shared_f0()?;
             if self.automatic.is_none() {
-                self.automatic = Some(super::automatic_f0::AutomaticF0::open(
-                    &self.resources.shared_f0_path,
+                self.automatic = Some(super::pitch_model::PitchModel::load(
+                    &self.bank, self.resources.shared_f0_path.as_deref(),
                 )?);
             }
             Some(self.automatic.as_ref().unwrap().predict(
-                phrase,
-                &prepared.note_phones,
-                &self.bank.profile.language,
-                cancel,
+                phrase, &prepared, &self.bank.profile, &self.unit_cost, cancel,
             )?)
         } else {
             None
@@ -71,7 +68,7 @@ impl NativeRenderer {
             let mut midi = baseline.as_ref().map(|p| p.sample(global)).unwrap_or(0.0);
             if let Some(curve) = &automatic
                 && midi != 0.0 {
-                    midi += f64::from(curve.sample(global));
+                    midi = curve.apply(global, midi);
                 }
             let control = controls.sample(global, (midi > 0.0).then_some(midi))?;
             control.validate(controls.pitch_mode())?;
@@ -146,6 +143,7 @@ impl NativeRenderer {
             }
             let in_note = note_intervals.get(note_cursor).is_some_and(|&(begin, end)|
                 global >= begin && global < end) && prepared.active_notes.get(note_cursor) == Some(&true);
+            // Flat 301da0 passes raw F0 to 35c860; the tone ratio is a separate field.
             let Some((mut physical, sp)) = rows.next(|time| Ok(at(time)?.1), cancel)? else {
                 if global < active_end {
                     return Err(Error::Format("retained source ends before note coverage"));

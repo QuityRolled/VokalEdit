@@ -1,5 +1,5 @@
 //! Original S5L/S5D identity and fixed-header geometry, without loading wave data.
-use std::{collections::BTreeMap,fs::File,io::Read,path::Path};
+use std::{collections::BTreeMap,fs::File,io::{Read, Seek},path::Path};
 use super::{configuration::require,discovery::{Discovered,read_bounded}};
 use super::super::{Result,VoiceError,VoiceFamily,VoiceRevision};
 
@@ -8,7 +8,7 @@ fn name(file:&mut File)->Result<String> {
     for _ in 0..256 {
         let mut byte=[0];file.read_exact(&mut byte)?;
         if byte[0]==0 {return String::from_utf8(bytes).map_err(|_|VoiceError::new("Invalid R1 language identity"));}
-        require((32..=126).contains(&byte[0]),"Invalid R1 language identity")?;bytes.push(byte[0]);
+        require(!byte[0].is_ascii_control(),"Invalid R1 language identity")?;bytes.push(byte[0]);
     }
     Err(VoiceError::new("R1 language identity exceeds 255 bytes"))
 }
@@ -74,13 +74,17 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         .map_err(|_|VoiceError::new("Unsupported R1 bank revision in settings.xml"))?;
     let data=folder.join(format!("{library}.s5d"));
     let validation=(||->Result<()> {
-        require(
-            crate::synthesis::r1_std::pipeline::bank::r1_language_for(&language, &phoneset).is_some(),
-            "Unsupported R1 bank language/phone set",
-        )?;
         for (key,expected) in [("language",language.as_str()),("phoneset",phoneset.as_str())] {
             require(fields.get(key).is_none_or(|s|s==expected),"R1 settings disagree with bank language/phone set")?;
         }
+        let contexts = u32::from_le_bytes(header[36..40].try_into().unwrap());
+        // Every linked context has at least a u32 row count. The full
+        // reader checks the individual phone references during loading.
+        let remaining = file.metadata()?.len().saturating_sub(file.stream_position()?);
+        require(
+            contexts <= 1_000_000 && u64::from(contexts) * 4 <= remaining,
+            "Invalid or truncated R1 linked context table",
+        )?;
         require(flags.iter().all(|v|*v<=1),"Invalid R1 bank flags")?;
         require(!library.is_empty()&&!library.contains(['/','\\']),"Invalid R1 sub-library name")?;
         let mut data=File::open(&data).map_err(|_|VoiceError::new(format!("R1 bank needs {library}.s5d beside master.s5l")))?;
@@ -95,7 +99,7 @@ pub(super) fn inspect(path:&Path)->Result<Option<Discovered>> {
         Ok(())
     })();
     Ok(Some(Discovered {path:metadata.canonicalize()?,data:Some(data),name:display,vendor:String::new(),revision,version,
-        language,family:VoiceFamily::R1Std,unsupported:validation.err().map(|e|e.to_string()),warnings:Vec::new()}))
+        language,phoneset,embedding_count:None,embedded_pitch:false,family:VoiceFamily::R1Std,unsupported:validation.err().map(|e|e.to_string()),warnings:Vec::new()}))
 }
 
 #[cfg(test)]
@@ -132,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn r1_inspect_accepts_all_sv1_languages_and_rejects_linked_contexts() {
+    fn r1_inspect_accepts_sv1_languages_and_rejects_truncated_linked_contexts() {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         for (lang, phoneset) in [
             ("japanese", "romaji"),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 use super::{
-    Error, NativeRenderer, Phrase, Result, NoteFailure,
+    Error, NativeRenderer, NoteFailure, Phrase, Result,
     selection::{Selection, Target},
     timing::{Packet, PhoneTiming},
 };
@@ -11,6 +11,10 @@ pub(super) struct Phone {
     pub symbol: String,
     pub note: Option<usize>,
     pub token: Option<usize>,
+    pub score_row: usize,
+    weight: f64,
+    pub editor_strength: f32,
+    boundary: Option<f64>,
 }
 struct Work {
     duration: f64,
@@ -34,14 +38,18 @@ impl NativeRenderer {
         let note_phones = resolved.rows.iter().map(|row| row.phones.clone()).collect();
         let first = phrase.seconds_at(phrase.anchor_tick + phrase.notes[0].local_tick)?;
         let origin = first - 0.5;
-        let silence = || Phone {
+        let silence = |score_row| Phone {
+            score_row,
             symbol: "sil".to_owned(),
             note: None,
             token: None,
+            weight: 1.0,
+            editor_strength: 0.0,
+            boundary: None,
         };
         let mut work = vec![Work {
             duration: 0.5,
-            phones: vec![silence()],
+            phones: vec![silence(0)],
             held: false,
         }];
         let mut previous = first;
@@ -52,21 +60,34 @@ impl NativeRenderer {
             if start > previous {
                 work.push(Work {
                     duration: start - previous,
-                    phones: vec![silence()],
+                    phones: vec![silence(work.len())],
                     held: false,
                 });
             }
-            let mut phones: Vec<_> = resolved.rows[i].phones
+            let mut phones: Vec<_> = resolved.rows[i]
+                .phones
                 .iter()
                 .enumerate()
-                .map(|(token, symbol)| Phone {
-                    symbol: symbol.clone(),
-                    note: Some(i),
-                    token: Some(token),
+                .map(|(token, symbol)| {
+                    let edit = note.timing.get(token);
+                    let category = self.unit_cost.category_name(symbol).unwrap_or("silence");
+                    let consonants = phrase.consonants.for_phone(category);
+                    Phone {
+                        symbol: symbol.clone(),
+                        note: Some(i),
+                        token: Some(token),
+                        score_row: work.len(),
+                        weight: edit.map_or(1.0, |edit| edit.weight)
+                            * (1.0 + f64::from(consonants.duration)),
+                        editor_strength: edit.map_or(0.0, |edit| edit.editor_strength),
+                        boundary: edit
+                            .and_then(|edit| edit.left_offset)
+                            .map(|offset| start + offset),
+                    }
                 })
                 .collect();
             if phones.is_empty() {
-                phones.push(silence());
+                phones.push(silence(work.len()));
             }
             work.push(Work {
                 duration: end - start,
@@ -77,12 +98,12 @@ impl NativeRenderer {
         }
         work.push(Work {
             duration: 1.0,
-            phones: vec![silence()],
+            phones: vec![silence(work.len())],
             held: false,
         });
         work.push(Work {
             duration: 0.1,
-            phones: vec![silence()],
+            phones: vec![silence(work.len())],
             held: false,
         });
         let mut previous = 0;
@@ -137,18 +158,46 @@ impl NativeRenderer {
                 begin: phones.len(),
                 count: row.phones.len(),
                 duration: row.duration,
-                weights: vec![1.0; row.phones.len()],
+                weights: row.phones.iter().map(|phone| phone.weight).collect(),
             });
             row_durations.extend(std::iter::repeat_n(row.duration, row.phones.len()));
             phones.extend(row.phones);
         }
-        let targets =
+        let mut targets =
             Target::from_labels(&phones.iter().map(|p| p.symbol.clone()).collect::<Vec<_>>());
-        let selection = self
-            .selector
-            .select(&self.bank, &self.unit_cost, &targets, &row_durations, cancel)?;
-        let timing =
+        for (target, phone) in targets.iter_mut().zip(&phones) {
+            if let (Some(note), Some(token)) = (phone.note, phone.token)
+                && let Some(edit) = phrase.notes[note].timing.get(token)
+            {
+                target.alternate = edit.alternate;
+            }
+        }
+        let selection = self.selector.select(
+            &self.bank,
+            &self.unit_cost,
+            &targets,
+            &row_durations,
+            cancel,
+        )?;
+        let mut timing =
             super::timing::allocate(&self.bank, &self.unit_cost, &targets, &selection, &packets)?;
+        // Consonants may now belong to the preceding duration packet.
+        // Their edit positions still refer to the original note onset.
+        let mut cursor = origin;
+        for (index, phone) in phones.iter().enumerate() {
+            if index > 0
+                && let Some(boundary) = phone.boundary
+            {
+                let left = timing[index - 1].duration;
+                let right = timing[index].duration;
+                let start = cursor - left;
+                let end = cursor + right;
+                cursor = super::edited_boundary(start, end, boundary);
+                timing[index - 1].duration = cursor - start;
+                timing[index].duration = end - cursor;
+            }
+            cursor += timing[index].duration;
+        }
         Ok(Prepared {
             note_phones,
             origin,

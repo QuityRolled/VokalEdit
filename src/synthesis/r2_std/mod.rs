@@ -6,7 +6,11 @@ pub(crate) mod automatic_f0;
 mod archive;
 mod bank;
 pub(crate) use archive::name_key;
-pub(crate) use bank::PITCH_MODELS;
+mod pitch_model;
+mod dds_pitch;
+pub(crate) use pitch_model::{model_name, validate_companion, validate_root};
+pub(crate) use bank::valid_unit_models;
+pub(crate) use unit_cost::embedding_name;
 mod codec;
 mod decoder;
 mod directional;
@@ -43,6 +47,7 @@ mod stored_vt;
 mod target_rules;
 mod thumbnail;
 mod timing;
+pub(crate) use timing::edited_boundary;
 mod transforms;
 mod unit_cost;
 mod warp;
@@ -55,7 +60,7 @@ pub(crate) use api::{
 pub(crate) use bank::{BankProfile, StdBank};
 pub(crate) use decoder::{DecodedFrame, SourceDecoder};
 pub(crate) use frames::{AcousticFrame, StoredFrames};
-pub(crate) use score::{Note, Phrase, Tempo};
+pub(crate) use score::{Note, PhoneEdit, Phrase, Tempo};
 pub(crate) use unit_cost::UnitCostModel;
 
 #[derive(Debug)]

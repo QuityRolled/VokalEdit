@@ -94,7 +94,7 @@ fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
         "tF0VbrStart" | "tF0VbrLeft" | "tF0VbrRight" | "dF0Vbr" | "pF0Vbr" | "fF0Vbr" | "dF0Jitter"
             if family == VoiceFamily::Sv1 => value.is_null()
                 || value.as_f64().is_some_and(|value| (value as f32).is_finite()),
-        "dur" | "strength" | "alt" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::R1Std) =>
+        "dur" | "strength" | "alt" if family == VoiceFamily::Sv1 || family.is_standard() =>
             super::sv1::validate_array(key, value),
         "tNoteOffset" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::R1Std) =>
             value.is_null() || value.as_f64().is_some_and(|v| (v as f32).is_finite()),
@@ -229,7 +229,7 @@ fn validate_voice(
 
             "paramLoudness" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2 | VoiceFamily::R1Std) || dds => value.as_f64()
                 .is_some_and(|v| v.is_finite() && (-24.0..=24.0).contains(&v)),
-            "paramToneShift" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) || dds => value.as_f64()
+            "paramToneShift" if family == VoiceFamily::R2Std || matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2) || dds => value.as_f64()
                 .is_some_and(|v|v.is_finite()&&v.abs()<=800.0),
             "paramTension"|"paramBreathiness"|"paramGender" if matches!(family, VoiceFamily::Sv1 | VoiceFamily::Sv2 | VoiceFamily::R1Std) || dds => value.as_f64()
                 .is_some_and(|v|v.is_finite()&&(-2.0..=2.0).contains(&v)),

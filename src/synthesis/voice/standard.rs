@@ -13,7 +13,7 @@ pub(crate) const PROFILE_NAME:&str="std-voice.json";
 #[derive(Clone,Debug)]
 pub(crate) enum StdResources {
     R1 {metadata:PathBuf,data:PathBuf,language_directory:PathBuf,renderer_library:PathBuf},
-    R2 {bank:PathBuf,classifier_directory:PathBuf,f0_model:PathBuf},
+    R2 {bank:PathBuf,classifier_directory:PathBuf,f0_model:Option<PathBuf>},
 }
 impl StdResources {
     pub fn family(&self)->VoiceFamily {match self {Self::R1{..}=>VoiceFamily::R1Std,Self::R2{..}=>VoiceFamily::R2Std}}
@@ -75,7 +75,13 @@ impl StdVoice {
             },
             "r2"=>{
                 if profile.metadata.is_some()||profile.data.is_some()||profile.language_directory.is_some()||profile.renderer_library.is_some(){return Err(VoiceError::new("R2 profile contains R1 resources"));}
-                StdResources::R2 {bank:resolve(profile.bank,"bank",false)?,classifier_directory:PathBuf::new(),f0_model:resolve(profile.f0_model,"F0 model",false)?}
+                let bank = resolve(profile.bank, "bank", false)?;
+                let f0_model = if r2::has_pitch_model(&bank)? {
+                    None
+                } else {
+                    Some(resolve(profile.f0_model, "F0 model", false)?)
+                };
+                StdResources::R2 {bank, classifier_directory:PathBuf::new(), f0_model}
             },
             _=>return Err(VoiceError::new("Unknown STD generation")),
         };

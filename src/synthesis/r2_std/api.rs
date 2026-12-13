@@ -5,7 +5,7 @@ use std::path::PathBuf;
 pub(crate) struct Resources {
     pub bank_path: PathBuf,
     pub clf_directory: PathBuf,
-    pub shared_f0_path: PathBuf,
+    pub shared_f0_path: Option<PathBuf>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PitchMode {
@@ -86,6 +86,7 @@ pub(crate) trait ControlProvider: Send + Sync {
     fn sample(&self, global_seconds: f64, predicted_midi: Option<f64>) -> Result<ControlSample>;
 }
 pub(crate) struct RealizedPhone {
+    pub strength: f32,
     pub note_index: Option<usize>,
     pub token_index: Option<usize>,
     pub symbol: String,
@@ -140,32 +141,31 @@ pub(crate) struct NativeRenderer {
     pub(super) residual: super::residual::PsdResidual,
     pub(super) directions: Option<super::directional::Directions>,
     pub(super) noise: Option<super::noise_tables::NoiseTables>,
-    pub(super) automatic: Option<super::automatic_f0::AutomaticF0>,
+    pub(super) automatic: Option<super::pitch_model::PitchModel>,
     pub(super) release: super::release_modifier::ReleaseModifier,
 }
 impl NativeRenderer {
     pub fn open(resources: Resources) -> Result<Self> {
-        if [
-            &resources.bank_path,
-            &resources.clf_directory,
-            &resources.shared_f0_path,
-        ]
-        .iter()
-        .any(|path| !path.is_absolute())
+        if !resources.bank_path.is_absolute()
+            || !resources.clf_directory.is_absolute()
+            || resources.shared_f0_path.as_ref().is_some_and(|path| !path.is_absolute())
         {
             return Err(Error::Format(
                 "explicit absolute STD resource paths required",
             ));
         }
         let bank = StdBank::open(&resources.bank_path)?;
-        let unit_cost = UnitCostModel::open(&bank, &resources.clf_directory)?;
+        let pack = crate::synthesis::voice::standard::language::LanguagePack::load(
+            &resources.clf_directory, &bank.profile.language, &bank.profile.phoneset,
+            crate::synthesis::voice::VoiceFamily::R2Std,
+        ).map_err(|e| Error::Text(e.to_string()))?;
+        let unit_cost = UnitCostModel::open(&bank, &pack)?;
         let decoder = SourceDecoder::new(&bank)?;
         let selector = super::selection::Selector::new(&bank)?;
-        let phonetics =
-            super::phonetics::Phonetics::open(&resources.clf_directory, &bank.profile.language)?;
+        let phonetics = super::phonetics::Phonetics::open(&pack)?;
         let pitch_transform = super::pitch_transform::PitchTransform::open(&bank)?;
         let residual = super::residual::PsdResidual::open(&bank)?;
-        let directions = super::directional::Directions::open(&bank)?;
+        let directions = super::directional::Directions::open(&bank, unit_cost.phone_count())?;
         let release = super::release_modifier::ReleaseModifier::open(&bank, decoder.nyquist)?;
         Ok(Self {
             bank,
@@ -186,5 +186,17 @@ impl NativeRenderer {
     #[expect(dead_code, reason = "Used by the standalone R2 renderer diagnostic")]
     pub fn profile(&self) -> &super::BankProfile {
         &self.bank.profile
+    }
+    pub(crate) fn uses_pitch_takes(&self) -> Result<bool> {
+        let Some(name) = super::model_name(|name| self.bank.archive.contains(name)) else {
+            return Ok(false);
+        };
+        let bytes = self.bank.archive.named(name.as_bytes())?;
+        let graph = super::validate_root(name, bytes).map_err(Error::Archive)?;
+        Ok(matches!(graph, super::pitch_model::Graph::Dds | super::pitch_model::Graph::G5))
+    }
+
+    pub(crate) fn default_lyric(&self) -> &str {
+        &self.phonetics.default_lyric
     }
 }
