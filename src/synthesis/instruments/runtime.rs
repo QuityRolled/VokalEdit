@@ -1466,6 +1466,7 @@ impl Instruments {
                     continue;
                 }
                 self.hashes.insert(id, hash);
+                let was_preview = self.previewed.contains(&id);
                 if pitch_preview {
                     self.previewed.insert(id);
                 } else {
@@ -1492,6 +1493,7 @@ impl Instruments {
                     self.pending.remove(&id);
                     self.previewed.remove(&id);
                     self.requests.remove(&id);
+                    self.mixer.discard_source(track.id);
                     let source = hit.source(offset, end as i64, players);
                     let controls_map: BTreeMap<u64, super::EffectiveNote> = controls.into_iter().map(|c| (c.id, c)).collect();
                     self.previous.insert(
@@ -1546,9 +1548,23 @@ impl Instruments {
                     })
                     .cloned();
                 if let Some(prev_ref) = &prev {
+                    // A superseded job can leave an incomplete splice or preview
+                    // in outputs. PartialPlan::Unchanged compares against the
+                    // completed snapshot, so it must also start from that audio.
+                    if let Some(output) = self.outputs.get_mut(&id) {
+                        if !output.source.complete || was_preview {
+                            self.mixer.discard_source(track.id);
+                            output.source = prev_ref.source.clone();
+                            output.pitch.clone_from(&prev_ref.pitch);
+                            output.member_pitch.clone_from(&prev_ref.member_pitch);
+                        }
+                        let current_ids: std::collections::BTreeSet<_> = note_ids.iter().copied().collect();
+                        output.controls.retain(|note_id, _| current_ids.contains(note_id));
+                    }
                     self.pending.insert(id, hint_dirty_range(prev_ref, &raw_notes, &tone, offset, end),
                     );
                 } else {
+                    self.mixer.discard_source(track.id);
                     self.outputs.remove(&id);
                     self.pending.insert(id, offset.max(0) as usize..end);
                     self.outputs.insert(

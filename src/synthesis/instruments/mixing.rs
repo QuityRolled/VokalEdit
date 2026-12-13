@@ -243,6 +243,15 @@ impl Mixer {
     }
     pub fn clear(&mut self) { self.job=None;self.tracks.clear(); }
 
+    // A whole-source replacement cannot reuse a window, an effects pass,
+    // or a pending publication from the previous source.
+    pub(super) fn discard_source(&mut self, track_id: u64) {
+        if self.job.as_ref().is_some_and(|job| job.id == track_id) {
+            self.job = None;
+        }
+        self.tracks.remove(&track_id);
+    }
+
     pub fn invalidate_track(&mut self, track_id: u64, pending: Option<std::ops::Range<usize>>) {
         if self.job.as_ref().is_some_and(|j| j.id == track_id) {
             self.job = None;
@@ -399,6 +408,7 @@ impl Mixer {
                 }
                 if track.window.is_some() && track.spec.mix_hash == spec.mix_hash {
                     track.spec.hash = spec.hash;
+                    track.spec.analysis_source_hash = spec.analysis_source_hash;
                     track.spec.mic_gains = spec.mic_gains.clone();
                     track.update_mic_gains(&spec.mic_gains);
                     continue;

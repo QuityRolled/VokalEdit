@@ -181,11 +181,16 @@ pub(super) fn start_gesture(
             beat
         })
         .max(0);
-        let baseline_neighbors = app.editor.notes().to_vec();
         let default_dur = ticks(app.view.step());
         if let Some(id) =
             app.create_editor_note(at, default_dur, pitch_at(app, rect, origin.y))
         {
+            // Creation can select another group. Only its existing notes
+            // belong to the baseline restored on each drag update.
+            let baseline_neighbors: Vec<_> = app.editor.notes().iter()
+                .filter(|note| note.id != id)
+                .cloned()
+                .collect();
             if app.preferences.prevent_note_overlap_drag {
                 let polyphonic = app.editor.current_track().is_instrument();
                 let min_len = ticks(if app.view.snap && !(modifiers.ctrl && modifiers.alt) {
