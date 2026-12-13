@@ -51,7 +51,10 @@ pub(crate) fn control(app: &mut App, ui: &mut Ui, mut spec: ParameterSpec) {
                 .is_some_and(|v| {
                     v.family == VoiceFamily::Sv2
                         || (v.family == VoiceFamily::Sv1 && additional)
-                        || (v.family.is_standard() && additional && spec.key != "paramToneShift")
+                        || (v.family.is_standard()
+                            && additional
+                            && spec.key != "paramToneShift"
+                            && !(v.family == VoiceFamily::R2Std && spec.key == "consonantStrength"))
                         || (!v.family.is_standard()
                             && additional
                             && app

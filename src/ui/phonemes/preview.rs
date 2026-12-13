@@ -6,6 +6,7 @@ pub(super) fn phones<'a>(
     originals: &HashMap<u64, &NoteInput>,
     input: &OwnerInput,
     track: &'a PhonemeTrack,
+    r2_std: bool,
 ) -> Cow<'a, [RenderedPhone]> {
     let changed = originals.iter().any(|(id, old)| notes.get(id).is_some_and(|now|
         now.attributes.get("phonemes") != old.attributes.get("phonemes")));
@@ -28,6 +29,20 @@ pub(super) fn phones<'a>(
         let now=current.attributes.get("phonemes");
         let row=now.and_then(|v|v.as_array()).and_then(|a|a.get(source.phone_index));
         let read=|key:&str|row.and_then(|v|v.get(key)).and_then(serde_json::Value::as_f64);
+        if r2_std {
+            phones[index].strength = read("strength").unwrap_or(0.0) as f32;
+            if index > 0 && let Some(offset) = read("leftOffset") {
+                let onset = input.tempo.seconds_at(crate::synthesis::plan::GlobalBlick(
+                    current.onset + input.content_offset.0,
+                ));
+                let edge = crate::synthesis::r2_std::edited_boundary(
+                    phones[index - 1].start_seconds, phones[index].end_seconds, onset + offset,
+                );
+                phones[index - 1].end_seconds = edge;
+                phones[index].start_seconds = edge;
+            }
+            continue;
+        }
         phones[index].strength=read("strength").unwrap_or(if row.is_some(){1.0}else{0.0}) as f32;
         phones[index].boundary_position=read("position").unwrap_or(phones[index].predicted_position).clamp(0.0,1.0);
         if let Some(predicted)=phones[index].predicted_activity {

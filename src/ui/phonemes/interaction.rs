@@ -50,7 +50,7 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
             cells
                 .iter()
                 .rev()
-                .find(|c| c.editable && c.rect.contains(p) && p.y >= canvas.top() + 32.0)
+                .find(|c| c.strength_editable && c.rect.contains(p) && p.y >= canvas.top() + 32.0)
         })
         && let Some(reference) = app.editor.active_ref().cloned()
             && !app.editor.is_editing()
@@ -92,7 +92,7 @@ pub(super) fn show(app: &mut App, ui: &Ui, response: &Response, canvas: Rect, ce
             cells
                 .iter()
                 .rev()
-                .find(|c| c.editable && c.rect.contains(p) && p.y >= canvas.top() + 32.0)
+                .find(|c| c.strength_editable && c.rect.contains(p) && p.y >= canvas.top() + 32.0)
         })
         && let Some(reference) = app.editor.active_ref().cloned()
     {
