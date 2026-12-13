@@ -41,7 +41,11 @@ impl ComponentExport {
 }
 
 impl AudioExport {
-    pub fn read(config: &Extra, converter: Option<&Path>) -> Result<Self, String> {
+    pub fn read(
+        config: &Extra,
+        converter: Option<&Path>,
+        includes_vocals: bool,
+    ) -> Result<Self, String> {
         let file_format = AudioFileFormat::from_id(
             config
                 .get("audioFormat")
@@ -74,6 +78,7 @@ impl AudioExport {
         };
         let components = match config
             .get("aspirationFormat")
+            .filter(|_| includes_vocals)
             .and_then(serde_json::Value::as_str)
             .unwrap_or("noAspiration")
         {
