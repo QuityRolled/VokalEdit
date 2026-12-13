@@ -12,8 +12,9 @@ use eframe::egui::*;
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     let mut config = app.editor.project.render_config.clone();
-    let labels_only =
-        config.get("labExport").and_then(serde_json::Value::as_str) == Some("labelsOnly");
+    let includes_vocals = ExportRequest::includes_vocals(&app.editor.project);
+    let labels_only = includes_vocals
+        && config.get("labExport").and_then(serde_json::Value::as_str) == Some("labelsOnly");
     let mut tracks: Vec<_> = app
         .editor
         .project
@@ -176,7 +177,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         });
     });
     layout::section(ui, crate::i18n::t("Format"), |ui| {
-        format::show(ui, &mut config)
+        format::show(ui, &mut config, includes_vocals)
     });
     if config != app.editor.project.render_config || tracks != original_tracks {
         app.editor.begin(crate::i18n::t("Render Settings"));

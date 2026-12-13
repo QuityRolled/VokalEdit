@@ -2,13 +2,13 @@ use super::{combo, numeric, string};
 use crate::{model::Extra, synthesis::audio::AudioFileFormat};
 use eframe::egui::Ui;
 
-pub(super) fn show(ui: &mut Ui, config: &mut Extra) {
+pub(super) fn show(ui: &mut Ui, config: &mut Extra, includes_vocals: bool) {
     let mut mode = config
         .get("labExport")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("none")
         .to_owned();
-    ui.add_enabled_ui(mode != "labelsOnly", |ui| {
+    ui.add_enabled_ui(!includes_vocals || mode != "labelsOnly", |ui| {
         ui.weak(crate::i18n::t("File format"));
         let mut file_format = config
             .get("audioFormat")
@@ -68,8 +68,15 @@ pub(super) fn show(ui: &mut Ui, config: &mut Extra) {
                 ]
             },
         );
+        if !includes_vocals {
+            return;
+        }
         ui.weak(crate::i18n::t("Aspiration Output"));
-        let mut aspiration = string(config, "aspirationFormat");
+        let mut aspiration = config
+            .get("aspirationFormat")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("noAspiration")
+            .to_owned();
         combo(
             ui,
             "aspiration-format",
@@ -94,6 +101,9 @@ pub(super) fn show(ui: &mut Ui, config: &mut Extra) {
             ));
         }
     });
+    if !includes_vocals {
+        return;
+    }
     ui.weak(crate::i18n::t("Phoneme labels (.lab)"));
     combo(
         ui,

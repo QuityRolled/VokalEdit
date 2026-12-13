@@ -1,4 +1,4 @@
-use super::format::{AudioExport, AudioPart};
+use super::format::{AudioExport, AudioPart, ComponentExport};
 use crate::{
     model::{Extra, Project},
     synthesis::audio::AudioFileFormat,
@@ -19,6 +19,22 @@ pub struct ExportRequest {
 }
 
 impl ExportRequest {
+    pub(crate) fn includes_vocals(project: &Project) -> bool {
+        let mixdown = project
+            .render_config
+            .get("exportMixDown")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true);
+        project.tracks.iter().any(|track| {
+            let selected = track
+                .extra
+                .get("renderEnabled")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true);
+            (mixdown || selected) && !track.is_instrument() && !track.is_instrumental()
+        })
+    }
+
     pub fn from_project(
         project: &Project,
         project_path: Option<&Path>,
@@ -39,7 +55,9 @@ impl ExportRequest {
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("")
         };
-        let (export_audio, export_labels) = match text("labExport") {
+        let includes_vocals = Self::includes_vocals(project);
+        let label_mode = if includes_vocals { text("labExport") } else { "none" };
+        let (export_audio, export_labels) = match label_mode {
             "" | "none" => (true, false),
             "withAudio" => (true, true),
             "labelsOnly" => (false, true),
@@ -72,7 +90,7 @@ impl ExportRequest {
             return Err("Use a valid file name".into());
         }
         let audio = if export_audio {
-            Some(AudioExport::read(config, converter)?)
+            Some(AudioExport::read(config, converter, includes_vocals)?)
         } else {
             None
         };
@@ -136,7 +154,12 @@ impl ExportRequest {
                 safe.trim_end_matches(['.', ' '])
             );
             if selected && let Some(audio) = &audio {
-                for &(part, suffix) in audio.components.parts() {
+                let components = if track.is_instrument() || track.is_instrumental() {
+                    ComponentExport::Combined
+                } else {
+                    audio.components
+                };
+                for &(part, suffix) in components.parts() {
                     outputs.push((
                         directory.join(format!("{track_stem}{suffix}.{}", audio.file_format.id())),
                         Some(track.id),
