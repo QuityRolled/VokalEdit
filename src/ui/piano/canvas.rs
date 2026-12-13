@@ -195,8 +195,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     crate::ui::recording::preview(app, ui, canvas);
     if !app.editor.current_track().is_instrument(){super::phonemes::draw(app,ui,canvas,&groups);}
     super::rendered::pitch(app, ui, canvas, &groups);
-    super::pitch_edit::draw(app, ui, canvas, &groups);
-    super::pitch_anchor::draw(app, ui, canvas);
+    if super::rendered::zoom_fade(app) > 0.0 {
+        super::pitch_edit::draw(app, ui, canvas, &groups);
+        super::pitch_anchor::draw(app, ui, canvas);
+    }
     super::retakes::show(app, ui, canvas, &groups);
     let group_outlines = scene::headers(app, ui, canvas, &groups);
     if app.editor.current_track().is_instrument(){crate::ui::instruments::articulation_toolbar(app,ui,canvas);}

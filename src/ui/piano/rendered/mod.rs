@@ -1,4 +1,5 @@
 mod pitch;
+pub(super) use pitch::zoom_fade;
 mod instrument_pitch;
 mod pitch_band;
 mod waveform;

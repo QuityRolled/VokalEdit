@@ -310,7 +310,8 @@ fn uses_native_voice(app: &App) -> bool {
 pub(super) fn supports_manual(app: &App) -> bool {
     app.voice_selection()
         .and_then(|voice| app.synthesis.library.entry(&voice))
-        .is_some_and(|entry| matches!(entry.family, Some(VoiceFamily::Sv1 | VoiceFamily::R2Std)))
+        .and_then(|entry| entry.family)
+        .is_some_and(VoiceFamily::supports_sv1_manual_pitch)
 }
 
 fn supports_rap(app: &App) -> bool {

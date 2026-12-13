@@ -13,7 +13,7 @@ use crate::{
 };
 use eframe::egui::*;
 
-fn zoom_fade(app: &App) -> f32 {
+pub(in crate::ui::piano) fn zoom_fade(app: &App) -> f32 {
     ((app.view.piano.beat_width - 20.0) / 20.0).clamp(0.0, 1.0)
 }
 

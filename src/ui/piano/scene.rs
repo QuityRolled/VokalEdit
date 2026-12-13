@@ -134,6 +134,14 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
         let painter = ui.painter().with_clip_rect(
             clip_rect(&g.reference, canvas, &app.view.piano).intersect(ui.clip_rect()),
         );
+        let supports_manual_pitch = app
+            .synthesis
+            .resolve_voice(app.editor.current_track(), &g.reference)
+            .ok()
+            .flatten()
+            .and_then(|voice| app.synthesis.library.entry(&voice))
+            .and_then(|entry| entry.family)
+            .is_some_and(crate::synthesis::voice::VoiceFamily::supports_sv1_manual_pitch);
         let instrument_marks = app
             .editor
             .current_track()
@@ -255,6 +263,9 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                     text_color,
                 );
                 continue;
+            }
+            if supports_manual_pitch && Sv1NoteMode::from_note(note) == Sv1NoteMode::Manual {
+                super::note_label::manual_pitch_marker(&painter, r);
             }
             super::note_label::paint(
                 &painter.with_clip_rect(note_clip),

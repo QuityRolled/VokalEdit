@@ -10,6 +10,10 @@ pub enum VoiceFamily {
 }
 
 impl VoiceFamily {
+    pub fn supports_sv1_manual_pitch(self) -> bool {
+        matches!(self, Self::Sv1 | Self::R2Std)
+    }
+
     pub fn model_version(self) -> u8 {
         match self {
             Self::R1Std => 1,

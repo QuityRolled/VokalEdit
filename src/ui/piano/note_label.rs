@@ -59,3 +59,48 @@ pub(super) fn paint(
         );
     right
 }
+
+/// Flat 607eb0 clips the eight-point triangle against the rounded
+/// two-point inset. Keep the diagonal fixed even on short notes.
+pub(super) fn manual_pitch_marker(painter: &Painter, note: Rect) {
+    let inner = note.shrink(2.0);
+    if !inner.is_positive() {
+        return;
+    }
+    let radius = 2.0_f32.min(inner.width() * 0.5).min(inner.height() * 0.5);
+    let mut contour = Vec::with_capacity(20);
+    let centers = inner.shrink(radius);
+    for (index, center) in [
+        centers.right_top(),
+        centers.right_bottom(),
+        centers.left_bottom(),
+        centers.left_top(),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for step in 0..=4 {
+            let angle = (index as f32 - 1.0 + step as f32 * 0.25) * std::f32::consts::FRAC_PI_2;
+            contour.push(center + Vec2::angled(angle) * radius);
+        }
+    }
+    let distance = |point: Pos2| inner.right() - point.x + point.y - inner.top() - 8.0;
+    let mut polygon = Vec::with_capacity(10);
+    let mut previous = contour[contour.len() - 1];
+    for point in contour {
+        let a = distance(previous);
+        let b = distance(point);
+        if (a < 0.0) != (b < 0.0) {
+            polygon.push(previous + (point - previous) * (a / (a - b)));
+        }
+        if b < 0.0 {
+            polygon.push(point);
+        }
+        previous = point;
+    }
+    painter.add(Shape::convex_polygon(
+        polygon,
+        Color32::from_black_alpha(153),
+        Stroke::NONE,
+    ));
+}

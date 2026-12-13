@@ -14,7 +14,7 @@ pub(super) fn draw(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup], fore
     if !foreground && editing_pitch {
         return;
     }
-    let fade = ((app.view.piano.beat_width - 20.0) / 20.0).clamp(0.0, 1.0);
+    let fade = pitch::zoom_fade(app);
     if fade == 0.0 {
         return;
     }
