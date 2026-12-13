@@ -81,7 +81,8 @@ fn requires_rvp(project: &Project) -> bool {
             .any(|reference| reference.extra.contains_key("advancedDictionary")))
         || project.library.iter().chain(project.tracks.iter().map(|track| &track.main_group))
             .flat_map(|group| &group.notes).any(|note| note.attributes.contains_key("advancedDictionary")
-                || note.attributes.contains_key("advancedDictionaryPronunciation"))
+                || note.attributes.contains_key("advancedDictionaryPronunciation")
+                || note.attributes.contains_key("advancedDictionarySinging"))
         || project.dictionaries.values().any(|dictionary| dictionary.target_model().is_some())
 }
 
@@ -314,12 +315,6 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
         }) {
             return bad("Invalid note timing or MIDI pitch");
         }
-        for note in &g.notes {
-            NotePerformance::from_note(note)
-                .map_err(|error| format!("Project validation failed: note {}: {error}", note.lyrics))?;
-            TakeSet::from_extra(&note.extra)
-                .map_err(|error| format!("Project validation failed: note {}: {error}", note.lyrics))?;
-        }
         for (name,curve) in g.parameters.iter().chain(&g.vocal_modes) {
             if name.trim().is_empty() {return bad("Parameter name cannot be empty");}
             curve.validate().map_err(|e|format!("Project validation failed for parameter {name}: {e}"))?;
@@ -355,8 +350,6 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
             return bad("Main group reference does not match");
         }
         for r in track.references() {
-            TakeSet::from_extra(&r.extra)
-                .map_err(|error| format!("Project validation failed: track {}: {error}", track.name))?;
             let Some(group) = p.group(&r.group_id) else {
                 return bad("A note group reference has no matching group");
             };

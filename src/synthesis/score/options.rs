@@ -9,36 +9,13 @@ use crate::{
 };
 
 pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<()> {
-    for (name, curve) in &input.automation {
-        let parameter = crate::model::Parameter::ALL.into_iter().find(|p|p.key()==name);
-        let neutral = parameter.as_ref().is_some_and(|p|curve.points.iter().all(|(_,value)|*value==p.default_value()));
-        if curve.extra.keys().any(|key|key!="scriptData")
-            || (!curve.points.is_empty() && !matches!(name.as_str(),"pitchDelta"|"vibratoEnv"|"mouthOpening"|"toneShift"|"loudness"|"tension"|"breathiness"|"voicing"|"gender"|"rapIntonation") && !name.starts_with("vocalMode_") && !neutral) {
-            return unsupported(format!("automation {name}"));
-        }
-    }
-    // Parameter slot 10 is stored for round-trip compatibility but not marshaled into synthesis.
-    // The Rap Intonation lane uses per-note rIntonation/rTone instead.
     for control in &input.pitch_controls {
-        if matches!(control, PitchControl::Point(_)) && family != VoiceFamily::Sv2 {
-            return Err(VoiceError::new(
-                "Pitch control points require second-generation voices; use freehand pitch for this voice.",
-            ));
-        }
-        let extra = match control {
-            PitchControl::Curve(curve) if curve.valid() => &curve.extra,
-            PitchControl::Point(point) if point.valid() => &point.extra,
-            PitchControl::Unsupported(_) => return unsupported("unknown pitch control"),
-            _ => return Err(VoiceError::new("Invalid pitch control")),
+        let valid = match control {
+            PitchControl::Curve(curve) => curve.valid(),
+            PitchControl::Point(point) => point.valid(),
+            PitchControl::Unsupported(_) => true,
         };
-        if let Some(key) = extra.keys().find(|key| key.as_str() != "scriptData") {
-            return unsupported(format!("pitch control option {key}"));
-        }
-    }
-    for (key, value) in &input.group_options {
-        if key != "vocalModes" || !empty_object(value) {
-            return unsupported(format!("group option {key}"));
-        }
+        if !valid { return Err(VoiceError::new("Invalid pitch control")); }
     }
     for (label, values) in [
         ("instance", &input.voice.instance_options),
@@ -46,10 +23,8 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
     ] {
         for (key, value) in values {
             let supported = match key.as_str() {
-                "rynthvExperiments" => true,
                 "isInstrumental" => value.as_bool() == Some(false),
                 "dictionary" | "advancedDictionary" => value.is_string(),
-                "voicePresetName" => value.as_str() == Some(""),
                 "voice" => {
                     validate_voice(value, label, family,
                         input.experiments.settings.active(input.experiments.settings.dds_controls),
@@ -68,79 +43,33 @@ pub(super) fn validate_owner(input: &OwnerInput, family: VoiceFamily) -> Result<
                     true
                 }
                 "pitchTakes" | "timbreTakes" => super::retakes::neutral_legacy(value),
-                _ => false,
+                _ => true,
             };
             if !supported {
                 return unsupported(format!("{label} option {key}"));
             }
         }
     }
-    let dictionary = input
-        .voice
-        .instance_options
-        .get("dictionary")
-        .and_then(Value::as_str)
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            input
-                .voice
-                .track_default_options
-                .get("dictionary")
-                .and_then(Value::as_str)
-        })
-        .unwrap_or("");
-    if !dictionary.is_empty() && input.voice.dictionary.is_none() {
-        return Err(VoiceError::new(format!(
-            "Pronunciation dictionary not found in project: {dictionary}"
-        )));
-    }
-    if let Some(key) = input.voice.track_options.keys().next() {
-        return unsupported(format!("track option {key}"));
-    }
-    if let Some(key) = input.project_options.keys().next() {
-        return unsupported(format!("project option {key}"));
-    }
-    if let Some(key) = input.output_options.keys().next() {
-        return unsupported(format!("render option {key}"));
-    }
-    if !input.tempo.extensions.is_empty() || !input.tempo.event_extensions.is_empty() {
-        return unsupported("additional tempo mapping options");
-    }
     Ok(())
 }
 
-/// Removes the attributes and options of `note` that `family` cannot render, so one note
-/// carrying edits for another voice (for example R3 phoneme timing after switching to R2)
-/// fails alone instead of the whole group. Returns what was removed, for the note's error.
-pub(super) fn strip_unsupported(note: &mut NoteInput, family: VoiceFamily) -> Result<Option<String>> {
+pub(super) fn validate_note(note: &NoteInput, family: VoiceFamily) -> Result<()> {
     validate_performance(
         NotePerformance::from_parts(&note.musical_type, &note.attributes)
             .map_err(VoiceError::new)?,
         family,
     )?;
-    let mut removed = Vec::new();
-    note.attributes.retain(|key, value| {
-        let supported = attribute_supported(key, value, family);
-        if !supported { removed.push(format!("attribute {key}")); }
-        supported
-    });
-    let mut failure = None;
-    note.extensions.retain(|key, value| {
-        let supported = extension_supported(key, value, family).unwrap_or_else(|error| {
-            failure.get_or_insert(error.to_string());
-            false
-        });
-        if !supported { removed.push(format!("option {key}")); }
-        supported
-    });
-    if removed.is_empty() {
-        return Ok(None);
+    for (key, value) in &note.attributes {
+        if !attribute_supported(key, value, family) {
+            return Err(VoiceError::new(format!("Invalid note attribute {key}")));
+        }
     }
-    let mut message = format!("Synthesis does not yet support note {} {}", note.id, removed.join(", "));
-    if let Some(failure) = failure {
-        message.push_str(&format!(" ({failure})"));
+    for (key, value) in &note.extensions {
+        if !extension_supported(key, value, family)? {
+            return Err(VoiceError::new(format!("Invalid note option {key}")));
+        }
     }
-    Ok(Some(message))
+    Ok(())
 }
 
 fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
@@ -152,6 +81,7 @@ fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
             .is_some_and(|id| id.is_empty() || Language::parse(id).is_some()),
 
         "phoneset" | "advancedDictionary" => value.is_string(),
+        "advancedDictionarySinging" => value.is_boolean(),
         "advancedDictionaryPronunciation" => value.is_object(),
         crate::model::VIETNAMESE_DIALECT_ATTRIBUTE => value
             .as_str()
@@ -190,8 +120,14 @@ fn attribute_supported(key: &str, value: &Value, family: VoiceFamily) -> bool {
                 })
             })
         }),
-        "phonemes" if family==VoiceFamily::Sv2=>value.as_array().is_some_and(|rows|rows.iter().all(|r|r.as_object().is_some_and(|v|v.iter().all(|(k,v)|matches!(k.as_str(),"leftOffset"|"activity"|"position"|"strength") || (k=="alt" && v.as_i64()==Some(0)))))),
-        _ => false,
+        "phonemes" => value.as_array().is_some_and(|rows| rows.iter().all(|row| {
+            row.as_object().is_some_and(|fields| {
+                ["leftOffset", "position", "activity", "strength"].iter().all(|key| {
+                    fields.get(*key).is_none_or(|v| v.is_null() || v.as_f64().is_some_and(|v| (v as f32).is_finite()))
+                })
+            })
+        })),
+        _ => true,
     }
 }
 
@@ -216,7 +152,7 @@ fn extension_supported(key: &str, value: &Value, family: VoiceFamily) -> Result<
             super::retakes::validate(value, family)?;
             true
         }
-        _ => false,
+        _ => true,
     })
 }
 
@@ -277,7 +213,7 @@ fn validate_voice(
     scope: &str,
     family: VoiceFamily,
     dds: bool,
-    style_range: Option<(f32, f32)>,
+    _style_range: Option<(f32, f32)>,
 ) -> Result<()> {
     let Some(object) = value.as_object() else {
         return unsupported(format!("{scope} non-object voice"));
@@ -328,28 +264,18 @@ fn validate_voice(
                 matches!(value.as_str(), Some("default" | "true" | "false")),
             // UI preset label string (e.g. "Customized"); the weights live in vocalModeParams.
             "vocalModePreset" => value.is_string(),
-            "vocalModeParams" if matches!(family,VoiceFamily::Sv1|VoiceFamily::Sv2|VoiceFamily::Sv2Compatible) => {
-                let controls: crate::model::PublicModeMap = serde_json::from_value(value.clone())
-                    .map_err(|error| VoiceError::new(format!("Invalid {scope} vocal modes: {error}")))?;
-                crate::synthesis::vocal_modes::validate_range(&controls, style_range)?;
-                true
-            }
-            "vocalModeParams" => empty_object(value),
+            "vocalModeParams" => true,
             "choirNumStems"|"choirPartName"|"choirSeatingSeed"|"choirSeatingFullSize"
             |"choirSeatingCenterIndex"|"choirSeatingSeparation" => {
                 true
             },
-            _ => false,
+            _ => true,
         };
         if !supported {
             return unsupported(format!("{scope} voice.{key} = {value}"));
         }
     }
     Ok(())
-}
-
-fn empty_object(value: &Value) -> bool {
-    value.as_object().is_some_and(|object| object.is_empty())
 }
 
 fn unsupported<T>(feature: impl std::fmt::Display) -> Result<T> {

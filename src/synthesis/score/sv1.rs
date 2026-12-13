@@ -86,7 +86,7 @@ impl Sv1Controls {
         for source in &phrase.source_note_ids {
             let note = source.and_then(|id| notes.get(&id).copied());
             // An invalid retake list already failed its own note when the score was built
-            // (see `options::strip_unsupported`); that note renders without it.
+            // (see `options::validate_note`); that note renders without it.
             let note_pitch = retakes::legacy_note(note, "pitchTakes").unwrap_or_default();
             controls.pitch_expression.push(note_pitch.expression + group_pitch.expression);
             controls.pitch_enhancement_deltas.push(note_pitch.enhancement.unwrap_or(0.0));

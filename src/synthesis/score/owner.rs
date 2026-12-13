@@ -39,18 +39,30 @@ fn prepare_owner_with_features(
     family: VoiceFamily,
     sv1_features: Option<&crate::synthesis::voice::Sv1VoiceFeatures>,
 ) -> Result<PreparedPhrase> {
-    let mut clean=input.clone();
+    let mut errors = crate::synthesis::plan::note_issues::for_input(input);
+    let mut clean = crate::synthesis::plan::note_issues::muted(input, &errors);
     super::render_input::for_voice(&mut clean, family);
     if family == VoiceFamily::Sv1 {
         super::sv1::inherit_voice_properties(&mut clean.voice);
         super::sv1::inherit_note_defaults(&mut clean);
+    }
+    for note in &mut clean.notes {
+        if note.attributes.get("muted").and_then(serde_json::Value::as_bool) == Some(true) {
+            continue;
+        }
+        if let Err(error) = options::validate_note(note, family) {
+            errors.insert(note.id, error.to_string());
+            note.attributes.insert("muted".into(), true.into());
+        }
     }
     if family == VoiceFamily::Sv2 {
         // Native R3 import constructs a new performance; R2's generated cache
         // is not a hand-drawn control curve and must not override R3 inference.
         clean.system_pitch_delta = None;
         for note in &mut clean.notes {
-            super::imported_expression::prepare(note)?;
+            if !options::muted(&note.attributes)? {
+                super::imported_expression::prepare(note)?;
+            }
         }
     }
     clean.automation.retain(|key,_|!key.starts_with("dds")&&!key.starts_with("vocalModeComponent_")&&!key.starts_with("voiceBlend_")&&!matches!(key.as_str(),"growl_frequency"|"growl_amplitude"));
@@ -77,7 +89,7 @@ fn prepare_owner_with_features(
         }
     }
     let sv1_f0_vibmod = sv1_features.is_none_or(|features| features.f0_vibmod);
-    let mut phrase = ExplicitScore::from_owner(&clean, lexicon, duration_tree, family)?
+    let mut phrase = ExplicitScore::from_validated_notes(&clean, lexicon, duration_tree, family)?
         .prepare_with_controls(
             duration_tree,
             family,
@@ -85,6 +97,7 @@ fn prepare_owner_with_features(
             sv1_f0_vibmod,
             input.experiments.settings.style_coefficient_range(),
         )?;
+    phrase.note_errors.extend(errors);
     if let Some(features) = sv1_features {
         phrase.sv1_features = features.clone();
     }
@@ -120,16 +133,20 @@ impl ExplicitScore {
         let local_errors=crate::synthesis::plan::note_issues::for_input(input);
         let mut clean=crate::synthesis::plan::note_issues::muted(input,&local_errors);
         super::render_input::for_voice(&mut clean, family);
-        // Edits this voice cannot use fail their own note, not the whole group.
-        let mut note_failures = std::collections::BTreeMap::new();
         for note in &mut clean.notes {
-            if !options::muted(&note.attributes)?
-                && let Some(message) = options::strip_unsupported(note, family)?
-            {
-                note_failures.insert(note.id, message);
+            if !options::muted(&note.attributes)? {
+                options::validate_note(note, family)?;
             }
         }
-        let input=&clean;
+        Self::from_validated_notes(&clean, lexicon, duration_tree, family)
+    }
+
+    fn from_validated_notes(
+        input: &OwnerInput,
+        lexicon: &LyricFrontend,
+        duration_tree: &PreparedTree,
+        family: VoiceFamily,
+    ) -> Result<Self> {
         options::validate_owner(input, family)?;
         validate_tempo(&input.tempo)?;
         let language = lexicon.language(input)?;
@@ -302,7 +319,7 @@ impl ExplicitScore {
                     leading_gap_seconds: if absorbed && part_index==0 {gap_seconds}else{0.0},
                     source_note_id: Some(note.id),
                     dictionary_fallback: dictionary_fallback && error.is_none(),
-                    note_error: error.clone().or_else(|| note_failures.get(&note.id).cloned()),
+                    note_error: error.clone(),
                     retake_seeds: Some(super::retakes::note_seeds(note, &input.voice.instance_options, family)?),
                     performance,
                     duration_seconds,

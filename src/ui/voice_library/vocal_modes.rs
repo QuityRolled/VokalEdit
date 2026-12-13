@@ -21,7 +21,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         configuration.family == crate::synthesis::voice::VoiceFamily::Sv2,
         VocalModeEditCapability::independent_lanes,
     );
-    let mut names = configuration.vocal_mode_names().to_vec();
+    let names = configuration.vocal_mode_names().to_vec();
     let hidden = configuration.hidden_styles.clone();
     let selected_voice = voice_key(app);
     let selection = match capability.as_ref().map_or_else(
@@ -36,8 +36,8 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if app.editor.is_editing() { reason = Some(crate::i18n::t("Finish the current edit before adjusting vocal modes.").into()); }
 
     if names.is_empty() {
-        names.extend(selection.controls.keys().cloned());
-        if names.is_empty() { weak(ui,crate::i18n::t("This voice has no available vocal modes")); }
+        weak(ui,crate::i18n::t("No vocal modes are available for this voice."));
+        return;
     }
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing.y = 2.0;

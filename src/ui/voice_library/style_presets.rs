@@ -128,9 +128,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .as_ref()
         .map(|c| c.vocal_mode_names().to_vec())
         .unwrap_or_default();
-    let Ok((reference, name, current)) = app.editor.voice_preset(&revision) else {
+    let Ok((reference, name, mut current)) = app.editor.voice_preset(&revision) else {
         return;
     };
+    current.modes.retain(|mode, _| names.contains(mode));
     let mut state = std::mem::take(&mut app.preset_library);
     let result = (|| -> Result<(), String> {
         let (_, store) = library(&mut state)?;
@@ -293,17 +294,18 @@ fn save(
     name: &str,
     catalogue: &[String],
 ) -> Result<(), String> {
-    let (selected, _, preset) = app.editor.voice_preset(revision)?;
+    let (selected, _, mut preset) = app.editor.voice_preset(revision)?;
     if reference != selected {
         return Err(crate::i18n::t("The selected note group has changed").into());
     }
     let (path, store) = library(state)?;
     let mut next = store.clone();
-    next.store(bank, name, preset.clone(), catalogue)?;
+    preset.modes.retain(|mode, _| catalogue.contains(mode));
+    next.store(bank, name, preset, catalogue)?;
     next.save(path)?;
     *store = next;
     app.editor
-        .apply_voice_preset(reference, catalogue, &preset, name)?;
+        .name_current_voice_preset(reference, name)?;
     Ok(())
 }
 

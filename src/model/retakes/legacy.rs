@@ -14,6 +14,7 @@ pub(super) fn import(extra: &Extra) -> Result<TakeSet, String> {
             seed_pitch: pitch_seed,
             seed_timbre: timbre_seed,
             liked: false,
+            extra: Extra::new(),
         });
         set.active_take_id = 1;
     }

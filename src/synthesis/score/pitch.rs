@@ -80,12 +80,7 @@ impl PreparedPitchControls {
                         }
                     }
                 }
-                PitchControl::Curve(_) => {}
-                PitchControl::Unsupported(_) => {
-                    return Err(VoiceError::new(
-                        "Unsupported pitch control reached synthesis",
-                    ));
-                }
+                PitchControl::Curve(_) | PitchControl::Unsupported(_) => {}
             }
         }
         if let Some(saved) = &self.saved {
