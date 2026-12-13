@@ -6,11 +6,12 @@ pub(super) struct Bar<'a> {
     ui: &'a Ui,
     cursor: Pos2,
     right: f32,
+    show_shortcuts: bool,
     wheel: Option<Modifiers>,
 }
 
 impl<'a> Bar<'a> {
-    pub fn new(ui: &'a Ui, status: &str) -> Self {
+    pub fn new(ui: &'a Ui, status: &str, show_shortcuts: bool) -> Self {
         let rect = ui.max_rect();
         let bounds = ui.painter().text(
             rect.right_center(),
@@ -22,7 +23,8 @@ impl<'a> Bar<'a> {
         Self {
             ui,
             cursor: rect.left_center(),
-            wheel: wheel_gesture(ui),
+            show_shortcuts,
+            wheel: if show_shortcuts { wheel_gesture(ui) } else { None },
             right: bounds.left() - 12.0,
         }
     }
@@ -77,7 +79,7 @@ impl<'a> Bar<'a> {
     }
 
     fn draw_hint(&mut self, keys: &[&str], title: &str, wheel_active: bool) {
-        if keys.is_empty() || self.cursor.x >= self.right {
+        if !self.show_shortcuts || keys.is_empty() || self.cursor.x >= self.right {
             return;
         }
         for (index, &key) in keys.iter().enumerate() {

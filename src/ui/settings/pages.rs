@@ -9,6 +9,7 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
     super::graphics::show(app, ui);
     section(ui, crate::i18n::t("Help and Guidance"));
     toggle(ui, crate::i18n::t("Show Status Bar"), &mut app.preferences.show_status_bar);
+    toggle(ui, crate::i18n::t("Show Shortcuts"), &mut app.preferences.show_shortcuts);
     toggle(ui, crate::i18n::t("Show Control Hints"), &mut app.preferences.control_hints);
     toggle(ui, crate::i18n::t("Show Contextual Tooltips"), &mut app.preferences.contextual_tooltips);
     super::executables::rocoflex(app, ui);
