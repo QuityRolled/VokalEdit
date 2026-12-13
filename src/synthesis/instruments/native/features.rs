@@ -236,11 +236,8 @@ impl PitchFeatures {
                                 [(t - global_range.start) * w..(t - global_range.start + 1) * w];
                             row_out[512] = note.dynamic;
                             row_out[513] = timing_val;
-                            let local_env = t.saturating_sub(note.start).min(note.length - 1);
-                            let envelope =
-                                note.vibrato_envelope.get(local_env).copied().unwrap_or(1.);
                             if trill.is_none() || self.trill_vibrato {
-                                row_out[518] = note.vibrato_depth * envelope - 1.;
+                                row_out[518] = note.vibrato_control(t);
                             }
                             if context != 0 {
                                 continue;
@@ -263,7 +260,7 @@ impl PitchFeatures {
                                 let lead = ((local as f32 - 10.) / 10.).clamp(0., 1.);
                                 let tail =
                                     ((note.length as f32 - 10. - local as f32) / 10.).clamp(0., 1.);
-                                let depth = note.vibrato_depth * envelope - 1.;
+                                let depth = row_out[518];
                                 let gain = (lead * tail)
                                     * (depth + if auto_vib { 1. } else { 0. }).clamp(0., 1.);
                                 let angle =
@@ -277,14 +274,8 @@ impl PitchFeatures {
                             let row_out = &mut out
                                 [(t - global_range.start) * w..(t - global_range.start + 1) * w];
                             row_out[512] = note.dynamic;
-                            let local_env = t.saturating_sub(note.start).min(note.length - 1);
-                            let envelope = if note.vibrato_envelope.is_empty() {
-                                1.0
-                            } else {
-                                note.vibrato_envelope[local_env]
-                            };
                             if trill.is_none() || self.trill_vibrato {
-                                row_out[518] = note.vibrato_depth * envelope - 1.0;
+                                row_out[518] = note.vibrato_control(t);
                                 row_out[519] = note.vibrato_frequency;
                             }
                             row_out[513] = timing_val;

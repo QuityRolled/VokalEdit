@@ -74,6 +74,12 @@ fn four() -> u32 {
 }
 
 impl Note {
+    pub(super) fn vibrato_control(&self, frame: usize) -> f32 {
+        let offset = frame.saturating_sub(self.start).min(self.length - 1);
+        let lane = self.vibrato_envelope.get(offset).copied().unwrap_or(1.0);
+        (self.vibrato_depth * lane).clamp(0.0, 2.0) - 1.0
+    }
+
     /// Performance voice identity also seeds solo players.
     pub(super) fn apply_member_seed(&mut self, voice: u32, player: u32) {
         let delta = voice.wrapping_mul(100).wrapping_add(player).wrapping_mul(7919);
