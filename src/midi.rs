@@ -56,6 +56,10 @@ pub struct MidiNote {
 }
 
 pub fn load(path: &Path) -> Result<MidiFile, String> {
+    parse_bytes(&read_bytes(path)?)
+}
+
+pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|e| format!("Could not open MIDI file: {e}"))?;
     if file
         .metadata()
@@ -72,8 +76,12 @@ pub fn load(path: &Path) -> Result<MidiFile, String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("MIDI files cannot exceed 64 MiB".into());
     }
+    Ok(bytes)
+}
+
+pub(crate) fn parse_bytes(bytes: &[u8]) -> Result<MidiFile, String> {
     let (header, source_tracks) =
-        midly::parse(&bytes).map_err(|e| format!("Invalid or incomplete MIDI file: {e}"))?;
+        midly::parse(bytes).map_err(|e| format!("Invalid or incomplete MIDI file: {e}"))?;
     if header.format == Format::Sequential {
         return Err("Format 2 MIDI is unsupported; convert it to Format 0 or Format 1 first".into());
     }

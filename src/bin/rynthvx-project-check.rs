@@ -77,6 +77,19 @@ fn run()->Result<Value,Box<dyn std::error::Error>> {
     if args.len()==3 && args[0]=="--bindings" {
         return project_storage::bindings(&PathBuf::from(&args[1]),&PathBuf::from(&args[2]));
     }
+    if args.len() == 4 && args[0] == "--convert-vocals" {
+        use rynthvx::project_import::vocals;
+        let source = PathBuf::from(&args[1]);
+        let format = args[2].to_str().ok_or("Invalid vocal format")?;
+        let output = PathBuf::from(&args[3]);
+        if output.exists() {
+            return Err("Choose a new output filename".into());
+        }
+        let imported = vocals::import(&source)?;
+        let tracks = imported.project.tracks.len();
+        vocals::export(imported.project, &output, format)?;
+        return Ok(json!({"tracks": tracks, "output": output}));
+    }
     if (3..=4).contains(&args.len()) && args[0]=="--import" {
         let target=PathBuf::from(&args[2]);if target.exists(){return Err("Import output already exists".into())}
         let mut imported=rynthvx::project_import::convert(&PathBuf::from(&args[1]))?;

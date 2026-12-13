@@ -81,6 +81,69 @@ impl App {
         }
     }
 
+    pub fn can_export_vocals(&self) -> bool {
+        self.vocal_export.is_none()
+            && self.editor.project.tracks.iter().any(|track| {
+                !track.is_instrumental()
+                    && !track.is_instrument()
+                    && track.rocoflex.is_none()
+                    && track.visible_references().next().is_some()
+            })
+    }
+
+    pub fn export_vocals(&mut self, label: &str, format: &'static str, extension: &str) {
+        self.commit_lyric();
+        self.editor.finish();
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(crate::i18n::t("Export Vocals"))
+            .set_file_name(format!("{}.{}", self.default_export_stem(), extension))
+            .add_filter(label, &[extension])
+            .save_file()
+        else {
+            return;
+        };
+        if !path
+            .extension()
+            .is_some_and(|value| value.eq_ignore_ascii_case(extension))
+        {
+            self.error = Some(crate::lformat!("Choose a .{extension} file for {label}."));
+            return;
+        }
+        let project = self.project_for_save();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let wake = self.egui_context().clone();
+        match std::thread::Builder::new()
+            .name("vocal-export".into())
+            .spawn(move || {
+                let result = rynthvx::project_import::vocals::export(project, &path, format)
+                    .map(|()| crate::lformat!("Exported vocals to {}", path.display()));
+                let _ = sender.send(result);
+                wake.request_repaint();
+            }) {
+            Ok(_) => {
+                self.vocal_export = Some(receiver);
+                self.status = crate::i18n::t("Exporting vocals...").into();
+            }
+            Err(error) => self.error = Some(error.to_string()),
+        }
+    }
+
+    pub(super) fn poll_vocal_export(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(receiver) = &self.vocal_export else {
+            return;
+        };
+        match receiver.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.error = Some(crate::i18n::t("Vocal export stopped unexpectedly").into())
+            }
+            Ok(Err(error)) => self.error = Some(error),
+            Ok(Ok(message)) => self.status = message,
+        }
+        self.vocal_export = None;
+    }
+
     fn default_export_stem(&self) -> String {
         self.path
             .as_ref()

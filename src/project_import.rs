@@ -2,6 +2,7 @@ use std::{path::{Path,PathBuf},process::Command};
 use serde::Deserialize;
 use crate::model::{Project,Track,InstrumentalTrack,AudioClip};
 mod data;
+pub mod vocals;
 pub mod musicxml;
 
 pub const EXTENSIONS:&[&str]=&["svp","ixp","tlp","tlpx","vsqx","vpr","vsq","mid","midi","ust","ustx","ccs","xml","musicxml","mxl","s5p","dv","ppsf","tssln","ufdata","zip"];
@@ -42,7 +43,7 @@ impl Imported {
     }
 }
 
-fn helper(action:&str,path:&Path,destination:Option<&Path>)->Result<serde_json::Value,String> {
+fn converter() -> Result<Command, String> {
     const BUNDLE:&[u8]=include_bytes!("../assets/project-import.mjs");
     let directory=crate::platform::config_directory()?.join("project-import");
     std::fs::create_dir_all(&directory).map_err(|e|e.to_string())?;
@@ -61,17 +62,29 @@ fn helper(action:&str,path:&Path,destination:Option<&Path>)->Result<serde_json::
     let script=directory.join("convert.mjs");
     if std::fs::read(&script).ok().as_deref()!=Some(BUNDLE) {crate::storage::atomic_write(&script,BUNDLE)?;}
     let mut command=Command::new("node");
-    command.arg(&script).arg(action).arg(path);
-    if let Some(destination)=destination {command.arg(destination);}
+    command.arg(&script);
     #[cfg(windows)]{
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
+    }
+    Ok(command)
+}
+
+fn helper(action: &str, path: &Path, destination: Option<&Path>) -> Result<serde_json::Value, String> {
+    let mut command = converter()?;
+    command.arg(action).arg(path);
+    if let Some(destination) = destination {
+        command.arg(destination);
     }
     let output=command.output().map_err(|e|format!("Could not start the local project converter (Node.js 20 or newer is required): {e}"))?;
     if !output.status.success(){return Err(format!("Project conversion failed: {}",String::from_utf8_lossy(&output.stderr)));}
     serde_json::from_slice(&output.stdout).map_err(|e|format!("The converter returned an invalid result: {e}"))
 }
-pub fn convert(path:&Path)->Result<Imported,String> {
+pub fn convert(path: &Path) -> Result<Imported, String> {
+    read_project(path, false)
+}
+
+fn read_project(path: &Path, vocals_only: bool) -> Result<Imported, String> {
     if !supports(path) {
         return Err("PROJECT_UNSUPPORTED_FORMAT".into());
     }
@@ -85,7 +98,8 @@ pub fn convert(path:&Path)->Result<Imported,String> {
             source: path.into(),
         });
     }
-    let result=helper("convert",path,None)?;
+    let action = if vocals_only { "vocals" } else { "convert" };
+    let result = helper(action, path, None)?;
     let (project, svp_source_version) = if result["svp"].is_null() {
         (data::project(result["data"].clone())?, None)
     } else {

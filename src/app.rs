@@ -51,6 +51,7 @@ pub enum FileAction {
     New,
     Open,
     ImportMidi,
+    ImportVocals,
     Close,
     OpenPath(PathBuf),
 }
@@ -103,6 +104,7 @@ pub struct App {
     pub extract_notes: Option<instrumental::ExtractNotesState>,
     pub midi_import: Option<MidiImport>,
     project_import: Option<project_import::Import>,
+    vocal_export: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     dropped_project: Option<PathBuf>,
     pub rename: Option<ui::rename::Rename>,
     pub time_edit: Option<ui::time_edit::TimeEdit>,
@@ -322,6 +324,7 @@ impl App {
             extract_notes: None,
             midi_import: None,
             project_import: None,
+            vocal_export: None,
             dropped_project:None,
             rename: None,
             time_edit: None,
@@ -494,6 +497,7 @@ impl App {
                     }
                 }
             }
+            FileAction::ImportVocals => self.import_vocals(MidiImportMode::NewProject, ctx),
             FileAction::ImportMidi => self.begin_midi_import(MidiImportMode::NewProject, ctx),
             FileAction::OpenPath(path)=>self.open_path(path),
             FileAction::Close => {
@@ -572,7 +576,7 @@ impl App {
         self.dropped_project_dialog(ctx);
         self.project_import_dialogs(ctx);
         if let Some(action) = self.pending.clone() {
-            let title=match &action {FileAction::New=>crate::i18n::t("New..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("Open..."),FileAction::ImportMidi=>crate::i18n::t("Import..."),FileAction::Close=>crate::i18n::t("Quit...")};
+            let title=match &action {FileAction::New=>crate::i18n::t("New..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("Open..."),FileAction::ImportMidi | FileAction::ImportVocals=>crate::i18n::t("Import..."),FileAction::Close=>crate::i18n::t("Quit...")};
             match ui::prompt::unsaved(ctx,title) {
                 Some(ui::prompt::Choice::Save) if self.save_project(false)=>{
                     self.pending=None;self.perform_file(action,ctx);
@@ -679,6 +683,7 @@ impl App {
         self.poll_extract_notes();
         self.poll_midi_import();
         self.poll_project_import(&ctx);
+        self.poll_vocal_export();
         self.poll_library_install();
         self.poll_first_run();
         let dropped=ctx.input(|i|i.raw.dropped_files.iter().map(|f|f.path().to_path_buf()).collect::<Vec<_>>());

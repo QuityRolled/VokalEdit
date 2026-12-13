@@ -56750,7 +56750,9 @@ function jx(r) {
 }
 a(jx, "get_innerValueOrNull");
 function Oe(r, t, n) {
-  Dr(Xr(r, t).firstChild).nodeValue = N(n);
+  // The bundled DOM serializes CharacterData.data. The textContent setter
+  // updates both data and nodeValue, including CDATA in VSQX templates.
+  Dr(Xr(r, t).firstChild).textContent = N(n);
 }
 a(Oe, "setSingleChildValue");
 function Ao(r, t) {
@@ -57085,6 +57087,11 @@ async function load(filename) {
       projectBytes = await entry.async("uint8array");
     } else {
       const projects = entries.filter((e) => extensions.has(ext(e.name)));
+      if (projects.length > 1 && (projects.every(entry => ext(entry.name) === "ust") ||
+          projects.every(entry => ["xml", "musicxml"].includes(ext(entry.name))))) {
+        projects.sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+        return { zip, parts: projects };
+      }
       if (projects.length !== 1) throw Error("\u5F52\u6863\u4E2D\u5FC5\u987B\u6070\u597D\u5305\u542B\u4E00\u4E2A\u6B4C\u58F0\u5DE5\u7A0B");
       projectName = projects[0].name;
       if ((projects[0]._data?.uncompressedSize || 0) > 64 * 1024 * 1024) throw Error("\u5DE5\u7A0B\u8D85\u8FC7 64 MiB");
@@ -57093,14 +57100,56 @@ async function load(filename) {
   }
   return { zip, projectName, projectBytes };
 }
-async function convert(filename) {
+async function readParts(parts, filename) {
+  const musicxml = ext(parts[0].name) !== "ust";
+  const files = [];
+  let total = 0;
+  for (const entry of parts) {
+    total += entry._data.uncompressedSize;
+    if (total > 64 * 1024 * 1024) throw Error("Archived scores exceed 64 MiB");
+    files.push(new File2([await entry.async("uint8array")], path.basename(entry.name)));
+  }
+  let data;
+  if (musicxml) {
+    for (const file of files) {
+      const name = path.parse(file.name).name;
+      const score = parseExpressiveMusicXml(new Uint8Array(await file.arrayBuffer()), name, a9);
+      if (score.project.tracks.length === 1 && score.project.tracks[0].name === "MusicXML Part") {
+        score.project.tracks[0].name = name;
+      }
+      if (!data) {
+        data = score;
+        continue;
+      }
+      for (const key of ["tempos", "timeSignatures"]) {
+        if (JSON.stringify(data.project[key]) !== JSON.stringify(score.project[key])) {
+          throw Error("MusicXML parts have different tempo or meter maps. Import them separately.");
+        }
+      }
+      data.project.tracks.push(...score.project.tracks);
+    }
+  } else {
+    data = await parseUst(files, { pitch: true });
+  }
+  // UtaFormatix names each part <project>_<1-based index>_<track>.
+  const projectName = path.parse(filename).name;
+  for (const [index, track] of data.project.tracks.entries()) {
+    const prefix = projectName + "_" + (index + 1) + "_";
+    if (track.name.startsWith(prefix)) track.name = track.name.slice(prefix.length);
+  }
+  data.project.name = projectName;
+  return { data, musicxml, assets: [] };
+}
+
+async function convert(filename, vocalsOnly = false) {
   const loaded = await load(filename);
+  if (loaded.parts) return readParts(loaded.parts, filename);
   const { zip, projectName } = loaded;
   let bytes = loaded.projectBytes, assets = [];
   if (ext(projectName) === "vpr") {
     const sequence = Object.values(zip.files).find((e) => e.name.replaceAll("\\", "/").toLowerCase() === "project/sequence.json");
     const source = JSON.parse(await sequence.async("string"));
-    for (const track of source.tracks.filter((t) => t.type === 1)) {
+    for (const track of source.tracks.filter((t) => !vocalsOnly && t.type === 1)) {
       for (const part of track.parts || []) {
         if (!part.wav) continue;
         const entry = Object.values(zip.files).find((e) => e.name.replaceAll("\\", "/").toLowerCase() === ("Project/Audio/" + part.wav.name).toLowerCase());
@@ -57127,7 +57176,10 @@ async function convert(filename) {
     data = await parseAny(file, { pitch: true });
   }
   const svp = nativeSvp ? JSON.parse(new TextDecoder().decode(bytes).trimEnd().replace(/\0+$/, "").trimEnd()) : null;
-  if (zip && ext(projectName) === "svp") {
+  if (vocalsOnly && svp) {
+    svp.tracks = svp.tracks.filter(track => !track.mainRef?.isInstrumental);
+  }
+  if (!vocalsOnly && zip && ext(projectName) === "svp") {
     for (const track of svp.tracks) {
       const ref = track.mainRef, a2 = ref?.audio;
       if (!ref?.isInstrumental || !a2?.filename) continue;
@@ -57160,9 +57212,31 @@ async function extract(filename, destination) {
 }
 try {
   const [action, filename, destination] = process.argv.slice(2);
-  const result = action === "convert" ? await convert(filename) : action === "extract" ? await extract(filename, destination) : null;
-  if (!result) throw Error("\u672A\u77E5\u5BFC\u5165\u64CD\u4F5C");
-  process.stdout.write(JSON.stringify(result));
+  if (action === "export-vocals") {
+    const chunks = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const writers = new Map([
+      ["vsqx", generateVsqx], ["vpr", generateVpr], ["vsq", generateVsq],
+      ["ust", createSingleGenerate(zwr)],
+      ["ustx", generateUstx], ["ccs", generateCcs], ["musicxml", createSingleGenerate(Owr)],
+      ["s5p", generateS5p], ["dv", generateDv],
+      ["mid", generateStandardMid], ["tssln", generateTssln]
+    ]);
+    const write = writers.get(filename);
+    if (!write) throw Error("Unknown vocal export format");
+    // Track names become archive entries in the UST and MusicXML writers.
+    if (filename === "ust" || filename === "musicxml") {
+      for (const track of data.project.tracks) {
+        track.name = track.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_");
+      }
+    }
+    process.stdout.write(await write(data, { pitch: true }));
+  } else {
+    const result = action === "extract" ? await extract(filename, destination)
+      : await convert(filename, action === "vocals");
+    process.stdout.write(JSON.stringify(result));
+  }
 } catch (e) {
   console.error(e?.stack || String(e));
   process.exitCode = 1;
