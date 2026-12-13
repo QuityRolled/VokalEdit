@@ -99,30 +99,6 @@ impl App {
     }
 
     pub(super) fn begin_project_import(&mut self, path: PathBuf, mode: MidiImportMode, ctx: &Context) {
-        self.start_project_import(path, mode, ctx, rynthvx::project_import::convert);
-    }
-
-    pub fn import_vocals(&mut self, mode: MidiImportMode, ctx: &Context) {
-        ui::piano::cancel_audition(self);
-        ui::tempo_input::finish(self);
-        self.commit_lyric();
-        self.editor.finish();
-        if let Some(path) = rfd::FileDialog::new()
-            .set_title(crate::i18n::t("Import Vocals"))
-            .add_filter(crate::i18n::t("Vocal Project"), rynthvx::project_import::vocals::EXTENSIONS)
-            .pick_file()
-        {
-            self.start_project_import(path, mode, ctx, rynthvx::project_import::vocals::import);
-        }
-    }
-
-    fn start_project_import(
-        &mut self,
-        path: PathBuf,
-        mode: MidiImportMode,
-        ctx: &Context,
-        convert: fn(&std::path::Path) -> Result<Imported, String>,
-    ) {
         if self.project_import.is_some() {
             self.error = Some(crate::i18n::t("A project import is already running.").into());
             return;
@@ -133,7 +109,7 @@ impl App {
         match std::thread::Builder::new()
             .name("project-import".into())
             .spawn(move || {
-                let _ = tx.send(convert(&source).map(|p| (p, None)));
+                let _ = tx.send(rynthvx::project_import::convert(&source).map(|p| (p, None)));
                 wake.request_repaint();
             }) {
             Ok(_) => {

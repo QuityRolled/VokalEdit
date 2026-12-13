@@ -62,14 +62,6 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
     if item(ui, crate::i18n::t("Import as Tracks..."), "", true) {
         app.begin_midi_import(MidiImportMode::Tracks, ctx);
     }
-    ui.menu_button(crate::i18n::t("Import Vocals"), |ui| {
-        if item(ui, crate::i18n::t("New Project..."), "", true) {
-            app.request_file(FileAction::ImportVocals, ctx);
-        }
-        if item(ui, crate::i18n::t("Import as Tracks..."), "", true) {
-            app.import_vocals(MidiImportMode::Tracks, ctx);
-        }
-    });
     if item(ui, crate::i18n::t("Import Audio..."), "", true) {
         app.import_audio(None, ctx);
     }

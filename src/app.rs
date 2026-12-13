@@ -51,7 +51,6 @@ pub enum FileAction {
     New,
     Open,
     ImportMidi,
-    ImportVocals,
     Close,
     OpenPath(PathBuf),
 }
@@ -497,7 +496,6 @@ impl App {
                     }
                 }
             }
-            FileAction::ImportVocals => self.import_vocals(MidiImportMode::NewProject, ctx),
             FileAction::ImportMidi => self.begin_midi_import(MidiImportMode::NewProject, ctx),
             FileAction::OpenPath(path)=>self.open_path(path),
             FileAction::Close => {
@@ -576,7 +574,7 @@ impl App {
         self.dropped_project_dialog(ctx);
         self.project_import_dialogs(ctx);
         if let Some(action) = self.pending.clone() {
-            let title=match &action {FileAction::New=>crate::i18n::t("New..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("Open..."),FileAction::ImportMidi | FileAction::ImportVocals=>crate::i18n::t("Import..."),FileAction::Close=>crate::i18n::t("Quit...")};
+            let title=match &action {FileAction::New=>crate::i18n::t("New..."),FileAction::Open|FileAction::OpenPath(_)=>crate::i18n::t("Open..."),FileAction::ImportMidi=>crate::i18n::t("Import..."),FileAction::Close=>crate::i18n::t("Quit...")};
             match ui::prompt::unsaved(ctx,title) {
                 Some(ui::prompt::Choice::Save) if self.save_project(false)=>{
                     self.pending=None;self.perform_file(action,ctx);
