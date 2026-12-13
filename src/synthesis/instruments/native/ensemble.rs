@@ -198,14 +198,6 @@ impl EnsembleStream {
         self.eval_begin * 240 + self.published
     }
 
-    pub fn advance(
-        &mut self,
-        cancel: Arc<AtomicBool>,
-        emit: &mut impl FnMut(usize, Vec<f32>) -> Result<()>,
-    ) -> Result<bool> {
-        self.advance_with_pitch(cancel, emit, &mut |_, _, _| Ok(()))
-    }
-
     pub fn advance_with_pitch(
         &mut self,
         cancel: Arc<AtomicBool>,

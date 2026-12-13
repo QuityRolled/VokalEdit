@@ -2,9 +2,9 @@ use std::{ffi::c_void, io, os::windows::ffi::OsStrExt, path::Path, ptr};
 
 #[link(name = "advapi32")]
 unsafe extern "system" {
-    fn OpenProcessToken(process: isize, access: u32, token: *mut isize) -> i32;
+    fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
     fn GetTokenInformation(
-        token: isize,
+        token: *mut c_void,
         class: u32,
         buffer: *mut c_void,
         len: u32,
@@ -21,14 +21,14 @@ unsafe extern "system" {
 }
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetCurrentProcess() -> isize;
-    fn CloseHandle(handle: isize) -> i32;
+    fn GetCurrentProcess() -> *mut c_void;
+    fn CloseHandle(handle: *mut c_void) -> i32;
     fn LocalFree(ptr: *mut c_void) -> *mut c_void;
 }
 
 fn current_sid() -> io::Result<String> {
     unsafe {
-        let mut token = 0;
+        let mut token = ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), 8, &mut token) == 0 {
             return Err(io::Error::last_os_error());
         }

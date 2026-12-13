@@ -1,6 +1,6 @@
 use crate::{
     app::{App, MidiImportMode, MidiImportPhase},
-    midi::{MidiTrack, MidiTrackKind},
+    midi::MidiTrack,
     ui::theme::*,
 };
 use eframe::egui::*;

@@ -4,12 +4,11 @@ use crate::{
     model::beats,
     plugin::{
         AraBridgeUiStatus, DEFAULT_PLUGIN_WINDOW_HEIGHT, DEFAULT_PLUGIN_WINDOW_WIDTH,
-        HostCommand, PluginHostBridge, UiBridgeEvent, sync_time_axis_from_host,
+        HostCommand, UiBridgeEvent, sync_time_axis_from_host,
     },
     storage, ui,
 };
 use eframe::egui::*;
-use std::sync::Arc;
 
 impl App {
     pub fn tick_plugin_background(&mut self) {
@@ -583,8 +582,4 @@ impl App {
             self.host.push_command(HostCommand::RequestHostLoop(enabled));
         }
     }
-}
-
-pub fn create_plugin_host(mode: crate::plugin::HostMode) -> Arc<PluginHostBridge> {
-    PluginHostBridge::new(mode)
 }

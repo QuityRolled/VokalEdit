@@ -117,16 +117,6 @@ impl EffectState {
         self.load(frame, false, drop_tx)
     }
 
-    pub fn sample(
-        &mut self,
-        position: f64,
-        coefficient: f32,
-        drop_tx: &SyncSender<Retired>,
-    ) -> Option<[f32; 2]> {
-        let (p, a) = self.sample_components(position, coefficient, drop_tx)?;
-        Some([p[0] + a[0], p[1] + a[1]])
-    }
-
     pub fn sample_components(
         &mut self,
         position: f64,
