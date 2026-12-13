@@ -14,7 +14,7 @@ pub mod sv1;
 pub(in crate::synthesis) mod pronunciation;
 mod records;
 pub mod phonemes;
-mod retakes;
+pub(in crate::synthesis) mod retakes;
 pub(crate) mod vietnamese;
 mod types;
 mod voice_binding;

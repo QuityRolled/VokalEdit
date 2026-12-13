@@ -1,4 +1,5 @@
 mod controls;
+pub(crate) use controls::expression_factor;
 mod features;
 mod frontend;
 mod sampler;
@@ -419,7 +420,7 @@ impl<'a> Sv1F0Stage<'a> {
 
 /// Applies R2 weighted pitch centering for active non-sustained notes
 /// longer than 0.3 seconds whose interior weighted mean drifts beyond 0.2 semitones.
-fn center_native_pitch(pitch: &mut [f32], notes: &[FrontendNote], frame_seconds: f64) -> Result<()> {
+pub(crate) fn center_native_pitch(pitch: &mut [f32], notes: &[FrontendNote], frame_seconds: f64) -> Result<()> {
     if pitch.is_empty() || frame_seconds <= 0.0 || !frame_seconds.is_finite() {
         return Ok(());
     }

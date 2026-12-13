@@ -17,18 +17,18 @@ impl super::PreparedPhrase {
 }
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct LegacyTake {
+pub(in crate::synthesis) struct LegacyTake {
     pub id: u32,
     pub seed: u32,
     pub expression: f32,
     pub enhancement: Option<f32>,
 }
 
-pub(super) fn legacy_note(note: Option<&NoteInput>, key: &str) -> Result<LegacyTake> {
+pub(in crate::synthesis) fn legacy_note(note: Option<&NoteInput>, key: &str) -> Result<LegacyTake> {
     legacy_option(note.map(|note| &note.extensions), key)
 }
 
-pub(super) fn legacy_option(extensions: Option<&crate::model::Extra>, key: &str) -> Result<LegacyTake> {
+pub(in crate::synthesis) fn legacy_option(extensions: Option<&crate::model::Extra>, key: &str) -> Result<LegacyTake> {
     extensions
         .and_then(|extra| extra.get(key))
         .map(legacy_active)
@@ -125,7 +125,7 @@ pub(super) fn validate_seeds(seeds: RetakeSeeds, family: VoiceFamily) -> Result<
     Ok(())
 }
 
-pub(super) fn note_seeds(
+pub(in crate::synthesis) fn note_seeds(
     note: &NoteInput,
     instance_options: &crate::model::Extra,
     family: VoiceFamily,

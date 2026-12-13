@@ -128,7 +128,7 @@ impl PreparedTree {
         Self::prepare_embedded_execution(bytes,false)
     }
 
-    pub(super) fn prepare_embedded_execution(bytes:&[u8],legacy_numeric:bool)->Result<Self> {
+    pub(crate) fn prepare_embedded_execution(bytes:&[u8],legacy_numeric:bool)->Result<Self> {
         let records = super::embedded::parse(bytes)?;
         Self::prepare_records(records,legacy_numeric)
     }
@@ -178,7 +178,10 @@ impl PreparedTree {
                     }
                 };
                 PreparedModule::Tensor(storage)
-            } else if type_id == PHONE_SET_TYPE_ID {
+            } else if type_id == PHONE_SET_TYPE_ID
+                || super::embedded::matches_tag(type_id, "_psv0")
+                || super::embedded::matches_tag(type_id, "_psv1")
+            {
                 require_leaf(&children, "Phone set")?;
                 PreparedModule::PhoneSet(PhoneSet::parse(&bytes)?)
             } else if let Ok(operator) = UnaryOperator::from_type_id(type_id) {

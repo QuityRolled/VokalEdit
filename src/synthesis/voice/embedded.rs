@@ -23,6 +23,20 @@ struct Frame {
     remaining: usize,
 }
 
+pub(crate) fn matches_tag(id: [u8; 16], tag: &str) -> bool {
+    let canonical = registry::resolve(registry::tag_hash(tag.as_bytes()));
+    if id == canonical {
+        return true;
+    }
+    // Some STD-only layers have no entry in the neural voice registry.
+    // Check the same twelve DNNI aliases used by the registered layers.
+    if &id[..8] != b"SV1UNKN\0" {
+        return false;
+    }
+    let alias = u64::from_le_bytes(id[8..].try_into().unwrap());
+    registry::matches_alias(tag.as_bytes(), alias)
+}
+
 pub(crate) fn root_type(bytes: &[u8]) -> Result<[u8; 16]> {
     if u32_at(bytes, 0)? != 0x7fca00ff || !matches!(u32_at(bytes, 8)?, 0x7fca40ff | 0x7fca41ff) {
         return Err(VoiceError::new("Embedded DNNI root header is invalid"));

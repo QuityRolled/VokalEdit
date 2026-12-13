@@ -104,19 +104,24 @@ pub(super) fn resolve_unified<'a>(language_index:usize,_language:&'a PhoneSet,
 impl PhoneSet {
 
     pub(crate) fn parse(bytes: &[u8]) -> Result<Self> {
-        if array::<16>(bytes, 0)? != PHONE_SET_TYPE_ID {
+        let id = array::<16>(bytes, 0)?;
+        // Flat 1f5f60 and 1f61f0 predate mapped symbols. The first
+        // version also begins directly with the symbol list.
+        let unnamed = super::embedded::matches_tag(id, "_psv0");
+        let mapped = id == PHONE_SET_TYPE_ID;
+        if !mapped && !unnamed && !super::embedded::matches_tag(id, "_psv1") {
             return Err(VoiceError::new("Resource is not a phone set"));
         }
         let mut reader = Reader { bytes, offset: 16 };
-        let name = reader.string()?;
+        let name = if unnamed { String::new() } else { reader.string()? };
         let symbols = reader.strings()?;
         let classes_by_symbol = reader.strings()?;
-        let mapped_symbols = reader.strings()?;
+        let mapped_symbols = if mapped { reader.strings()? } else { Vec::new() };
         let classes = reader.strings()?;
         if reader.offset != bytes.len() {
             return Err(VoiceError::new("Phone set has trailing bytes"));
         }
-        if name.is_empty() || symbols.is_empty() || classes.is_empty() {
+        if (!unnamed && name.is_empty()) || symbols.is_empty() || classes.is_empty() {
             return Err(VoiceError::new(
                 "Phone set name and vocabulary must be nonempty",
             ));
@@ -134,7 +139,7 @@ impl PhoneSet {
         {
             return Err(VoiceError::new("Phone set references an absent class"));
         }
-        if mapped_symbols.len() < symbols.len() {
+        if mapped && mapped_symbols.len() < symbols.len() {
             return Err(VoiceError::new("Phone set is missing mapped symbols"));
         }
 

@@ -118,14 +118,7 @@ pub(super) fn prepare_with_rap_flags(
                 if rap_active.is_some_and(|flags| flags[index]) {
                     note_temp *= f64::from(defaults.flagged_temperature_scale);
                 }
-                let expr = f64::from(expression.map_or(0.0, |values| values[index]));
-                let shifted = expr + 1.0;
-                let factor = if shifted >= 1.0 {
-                    shifted - 0.5
-                } else {
-                    shifted * 0.5
-                }
-                .clamp(0.0, 1.5);
+                let factor = expression_factor(expression.map_or(0.0, |values| values[index]));
                 note_temp *= factor * 2.0;
                 let note_enhancement = if note.kind == 1 {
                     0.0
@@ -445,4 +438,14 @@ mod tests {
         assert!((vib[4] - (-0.2)).abs() < 1e-5);
         assert!((vib[5] - (-0.2)).abs() < 1e-5);
     }
+}
+
+pub(crate) fn expression_factor(expression: f32) -> f64 {
+    let shifted = f64::from(expression) + 1.0;
+    if shifted >= 1.0 {
+        shifted - 0.5
+    } else {
+        shifted * 0.5
+    }
+    .clamp(0.0, 1.5)
 }
