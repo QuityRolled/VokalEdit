@@ -79,6 +79,20 @@ fn prefers_v2_data(version: PhonemeVersion) -> bool {
     )
 }
 
+pub(super) fn has_std_table(directory: &Path, legacy: bool) -> bool {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let filename = entry.file_name();
+        let name = filename.to_string_lossy();
+        let modern = name.strip_suffix("-phones.txt").is_some_and(|stem| stem.contains('-'));
+        let old = legacy && name.ends_with(".txt") && name.contains('-')
+            && !name.ends_with("-dict.txt") && !name.starts_with("cedict-");
+        (modern || old) && entry.path().is_file()
+    })
+}
+
 fn has_phoneme_files(version: PhonemeVersion, directory: &Path) -> bool {
     if !directory.is_dir() {
         return false;
@@ -96,10 +110,8 @@ fn has_phoneme_files(version: PhonemeVersion, directory: &Path) -> bool {
         .iter()
         .any(|name| directory.join(name).is_file());
     }
-    if version == PhonemeVersion::R1Std {
-        return crate::synthesis::r1_std::pipeline::bank::R1_PHONE_TABLES
-            .iter()
-            .any(|name| directory.join(name).is_file());
+    if matches!(version, PhonemeVersion::R1Std | PhonemeVersion::R2Std) {
+        return has_std_table(directory, version == PhonemeVersion::R1Std);
     }
     [
         "japanese-romaji-phones.txt",
@@ -114,6 +126,11 @@ fn has_phoneme_files(version: PhonemeVersion, directory: &Path) -> bool {
 fn resolve_phoneme_directory(version: PhonemeVersion, configured: &Path) -> PathBuf {
     if has_phoneme_files(version, configured) {
         return configured.to_path_buf();
+    }
+    if matches!(version, PhonemeVersion::R1Std | PhonemeVersion::R2Std)
+        && has_phoneme_files(version, &configured.join("custom-clf-data"))
+    {
+        return configured.join("custom-clf-data");
     }
     let subdirs = if prefers_v2_data(version) {
         ["clf-data2", "clf-data"]

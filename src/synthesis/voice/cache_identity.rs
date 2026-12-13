@@ -153,6 +153,7 @@ pub(crate) fn standard(voice: &StdVoice) -> Result<String> {
             language_directory,
             renderer_library,
         } => {
+            hash.update(b"r1-std-consonants-v1");
             for path in [metadata, data, language_directory, renderer_library] {
                 resource(&mut hash, path)?;
             }

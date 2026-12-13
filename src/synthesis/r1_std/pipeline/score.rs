@@ -31,17 +31,7 @@ impl Default for PhoneControl {
         Self { dur_scale: 1.0, strength: 1.0, alt: 0, left_offset: None, owner_note_start: None }
     }
 }
-pub(super) fn shape_strength(strength: f32) -> f32 {
-    let linear = strength.max(0.0);
-    let mapped = if linear > 1.0 {
-        linear * 0.375 + 0.625
-    } else if linear < 1.0 {
-        linear * 0.625 + 0.375
-    } else {
-        1.0
-    };
-    mapped.clamp(0.5, 1.3)
-}
+use crate::synthesis::std_phonemes::shape_strength;
 pub(super) struct Score {
     pub inputs: Vec<Input>,
     pub records: Vec<Record>,
@@ -115,15 +105,14 @@ impl Score {
             inputs.push(Input { duration: n.end_seconds - n.start_seconds, pitch: n.midi as i32,
                 // ARPAbet has no "a", so English banks sing an empty note on "aa".
                 text: if !n.lyric.is_empty() { n.lyric.clone() }
-                    else if bank.bank_language == crate::model::Language::English { ".aa".into() }
-                    else { ".a".into() },
+                    else { bank.default_lyric.clone() },
                 owner: Some(i), silence: n.lyric == "!sil" });
             previous = n.end_seconds;
         }
         ensure(inputs.len() <= 4096, "R1 score including rests exceeds record capacity")?;
         apply_note_offsets(&mut inputs, notes, note_start, origin)?;
         let relaxed = controls.relaxed_pronunciation
-            .unwrap_or(bank.bank_language == crate::model::Language::English);
+            .unwrap_or(matches!(bank.language, super::language::Language::English(_)));
         let pre_resolved = pre_resolve_english(bank, &inputs, relaxed)?;
         let mut records: Vec<Record> = Vec::new();
         let mut pending: VecDeque<Vec<usize>> = VecDeque::new();
@@ -237,9 +226,10 @@ impl Score {
                     let token_idx = *count;
                     *count += 1;
                     let note = &notes[note_idx];
+                    let consonants = note.consonants.for_phone(bank.category(record.phones[p]));
                     PhoneControl {
-                        dur_scale: note.dur_scales.get(token_idx).copied().unwrap_or(1.0).max(0.0),
-                        strength: shape_strength(note.strengths.get(token_idx).copied().unwrap_or(1.0)),
+                        dur_scale: note.dur_scales.get(token_idx).copied().unwrap_or(1.0).max(0.0) * (1.0 + consonants.duration),
+                        strength: shape_strength(note.strengths.get(token_idx).copied().unwrap_or(1.0) * (1.0 + consonants.strength)),
                         alt: note.alts.get(token_idx).copied().unwrap_or(0),
                         left_offset: note.left_offsets.get(token_idx).copied().flatten(),
                         owner_note_start: Some(note.start_seconds),
@@ -275,7 +265,7 @@ fn pre_resolve_english(
     relaxed: bool,
 ) -> Result<NotePronunciations> {
     let mut resolved = vec![None; inputs.len()];
-    if bank.bank_language != crate::model::Language::English {
+    if !matches!(bank.language, super::language::Language::English(_)) {
         return Ok(resolved);
     }
     let allow_dx = bank.selectors.contains_key("dx");

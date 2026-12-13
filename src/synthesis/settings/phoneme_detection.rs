@@ -7,11 +7,12 @@ pub enum DetectedPhonemeData {
     Ai,
     Flat,
     R1,
+    Standard,
     Conversion,
 }
 
 impl DetectedPhonemeData {
-    pub const ALL: [Self; 5] = [Self::Ai2, Self::Ai, Self::Flat, Self::R1, Self::Conversion];
+    pub const ALL: [Self; 6] = [Self::Ai2, Self::Ai, Self::Flat, Self::R1, Self::Standard, Self::Conversion];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -19,12 +20,14 @@ impl DetectedPhonemeData {
             Self::Ai => "AI",
             Self::Flat => "AI Flat",
             Self::R1 => "R1",
+            Self::Standard => "STD",
             Self::Conversion => "Conversion",
         }
     }
 
     fn signatures(self) -> &'static [&'static str] {
         match self {
+            Self::Standard => &[],
             Self::Ai2 => &["phoneme-table.tsv"],
             Self::Ai => &[
                 "japanese-romaji-phones.txt",
@@ -45,11 +48,14 @@ impl DetectedPhonemeData {
 
     /// Checks the folder itself and the `clf-data2` / `clf-data` folders the resolver steps into.
     pub fn detect(folder: &Path) -> Vec<Self> {
-        let candidates = [folder.to_path_buf(), folder.join("clf-data2"), folder.join("clf-data")];
+        let candidates = [folder.to_path_buf(), folder.join("custom-clf-data"), folder.join("clf-data2"), folder.join("clf-data")];
         Self::ALL
             .into_iter()
             .filter(|kind| {
                 candidates.iter().any(|directory| {
+                    if *kind == Self::Standard {
+                        return super::phoneme_data::has_std_table(directory, true);
+                    }
                     kind.signatures().iter().any(|name| directory.join(name).is_file())
                 })
             })

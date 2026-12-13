@@ -5,6 +5,8 @@ mod korean;
 pub(in crate::synthesis) mod mandarin;
 pub(in crate::synthesis) mod spanish;
 pub(in crate::synthesis) use spanish::{dictionary_syllables,spanish_spelling};
+mod standard;
+pub(crate) use standard::StandardLexicon;
 mod alphabet;
 mod cache;
 mod conversion;

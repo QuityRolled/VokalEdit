@@ -16,6 +16,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         return;
     };
     let Some(native) = Language::parse(&config.default_language) else {
+        if config.family.is_standard() {
+            ui.label(&config.default_language);
+            return;
+        }
         error_label(
             ui,
             crate::lformat!("Unrecognized default voice language: {}", config.default_language),

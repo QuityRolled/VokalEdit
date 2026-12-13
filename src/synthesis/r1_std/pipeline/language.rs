@@ -1,6 +1,6 @@
 use super::{Result, ensure, StdError};
 use crate::{
-    model::{Language as ModelLanguage, PhonemeCatalog, PhonemeFormat},
+    model::{Language as ModelLanguage, PhonemeCatalog},
     synthesis::{
         japanese_kanji::KanjiJsm,
         score::lyrics::{
@@ -13,6 +13,7 @@ use crate::{
 use std::{collections::{HashMap, HashSet}, path::Path};
 
 pub(super) enum Language {
+    Generic(Box<crate::synthesis::score::StandardLexicon>),
     Japanese(JapaneseLanguage),
     Mandarin(MandarinLexicon),
     Cantonese(Dictionary),
@@ -21,21 +22,33 @@ pub(super) enum Language {
 }
 
 impl Language {
-    pub fn load(dir: &Path, bank_language: ModelLanguage, phones: &HashMap<String, usize>) -> Result<Self> {
+    pub fn load(
+        pack: &crate::synthesis::voice::standard::language::LanguagePack,
+        phones: &HashMap<String, usize>,
+    ) -> Result<Self> {
+        let dir = &pack.directory;
         let map_load = |err: crate::synthesis::voice::VoiceError| StdError::Invalid(err.to_string());
-        match bank_language {
-            ModelLanguage::Japanese => JapaneseLanguage::load(dir, phones).map(Self::Japanese),
-            ModelLanguage::Mandarin => MandarinLexicon::load(dir, true).map(Self::Mandarin).map_err(map_load),
-            ModelLanguage::Cantonese => {
-                let catalog = PhonemeCatalog::load_format(dir, PhonemeFormat::Original).map_err(StdError::Invalid)?;
-                Dictionary::load(dir, ModelLanguage::Cantonese, &catalog, true).map(Self::Cantonese).map_err(map_load)
+        match pack.language {
+            Some(ModelLanguage::Japanese) if pack.has_kana() => {
+                JapaneseLanguage::load(dir, phones).map(Self::Japanese)
             }
-            ModelLanguage::English => {
-                let catalog = PhonemeCatalog::load_format(dir, PhonemeFormat::Original).map_err(StdError::Invalid)?;
-                Dictionary::load(dir, ModelLanguage::English, &catalog, true).map(Self::English).map_err(map_load)
+            Some(ModelLanguage::Mandarin) if pack.has_pinyin() => {
+                MandarinLexicon::load(dir, true).map(Self::Mandarin).map_err(map_load)
             }
-            ModelLanguage::Spanish => {
-                let catalog = PhonemeCatalog::load_format(dir, PhonemeFormat::Original).map_err(StdError::Invalid)?;
+            Some(language @ (ModelLanguage::Cantonese | ModelLanguage::English))
+                if pack.dictionary.is_some()
+                    && (language == ModelLanguage::English || dir.join("cedict-canto.txt").is_file()) =>
+            {
+                let catalog = PhonemeCatalog::from_inventory(language, &pack.phones);
+                let dict = Dictionary::load(dir, language, &catalog, true).map_err(map_load)?;
+                if language == ModelLanguage::English {
+                    Ok(Self::English(dict))
+                } else {
+                    Ok(Self::Cantonese(dict))
+                }
+            }
+            Some(ModelLanguage::Spanish) => {
+                let catalog = PhonemeCatalog::from_inventory(ModelLanguage::Spanish, &pack.phones);
                 let rules = Spanish::load(&catalog).map_err(map_load)?;
                 let dict_path = dir.join("spanish-xsampa-dict.txt");
                 let overrides = if dict_path.is_file() {
@@ -45,10 +58,10 @@ impl Language {
                 };
                 Ok(Self::Spanish { overrides, rules })
             }
-            other => Err(StdError::Unsupported(format!(
-                "Unsupported R1 bank language: {}",
-                other.id()
-            ))),
+            _ => {
+                let lexicon = crate::synthesis::score::StandardLexicon::load(pack, false).map_err(map_load)?;
+                Ok(Self::Generic(Box::new(lexicon)))
+            }
         }
     }
 
@@ -65,6 +78,10 @@ impl Language {
             return resolve_explicit_phones(raw, phones, categories);
         }
         match self {
+            Self::Generic(lexicon) => {
+                let syllables = lexicon.resolve(text).map_err(|err| StdError::Unsupported(err.to_string()))?;
+                Self::map_syllables(&syllables, phones, false, false)
+            }
             Self::Japanese(jp) => jp.resolve_body(text),
             Self::Mandarin(lexicon) => {
                 let syllables = lexicon.resolve(text).map_err(|e| StdError::Unsupported(e.to_string()))?;
@@ -401,6 +418,14 @@ mod tests {
     use super::*;
     use std::{fs, time::{SystemTime, UNIX_EPOCH}};
 
+    fn load_language(dir: &Path, language: ModelLanguage, phones: &HashMap<String, usize>) -> Result<Language> {
+        let (name, set) = language.phone_set().split_once('-').unwrap();
+        let pack = crate::synthesis::voice::standard::language::LanguagePack::load(
+            dir, name, set, crate::synthesis::voice::VoiceFamily::R1Std,
+        ).map_err(|err| StdError::Invalid(err.to_string()))?;
+        Language::load(&pack, phones)
+    }
+
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let dir = std::env::temp_dir().join(format!("rynthvx_r1_lang_{tag}_{nanos}"));
@@ -431,12 +456,12 @@ mod tests {
         fs::write(dir.join("cedict-canto.txt"), "你 你 [nei5]\n").unwrap();
 
         let (zh_map, zh_cats) = phone_map(&[("sil", "silence"), ("n", "nasal"), ("i", "vowel"), ("x", "fricative"), ("aU", "diphthong")]);
-        let zh = Language::load(&dir, ModelLanguage::Mandarin, &zh_map).unwrap();
+        let zh = load_language(&dir, ModelLanguage::Mandarin, &zh_map).unwrap();
         assert_eq!(zh.resolve_with_options("你好", &zh_map, &zh_cats, false, false).unwrap(), vec![vec![1, 2], vec![3, 4]]);
         assert_eq!(zh.resolve_with_options("ni", &zh_map, &zh_cats, false, false).unwrap(), vec![vec![1, 2]]);
 
         let (yue_map, yue_cats) = phone_map(&[("sil", "silence"), ("n", "nasal"), ("ei", "diphthong")]);
-        let yue = Language::load(&dir, ModelLanguage::Cantonese, &yue_map).unwrap();
+        let yue = load_language(&dir, ModelLanguage::Cantonese, &yue_map).unwrap();
         assert_eq!(yue.resolve_with_options("你", &yue_map, &yue_cats, false, false).unwrap(), vec![vec![1, 2]]);
         assert_eq!(yue.resolve_with_options("nei5", &yue_map, &yue_cats, false, false).unwrap(), vec![vec![1, 2]]);
 
@@ -453,13 +478,13 @@ mod tests {
         fs::write(dir.join("spanish-xsampa-dict.txt"), "papa p a p a\n").unwrap();
 
         let (en_map, en_cats) = phone_map(&[("sil", "silence"), ("hh", "aspirate"), ("eh", "vowel"), ("l", "liquid"), ("ow", "vowel"), ("f", "fricative"), ("ao", "vowel")]);
-        let en = Language::load(&dir, ModelLanguage::English, &en_map).unwrap();
+        let en = load_language(&dir, ModelLanguage::English, &en_map).unwrap();
         // Without "ll" in phone table, coda_l falls back to "l" cleanly.
         assert_eq!(en.resolve_with_options("fall", &en_map, &en_cats, true, false).unwrap(), vec![vec![5, 6, 3]]);
         assert_eq!(en.resolve_with_options(".hh eh l ow", &en_map, &en_cats, false, false).unwrap(), vec![vec![1, 2], vec![3, 4]]);
 
         let (es_map, es_cats) = phone_map(&[("sil", "silence"), ("s", "fricative"), ("C", "fricative"), ("a", "vowel"), ("i", "vowel"), ("p", "stop")]);
-        let es = Language::load(&dir, ModelLanguage::Spanish, &es_map).unwrap();
+        let es = load_language(&dir, ModelLanguage::Spanish, &es_map).unwrap();
         // Dict override splits into syllables.
         assert_eq!(es.resolve_with_options("papa", &es_map, &es_cats, false, false).unwrap(), vec![vec![5, 3], vec![5, 3]]);
         // Rule-based G2P honors european flag ("s" vs "C").

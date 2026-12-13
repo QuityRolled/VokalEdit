@@ -36,6 +36,7 @@ pub(super) fn cancel(flag:&AtomicBool)->Result<()> {if flag.load(Ordering::Relax
 pub(crate) struct StdBankPaths {pub metadata:PathBuf,pub data:PathBuf,pub language_dir:PathBuf,pub renderer_library:PathBuf}
 #[derive(Clone,Debug,Default)]
 pub(crate) struct StdNote {
+ pub consonants: crate::synthesis::std_phonemes::Consonants,
  pub start_seconds:f64,
  pub end_seconds:f64,
  pub midi:u8,

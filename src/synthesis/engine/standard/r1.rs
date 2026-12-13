@@ -9,12 +9,13 @@ pub(super) fn open(metadata:std::path::PathBuf,data:std::path::PathBuf,language_
 }
 pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mut super::stream::NativeObserver<'_>)->Result<NativeAudio> {
     let controls=Controls::new(input, false)?;
-    if controls.parameters.consonant_strength!=0.0 || controls.parameters.consonant_duration!=0.0 {
-        return Err(VoiceError::new("R1 STD consonant parameters are not supported"));
-    }
-    if controls.parameters.tone_shift!=0.0 || controls.automation.as_ref().is_some_and(|c|c.has("toneShift")) {
+    if controls.parameters.tone_shift != 0.0 || controls.automation.as_ref().is_some_and(|curve| curve.has("toneShift")) {
         return Err(VoiceError::new("R1 STD supports loudness, tension, breathiness, gender and voicing; tone shift is unavailable"));
     }
+    let consonants = crate::synthesis::std_phonemes::Consonants {
+        strength: controls.parameters.consonant_strength,
+        duration: controls.parameters.consonant_duration,
+    };
     let mut notes=Vec::new();let mut sources=Vec::new();let mut ui_strengths=Vec::new();
     for note in &input.notes {
         if note.attributes.get("muted").and_then(serde_json::Value::as_bool)==Some(true){continue;}
@@ -24,6 +25,7 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
         let lyric=if !note.phonemes.trim().is_empty(){format!(".{}",note.phonemes.trim())}else if note.lyrics.trim().is_empty(){".a".into()}else{note.lyrics.clone()};
         let (dur_scales,strengths,alts,left_offsets,note_ui_strengths)=parse_note_phonemes(note)?;
         notes.push(StdNote {
+            consonants,
             start_seconds:input.tempo.seconds_at(GlobalBlick(start)),
             end_seconds:input.tempo.seconds_at(GlobalBlick(end)),
             midi,
