@@ -1,5 +1,6 @@
 pub mod about;
 pub mod arrangement;
+pub(crate) mod status_bar;
 pub mod arrangement_tracks;
 pub mod chrome;
 mod card;

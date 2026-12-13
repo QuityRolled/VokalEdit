@@ -1,6 +1,6 @@
 mod editor;
 pub use editor::{
-    EditorPreferences, EraseBehavior, GroupPaste, ImportCleanupHandling, PastePosition,
+    EditorPreferences, EraseBehavior, GroupPaste, ImportCleanupHandling, PastePosition, WheelModifier,
 };
 pub mod appearance;
 mod audio;

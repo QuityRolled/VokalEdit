@@ -37,6 +37,9 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
             continue;
         }
         let response = ui.interact(body, Id::new(("track-body", track.id)), Sense::click());
+        if response.hovered() || response.dragged() {
+            super::status_bar::target(ui, super::status_bar::Target::Arrangement);
+        }
         let pointer = response.interact_pointer_pos();
         let at = pointer.map(|p| {
             ticks(
@@ -257,6 +260,11 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     if let Some(p) = ui.input(|i| i.pointer.hover_pos())
         && clip.contains(p)
     {
+        if response.hovered() || response.dragged() {
+            let origin = ui.input(|input| input.pointer.press_origin()).unwrap_or(p);
+            let resize = !matches!(kind_at(origin), GroupEdit::Move);
+            super::status_bar::target(ui, super::status_bar::Target::Group { resize });
+        }
         response.clone().on_hover_cursor(match kind_at(p) {
             GroupEdit::Move => CursorIcon::Grab,
             _ => CursorIcon::ResizeHorizontal,

@@ -85,6 +85,9 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         Sense::click_and_drag(),
     );
     if response.clicked() || response.drag_started() || response.secondary_clicked(){app.editor.track_focus=false;}
+    if response.hovered() || response.dragged() {
+        super::status_bar::target(ui, super::status_bar::Target::Parameter { points: lane.tool == CurveTool::Point });
+    }
     scroll(ui, &response, canvas, &mut app.view.piano,10.0..=500.0, &app.preferences.editor);
     let pan=app.view_pan.drag(ui,super::view_pan::Target::Parameter(id),canvas,
         app.gesture.is_none() && app.group_gesture.is_none());

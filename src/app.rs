@@ -178,28 +178,11 @@ impl App {
             pos2(rect.left() + 5.0, transport.bottom()),
             pos2(rect.right() - 5.0, status.top() - 4.0),
         );
+        ui::status_bar::begin_frame(ui);
         ui::workspace::show(self, &mut ui::child(ui, work, "workspace"),seeked);
         if self.preferences.show_status_bar {
             let mut status_ui = ui::child(ui, status.shrink2(vec2(8.0, 1.0)), "status");
-            status_ui.horizontal(|ui| {
-                let hint = if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchAnchor {
-                    crate::i18n::t("Double-click to create points · drag to select / move · edge handles to scale · Delete to remove · Esc to cancel · Ctrl+Z to undo")
-                } else if self.status.is_empty() && self.piano_tool == ui::piano::Tool::PitchDraw {
-                    crate::i18n::t("Left-drag to draw pitch · right-drag to erase · Esc to cancel · Ctrl+Z to undo · middle-drag to pan")
-                } else if self.status.is_empty() {
-                    crate::i18n::t("Double-click to create notes · drag to select · middle-drag to pan · Shift+wheel to scroll horizontally · Ctrl+wheel to zoom")
-                } else {
-                    &self.status
-                };
-                ui.label(RichText::new(crate::i18n::message(hint)).size(11.0).color(ui::theme::MUTED()));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(crate::i18n::message(ui::synthesis::status(self)))
-                            .size(11.0)
-                            .color(ui::theme::MUTED()),
-                    );
-                });
-            });
+            ui::status_bar::show(self, &mut status_ui);
         }
     }
     pub fn new(

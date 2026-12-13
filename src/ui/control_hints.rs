@@ -93,6 +93,12 @@ fn state_id() -> Id {
     Id::new("control-hint-timing-state")
 }
 
+pub(super) fn hovered_control(ctx: &Context) -> Option<Hint> {
+    ctx.data(|data| data.get_temp::<FrameCapture>(capture_id()))?
+        .hovered.map(|candidate| candidate.hint)
+        .filter(|hint| !hint.title.is_empty())
+}
+
 /// Records `hint` as the active hover candidate when `response` is hovered.
 pub(crate) fn register(ui: &Ui, response: &Response, hint: Hint) {
     if hint.title.is_empty() && hint.body.is_empty() {

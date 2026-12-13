@@ -24,6 +24,10 @@ pub struct ViewPan {
     capture: Option<Capture>,
 }
 impl ViewPan {
+    pub fn target(&self) -> Option<Target> {
+        self.capture.as_ref().map(|capture| capture.target)
+    }
+
     pub fn is_active(&self) -> bool {
         self.capture.is_some()
     }

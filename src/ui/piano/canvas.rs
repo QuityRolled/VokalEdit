@@ -157,6 +157,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     {
         groups = scene::snapshot(app, ui.ctx());
     }
+    if app.preferences.show_status_bar
+        && !app.editor.current_track().is_instrumental()
+        && ui.rect_contains_pointer(canvas)
+        && let Some(pos) = ui.input(|input| input.pointer.hover_pos())
+    {
+        use crate::ui::status_bar::{self, Target};
+        let pointer = ui.input(|input| input.pointer.press_origin()).unwrap_or(pos);
+        let target = if !app.piano_tool.is_pitch()
+            && let Some((reference, note)) = scene::hit_note(app, &groups, canvas, pointer)
+        {
+            let rect = note_rect(&note, reference.blick_offset, reference.pitch_offset, canvas, app);
+            Target::Note {
+                resize: pointer.x < rect.left() + 6.0 || pointer.x > rect.right() - 6.0,
+            }
+        } else {
+            Target::Piano(app.piano_tool)
+        };
+        status_bar::target(ui, target);
+    }
     super::background_notes::draw(app, ui, canvas);
     super::rendered::waveforms(app, ui, canvas, &groups);
     let silence_gaps = super::silence_indicators::collect(app, canvas, &groups);
