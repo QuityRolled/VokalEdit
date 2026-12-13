@@ -16,12 +16,12 @@ pub(super) fn show(
 ) -> bool {
     let mut changed = false;
     ui.horizontal(|ui| {
-        ui.label("Import all as:");
-        if ui.small_button("Instrument tracks").clicked() {
+        ui.label(crate::i18n::t("Import all as:"));
+        if ui.small_button(crate::i18n::t("Instrument tracks")).clicked() {
             kinds.fill(MidiTrackKind::Instrument);
             changed = true;
         }
-        if ui.small_button("Voice tracks").clicked() {
+        if ui.small_button(crate::i18n::t("Voice tracks")).clicked() {
             kinds.fill(MidiTrackKind::Voice);
             changed = true;
         }
@@ -54,19 +54,19 @@ pub(super) fn show(
                     crate::ui::theme::dropdown((id, index))
                         .width(112.0)
                         .selected_text(match kind {
-                            MidiTrackKind::Voice => "Voice track",
-                            MidiTrackKind::Instrument => "Instrument track",
+                            MidiTrackKind::Voice => crate::i18n::t("Voice Track"),
+                            MidiTrackKind::Instrument => crate::i18n::t("Instrument Track"),
                         })
                         .show_ui(ui, |ui| {
                             changed |= ui
                                 .selectable_value(
                                     kind,
                                     MidiTrackKind::Instrument,
-                                    "Instrument track",
+                                    crate::i18n::t("Instrument Track"),
                                 )
                                 .changed();
                             changed |= ui
-                                .selectable_value(kind, MidiTrackKind::Voice, "Voice track")
+                                .selectable_value(kind, MidiTrackKind::Voice, crate::i18n::t("Voice Track"))
                                 .changed();
                         });
                     changed |= ui

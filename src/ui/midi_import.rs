@@ -102,8 +102,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         .size(11.0)
                         .color(MUTED()),
                     );
-                    ui.checkbox(&mut import.split_voices, "Split Voices into Tracks")
-                        .on_hover_text("Keep every note and distribute overlapping notes across separate monophonic tracks.");
+                    ui.checkbox(&mut import.split_voices, crate::i18n::t("Split Voices into Tracks"))
+                        .on_hover_text(crate::i18n::t("Keep every note and distribute overlapping notes across separate monophonic tracks."));
                     if !file.warnings.is_empty() {
                         CollapsingHeader::new(crate::lformat!("Import Notices ({})", file.warnings.len())).show(
                             ui,

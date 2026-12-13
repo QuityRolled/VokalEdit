@@ -50,6 +50,12 @@ pub fn message(text:&str)->String {
     if text.is_empty() {return String::new();}
     let exact=t(text);if exact!=text {return exact.into();}
     for source in catalogue().keys.keys().filter(|s|s.contains('{')) {
+        // Count templates must not consume unrelated diagnostics ending in the same word.
+        if matches!(source.as_str(), "{} found" | "{} notes" | "{} tracks")
+            && !text.split_whitespace().next().is_some_and(|value| value.parse::<usize>().is_ok())
+        {
+            continue;
+        }
         let translated=t(source);
         if translated!=source && let Some(value)=templates::translate(source,translated,text) {return value;}
     }
