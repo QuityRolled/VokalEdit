@@ -31,10 +31,14 @@ struct LibraryScan {
 
 fn scan_roots(settings: &SynthesisSettings) -> LibraryScan {
     let mut catalog = VoiceCatalog::default();
+    let mut source_order = std::collections::BTreeMap::new();
     let mut errors = Vec::new();
-    for (label, root) in settings.scan_roots() {
+    for (index, (label, root)) in settings.scan_roots().into_iter().enumerate() {
         match VoiceCatalog::scan(&root) {
             Ok(found) => {
+                for entry in &found.entries {
+                    source_order.entry(entry.database_id.clone()).or_insert(index);
+                }
                 catalog.entries.extend(found.entries);
                 catalog.warnings.extend(
                     found
@@ -78,6 +82,7 @@ fn scan_roots(settings: &SynthesisSettings) -> LibraryScan {
     catalog.entries.sort_by(|left, right| {
         left.display_name
             .cmp(&right.display_name)
+            .then_with(|| source_order[&left.database_id].cmp(&source_order[&right.database_id]))
             .then_with(|| left.database_id.cmp(&right.database_id))
             .then_with(|| right.revision.cmp(&left.revision))
     });

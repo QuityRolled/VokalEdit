@@ -21,7 +21,7 @@ pub(super) fn choose<'a>(
     requested: Option<VoiceRevision>,
     backend: &str,
     explicit_id: bool,
-    name: &str,
+    _name: &str,
 ) -> Result<Option<&'a VoiceCatalogEntry>, String> {
     let mut candidates: Vec<_> = entries
         .filter(|entry| explicit_id || backend_preference(entry, backend).is_some())
@@ -51,14 +51,6 @@ pub(super) fn choose<'a>(
     let Some(best) = candidates.iter().min_by_key(|entry| rank(entry)).copied() else {
         return Ok(None);
     };
-    if !explicit_id
-        && candidates
-            .iter()
-            .any(|entry| rank(entry) == rank(&best) && entry.database_id != best.database_id)
-    {
-        return Err(format!(
-            "Multiple voices share the name {name}; select the track's singer again"
-        ));
-    }
+    // Equal ranks follow the stable source order from the library scan.
     Ok(Some(best))
 }
