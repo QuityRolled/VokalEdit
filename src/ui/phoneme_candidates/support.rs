@@ -123,19 +123,22 @@ pub(in crate::ui) fn spell_check(
     let mut issues = Vec::<(Range<usize>, String)>::new();
     let mut start = None;
     let characters = text.chars().collect::<Vec<_>>();
+    let mut hidden = 0;
     for index in 0..=characters.len() {
         if index < characters.len() && !characters[index].is_whitespace() {
             start.get_or_insert(index);
         } else if let Some(begin) = start.take() {
             let token = characters[begin..index].iter().collect::<String>();
+            let visible_start = begin - hidden;
+            hidden += token.len() - super::super::phoneme_text::label(&token).len();
             if let Err(error) = support.validate(language, &token, xsampa) {
-                issues.push((begin..index, error));
+                issues.push((visible_start..index - hidden, error));
             }
         }
     }
     if issues.is_empty()
         && let Err(error) = support.validate(language, text, xsampa) {
-            issues.push((0..characters.len(), error));
+            issues.push((0..characters.len() - hidden, error));
         }
     let painter = ui.painter().with_clip_rect(output.text_clip_rect);
     for (range, _) in &issues {

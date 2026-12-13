@@ -9,8 +9,6 @@ fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
         let Some(source_note)=snapshot.input.notes.iter().find(|n|crate::ui::phoneme_alphabet::matches(app,reference,note,n,&snapshot.input.voice)) else {continue;};
         for phone in snapshot.phones.for_note(note.id) {
             if let Some(source)=phone.source.filter(|s|s.note_id==note.id) {
-                // Published labels already use the job's selected alphabet.
-                // Only convert an older snapshot while a toggle is rerendering.
                 let token=match crate::ui::phoneme_alphabet::label(app,reference,note,source_note,snapshot.input.voice.dictionary.as_ref(),phone) {
                     Ok(value)=>value,Err(message)=>{error=Some(message);phone.token.to_string()}
                 };
@@ -70,7 +68,7 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
             let bounds = super::note_label::bounds(Rect::from_min_max(
                 pos2(note_rect.left(), note_rect.top()-18.0), note_rect.right_top(),
             ));
-            if let Some(galley) = super::note_label::fit(&painter, bounds, value, FontId::proportional(12.0), color) {
+            if let Some(galley) = super::note_label::fit(&painter, bounds, crate::ui::phoneme_text::display(value).as_ref(), FontId::proportional(12.0), color) {
                 painter.with_clip_rect(label).galley(
                     pos2(bounds.left(), bounds.center().y-galley.size().y*0.5), galley, color,
                 );

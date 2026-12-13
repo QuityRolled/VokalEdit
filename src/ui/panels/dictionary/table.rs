@@ -51,8 +51,8 @@ pub(super) fn show(
                         });
                         row.col(|ui| {
                             if ui
-                                .add(Label::new(phones).truncate().sense(Sense::click()))
-                                .on_hover_text(phones)
+                                .add(Label::new(crate::ui::phoneme_text::display(phones).as_ref()).truncate().sense(Sense::click()))
+                                .on_hover_text(crate::ui::phoneme_text::display(phones).as_ref())
                                 .clicked()
                             {
                                 clicked = Some(word.clone());

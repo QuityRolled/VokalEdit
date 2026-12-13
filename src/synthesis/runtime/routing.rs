@@ -126,6 +126,13 @@ impl Runtime {
         }
     }
 
+    pub fn set_auto_pronunciation_adjustments(&mut self, enabled: bool) {
+        if self.planner.auto_pronunciation_adjustments != enabled {
+            self.planner.auto_pronunciation_adjustments = enabled;
+            self.last_revision = None;
+        }
+    }
+
     pub fn sync_project(&mut self, project: &Project, revision: u64) {
         self.sync_project_inner(project, revision, false);
     }

@@ -1,10 +1,12 @@
 mod interaction;
 mod manual;
+mod singing;
 mod rap;
 pub(crate) mod spread;
 mod widgets;
 
 pub(crate) use interaction::end_frame;
+pub(super) use singing::selection_controls;
 
 use crate::{
     app::App,
@@ -160,6 +162,28 @@ pub(super) fn manual_controls(app: &mut App, ui: &mut Ui) -> bool {
     } else {
         false
     }
+}
+
+fn segments(ui: &mut Ui, id: &str, buttons: &[(&str, bool, Option<&str>)]) -> Option<usize> {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    ui.painter().rect_filled(rect, 3, BACKGROUND());
+    let width = rect.width() / buttons.len() as f32;
+    let mut clicked = None;
+    for (index, &(label, active, disabled)) in buttons.iter().enumerate() {
+        let left = rect.left() + width * index as f32;
+        let area = Rect::from_min_max(pos2(left, rect.top()), pos2(left + width, rect.bottom())).shrink(3.0);
+        let mut child = ui.new_child(UiBuilder::new().max_rect(area));
+        if disabled.is_some() { child.disable(); }
+        let response = child.interact(area, ui.id().with((id, index)), Sense::click());
+        if active || response.hovered() {
+            ui.painter().rect_filled(area, 3, if response.hovered() { BUTTON_HOVER() } else { BUTTON() });
+        }
+        let color = if disabled.is_some() { MUTED().gamma_multiply(0.5) } else if active { TEXT() } else { MUTED() };
+        ui.painter().text(area.center(), Align2::CENTER_CENTER, label, FontId::proportional(12.0), color);
+        if response.clicked() { clicked = Some(index); }
+        if let Some(reason) = disabled { response.on_disabled_hover_text(crate::i18n::t(reason)); }
+    }
+    clicked
 }
 
 pub(super) fn expression(app: &mut App, ui: &mut Ui) {

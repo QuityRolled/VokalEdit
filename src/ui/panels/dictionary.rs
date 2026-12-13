@@ -28,19 +28,20 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, viewport_height: f32) {
     let reference = app.editor.active_ref().unwrap_or(&track.main_ref);
     let model = crate::model::reference_advanced_language(track,reference).map(str::to_owned);
     let native = crate::ui::phoneme_candidates::inherited_language(app);
-    let variety = model.as_deref().and_then(|id| app.synthesis.library.dictionary_model(id)).map(|r|r.variety.clone());
-    let matching_dictionary = model.as_deref().is_none_or(|id|app.editor.project.dictionaries.values().any(|d|d.matches_target(id,variety.as_deref().unwrap_or(id))));
+    let resource = model.as_deref().and_then(|id| app.synthesis.library.dictionary_model(id)).cloned();
+    let matching_dictionary = model.is_none() || resource.as_ref().is_some_and(|r|
+        app.editor.project.dictionaries.values().any(|d| r.matches_dictionary(d)));
     let selection_matches = app.editor.selected.is_empty() || app.editor.notes().iter()
         .filter(|note|app.editor.selected.contains(&note.id))
         .filter_map(|note|app.editor.project.note_advanced_language(track,reference,note))
-        .all(|id| Some(id)==model.as_deref() || variety.as_deref().is_some_and(|v|
-            app.synthesis.library.dictionary_model(id).is_some_and(|m|m.variety==v)));
+        .all(|id| Some(id)==model.as_deref() || resource.as_ref().is_some_and(|r|
+            app.synthesis.library.dictionary_model(id).is_some_and(|m|m.variety==r.variety)));
     let enabled = matching_dictionary && selection_matches;
     let scope = (app.editor.instance,reference.id,model.as_deref(),native,enabled);
-    ui.push_id(scope,|ui|ui.add_enabled_ui(enabled, |ui| ordinary(app, ui, viewport_height, model.as_deref(),variety.as_deref(), native)));
+    ui.push_id(scope,|ui|ui.add_enabled_ui(enabled, |ui| ordinary(app, ui, viewport_height, model.as_deref(), resource.as_ref(), native)));
 }
 
-fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,variety:Option<&str>,native:Option<Language>) {
+fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,resource:Option<&crate::synthesis::advanced_dictionary::ResourceModel>,native:Option<Language>) {
     let content_top = ui.next_widget_position().y;
     let id = ui.make_persistent_id("dictionary-state");
     let mut state = ui
@@ -57,7 +58,7 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,varie
         .to_owned();
     let active = ui.is_enabled();
     let applies = |d:&crate::model::PronunciationDictionary| active && match model {
-        Some(id) => d.matches_target(id,variety.unwrap_or(id)),
+        Some(_) => resource.is_some_and(|r| r.matches_dictionary(d)),
         None => d.target_model().is_none() && native.is_none_or(|lang|d.language == lang),
     };
     let matches = |name:&str| app.editor.project.dictionaries.get(name).is_some_and(applies);
@@ -133,12 +134,17 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,varie
             ui.weak(crate::i18n::t("Word"));
             field(ui, &mut state.word);
             ui.weak(crate::i18n::t("Phonemes"));
-            let output = TextEdit::singleline(&mut state.phones)
+            let mut visible = crate::ui::phoneme_text::display(&state.phones).into_owned();
+            let output = TextEdit::singleline(&mut visible)
                 .id(ui.id().with("dictionary-phonemes"))
                 .desired_width(ui.available_width()).show(ui);
             let language = dictionary.as_ref().map(|dictionary| dictionary.language);
             crate::ui::phoneme_candidates::spell_check(app, ui, &output, &state.phones, language, state.xsampa);
-            crate::ui::phoneme_candidates::show(app, ui, &output, &mut state.phones, language, state.xsampa);
+            let candidates = crate::ui::phoneme_candidates::show(app, ui, &output, &mut visible, language, state.xsampa);
+            if output.response.changed() || candidates.changed {
+                let caret = output.cursor_range.map_or(usize::MAX, |r| r.primary.index.into());
+                crate::ui::phoneme_text::update(&mut state.phones, &visible, caret, candidates.picked);
+            }
             let enabled=ui.is_enabled() && crate::ui::phoneme_candidates::xsampa_enabled(app);
             let mut xsampa=enabled && state.xsampa;
             if ui.add_enabled(enabled,Checkbox::new(&mut xsampa,crate::i18n::t("Use X-SAMPA phonemes"))).changed()

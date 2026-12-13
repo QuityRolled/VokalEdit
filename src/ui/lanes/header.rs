@@ -95,7 +95,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         for (index, slot) in controls.dds.phonemes.iter().enumerate() {
             entries.push(Parameter::Experimental {
                 key: format!("ddsPhoneMix_{}", slot.id),
-                label: format!("{} · {}", index + 1, slot.token),
+                label: format!("{} · {}", index + 1, crate::ui::phoneme_text::label(&slot.token)),
             });
         }
         if !entries.is_empty() {

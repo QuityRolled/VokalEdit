@@ -104,7 +104,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 label::paint(
                     &painter.with_clip_rect(labels.intersect(ui.clip_rect())),
                     label_rect,
-                    &phone.token,
+                    crate::ui::phoneme_text::label(&phone.token),
                     if note.phoneme_edited(source.phone_index) { GREEN }
                         else if active { TEXT() } else { MUTED() },
                 );

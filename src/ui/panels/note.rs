@@ -24,6 +24,7 @@ struct PhonemeDraft {
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
     section(ui, crate::i18n::t("Mode"), |ui| performance::mode(app, ui));
+    performance::selection_controls(app, ui);
     if performance::spread::available(app) {
         section(ui, crate::i18n::t("Choir Spread"), |ui| performance::spread::show(app,ui));
     }
@@ -177,7 +178,8 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     }
     let mixed = draft.source.windows(2).any(|pair| pair[0] != pair[1]);
     ui.weak(crate::i18n::t("Phonemes"));
-    let output = TextEdit::singleline(&mut draft.text)
+    let mut visible = crate::ui::phoneme_text::display(&draft.text).into_owned();
+    let output = TextEdit::singleline(&mut visible)
             .id(id.with("input"))
             .hint_text(if mixed { crate::i18n::t("Multiple Values") } else { crate::i18n::t("Auto") })
             .vertical_align(Align::Center)
@@ -187,7 +189,11 @@ fn phonemes(app: &mut App, ui: &mut Ui) {
     let xsampa=crate::ui::phoneme_candidates::xsampa_enabled(app) && notes.first().is_some_and(|note|
         !note.has_legacy_phonemes() && note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
     crate::ui::phoneme_candidates::spell_check(app, ui, &output, &draft.text, language, xsampa);
-    let candidates=crate::ui::phoneme_candidates::show(app,ui,&output,&mut draft.text,language,xsampa);
+    let mut candidates=crate::ui::phoneme_candidates::show(app,ui,&output,&mut visible,language,xsampa);
+    if output.response.changed() || candidates.changed {
+        let caret=output.cursor_range.map_or(usize::MAX,|r|r.primary.index.into());
+        crate::ui::phoneme_text::update(&mut draft.text,&visible,caret,candidates.picked.take());
+    }
     let response=(*output.response).clone();
     draft.dirty |= candidates.changed;
     draft.dirty |= response.changed();

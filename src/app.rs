@@ -810,6 +810,7 @@ impl App {
             {
                 self.synthesis.sync_pitch_preview(&self.editor.project, revision);
             } else {
+                self.synthesis.set_auto_pronunciation_adjustments(self.preferences.auto_pronunciation_adjustments);
                 self.synthesis.sync_project(&self.editor.project, revision);
             }
         }

@@ -89,8 +89,16 @@ impl LyricFrontend {
                 language.label()
             )));
         }
+        if token.starts_with("xsampa:") {
+            return tree.native_phone_token(language.id(), token);
+        }
         if !self.xsampa(xsampa) {
-            return self.model_token(language, token, tree);
+            return self.model_token(language, token, tree).or_else(|original| {
+                if crate::synthesis::voice::is_converted_phone(token) {
+                    return Err(original);
+                }
+                tree.native_phone_token(language.id(), &format!("xsampa:{token}")).map_err(|_| original)
+            });
         }
         if let Some(entry) = self.catalog.xsampa(language, token) {
             return self.model_token(language, &entry.symbol, tree);
@@ -110,6 +118,9 @@ impl LyricFrontend {
             return self.vietnamese_display_token(token, xsampa, tree);
         }
         if let Some(symbol) = token.strip_prefix("xsampa:") {
+            if !self.xsampa(xsampa) && tree.native_phone_token(language.id(), token).is_ok() {
+                return Ok(token.to_owned());
+            }
             return if self.xsampa(xsampa) {
                 Ok(symbol.to_owned())
             } else {
@@ -139,15 +150,6 @@ impl LyricFrontend {
                     .map_err(VoiceError::new)
             } else {
                 Ok(symbol.into())
-            };
-        }
-        if let Some(symbol) = token.strip_prefix("xsampa:") {
-            return if xsampa {
-                Ok(symbol.into())
-            } else {
-                self.catalog
-                    .convert(language, symbol, false)
-                    .map_err(VoiceError::new)
             };
         }
         let entry = self

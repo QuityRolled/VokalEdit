@@ -4,7 +4,7 @@ fn applicable<'a>(app: &App, reference: &GroupRef, dictionary: Option<&'a Pronun
     group: Option<&str>, target: Option<&str>) -> Option<&'a PronunciationDictionary> {
     let d=dictionary?;
     let matches_model = |id:&str| app.synthesis.library.dictionary_model(id)
-        .is_some_and(|resource| d.matches_target(id, &resource.variety));
+        .is_some_and(|resource| resource.matches_dictionary(d));
     if let Some(id)=group {
         return (matches_model(id) && target.is_none_or(matches_model)).then_some(d);
     }
@@ -23,13 +23,16 @@ fn applicable<'a>(app: &App, reference: &GroupRef, dictionary: Option<&'a Pronun
 pub(super) fn matches(app:&App, reference:&GroupRef, note:&Note, source:&NoteInput, voice:&VoiceInput)->bool {
     if note.id != source.id || note.onset != source.onset.0 || note.duration != source.duration
         || note.lyrics != source.lyrics || note.phonemes != source.phonemes
-        || ["languageOverride", "advancedDictionaryPronunciation"].iter().any(|key| note.attributes.get(*key) != source.attributes.get(*key))
+        || ["languageOverride", "advancedDictionary", "advancedDictionaryPronunciation", "advancedDictionarySinging"].iter().any(|key| note.attributes.get(*key) != source.attributes.get(*key))
         || note.extra.get("rynthvLegacyPhonemes") != source.extensions.get("rynthvLegacyPhonemes")
     { return false; }
     let track=app.editor.current_track();
     let project=&app.editor.project;
     let model=project.note_advanced_language(track,reference,note);
     if model != voice.advanced_language(&source.attributes) { return false; }
+    if model.is_some() && voice.auto_pronunciation_adjustments != app.preferences.auto_pronunciation_adjustments {
+        return false;
+    }
     let group=crate::model::reference_advanced_language(track,reference);
     if group!=voice.group_advanced_language() || ["languageOverride","language"].iter().any(|key|
         reference.database.get(*key)!=voice.database.get(*key) || track.main_ref.database.get(*key)!=voice.track_default_database.get(*key))
@@ -68,6 +71,7 @@ pub(super) fn label(app:&App,reference:&GroupRef,note:&Note,source:&NoteInput,
     let previous_legacy = source.extensions.get("rynthvLegacyPhonemes").and_then(serde_json::Value::as_str)==Some(source.phonemes.as_str());
     let previous=alphabet(&source.lyrics,&source.phonemes,&source.attributes,source_dictionary,language,previous_legacy);
     if previous==xsampa || !super::phoneme_candidates::xsampa_enabled(app) {return Ok(token.to_owned());}
+    if xsampa && let Some(shown)=token.strip_prefix("xsampa:") {return Ok(shown.to_owned());}
     let language=language.ok_or_else(||"No phoneme language selected".to_owned())?;
     super::phoneme_candidates::catalog(app,app.egui_context())?.convert(language,token,xsampa)
 }

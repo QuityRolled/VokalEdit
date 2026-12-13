@@ -31,7 +31,7 @@ pub(super) fn language(app: &App, note: &Note) -> Option<Language> {
 struct Selection { query: String, start: usize, index: usize, dismissed: bool, scroll_to_selected: bool }
 
 #[derive(Default)]
-pub(super) struct Outcome { pub handled: bool, pub changed: bool }
+pub(super) struct Outcome { pub handled: bool, pub changed: bool, pub picked:Option<(usize,String)> }
 
 /// Replace only the token under the caret; all other pronunciation tokens survive.
 pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOutput,
@@ -54,16 +54,20 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     let mut seen=std::collections::HashSet::new();
     let lower_query = query.to_lowercase();
     let mut entries: Vec<_> = inventory.into_iter().filter(|entry|seen.insert(symbol(entry)))
+        .filter(|entry| xsampa || !entry.symbol.starts_with("xsampa:")
+            || !catalog.system(language, &entry.xsampa).is_some_and(|other| other.xsampa == entry.xsampa))
         .filter(|entry|support.validate(language, &symbol(entry), xsampa).is_ok())
         .filter(|entry| {
-        let value = symbol(entry);
+        let raw = symbol(entry);
+        let value = super::phoneme_text::label(&raw);
         value.contains(&query)
             || (!xsampa && value.to_lowercase().contains(&lower_query))
-            || near(&value, &query)
+            || near(value, &query)
             || entry.example.replace('*', "").to_lowercase().contains(&lower_query)
     }).collect();
     entries.sort_by_key(|entry| {
-        let value = symbol(entry);
+        let raw = symbol(entry);
+        let value = super::phoneme_text::label(&raw);
         let rank = if value == query { 0 }
             else if value.starts_with(&query) { 1 }
             else if value.contains(&query) { 2 }
@@ -124,7 +128,14 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
                     .max_height(max_list_height)
                     .show(ui, |ui| {
                         for (index, entry) in entries.iter().enumerate() {
-                            let label = format!("{}   {}   {}", symbol(entry), category_label(entry), entry.example);
+                            let raw = symbol(entry);
+                            let shown = super::phoneme_text::label(&raw);
+                            let suffix = if raw != shown && entries.iter().any(|other| symbol(other) == shown) {
+                                " (X-SAMPA)"
+                            } else {
+                                ""
+                            };
+                            let label = format!("{shown}{suffix}   {}   {}", category_label(entry), entry.example);
                             let item = ui.selectable_label(index == state.index, label);
                             if scroll_to_selected && index == state.index {
                                 item.scroll_to_me(Some(Align::Center));
@@ -144,8 +155,10 @@ pub(super) fn show(app: &App, ui: &mut Ui, output: &egui::text_edit::TextEditOut
     }
     if let Some(index) = chosen {
         let value = symbol(entries[index]);
-        text.replace_range(start..end, &value);
-        let caret = text[..start].chars().count()+value.chars().count();
+        let shown=super::phoneme_text::label(&value);
+        text.replace_range(start..end, shown);
+        let caret = text[..start].chars().count()+shown.chars().count();
+        result.picked=Some((start,value));
         if let Some(mut edit) = TextEdit::load_state(ui.ctx(),output.response.id) {
             edit.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(caret))));
             edit.store(ui.ctx(), output.response.id);

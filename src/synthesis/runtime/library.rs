@@ -144,7 +144,7 @@ impl VoiceLibrary {
         self.dictionary_catalog.iter().flat_map(|c| c.models.values())
     }
     pub fn dictionary_model(&self,id:&str) -> Option<&ResourceModel> {
-        self.dictionary_catalog.as_ref()?.models.get(id)
+        self.dictionary_catalog.as_ref()?.get(id)
     }
 
     pub fn dictionary_errors(&self) -> impl Iterator<Item=&str> {

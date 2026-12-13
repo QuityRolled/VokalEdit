@@ -67,6 +67,7 @@ struct KeyPayload<'a> {
     track_default_database: &'a serde_json::Value,
     track_default_options: &'a Extra,
     track_options: &'a Extra,
+    auto_pronunciation_adjustments: bool,
     dictionary: Option<&'a PronunciationDictionary>,
     tempo_origin: f64,
     tempo_points: Vec<(i64, f64)>,
@@ -200,6 +201,7 @@ pub(crate) fn cache_key(voice_tag: Option<&str>, input: &OwnerInput) -> Option<u
         track_default_database: &input.voice.track_default_database,
         track_default_options: &input.voice.track_default_options,
         track_options: &input.voice.track_options,
+        auto_pronunciation_adjustments: input.voice.auto_pronunciation_adjustments,
         dictionary: input.voice.dictionary.as_ref(),
         tempo_origin: input.tempo.origin_seconds,
         tempo_points: input

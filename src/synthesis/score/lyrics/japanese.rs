@@ -1,6 +1,7 @@
 use super::dictionary::{PhoneTable, Phones, WordReadings, read, unknown};
 use crate::synthesis::{japanese_kanji::KanjiJsm, voice::{Result, VoiceError}};
 use std::{collections::HashMap, path::Path};
+use unicode_normalization::UnicodeNormalization;
 
 mod syllables;
 
@@ -64,45 +65,53 @@ impl Japanese {
     pub(super) fn resolve(&self, lyrics: &str) -> Result<Vec<Phones>> {
         let mut result: Vec<Phones> = Vec::new();
         let mut carried_sokuon = false;
-        for token in lyrics
+        let text: String = lyrics.nfc().collect();
+        for token in text
             .split(|ch: char| ch.is_whitespace() || ch == '\'' || ch == '’')
             .filter(|s| !s.is_empty())
         {
-            if matches!(token, "っ" | "ッ") {
-                carried_sokuon = true;
-                continue;
-            }
-            let mut syllables = if token.is_ascii() {
-                self.segment_romaji(&token.to_lowercase())?
-            } else if token
-                .chars()
-                .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
-            {
-                self.resolve_kana(token)?
-            } else if let Some(reading) = self.words.exact_first(token) {
-                let mut out = Vec::new();
-                for part in reading.split_whitespace() {
-                    out.extend(self.resolve_kana(part)?);
+            let mut rest = token;
+            while !rest.is_empty() {
+                let latin = rest.as_bytes()[0].is_ascii_alphabetic();
+                let end = rest.find(|c: char| c.is_ascii_alphabetic() != latin).unwrap_or(rest.len());
+                let (token, next) = rest.split_at(end);
+                rest = next;
+                if matches!(token, "っ" | "ッ") {
+                    carried_sokuon = true;
+                    continue;
                 }
-                out
-            } else if let Some(kanji) = &self.kanji
-                && let Some(reading) = kanji.transliterate(token)
-            {
-                self.resolve_kana(&reading)?
-            } else {
-                let mut out = Vec::new();
-                for reading in self.words.resolve(token)? {
-                    out.extend(self.resolve_kana(&reading)?);
+                let mut syllables = if token.is_ascii() {
+                    self.segment_romaji(&token.to_lowercase())?
+                } else if token
+                    .chars()
+                    .all(|ch| self.kana.contains_key(&ch) || matches!(ch, 'ー' | 'っ' | 'ッ'))
+                {
+                    self.resolve_kana(token)?
+                } else if let Some(reading) = self.words.exact_first(token) {
+                    let mut out = Vec::new();
+                    for part in reading.split_whitespace() {
+                        out.extend(self.resolve_kana(part)?);
+                    }
+                    out
+                } else if let Some(kanji) = &self.kanji
+                    && let Some(reading) = kanji.transliterate(token)
+                {
+                    self.resolve_kana(&reading)?
+                } else {
+                    let mut out = Vec::new();
+                    for reading in self.words.resolve(token)? {
+                        out.extend(self.resolve_kana(&reading)?);
+                    }
+                    out
+                };
+                if std::mem::take(&mut carried_sokuon)
+                    && let Some(first) = syllables.first_mut()
+                    && first.first().map(String::as_str) != Some("cl")
+                {
+                    first.insert(0, "cl".to_owned());
                 }
-                out
-            };
-            if std::mem::take(&mut carried_sokuon)
-                && let Some(first) = syllables.first_mut()
-                && first.first().map(String::as_str) != Some("cl")
-            {
-                first.insert(0, "cl".to_owned());
+                result.extend(syllables::attach_codas(syllables, &self.codas));
             }
-            result.extend(syllables::attach_codas(syllables, &self.codas));
         }
         if carried_sokuon {
             if let Some(last) = result.last_mut() {

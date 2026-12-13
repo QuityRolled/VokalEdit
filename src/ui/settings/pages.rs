@@ -201,6 +201,8 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
             }).response)
     });
 
+    toggle(ui, crate::i18n::t("Automatically apply suggested timing and pitch"), &mut app.preferences.auto_pronunciation_adjustments);
+
     section(ui, crate::i18n::t("Live Preview"));
     commentary(
         ui,

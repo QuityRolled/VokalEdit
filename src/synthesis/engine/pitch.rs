@@ -201,6 +201,7 @@ mod host_pitch_tests {
             system_pitch_delta: None,
             group_options: Default::default(),
             voice: crate::synthesis::plan::VoiceInput {
+                auto_pronunciation_adjustments: false,
                 track_default_is_self: true,
                 model_source_identity: None,
                 database: Default::default(),
