@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-rynthvx = { path = "../.." }
+rynthvx = { package = "vokaledit", path = "../.." }
 rynthv_vst3_common = { path = "../rynthv_vst3_common" }
 vst3 = "=0.3.0"
 serde = { version = "=1.0.229", features = ["derive"] }

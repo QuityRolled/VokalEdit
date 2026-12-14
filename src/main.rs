@@ -46,7 +46,7 @@ fn main() -> eframe::Result {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!(
-                    "../assets/branding/app-icon.png"
+                    "../assets/branding/vokaledit-icon.png"
                 ))
                 .expect("embedded app icon must be a valid PNG"),
             )
@@ -65,7 +65,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "RynthVX",
+        "VokalEdit",
         options,
         Box::new(move |cc| {
             Ok(Box::new(app::App::new(

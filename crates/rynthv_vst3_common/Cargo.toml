@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-rynthvx = { path = "../.." }
+rynthvx = { package = "vokaledit", path = "../.." }
 vst3 = "=0.3.0"
 eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu_no_default_features", "accesskit"] }
 egui_extras = { version = "=0.36.2", default-features = false, features = ["svg", "file", "image"] }
