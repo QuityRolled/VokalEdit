@@ -737,7 +737,7 @@ impl App {
             ui::chrome::shortcuts(self, &ctx);
         }
         let title = format!(
-            "RynthVX — {}{}",
+            "VokalEdit — {}{}",
             self.path
                 .as_ref()
                 .and_then(|p| p.file_stem())
