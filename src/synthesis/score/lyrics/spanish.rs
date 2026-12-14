@@ -1,4 +1,7 @@
-use super::dictionary::{split_nuclei};
+mod syllables;
+pub(in crate::synthesis::score) use syllables::split_written;
+
+use super::dictionary::split_nuclei;
 use crate::synthesis::voice::Result;
 
 pub(in crate::synthesis) struct Spanish {nuclei: Vec<String>, system: bool}

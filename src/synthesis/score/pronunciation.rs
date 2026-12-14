@@ -357,6 +357,8 @@ fn split_syllables(
     };
     let parts=if language==Language::English {
         super::lyrics::english::split(tokens,&classes)
+    } else if language == Language::Spanish {
+        super::lyrics::spanish::split_written(&tokens, &nuclei, &frontend.catalog, xsampa)
     } else if !xsampa && matches!(language,Language::French|Language::German|Language::Portuguese|Language::Italian) {
         super::lyrics::european::split(tokens,&nuclei,language)
     } else {
