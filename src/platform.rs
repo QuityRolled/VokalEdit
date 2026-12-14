@@ -92,3 +92,14 @@ fn config_root() -> Result<PathBuf, String> {
 fn config_root() -> Result<PathBuf, String> {
     Err("User configuration directories are unsupported on this platform.".into())
 }
+
+pub(crate) fn resource_directories() -> Vec<PathBuf> {
+    let mut roots: Vec<_> = settings_directory().into_iter().collect();
+    #[cfg(windows)]
+    for variable in ["APPDATA", "PROGRAMDATA"] {
+        if let Some(path) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
+            roots.push(PathBuf::from(path).join("RynthVX"));
+        }
+    }
+    roots
+}

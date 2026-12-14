@@ -4,9 +4,7 @@ use rynthvx::{model,midi,storage,synthesis};
 #[allow(dead_code,unused_imports)]
 #[path="../editor/mod.rs"]
 mod editor;
-#[allow(dead_code)]
-#[path="../i18n/mod.rs"]
-mod i18n;
+use rynthvx::{i18n, lformat};
 #[path="project_check/clipboard.rs"]
 mod project_clipboard;
 use rynthvx::{model::Automation,synthesis::{plan::Planner,score::{self,LyricFrontend},voice::VoiceInventory}};

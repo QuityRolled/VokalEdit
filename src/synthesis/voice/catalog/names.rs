@@ -70,10 +70,7 @@ fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64,
     if !directory.is_dir() {
         return result;
     }
-    // These are the app's eleven canonical cultures. Language keys already
-    // use the reference convention: lower case, '-' rather than '_'. No
-    // translated proper name or substitute culture is synthesized here.
-    for language in crate::i18n::Language::ALL {
+    for language in crate::i18n::Language::all() {
         let culture = language.key();
         let path = directory.join(format!("{culture}.txt"));
         let file = match File::open(&path) {
@@ -103,7 +100,7 @@ fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64,
             let line = line.trim();
             if !line.starts_with('"') { continue; }
             if line.len() > TEXT_BYTES * 4 { malformed = true; continue; }
-            let Some((key, value)) = pair(line) else { malformed = true; continue; };
+            let Some((key, value)) = crate::i18n::pair(line) else { malformed = true; continue; };
             if key.trim().is_empty() || value.trim().is_empty() { continue; }
             if key.len() > TEXT_BYTES || value.len() > TEXT_BYTES { malformed = true; continue; }
             // Match ordinal keys; a later declaration in the same source file
@@ -115,26 +112,4 @@ fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64,
         if !values.is_empty() { result.insert(culture.to_owned(), values); }
     }
     result
-}
-
-fn pair(line: &str) -> Option<(String, String)> {
-    let (key, rest) = quoted(line)?;
-    let rest = rest.trim_start().strip_prefix('=')?.trim_start();
-    let (value, rest) = quoted(rest)?;
-    let rest = rest.trim_start();
-    (rest.is_empty() || rest.starts_with("//")).then_some((key, value))
-}
-
-fn quoted(text: &str) -> Option<(String, &str)> {
-    if !text.starts_with('"') { return None; }
-    let mut escaped = false;
-    for (i, byte) in text.bytes().enumerate().skip(1) {
-        if escaped { escaped = false; continue; }
-        match byte {
-            b'\\' => escaped = true,
-            b'"' => return serde_json::from_str(&text[..=i]).ok().map(|value| (value, &text[i + 1..])),
-            _ => {},
-        }
-    }
-    None
 }

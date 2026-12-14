@@ -19,7 +19,7 @@ pub(crate) fn language_row(app: &mut App, ui: &mut Ui) {
     row(ui, crate::i18n::t("Interface Language"), |ui| {
         crate::ui::theme::dropdown("interface-language").width(ui.available_width()).truncate()
             .selected_text(app.preferences.language.name()).show_ui(ui,|ui| {
-                for language in crate::i18n::Language::ALL {
+                for language in crate::i18n::Language::all() {
                     if ui.selectable_value(&mut app.preferences.language,language,language.name()).changed() {
                         crate::i18n::set_language(language);
                     }
