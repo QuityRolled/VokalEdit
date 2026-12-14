@@ -1,3 +1,4 @@
+mod installed;
 mod table;
 mod create;
 
@@ -76,6 +77,7 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,resou
     padded(ui, |ui| {
         ui.weak(crate::i18n::t("Current Dictionary"));
         let mut selected = original.clone();
+        let mut import = None;
         let dictionary_selector = crate::ui::theme::dropdown("dictionary-select")
             .width(ui.available_width())
             .wrap_mode(TextWrapMode::Truncate)
@@ -93,8 +95,38 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,resou
                     ui.selectable_value(&mut selected, name.clone(), name)
                         .on_hover_text(crate::i18n::t(dictionary.language.label()));
                 }
+                if model.is_none() {
+                    for file in installed::available() {
+                        if native.is_some_and(|language| language != file.language) {
+                            continue;
+                        }
+                        let mut label = file.name.clone();
+                        if app.editor.project.dictionaries.contains_key(&label) {
+                            if app.editor.project.dictionaries.get(&label).is_some_and(applies) {
+                                continue;
+                            }
+                            label = format!("{} ({})", file.name, file.language.id());
+                            if app.editor.project.dictionaries.contains_key(&label) {
+                                continue;
+                            }
+                        }
+                        if ui.selectable_label(false, &label)
+                            .on_hover_text(crate::i18n::t(file.language.label())).clicked()
+                        {
+                            import = Some((label, file));
+                        }
+                    }
+                }
             });
-        if selected != original {
+        if let Some((label, file)) = import {
+            match file.load() {
+                Ok(dictionary) => {
+                    app.commit_lyric();
+                    app.editor.import_dictionary(label, dictionary);
+                }
+                Err(error) => state.error = Some(format!("{label}: {error}")),
+            }
+        } else if selected != original {
             app.commit_lyric();
             app.editor.select_dictionary(&selected);
         }
@@ -129,8 +161,8 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,resou
         Stroke::new(1.0, EDGE()),
     );
     padded(ui, |ui| {
-        let dictionary = app.editor.project.dictionaries.get(&name).cloned();
-        ui.add_enabled_ui(dictionary.is_some(), |ui| {
+        let language = app.editor.project.dictionaries.get(&name).map(|dict| dict.language);
+        ui.add_enabled_ui(language.is_some(), |ui| {
             ui.weak(crate::i18n::t("Word"));
             field(ui, &mut state.word);
             ui.weak(crate::i18n::t("Phonemes"));
@@ -138,7 +170,6 @@ fn ordinary(app:&mut App,ui:&mut Ui,viewport_height:f32,model:Option<&str>,resou
             let output = TextEdit::singleline(&mut visible)
                 .id(ui.id().with("dictionary-phonemes"))
                 .desired_width(ui.available_width()).show(ui);
-            let language = dictionary.as_ref().map(|dictionary| dictionary.language);
             crate::ui::phoneme_candidates::spell_check(app, ui, &output, &state.phones, language, state.xsampa);
             let candidates = crate::ui::phoneme_candidates::show(app, ui, &output, &mut visible, language, state.xsampa);
             if output.response.changed() || candidates.changed {

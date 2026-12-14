@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use super::{GroupRef, Language, Project, Track};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,9 +15,9 @@ pub struct PronunciationDictionary {
     pub apply_suggested_singing: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub readings: BTreeMap<String,String>,
-    pub entries: BTreeMap<String, String>,
+    pub entries: Arc<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub xsampa_entries: BTreeSet<String>,
+    pub xsampa_entries: Arc<BTreeSet<String>>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub legacy_entries: BTreeSet<String>,
 }

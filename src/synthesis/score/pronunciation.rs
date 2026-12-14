@@ -103,9 +103,9 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
         let updated = migrated_input.to_mut();
         let dictionary = updated.voice.dictionary.as_mut().expect("legacy dictionary exists");
         for word in &dictionary.legacy_entries {
-            if let Some(phones) = dictionary.entries.get_mut(word) {
+            if let Some(phones) = std::sync::Arc::make_mut(&mut dictionary.entries).get_mut(word) {
                 *phones = frontend.upgrade_legacy_phonemes(dictionary.language, phones)?;
-                dictionary.xsampa_entries.remove(word);
+                std::sync::Arc::make_mut(&mut dictionary.xsampa_entries).remove(word);
             }
         }
         dictionary.legacy_entries.clear();

@@ -12,6 +12,16 @@ impl Editor {
         self.finish();
     }
 
+    pub fn import_dictionary(&mut self, name: String, dictionary: PronunciationDictionary) {
+        if self.project.dictionaries.contains_key(&name) {
+            return;
+        }
+        self.begin("Select Pronunciation Dictionary");
+        self.project.dictionaries.insert(name.clone(), dictionary);
+        self.assign_dictionary(&name);
+        self.finish();
+    }
+
     fn assign_dictionary(&mut self, name: &str) {
         let id = self
             .active_ref()
@@ -52,7 +62,7 @@ impl Editor {
                 target_model: target.map(str::to_owned),
                 apply_suggested_singing:false,
                 readings:Default::default(),
-                entries: BTreeMap::new(),
+                entries: BTreeMap::new().into(),
                 xsampa_entries: Default::default(),
                 legacy_entries: Default::default(),
             },
@@ -179,13 +189,13 @@ impl Editor {
             .expect("checked dictionary");
         if let Some(phones) = phones {
             dictionary.legacy_entries.remove(word);
-            dictionary.entries.insert(word.into(), phones);
-            if xsampa {dictionary.xsampa_entries.insert(word.into());}
-            else {dictionary.xsampa_entries.remove(word);}
+            std::sync::Arc::make_mut(&mut dictionary.entries).insert(word.into(), phones);
+            if xsampa {std::sync::Arc::make_mut(&mut dictionary.xsampa_entries).insert(word.into());}
+            else {std::sync::Arc::make_mut(&mut dictionary.xsampa_entries).remove(word);}
         } else {
             dictionary.legacy_entries.remove(word);
-            dictionary.entries.remove(word);
-            dictionary.xsampa_entries.remove(word);
+            std::sync::Arc::make_mut(&mut dictionary.entries).remove(word);
+            std::sync::Arc::make_mut(&mut dictionary.xsampa_entries).remove(word);
         }
         self.finish();
         Ok(())

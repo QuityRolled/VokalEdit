@@ -52,7 +52,7 @@ pub(super) fn for_export(project: &mut Project) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
         for dictionary in project.dictionaries.values_mut() {
             for word in &dictionary.legacy_entries {
-                if let Some(phones) = dictionary.entries.get_mut(word) {
+                if let Some(phones) = std::sync::Arc::make_mut(&mut dictionary.entries).get_mut(word) {
                     let tokens = phones
                         .split_whitespace()
                         .map(str::to_owned)
@@ -61,7 +61,7 @@ pub(super) fn for_export(project: &mut Project) -> Result<(), String> {
                         .direction(0, dictionary.language.id(), &tokens)
                         .map_err(|error| error.to_string())?
                         .join(" ");
-                    dictionary.xsampa_entries.remove(word);
+                    std::sync::Arc::make_mut(&mut dictionary.xsampa_entries).remove(word);
                 }
             }
             dictionary.legacy_entries.clear();

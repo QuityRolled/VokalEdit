@@ -13,10 +13,9 @@ pub(super) fn show(
         .fill(BACKGROUND())
         .inner_margin(8)
         .show(ui, |ui| {
-            let entries: Vec<_> = dictionary
-                .into_iter()
-                .flat_map(|dictionary| dictionary.entries.iter())
-                .collect();
+            let count = dictionary.map_or(0, |dict| dict.entries.len());
+            let mut entries = dictionary.into_iter().flat_map(|dict| dict.entries.iter());
+            let mut next = 0;
             TableBuilder::new(ui)
                 .id_salt("dictionary-entries")
                 .auto_shrink([false, false])
@@ -36,8 +35,11 @@ pub(super) fn show(
                     }
                 })
                 .body(|body| {
-                    body.rows(26.0, entries.len(), |mut row| {
-                        let (word, phones) = entries[row.index()];
+                    body.rows(26.0, count, |mut row| {
+                        let Some((word, phones)) = entries.nth(row.index() - next) else {
+                            return;
+                        };
+                        next = row.index() + 1;
                         row.col(|ui| {
                             if ui
                                 .add(
