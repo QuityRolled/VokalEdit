@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-rynthvx = { path = "../.." }
+rynthvx = { package = "vokaledit", path = "../.." }
 rynthv_vst3_common = { path = "../rynthv_vst3_common" }
 ara2_sys = { path = "../ara2_sys" }
 vst3 = "=0.3.0"

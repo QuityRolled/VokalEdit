@@ -4,12 +4,12 @@ use std::{
     process::Command,
 };
 
-const MIME: &str = "application/x-rynthvx-project";
-const DESKTOP: &str = "io.github.rynthvx.RynthVX.desktop";
+const MIME: &str = "application/x-vokaledit-project";
+const DESKTOP: &str = "io.github.vokaledit.VokalEdit.desktop";
 const MIME_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="application/x-rynthvx-project">
-    <comment>RynthVX Project</comment><glob pattern="*.rvp"/>
+  <mime-type type="application/x-vokaledit-project">
+    <comment>VokalEdit Project</comment><glob pattern="*.rvp"/>
   </mime-type>
 </mime-info>
 "#;
@@ -26,23 +26,23 @@ pub(super) fn register(executable: &Path) -> Result<(), String> {
         })
         .ok_or("Cannot locate an absolute XDG data directory")?;
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName=RynthVX\nComment=Singing synthesis editor\nExec={} %f\nTerminal=false\nMimeType={MIME};\nCategories=AudioVideo;Audio;\nIcon=rynthvx\n",
+        "[Desktop Entry]\nType=Application\nName=VokalEdit\nComment=Singing synthesis editor\nExec={} %f\nTerminal=false\nMimeType={MIME};\nCategories=AudioVideo;Audio;\nIcon=vokaledit\n",
         quote_exec(executable)?
     );
-    let icon = data.join("icons/hicolor/256x256/apps/rynthvx.png");
+    let icon = data.join("icons/hicolor/256x256/apps/vokaledit.png");
     write_if_changed(
         &icon,
-        include_bytes!("../../../assets/branding/app-icon.png"),
+        include_bytes!("../../../assets/branding/vokaledit-icon.png"),
     )?;
     let mime_changed = write_if_changed(
-        &data.join("mime/packages/rynthvx-project.xml"),
+        &data.join("mime/packages/vokaledit-project.xml"),
         MIME_XML.as_bytes(),
     )?;
     let desktop_changed =
         write_if_changed(&data.join("applications").join(DESKTOP), desktop.as_bytes())?;
     // Keep the stamp separate from installed files so interrupted or failed
     // database updates are retried on the next launch.
-    let stamp = data.join("rynthvx/rvp-registration");
+    let stamp = data.join("vokaledit/rvp-registration");
     let identity = format!("{MIME_XML}\n{desktop}");
     if !mime_changed
         && !desktop_changed
@@ -58,7 +58,7 @@ pub(super) fn register(executable: &Path) -> Result<(), String> {
         .output()
         .map_err(|error| error.to_string())?;
     if !actual.status.success() || String::from_utf8_lossy(&actual.stdout).trim() != DESKTOP {
-        return Err("The desktop did not accept RynthVX as the default RVP handler.".into());
+        return Err("The desktop did not accept VokalEdit as the default RVP handler.".into());
     }
     write_if_changed(&stamp, identity.as_bytes())?;
     Ok(())

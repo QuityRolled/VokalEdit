@@ -49,8 +49,8 @@ fn header(ui: &mut Ui) {
         let font = section_title_font();
         let font = FontId::new(26.0, font.family);
         let mut wordmark = LayoutJob::default();
-        wordmark.append("Rynth", 0.0, TextFormat::simple(font.clone(), TEXT()));
-        wordmark.append("VX", 0.0, TextFormat::simple(font, WORDMARK_ACCENT));
+        wordmark.append("Vokal", 0.0, TextFormat::simple(font.clone(), TEXT()));
+        wordmark.append("Edit", 0.0, TextFormat::simple(font, WORDMARK_ACCENT));
         ui.add(Label::new(wordmark).selectable(false));
         ui.add_space(4.0);
         let version = ui.painter().layout_no_wrap(
@@ -78,6 +78,7 @@ fn details(ui: &mut Ui) {
         .show(ui, |ui| {
             for (label, value) in [
                 ("Version", env!("CARGO_PKG_VERSION")),
+                ("Based on", "RynthVX (MIT)"),
                 ("Build", build.as_str()),
                 ("OS", info.os.as_str()),
                 ("CPU", info.cpu.as_str()),

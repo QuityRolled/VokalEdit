@@ -1,40 +1,38 @@
-# RynthVX
+# VokalEdit
 
 <p align="center">
-  <img src="assets/branding/app-icon.png" alt="RynthVX icon" width="96" height="96">
+  <img src="assets/branding/vokaledit-icon.png" alt="VokalEdit icon" width="96" height="96">
 </p>
 
-A singing voice and instrument synthesis engine built with Rust and egui, with VST3 and ARA2 plugin support.
+VokalEdit is a cross-platform singing-voice editor in the style of Synthesizer V Studio. It edits notes and lyrics on a piano roll, draws pitch and expression curves, and renders singing with your own voice banks. It is written in Rust with egui and builds on Windows and Linux.
 
-[Releases](https://github.com/ItsPoofy/rynthvx/releases) · [Setup guide](#resources-and-configuration) · [Build guide](#build-and-run) · [中文指南](README.zh-CN.md) · [Report an issue](https://github.com/ItsPoofy/rynthvx/issues)
+VokalEdit is a fork of [RynthVX](https://github.com/ItsPoofy/rynthvx), which is MIT licensed. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
+
+[Releases](https://github.com/QuityRolled/VokalEdit/releases) · [Setup guide](#resources-and-configuration) · [Build guide](#build-and-run) · [中文指南](README.zh-CN.md) (upstream RynthVX text) · [Report an issue](https://github.com/QuityRolled/VokalEdit/issues)
+
+## Get the app
+
+Download the latest release from the [Releases page](https://github.com/QuityRolled/VokalEdit/releases). Releases are tagged `v0.1.<run_number>`, where the number is the GitHub Actions run that built them.
+
+- **Windows x64:** `VokalEdit-win-x64.zip`. Unpack the zip and run `vokaledit.exe` from the folder. Keep `std-resources` next to the exe.
+- **Linux x64:** `VokalEdit-linux-x64.tar.gz`. Unpack it and run `./vokaledit`. Keep `std-resources` next to the binary.
+
+There is no installer and no separate exe download. Everything the app needs is in the zip or the tar.gz. Both packages come from the cloud build, so you do not need Rust or Visual Studio to run VokalEdit.
 
 ## Resources and configuration
 
-On first start, a setup wizard helps you migrate your existing voices, instruments, and supporting resources into RynthVX. **You must supply the resource files yourself.** Voicebanks, instrument libraries, phoneme data, and optional components are not bundled with the editor.
+**You must supply the resource files yourself.** Voice banks, instrument libraries, models, phoneme data and optional components are not bundled, and this repository never ships them.
 
-On Windows, the wizard detects supported installations and lets you choose which resources to use:
+On first start, a setup wizard helps you point VokalEdit at the software and resources already on your computer. You can also skip the wizard and configure resources later in **Settings → Resources**.
 
-- **Read from their current folders:** keep resources where they are and add those locations to RynthVX.
-- **Copy into RynthVX:** copy resources into the managed library so they remain available if you remove the original installation.
-
-You can skip the wizard and configure resources later in **Settings → Resources**. On Linux and macOS, add your resource folders manually there; installation detection is currently Windows-only.
-
-### Add voices and instruments
-
-- To use existing libraries in place, choose **+ Add Folder** under **Voices** or **Instruments**. Keep those folders available and use **Rescan** after changing their contents externally.
-- To install copies, choose **Open Product Manager ↗** and drag bank packages or bank folders into Product Manager.
-- For modern voice and instrument banks, drop the complete ID folder. Preserve the `<id>/<revision>/*.dnni` structure and accompanying metadata.
-
-### R2 legacy synthesis
-
-**Use the original legacy edition of an R2 bank for legacy synthesis.** R2 banks repackaged for R3 use the current engine's compatibility mode instead. The bank edition you load determines which engine is used.
-
-### Supporting resources
-
-- **Phoneme data:** under **Settings → Resources → Phoneme Data**, add the data folder or its installation folder. Detected formats appear beside each source. Different voice generations may require different phoneme data.
+- **Use resources where they are:** keep your existing folders and add those locations to VokalEdit.
+- **Copy into VokalEdit:** copy resources into the managed library so they stay available if you remove the original installation.
+- **Add voices and instruments:** choose **+ Add Folder** under **Voices** or **Instruments**. Use **Rescan** after you change folder contents outside the app.
+- **Install copies:** choose **Open Product Manager ↗** and drag bank packages or bank folders into it. For modern voice and instrument banks, drop the complete ID folder and keep the `<id>/<revision>/*.dnni` structure with its metadata.
+- **Phoneme data:** under **Settings → Resources → Phoneme Data**, add the data folder or its installation folder. Different voice generations may need different phoneme data.
 - **Room effects:** select your `.drirpack` file under **Settings → Resources → Instruments → Room Pack**.
 
-When installing optional components, preserve their `models` subfolders and restart RynthVX afterward. **Advanced Overrides** are available for manual troubleshooting; they are not required for normal folder setup.
+Installation detection that scans for other singing apps is Windows-only. On Linux, add your resource folders manually in Settings.
 
 ### Supported resources
 
@@ -50,7 +48,7 @@ When installing optional components, preserve their `models` subfolders and rest
 
 ### Configuration and library locations
 
-Settings and resource files use separate directories:
+Settings and resources use separate directories. Upstream folder names are kept so existing resource folders keep working:
 
 | Platform | Settings | Resources and cache |
 | --- | --- | --- |
@@ -58,62 +56,47 @@ Settings and resource files use separate directories:
 | Linux | `$XDG_CONFIG_HOME/RynthVX` | `$XDG_CONFIG_HOME/RynthV` |
 | macOS | `~/Library/Application Support/RynthVX` | `~/Library/Application Support/RynthV` |
 
-On Linux, use `$HOME/.config` when `XDG_CONFIG_HOME` is unset or is not an absolute path. The managed library lives in `Library/Voices`, `Library/Instruments`, and `Library/Phonemes` inside the resource directory. Additional folders selected in Settings are read in place.
+The managed library lives in `Library/Voices`, `Library/Instruments` and `Library/Phonemes` inside the resource directory.
 
 ## Build and run
 
-Requires Rust 1.99.0, as specified in `rust-toolchain.toml`.
+You can build VokalEdit from source with Rust 1.99.0, as set in `rust-toolchain.toml`. Releases are built in GitHub Actions on Windows and Linux, so normal use needs no local toolchain.
 
 ### Windows
 
-Requires MSVC, the Windows SDK, and a graphics card that supports DirectX 12.
+Needs the MSVC build tools, the Windows SDK and a GPU that supports DirectX 12.
 
 ```powershell
-cargo run --release
+cargo build --release
+target\release\vokaledit.exe
 ```
 
-#### VST3 and ARA2 plugins
-
-Build, package, and install `RynthVX Plugin.vst3` and `RynthVX ARA.vst3` on Windows:
-
-```powershell
-cargo build --release -p rynthv_plugin_vst3 -p rynthv_ara_vst3
-pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\package_vst3.ps1 -Profile release
-pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\install_vst3.ps1
-```
-
-Run `install_vst3.ps1` from an Administrator PowerShell prompt to copy the bundles from `target\vst3\` into `C:\Program Files\Common Files\VST3`.
+The build also produces `target\release\std-resources\r1\r1_llsm2.dll`. Keep the `std-resources` folder next to `vokaledit.exe` when you copy the app.
 
 ### Linux
 
-Supports X11 and Wayland, using Vulkan or OpenGL. Example build commands for Ubuntu 24.04:
+Needs X11 or Wayland with Vulkan or OpenGL, an ALSA audio device and an XDG portal backend (for example `xdg-desktop-portal-gtk` on GNOME or `xdg-desktop-portal-kde` on KDE). On Ubuntu 24.04:
 
 ```sh
 sudo apt install build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
-  fontconfig fonts-noto-cjk libvulkan1 libegl1 libgl1 xdg-desktop-portal xdg-desktop-portal-gtk
-cargo build --release --locked --bins
-./target/release/rynthvx
+  libvulkan1 libegl1 libgl1 xdg-desktop-portal xdg-desktop-portal-gtk \
+  fontconfig fonts-noto-cjk
+cargo build --release --locked
+./target/release/vokaledit
 ```
 
-Requires working graphics drivers, an ALSA audio device, and the XDG portal backend for your desktop environment. On KDE, use `xdg-desktop-portal-kde`.
+Keep `target/release/std-resources` next to the `vokaledit` binary when you copy the app.
 
-### macOS
-
-Requires Xcode Command Line Tools and a Mac that supports Metal. Before the first build, install the command line tools:
+### Tests
 
 ```sh
-xcode-select --install
+cargo test --release --locked
 ```
 
-Then build and run from the project directory:
+### VST3 and ARA plugins
 
-```sh
-cargo build --release --locked --bins
-./target/release/rynthvx
-```
+The upstream VST3 and ARA2 plugin crates are still in `crates/` and are Windows-only. They are not part of the default build or of the VokalEdit release packages. On Linux, `cargo build --workspace` stops at `rynthv_vst3_common`/`rynthv_plugin_vst3`/`rynthv_ara_vst3`; build the app with `cargo build --release --locked` (the default package) instead.
 
-For command line synthesis and diagnostic tool usage, run:
+## Credits
 
-```sh
-cargo run --release --locked --bin rynthvx-synth -- --help
-```
+VokalEdit is a fork of [RynthVX](https://github.com/ItsPoofy/rynthvx) by ItsPoofy, distributed under the MIT License. The upstream code builds on [rynthv](https://github.com/aosumi-rena/rynthv) by aoSumi and [rynthv](https://github.com/cubeww/rynthv) by cubeww. See [NOTICE](NOTICE) for the original copyright.

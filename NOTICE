@@ -1,0 +1,21 @@
+VokalEdit
+=========
+
+VokalEdit is a fork of RynthVX (https://github.com/ItsPoofy/rynthvx).
+
+RynthVX
+-------
+
+Copyright (c) 2026 ItsPoofy and the RynthVX contributors.
+
+RynthVX is distributed under the MIT License. VokalEdit keeps the same MIT
+License; see LICENSE in this repository. The upstream project builds on the
+earlier work of aoSumi (rynthv), cubeww (rynthv) and ItsPoofy (rynthvx), and
+includes MIT-licensed third-party components (for example Lua, QuickJS,
+libllsm2, ciglet and the R1 native renderer). Their notices and licenses stay
+in the source and asset files.
+
+The names RynthVX and VokalEdit only identify the projects and their forks.
+No voice banks, voice models, phoneme data or other proprietary resources are
+included in this repository or in its releases. Users supply their own
+resources.
