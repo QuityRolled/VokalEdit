@@ -1,0 +1,117 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact: VokalEdit-win-x64.zip
+          - name: Linux x64
+            os: ubuntu-latest
+            artifact: VokalEdit-linux-x64.tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Test
+        run: cargo test --release
+
+      - name: Package Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "dist/VokalEdit-win-x64"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "target/release/vokaledit.exe" $dir
+          Copy-Item -Recurse "target/release/std-resources" "$dir/std-resources"
+          Copy-Item "LICENSE", "NOTICE", "README.md" $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
+
+      - name: Package Linux tar.gz
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/VokalEdit-linux-x64
+          cp target/release/vokaledit dist/VokalEdit-linux-x64/
+          cp -r target/release/std-resources dist/VokalEdit-linux-x64/std-resources
+          cp LICENSE NOTICE README.md dist/VokalEdit-linux-x64/
+          tar -C dist -czf dist/VokalEdit-linux-x64.tar.gz VokalEdit-linux-x64
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List packages
+        run: ls -la dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: v0.1.${{ github.run_number }}
+          body: |
+            VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }}).
+
+            - Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`.
+            - Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`.
+
+            Keep the `std-resources` folder next to the app. No voice banks, models or phoneme data are included. You supply your own resources.
+
+            VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package.
+          files: |
+            dist/VokalEdit-win-x64.zip
+            dist/VokalEdit-linux-x64.tar.gz
