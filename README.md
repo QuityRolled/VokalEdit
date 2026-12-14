@@ -81,7 +81,7 @@ Needs X11 or Wayland with Vulkan or OpenGL, an ALSA audio device and an XDG port
 sudo apt install build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
   libvulkan1 libegl1 libgl1 xdg-desktop-portal xdg-desktop-portal-gtk \
   fontconfig fonts-noto-cjk
-cargo build --release --locked
+cargo build --release
 ./target/release/vokaledit
 ```
 
@@ -90,12 +90,12 @@ Keep `target/release/std-resources` next to the `vokaledit` binary when you copy
 ### Tests
 
 ```sh
-cargo test --release --locked
+cargo test --release
 ```
 
 ### VST3 and ARA plugins
 
-The upstream VST3 and ARA2 plugin crates are still in `crates/` and are Windows-only. They are not part of the default build or of the VokalEdit release packages. On Linux, `cargo build --workspace` stops at `rynthv_vst3_common`/`rynthv_plugin_vst3`/`rynthv_ara_vst3`; build the app with `cargo build --release --locked` (the default package) instead.
+The upstream VST3 and ARA2 plugin crates are still in `crates/` and are Windows-only. They are not part of the default build or of the VokalEdit release packages. On Linux, `cargo build --workspace` stops at `rynthv_vst3_common`/`rynthv_plugin_vst3`/`rynthv_ara_vst3`; build the app with `cargo build --release` (the default package) instead.
 
 ## Credits
 
