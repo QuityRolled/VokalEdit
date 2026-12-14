@@ -35,13 +35,36 @@ fn adjacent(notes: &[&NoteInput], rows: &[ResolvedNote], left: usize, right: usi
         && rows[left].language == rows[right].language
 }
 
-/// A syllable carried to a following '+' note: phones, dictionary alphabet,
-/// dictionary fallback and Vietnamese syllable metadata.
-type PendingSyllable = (Vec<Phone>, Option<bool>, bool, Option<crate::synthesis::score::vietnamese::Syllable>);
+struct Continuation {
+    syllables: Vec<Vec<Phone>>,
+    vietnamese: Vec<Option<crate::synthesis::score::vietnamese::Syllable>>,
+    alphabet: Option<bool>,
+    fallback: bool,
+}
+
+fn continuations(row: &mut ResolvedNote, pluses: usize) -> std::collections::VecDeque<Continuation> {
+    let count = pluses.min(row.syllables.len().saturating_sub(1));
+    let mut pending = std::collections::VecDeque::with_capacity(count);
+    // Split backwards so the final note retains every remaining syllable.
+    for index in (1..=count).rev() {
+        let vietnamese = if index < row.vietnamese.len() {
+            row.vietnamese.split_off(index)
+        } else {
+            Vec::new()
+        };
+        pending.push_front(Continuation {
+            syllables: row.syllables.split_off(index),
+            vietnamese,
+            alphabet: row.dictionary_alphabet,
+            fallback: row.dictionary_fallback,
+        });
+    }
+    pending
+}
 
 pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: &PreparedTree, frontend: &super::LyricFrontend, default_language: crate::model::Language) -> Result<()> {
 
-    let mut pending: std::collections::VecDeque<PendingSyllable> = std::collections::VecDeque::new();
+    let mut pending: std::collections::VecDeque<Continuation> = std::collections::VecDeque::new();
     let mut previous_tail: Option<Vec<Phone>> = None;
     let mut previous_tail_alphabet=None;
     let mut previous_tail_vietnamese = None;
@@ -53,12 +76,15 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
         let reattack = notes[index].lyrics.trim().starts_with(['\'', '’']);
         match marker(&notes[index].lyrics) {
             Some(Marker::Syllable) => {
-                if let Some((syllable,alphabet,fallback,metadata)) = pending.pop_front() {
-                    rows[index].syllables = vec![syllable];
-                    rows[index].vietnamese = metadata.into_iter().map(Some).collect();
-                    rows[index].dictionary_fallback=fallback;
-                    rows[index].dictionary_alphabet=alphabet;
-                    if let Some(xsampa)=alphabet {rows[index].xsampa=xsampa;}
+                if let Some(part) = pending.pop_front() {
+                    let row = &mut rows[index];
+                    row.syllables = part.syllables;
+                    row.vietnamese = part.vietnamese;
+                    row.dictionary_fallback = part.fallback;
+                    row.dictionary_alphabet = part.alphabet;
+                    if let Some(xsampa) = part.alphabet {
+                        row.xsampa = xsampa;
+                    }
                 } else if reattack {
                     rows[index].syllables=vec![Vec::new()];rows[index].kind=0;rows[index].error=None;
                 } else { fail(&mut rows[index], "The preceding lyrics have no syllable left to distribute"); }
@@ -89,7 +115,6 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                 }
             }
             None => {
-                pending.clear();
                 if reattack && spelling(&notes[index].lyrics).is_empty() {
                     rows[index].syllables=vec![Vec::new()];rows[index].kind=0;rows[index].error=None;
                 }
@@ -100,19 +125,8 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: 
                 if pluses > 0 {
                     super::codas::allocate_tail(&mut rows[index].syllables, pluses);
                 }
-                if pluses > 0 && rows[index].syllables.len()>1 {
-                    let remaining = rows[index].syllables.split_off(1);
-                    let metadata = if rows[index].vietnamese.len() > 1 {
-                        rows[index].vietnamese.split_off(1)
-                    } else {
-                        Vec::new()
-                    };
-                    let alphabet = rows[index].dictionary_alphabet;
-                    let fallback = rows[index].dictionary_fallback;
-                    pending.extend(remaining.into_iter().enumerate().map(|(part, syllable)| {
-                        (syllable, alphabet, fallback, metadata.get(part).copied().flatten())
-                    }));
-                }
+
+                pending = continuations(&mut rows[index], pluses);
             }
         }
         if reattack && rows[index].kind == 0
