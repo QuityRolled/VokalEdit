@@ -1,102 +1,110 @@
+<div align="center">
+
 # VokalEdit
 
-<p align="center">
-  <img src="assets/branding/vokaledit-icon.png" alt="VokalEdit icon" width="96" height="96">
-</p>
+Cross-platform singing-voice editor — SynthV-like workflow, built in Rust with egui.
 
-VokalEdit is a cross-platform singing-voice editor in the style of Synthesizer V Studio. It edits notes and lyrics on a piano roll, draws pitch and expression curves, and renders singing with your own voice banks. It is written in Rust with egui and builds on Windows and Linux.
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+[![Windows](https://img.shields.io/badge/platform-Windows-0078D6.svg)](#download)
+[![Linux](https://img.shields.io/badge/platform-Linux-FCC624.svg)](#download)
+[![Rust](https://img.shields.io/badge/rust-1.99.0-orange.svg)](rust-toolchain.toml)
+[![Build](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml/badge.svg)](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml)
 
-VokalEdit is a fork of [RynthVX](https://github.com/ItsPoofy/rynthvx), which is MIT licensed. See [NOTICE](NOTICE) and [LICENSE](LICENSE).
+[Download](https://github.com/QuityRolled/VokalEdit/releases) · [Build from source](#build-from-source) · [Based on RynthVX](https://github.com/ItsPoofy/rynthvx)
 
-[Releases](https://github.com/QuityRolled/VokalEdit/releases) · [Setup guide](#resources-and-configuration) · [Build guide](#build-and-run) · [中文指南](README.zh-CN.md) (upstream RynthVX text) · [Report an issue](https://github.com/QuityRolled/VokalEdit/issues)
+</div>
 
-## Get the app
+## What it is
 
-Download the latest release from the [Releases page](https://github.com/QuityRolled/VokalEdit/releases). Releases are tagged `v0.1.<run_number>`, where the number is the GitHub Actions run that built them.
+VokalEdit is a singing-voice editor. It edits the notes, lyrics and pitch of vocal synth projects. It runs on Windows and Linux. It is built on RynthVX's Rust synthesis engine (MIT).
 
-- **Windows x64:** `VokalEdit-win-x64.zip`. Unpack the zip and run `vokaledit.exe` from the folder. Keep `std-resources` next to the exe.
-- **Linux x64:** `VokalEdit-linux-x64.tar.gz`. Unpack it and run `./vokaledit`. Keep `std-resources` next to the binary.
+## Download
 
-There is no installer and no separate exe download. Everything the app needs is in the zip or the tar.gz. Both packages come from the cloud build, so you do not need Rust or Visual Studio to run VokalEdit.
+The app comes from GitHub Releases only: [github.com/QuityRolled/VokalEdit/releases](https://github.com/QuityRolled/VokalEdit/releases).
 
-## Resources and configuration
+Each release is tagged `v0.1.<run_number>` and is built by CI on every green `master`. A release has two files:
 
-**You must supply the resource files yourself.** Voice banks, instrument libraries, models, phoneme data and optional components are not bundled, and this repository never ships them.
-
-On first start, a setup wizard helps you point VokalEdit at the software and resources already on your computer. You can also skip the wizard and configure resources later in **Settings → Resources**.
-
-- **Use resources where they are:** keep your existing folders and add those locations to VokalEdit.
-- **Copy into VokalEdit:** copy resources into the managed library so they stay available if you remove the original installation.
-- **Add voices and instruments:** choose **+ Add Folder** under **Voices** or **Instruments**. Use **Rescan** after you change folder contents outside the app.
-- **Install copies:** choose **Open Product Manager ↗** and drag bank packages or bank folders into it. For modern voice and instrument banks, drop the complete ID folder and keep the `<id>/<revision>/*.dnni` structure with its metadata.
-- **Phoneme data:** under **Settings → Resources → Phoneme Data**, add the data folder or its installation folder. Different voice generations may need different phoneme data.
-- **Room effects:** select your `.drirpack` file under **Settings → Resources → Instruments → Room Pack**.
-
-Installation detection that scans for other singing apps is Windows-only. On Linux, add your resource folders manually in Settings.
-
-### Supported resources
-
-| Type | Windows | Linux | macOS |
-| --- | --- | --- | --- |
-| R1 STD | Supported | Supported | Supported |
-| R2 STD | Supported | Supported | Supported |
-| R2 AI | Supported | Supported | Supported |
-| R2 AI Flat | Supported | Supported | Supported |
-| R3 AI | Supported | Supported | Supported |
-| R3 AI 2 | Supported | Supported | Supported |
-| Inst | Supported | Supported | Supported |
-
-### Configuration and library locations
-
-Settings and resources use separate directories. Upstream folder names are kept so existing resource folders keep working:
-
-| Platform | Settings | Resources and cache |
+| Platform | File | Notes |
 | --- | --- | --- |
-| Windows | `%LOCALAPPDATA%/RynthVX` | `%LOCALAPPDATA%/RynthV` |
-| Linux | `$XDG_CONFIG_HOME/RynthVX` | `$XDG_CONFIG_HOME/RynthV` |
-| macOS | `~/Library/Application Support/RynthVX` | `~/Library/Application Support/RynthV` |
+| Windows x64 | `VokalEdit-win-x64.zip` | Unpack the whole zip and run `vokaledit.exe`. Keep `std-resources` next to the exe. Needs a DirectX 12 GPU. |
+| Linux x64 | `VokalEdit-linux-x64.tar.gz` | Unpack and run `./vokaledit`. Keep `std-resources` next to the binary. Needs Vulkan or OpenGL, an ALSA device and an XDG portal backend. |
 
-The managed library lives in `Library/Voices`, `Library/Instruments` and `Library/Phonemes` inside the resource directory.
+There is no bare exe download. Everything the app needs is inside the zip or the tar.gz. The packages come from the cloud build, so you do not need Rust or Visual Studio to run VokalEdit.
 
-## Build and run
+## You supply the voices
 
-You can build VokalEdit from source with Rust 1.99.0, as set in `rust-toolchain.toml`. Releases are built in GitHub Actions on Windows and Linux, so normal use needs no local toolchain.
+Voice banks, models and phoneme data are **not bundled** and are **not in this repository**.
 
-### Windows
+You point VokalEdit at them in **Settings → Resources** (or in the first-run wizard). You can keep resources where they already are and add those folders, or copy them into the managed library. The managed library lives in the resource folder:
 
-Needs the MSVC build tools, the Windows SDK and a GPU that supports DirectX 12.
+- `Library/Voices` — voice banks
+- `Library/Instruments` — instrument libraries and room packs
+- `Library/Phonemes` — phoneme data
+
+Some features also need external model files that are not part of the repo, for example `audio2score.dnni` and `audio2score-b.bin` for audio-to-score. Put them next to the app, or use an installed SynthV Studio that already has them. Automatic detection of other singing apps works on Windows only. On Linux, add the folders by hand.
+
+## Features
+
+- Note, lyric and pitch editing on a piano roll, with expression curves.
+- Voice bank library, with folder scan and managed copies.
+- Resource and model management in Settings.
+- Themes and appearance settings.
+- VST3 and ARA plugin crates from upstream, for Windows only. They are not part of the release packages.
+- Translations through `assets/locales`.
+
+## Architecture
+
+VokalEdit is a Rust workspace.
+
+- The desktop UI uses egui and eframe (with wgpu).
+- The synthesis engine lives in the internal crates (`rynthvx` lib target, `librnni`, native R1/R2/R3 components).
+- `crates/` holds the Windows-only VST3 and ARA2 plugin crates.
+
+The default build is the root `vokaledit` package. It does not build the plugin crates.
+
+## Build from source
+
+You need Rust 1.99.0, as set in `rust-toolchain.toml`.
+
+**Windows** — needs the MSVC build tools, the Windows SDK and a DirectX 12 GPU:
 
 ```powershell
-cargo build --release
+cargo build --release --locked
 target\release\vokaledit.exe
 ```
 
-The build also produces `target\release\std-resources\r1\r1_llsm2.dll`. Keep the `std-resources` folder next to `vokaledit.exe` when you copy the app.
-
-### Linux
-
-Needs X11 or Wayland with Vulkan or OpenGL, an ALSA audio device and an XDG portal backend (for example `xdg-desktop-portal-gtk` on GNOME or `xdg-desktop-portal-kde` on KDE). On Ubuntu 24.04:
+**Linux** — install the same system packages CI installs, plus the runtime libraries:
 
 ```sh
 sudo apt install build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
   libvulkan1 libegl1 libgl1 xdg-desktop-portal xdg-desktop-portal-gtk \
   fontconfig fonts-noto-cjk
-cargo build --release
+cargo build --release --locked
 ./target/release/vokaledit
 ```
 
-Keep `target/release/std-resources` next to the `vokaledit` binary when you copy the app.
+The build also produces `std-resources`. Keep it next to the binary when you copy the app.
 
-### Tests
+To run the tests:
 
 ```sh
-cargo test --release
+cargo test --release --locked
 ```
 
-### VST3 and ARA plugins
+Everything is verified in GitHub Actions (`.github/workflows/build.yml`) on Windows and Linux. You do not need a local Rust toolchain to get a build: take the zip or tar.gz from Releases.
 
-The upstream VST3 and ARA2 plugin crates are still in `crates/` and are Windows-only. They are not part of the default build or of the VokalEdit release packages. On Linux, `cargo build --workspace` stops at `rynthv_vst3_common`/`rynthv_plugin_vst3`/`rynthv_ara_vst3`; build the app with `cargo build --release` (the default package) instead.
+## Screenshots
 
-## Credits
+Screenshots are coming.
 
-VokalEdit is a fork of [RynthVX](https://github.com/ItsPoofy/rynthvx) by ItsPoofy, distributed under the MIT License. The upstream code builds on [rynthv](https://github.com/aosumi-rena/rynthv) by aoSumi and [rynthv](https://github.com/cubeww/rynthv) by cubeww. See [NOTICE](NOTICE) for the original copyright.
+<!-- screenshot: main window -->
+
+<!-- screenshot: settings and resources -->
+
+<!-- screenshot: first-run wizard -->
+
+## Licence
+
+VokalEdit is released under the MIT License. See [LICENSE](LICENSE).
+
+VokalEdit is a fork of RynthVX (https://github.com/ItsPoofy/rynthvx). See [NOTICE](NOTICE) for the original copyright.
