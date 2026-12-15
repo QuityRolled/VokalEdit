@@ -44,10 +44,10 @@ IconResource=$BundleName,0
     $moduleInfo = @"
 {
   "Name": "$ModuleName",
-  "Version": "1.0.0",
+  "Version": "1.2.0",
   "Factory Info": {
     "Vendor": "RynthV",
-    "URL": "https://github.com/rynthv",
+    "URL": "https://github.com/ItsPoofy/rynthvx",
     "E-Mail": "support@rynthv.local",
     "Flags": {
       "Unicode": true,
@@ -69,7 +69,7 @@ $pluginClasses = @'
       "Category": "Audio Module Class",
       "Name": "RynthVX Plugin",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Instrument", "Synth"]
     },
@@ -78,7 +78,7 @@ $pluginClasses = @'
       "Category": "Component Controller Class",
       "Name": "RynthVX Plugin Controller",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -86,7 +86,7 @@ $pluginClasses = @'
       "Category": "Plugin Compatibility Class",
       "Name": "RynthVX Plugin Compatibility",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9"
     }
   ]
@@ -99,7 +99,7 @@ $araClasses = @'
       "Category": "Audio Module Class",
       "Name": "RynthVX ARA",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Fx", "Tools"]
     },
@@ -108,7 +108,7 @@ $araClasses = @'
       "Category": "Component Controller Class",
       "Name": "RynthVX ARA Controller",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -116,7 +116,7 @@ $araClasses = @'
       "Category": "ARA Main Factory Class",
       "Name": "RynthVX ARA Main Factory",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -124,7 +124,7 @@ $araClasses = @'
       "Category": "Plugin Compatibility Class",
       "Name": "RynthVX ARA Compatibility",
       "Vendor": "RynthV",
-      "Version": "1.0.0",
+      "Version": "1.2.0",
       "SDKVersion": "VST 3.7.9"
     }
   ]

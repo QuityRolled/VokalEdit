@@ -1,0 +1,35 @@
+name: Build installers
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libgl1-mesa-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libssl-dev
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo build --release --locked -p rynthvx --bin rynthvx
+      - run: cargo build --release --locked -p rynthv_plugin_vst3 -p rynthv_ara_vst3
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/package_vst3.ps1
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installers/windows.iss
+      - if: runner.os != 'Windows'
+        run: bash installers/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error

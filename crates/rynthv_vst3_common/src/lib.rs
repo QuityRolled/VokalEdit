@@ -4,7 +4,7 @@ pub mod bridge;
 pub mod host_ext;
 pub mod session;
 pub mod stream;
-#[cfg(windows)]
+#[cfg_attr(unix, path="portable_view.rs")]
 pub mod view;
 #[cfg(windows)]
 pub mod view_input;
