@@ -34,7 +34,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
             ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, DIVIDER()));
             ui.add_space(12.0);
-            details(ui);
+            details(app, ui);
         });
     if modal.should_close() {
         app.about = false;
@@ -64,8 +64,9 @@ fn header(ui: &mut Ui) {
     });
 }
 
-fn details(ui: &mut Ui) {
+fn details(app: &App, ui: &mut Ui) {
     let info = system_info();
+    let renderer = app.graphics.renderer_line();
     let commit = env!("RYNTHVX_COMMIT");
     let build = if commit.is_empty() {
         env!("RYNTHVX_BUILD_TIME").to_owned()
@@ -82,6 +83,7 @@ fn details(ui: &mut Ui) {
                 ("Build", build.as_str()),
                 ("OS", info.os.as_str()),
                 ("CPU", info.cpu.as_str()),
+                ("Renderer", renderer.as_str()),
             ] {
                 ui.label(RichText::new(crate::i18n::t(label)).color(MUTED()));
                 ui.add(Label::new(RichText::new(value).color(TEXT())).truncate())

@@ -243,7 +243,9 @@ impl App {
         if let Some(message) = preferences_error {
             error = Some(message);
         }
-        let graphics = ui::settings::GraphicsInfo::new(graphics_backend);
+        let device_at_start = preferences.compute_device.clone();
+        let current_adapter = gpu.as_ref().map(|state| state.adapter.get_info());
+        let graphics = ui::settings::GraphicsInfo::new(graphics_backend, device_at_start, current_adapter);
         preferences.apply(egui_ctx);
         egui_ctx.options_mut(|options| {
             options.zoom_with_keyboard = false;
@@ -325,7 +327,7 @@ impl App {
             last_layout: String::new(),
             last_preferences,
             last_persist: Instant::now(),
-            recovery: recovery::RecoveryState::default(),
+            recovery: recovery::RecoveryState::start(host.is_plugin()),
             window_title: String::new(),
             pending_open_dialog: None,
             host,
@@ -597,6 +599,7 @@ impl App {
         if let Some(error) = self.error.clone()
             && ui::prompt::error(ctx,&error){self.error=None;}
         ui::about::dialog(self, ctx);
+        self.recovery_prompt(ctx);
         if self.settings {
             ui::settings::show(self, ctx);
         }
@@ -622,6 +625,7 @@ impl App {
         ui::piano::cancel_audition(self);
         self.sync_plugin_project_state();
         self.recovery.clear();
+        self.recovery.mark_clean_exit();
         self.persist_layout();
     }
 
@@ -787,9 +791,10 @@ impl App {
             self.stop_midi_recording(true);
         }
         self.synthesis.sync_mixer(&self.editor.project);
+        let (preview_notes, preview_quarters) = self.preferences.preview_limits();
         if let Some(revision) = self.editor.sync_revision(
-            self.preferences.live_preview_max_notes,
-            self.preferences.live_preview_max_quarters,
+            preview_notes,
+            preview_quarters,
         ) {
             if self.editor.is_editing()
                 && matches!(self.gesture, Some(ui::piano::Gesture::Anchor(_) | ui::piano::Gesture::Pitch(_)))
@@ -831,6 +836,6 @@ impl App {
         if self.last_persist.elapsed() > Duration::from_secs(3) {
             self.persist_layout();
         }
-        self.poll_recovery();
+        self.poll_recovery(&ctx);
     }
 }

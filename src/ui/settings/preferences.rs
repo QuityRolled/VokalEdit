@@ -65,6 +65,14 @@ pub struct Preferences {
     pub recording_quantization: crate::midi::recording::Quantization,
     pub recording_overwrite: bool,
     pub recent_projects: Vec<std::path::PathBuf>,
+    /// Compute device used for the UI renderer; applied on the next start.
+    pub compute_device: super::ComputeDevice,
+    /// Speed / quality preset for the UI-side live preview.
+    pub render_speed: super::RenderSpeed,
+    /// Recovery autosave interval in minutes; 0 turns autosave off.
+    pub autosave_interval_minutes: u32,
+    /// Saved main-window size, position and maximized state.
+    pub window: super::WindowPreference,
     /// Set once the first-open setup prompt is finished or skipped.
     pub setup_complete: bool,
 }
@@ -128,14 +136,30 @@ impl Default for Preferences {
             recording_quantization: Default::default(),
             recording_overwrite: false,
             recent_projects: Vec::new(),
+            compute_device: super::ComputeDevice::Automatic,
+            render_speed: super::RenderSpeed::Balanced,
+            autosave_interval_minutes: DEFAULT_AUTOSAVE_MINUTES,
+            window: super::WindowPreference::default(),
             setup_complete: false,
         }
     }
 }
 
-pub const RECENT_LIMIT: usize = 20;
+pub const RECENT_LIMIT: usize = 10;
+
+pub const AUTOSAVE_INTERVAL_OPTIONS: [u32; 3] = [0, 5, 10];
+pub const DEFAULT_AUTOSAVE_MINUTES: u32 = 5;
 
 impl Preferences {
+    /// Live preview scope after applying the speed preset on top of the user limits.
+    pub fn preview_limits(&self) -> (usize, usize) {
+        let (notes, quarters) = self.render_speed.preview_limits();
+        (
+            self.live_preview_max_notes.clamp(1, notes.max(1)),
+            self.live_preview_max_quarters.clamp(1, quarters.max(1)),
+        )
+    }
+
     pub fn active_midi_input(&self, is_plugin: bool) -> &str {
         if is_plugin {
             self.plugin_midi_input
@@ -198,6 +222,9 @@ impl Preferences {
         value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
         value.live_preview_max_notes = value.live_preview_max_notes.clamp(1, 16);
         value.live_preview_max_quarters = value.live_preview_max_quarters.clamp(1, 16);
+        if !AUTOSAVE_INTERVAL_OPTIONS.contains(&value.autosave_interval_minutes) {
+            value.autosave_interval_minutes = DEFAULT_AUTOSAVE_MINUTES;
+        }
         if value
             .render_cache_location
             .as_ref()
@@ -254,5 +281,71 @@ mod tests {
         assert_eq!(prefs.active_midi_input(false), "");
         assert_eq!(prefs.active_midi_input(true), crate::plugin::VIRTUAL_MIDI_PORT);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recent_projects_trim_to_limit_and_dedupe() {
+        let dir = std::env::temp_dir().join(format!("rynthvx-recent-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut prefs = Preferences::default();
+        for index in 0..15 {
+            let path = dir.join(format!("project-{index}.rvp"));
+            std::fs::write(&path, b"x").unwrap();
+            prefs.remember_project(&path);
+        }
+        assert_eq!(RECENT_LIMIT, 10);
+        assert_eq!(prefs.recent_projects.len(), RECENT_LIMIT);
+        let newest = dir.join("project-14.rvp").canonicalize().unwrap();
+        assert_eq!(prefs.recent_projects.first(), Some(&newest));
+        prefs.remember_project(&dir.join("project-10.rvp"));
+        assert_eq!(prefs.recent_projects.len(), RECENT_LIMIT);
+        assert_eq!(prefs.recent_projects.iter().filter(|p| p.ends_with("project-10.rvp")).count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_settings_persist_and_autosave_interval_is_validated() {
+        let dir = std::env::temp_dir().join(format!("rynthvx-prefs-qol-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preferences.json");
+        let mut prefs = Preferences::default();
+        prefs.compute_device = super::super::ComputeDevice::Adapter(super::super::AdapterChoice {
+            name: "Test GPU".into(),
+            backend: "Vulkan".into(),
+            device_type: "DiscreteGpu".into(),
+        });
+        prefs.render_speed = super::super::RenderSpeed::HighQuality;
+        prefs.autosave_interval_minutes = 10;
+        prefs.window = super::super::WindowPreference {
+            inner_size: Some([1000.0, 700.0]),
+            position: Some([10.0, 20.0]),
+            maximized: true,
+            monitor_size: Some([1920.0, 1080.0]),
+        };
+        prefs.remember_project(std::path::Path::new("C:/does-not-exist/project.rvp"));
+        crate::settings_store::save(&path, &prefs).unwrap();
+        let loaded = Preferences::load(&path).unwrap();
+        assert_eq!(loaded.compute_device, prefs.compute_device);
+        assert_eq!(loaded.render_speed, super::super::RenderSpeed::HighQuality);
+        assert_eq!(loaded.autosave_interval_minutes, 10);
+        assert_eq!(loaded.window, prefs.window);
+        assert_eq!(loaded.recent_projects, prefs.recent_projects);
+        std::fs::write(&path, br#"{"autosave_interval_minutes":7}"#).unwrap();
+        assert_eq!(Preferences::load(&path).unwrap().autosave_interval_minutes, DEFAULT_AUTOSAVE_MINUTES);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preview_limits_follow_speed_preset_under_user_maximums() {
+        let mut prefs = Preferences::default();
+        prefs.live_preview_max_notes = 16;
+        prefs.live_preview_max_quarters = 16;
+        prefs.render_speed = super::super::RenderSpeed::Fast;
+        assert_eq!(prefs.preview_limits(), (4, 4));
+        prefs.render_speed = super::super::RenderSpeed::Balanced;
+        assert_eq!(prefs.preview_limits(), (8, 8));
+        prefs.live_preview_max_notes = 2;
+        prefs.render_speed = super::super::RenderSpeed::HighQuality;
+        assert_eq!(prefs.preview_limits(), (2, 16));
     }
 }

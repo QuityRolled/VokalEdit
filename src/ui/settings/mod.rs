@@ -14,6 +14,8 @@ mod vocoder;
 mod waveform;
 mod preferences;
 mod graphics;
+mod device;
+mod window;
 mod recording;
 mod resources;
 mod shortcuts;
@@ -33,6 +35,9 @@ use eframe::egui::*;
 pub use appearance::Appearance;
 pub use preferences::Preferences;
 pub use graphics::{GraphicsBackend, GraphicsInfo};
+pub use device::{AdapterChoice, ComputeDevice, RenderSpeed, adapter_selector};
+pub use preferences::AUTOSAVE_INTERVAL_OPTIONS;
+pub use window::{WindowPreference, window_viewport};
 pub(crate) use audio::device_rows;
 pub(crate) use pages::{default_track_row, language_row, scaling_row};
 

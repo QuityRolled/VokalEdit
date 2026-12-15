@@ -7,6 +7,34 @@ pub(super) fn general(app: &mut App, ui: &mut Ui) {
     default_track_row(app, ui);
     scaling_row(app, ui);
     super::graphics::show(app, ui);
+    section(ui, crate::i18n::t("Autosave"));
+    row_with_hint(
+        ui,
+        crate::i18n::t("Autosave Interval"),
+        Some(crate::i18n::t(
+            "Writes a recovery copy of the project while it has unsaved changes. If VokalEdit closes unexpectedly, it offers to restore the copy on the next start.",
+        )),
+        |ui| {
+            let label = |minutes: u32| {
+                if minutes == 0 {
+                    crate::i18n::t("Off").to_string()
+                } else {
+                    format!("{minutes} min")
+                }
+            };
+            let response = crate::ui::theme::dropdown("autosave-interval")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(label(app.preferences.autosave_interval_minutes))
+                .show_ui(ui, |ui| {
+                    for option in crate::ui::settings::AUTOSAVE_INTERVAL_OPTIONS {
+                        ui.selectable_value(&mut app.preferences.autosave_interval_minutes, option, label(option));
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
     section(ui, crate::i18n::t("Help and Guidance"));
     toggle(ui, crate::i18n::t("Show Status Bar"), &mut app.preferences.show_status_bar);
     toggle(ui, crate::i18n::t("Show Shortcuts"), &mut app.preferences.show_shortcuts);
@@ -62,6 +90,32 @@ pub(super) fn editing(app: &mut App, ui: &mut Ui) {
 pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     use crate::synthesis::disk_cache::{self, MAX_CACHE_GB_SLIDER, MAX_RENDER_THREADS, RenderCacheLevel};
     use std::time::{Duration, Instant};
+
+    section(ui, crate::i18n::t("Render Speed"));
+    row_with_hint(
+        ui,
+        crate::i18n::t("Speed / Quality Preset"),
+        Some(crate::i18n::t(
+            "Fast and Balanced limit how many notes and quarters re-render live in the preview. High quality allows the widest live preview. The synthesis engine has no quality setting, so offline rendering is not changed.",
+        )),
+        |ui| {
+            let response = crate::ui::theme::dropdown("render-speed")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(app.preferences.render_speed.label())
+                .show_ui(ui, |ui| {
+                    for speed in crate::ui::settings::RenderSpeed::ALL {
+                        ui.selectable_value(&mut app.preferences.render_speed, speed, speed.label());
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
+    commentary(
+        ui,
+        crate::i18n::t("This preset controls UI-side live preview only. The engine has no separate render quality knob."),
+    );
 
     toggle_hint(
         ui,
