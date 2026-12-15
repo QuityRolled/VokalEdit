@@ -226,7 +226,7 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
         ui,
         crate::i18n::t("Compute Device"),
         Some(crate::i18n::t(
-            "Choose the GPU or CPU renderer used for the interface and live previews. Voice synthesis always runs on the CPU.",
+            "Choose the GPU or CPU used for the interface and live previews. Voice synthesis uses the same device for its dense (affine) layers and falls back to the CPU when no GPU adapter is available.",
         )),
         |ui| {
             let selected_text = match &app.preferences.compute_device {
@@ -265,6 +265,10 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
         .map(AdapterChoice::label)
         .unwrap_or_else(|| crate::i18n::t("Unavailable").to_string());
     super::widgets::commentary(ui, &crate::lformat!("In use now: {}", current));
+    super::widgets::commentary(
+        ui,
+        &crate::lformat!("Synthesis engine: {}", crate::synthesis::gpu::engine_status()),
+    );
     if app.preferences.compute_device != app.graphics.device_at_start {
         super::widgets::commentary(ui, crate::i18n::t("Restart VokalEdit to apply the renderer change."));
     }

@@ -239,6 +239,7 @@ impl Preferences {
     }
 
     pub fn apply(&self, ctx: &Context) {
+        crate::synthesis::gpu::configure(self.compute_device.clone());
         crate::i18n::set_language(self.language);
         ctx.set_zoom_factor(self.zoom);
         crate::ui::theme::apply(ctx, self.theme);

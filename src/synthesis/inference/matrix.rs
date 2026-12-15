@@ -201,6 +201,10 @@ impl DenseMatrix {
         self.quantization
     }
 
+    pub(crate) fn values_shared(&self) -> Arc<[f32]> {
+        Arc::clone(&self.values)
+    }
+
     pub(super) fn has_integer_execution(&self)->bool {self.integer.is_some()}
 
     pub(super) fn integer_frame(&self,input:&[f32],output:&mut[f32],accumulate:bool)->bool {

@@ -36,6 +36,7 @@ pub use appearance::Appearance;
 pub use preferences::Preferences;
 pub use graphics::{GraphicsBackend, GraphicsInfo};
 pub use device::{AdapterChoice, ComputeDevice, RenderSpeed, adapter_selector};
+pub(crate) use device::{DeviceSelection, preferred_fallback, resolve_device_selection};
 pub use preferences::AUTOSAVE_INTERVAL_OPTIONS;
 pub use window::{WindowPreference, window_viewport};
 pub(crate) use audio::device_rows;

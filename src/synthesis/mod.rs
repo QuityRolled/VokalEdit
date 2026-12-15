@@ -9,6 +9,7 @@ pub mod engine;
 pub mod effects;
 pub mod experiments;
 pub mod execution;
+pub mod gpu;
 pub mod inference;
 pub mod install;
 pub mod instrumental;
