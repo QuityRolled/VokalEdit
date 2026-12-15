@@ -103,13 +103,14 @@ impl Class for PluginPlugView {
 }
 impl PluginPlugView {
     pub fn new(session: Arc<PluginSession>) -> ComWrapper<Self> {
+        let (w, h) = session.host.saved_state.read().map_or(
+            (DEFAULT_PLUGIN_WINDOW_WIDTH, DEFAULT_PLUGIN_WINDOW_HEIGHT),
+            |saved| saved.window_size(),
+        );
         ComWrapper::new(Self {
             session,
             window: RefCell::new(None),
-            size: Cell::new((
-                DEFAULT_PLUGIN_WINDOW_WIDTH as i32,
-                DEFAULT_PLUGIN_WINDOW_HEIGHT as i32,
-            )),
+            size: Cell::new((w as i32, h as i32)),
         })
     }
 }
@@ -202,6 +203,9 @@ impl IPlugViewTrait for PluginPlugView {
             && window.resize(LogicalSize::new(w as f32, h as f32)).is_err()
         {
             return kResultFalse;
+        }
+        if let Ok(mut saved) = self.session.host.saved_state.write() {
+            saved.set_window_size(w as u32, h as u32);
         }
         self.size.set((w, h));
         kResultOk

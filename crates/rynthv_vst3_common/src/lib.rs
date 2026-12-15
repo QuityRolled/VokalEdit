@@ -1,5 +1,6 @@
 #![allow(clippy::missing_safety_doc)]
 
+mod module;
 pub mod bridge;
 pub mod host_ext;
 pub mod session;

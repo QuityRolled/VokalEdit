@@ -36,8 +36,9 @@ EOF
     iconutil -c icns "$stage/icon.iconset" -o "$app/Resources/RynthVX.icns"
     plist "$app" editor RynthVX APPL
     cp "$build/rynthvx" "$app/MacOS/RynthVX"
-    cp -R "$build/std-resources" "$app/MacOS/"
+    cp -R "$build/std-resources" "$app/Resources/"
     cp LICENSE "$app/Resources/"
+    codesign --force -s - "$app/Resources/std-resources/r1/libr1_llsm2.dylib"
     codesign --force --deep -s - "$stage/standalone/Applications/RynthVX.app"
 else
     plugins="$stage/vst3"
@@ -52,11 +53,13 @@ for type in plugin ara; do
     bundle="$plugins/$name.vst3"
     mkdir -p "$bundle/Contents/$bin" "$bundle/Contents/Resources"
     cp LICENSE "$bundle/Contents/Resources/"
+    cp -R "$build/std-resources" "$bundle/Contents/Resources/"
     lib="$build/librynthv_${type}_vst3.$ext"
     if [[ $os == Darwin ]]; then
         cp "$lib" "$bundle/Contents/$bin/$name"
         plist "$bundle/Contents" "$type" "$name" BNDL
         cp "$app/Resources/RynthVX.icns" "$bundle/Contents/Resources/"
+        codesign --force -s - "$bundle/Contents/Resources/std-resources/r1/libr1_llsm2.dylib"
         codesign --force --deep -s - "$bundle"
         nm -gU "$bundle/Contents/$bin/$name" | grep ' _GetPluginFactory$'
     else
@@ -71,6 +74,7 @@ if [[ $os == Darwin ]]; then
             --version "$version" --install-location / "$stage/$component.pkg"
     done
     productbuild --distribution installers/distribution.xml --package-path "$stage" "dist/RynthVX-macos-$arch.pkg"
+    installer -showChoiceChangesXML -pkg "dist/RynthVX-macos-$arch.pkg" -target CurrentUserHomeDirectory
 else
     out=dist/RynthVX-linux-x86_64.run
     cat installers/linux.sh > "$out"

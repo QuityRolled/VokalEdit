@@ -32,6 +32,8 @@ function Write-Bundle {
     New-Item -ItemType Directory -Force -Path $archDir | Out-Null
     New-Item -ItemType Directory -Force -Path $resDir | Out-Null
 
+    Copy-Item -LiteralPath (Join-Path $binDir "std-resources") -Destination $resDir -Recurse -Force
+
     $targetVst3 = Join-Path $archDir $BundleName
     Copy-Item -Path $srcDll -Destination $targetVst3 -Force
 

@@ -3414,6 +3414,7 @@ dependencies = [
  "eframe",
  "egui-baseview",
  "egui_extras",
+ "libc",
  "pollster 0.4.0",
  "raw-window-handle",
  "rynthvx",
