@@ -53,6 +53,15 @@ jobs:
           & $compiler "/DAppRelease=$version" installers/windows.iss
       - if: runner.os != 'Windows'
         run: bash installers/package.sh
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-standalone
+          path: |
+            target/release/rynthvx.exe
+            target/release/std-resources/r1/r1_llsm2.dll
+          if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}
