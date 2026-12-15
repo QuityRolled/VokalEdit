@@ -36,22 +36,26 @@ fn main() -> eframe::Result {
             path = Some(std::path::PathBuf::from(argument));
         }
     }
+    let device_choice = preferences.compute_device.clone();
     let mut gpu = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
     gpu.instance_descriptor.backends = graphics_backend.backends();
+    if !matches!(device_choice, ui::settings::ComputeDevice::Automatic) {
+        gpu.native_adapter_selector = Some(ui::settings::adapter_selector(device_choice.clone()));
+    }
     #[cfg(windows)]
     {
         gpu.instance_descriptor.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
     }
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_icon(
+        viewport: ui::settings::window_viewport(
+            eframe::egui::ViewportBuilder::default().with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!(
                     "../assets/branding/vokaledit-icon.png"
                 ))
                 .expect("embedded app icon must be a valid PNG"),
-            )
-            .with_inner_size([1360.0, 860.0])
-            .with_min_inner_size([820.0, 560.0]),
+            ),
+            &preferences.window,
+        ),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(gpu),

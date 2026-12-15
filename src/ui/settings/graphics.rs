@@ -58,17 +58,40 @@ impl GraphicsBackend {
 
 pub struct GraphicsInfo {
     pub preference_at_start: GraphicsBackend,
+    pub device_at_start: crate::ui::settings::ComputeDevice,
+    pub device_notice: Option<String>,
+    pub current_device: Option<crate::ui::settings::AdapterChoice>,
 }
 
 impl GraphicsInfo {
-    pub fn new(preference: GraphicsBackend) -> Self {
+    pub fn new(
+        preference: GraphicsBackend,
+        device_at_start: crate::ui::settings::ComputeDevice,
+        current_adapter: Option<wgpu::AdapterInfo>,
+    ) -> Self {
+        let current_device = current_adapter
+            .as_ref()
+            .map(crate::ui::settings::AdapterChoice::from_info);
+        let device_notice = super::device::startup_notice(&device_at_start, current_device.as_ref());
         Self {
             preference_at_start: preference,
+            device_at_start,
+            device_notice,
+            current_device,
         }
+    }
+
+    /// Short line for About: adapter name, backend and device type in use now.
+    pub fn renderer_line(&self) -> String {
+        self.current_device
+            .as_ref()
+            .map(crate::ui::settings::AdapterChoice::label)
+            .unwrap_or_else(|| crate::i18n::t("Unavailable").to_string())
     }
 }
 
 pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
+    super::widgets::section(ui, crate::i18n::t("UI Graphics Backend"));
     super::widgets::row(ui, crate::i18n::t("UI Graphics Backend"), |ui| {
         crate::ui::theme::dropdown("graphics-backend")
             .width(ui.available_width())
@@ -87,8 +110,10 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
             });
     });
     if app.preferences.graphics_backend != app.graphics.preference_at_start {
-        ui.label(crate::i18n::t(
-            "Restart RynthVX to apply the graphics backend change.",
-        ));
+        super::widgets::commentary(
+            ui,
+            crate::i18n::t("Restart VokalEdit to apply the graphics backend change."),
+        );
     }
+    super::device::show(app, ui);
 }
