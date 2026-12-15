@@ -67,6 +67,7 @@ fn header(ui: &mut Ui) {
 fn details(app: &App, ui: &mut Ui) {
     let info = system_info();
     let renderer = app.graphics.renderer_line();
+    let engine = crate::synthesis::gpu::engine_status();
     let commit = env!("RYNTHVX_COMMIT");
     let build = if commit.is_empty() {
         env!("RYNTHVX_BUILD_TIME").to_owned()
@@ -84,6 +85,7 @@ fn details(app: &App, ui: &mut Ui) {
                 ("OS", info.os.as_str()),
                 ("CPU", info.cpu.as_str()),
                 ("Renderer", renderer.as_str()),
+                ("Engine", engine.as_str()),
             ] {
                 ui.label(RichText::new(crate::i18n::t(label)).color(MUTED()));
                 ui.add(Label::new(RichText::new(value).color(TEXT())).truncate())

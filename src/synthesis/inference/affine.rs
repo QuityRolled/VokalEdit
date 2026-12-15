@@ -76,6 +76,9 @@ impl Affine {
             .ok_or(MatrixError::InvalidShape)?;
         check_length("affine input", inputs, input.len())?;
         check_length("affine output", outputs, output.len())?;
+        if crate::synthesis::gpu::try_affine(self.matrix(), self.bias(), input, output, frames)? {
+            return Ok(());
+        }
         self.execute_frames(input, output, frames)
     }
 }
