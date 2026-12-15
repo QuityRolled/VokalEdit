@@ -107,6 +107,11 @@ pub(crate) fn dialog(app: &mut App, ctx: &Context) {
         || app.first_run.is_some()
         || app.gesture.is_some()
         || app.lyric.is_some()
+        || app.bpm_edit.is_some()
+        || app.time_edit.is_some()
+        || app.fill_lyrics.is_some()
+        || app.group_gesture.is_some()
+        || app.rename.is_some()
         || app.editor.is_editing()
         || app.settings
         || app.about
