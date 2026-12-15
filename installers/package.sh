@@ -7,7 +7,13 @@ trap 'rm -rf "$stage"' EXIT
 build="$PWD/target/release"
 os=$(uname)
 arch=$(uname -m)
+if [[ ${CARGO_BUILD_TARGET:-} == aarch64-apple-darwin ]]; then
+    build="$PWD/target/$CARGO_BUILD_TARGET/release"
+    arch=arm64
+fi
 if [[ $os == Darwin ]]; then
+    lipo "$build/rynthvx" -verify_arch "$arch"
+    lipo "$build/std-resources/r1/libr1_llsm2.dylib" -verify_arch "$arch"
     app="$stage/standalone/Applications/RynthVX.app/Contents"
     plugins="$stage/vst3/Library/Audio/Plug-Ins/VST3"
     bin=MacOS
@@ -56,6 +62,7 @@ for type in plugin ara; do
     cp -R "$build/std-resources" "$bundle/Contents/Resources/"
     lib="$build/librynthv_${type}_vst3.$ext"
     if [[ $os == Darwin ]]; then
+        lipo "$lib" -verify_arch "$arch"
         cp "$lib" "$bundle/Contents/$bin/$name"
         plist "$bundle/Contents" "$type" "$name" BNDL
         cp "$app/Resources/RynthVX.icns" "$bundle/Contents/Resources/"

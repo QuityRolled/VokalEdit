@@ -6,7 +6,7 @@ on:
         description: Platform to package
         type: choice
         default: all
-        options: [all, ubuntu-24.04, windows-2025, macos-26, macos-15-intel]
+        options: [all, ubuntu-24.04, windows-2025, macos-arm64, macos-15-intel]
 permissions:
   contents: read
 jobs:
@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platform == 'all' && '["macos-26","ubuntu-24.04","windows-2025","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ matrix.os }}
+        os: ${{ fromJSON(inputs.platform == 'all' && '["macos-arm64","ubuntu-24.04","windows-2025","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.os == 'macos-arm64' && 'macos-15-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
@@ -23,9 +23,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libgl1-mesa-dev libxcursor-dev libxrandr-dev libxi-dev libfontconfig1-dev libssl-dev
       - run: rustup show
+      - if: matrix.os == 'macos-arm64'
+        run: |
+          rustup target add aarch64-apple-darwin
+          echo 'CARGO_BUILD_TARGET=aarch64-apple-darwin' >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          key: ${{ matrix.os }}
       - if: runner.os == 'macOS'
         run: echo 'MACOSX_DEPLOYMENT_TARGET=11.0' >> "$GITHUB_ENV"
       - run: cargo build --release --locked -p rynthvx -p rynthv_plugin_vst3 -p rynthv_ara_vst3 --lib --bin rynthvx
@@ -33,7 +38,11 @@ jobs:
         shell: pwsh
         run: |
           ./scripts/package_vst3.ps1
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installers/windows.iss
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path -LiteralPath $compiler)) {
+            choco install innosetup --yes --no-progress
+          }
+          & $compiler installers/windows.iss
       - if: runner.os != 'Windows'
         run: bash installers/package.sh
       - uses: actions/upload-artifact@v4
