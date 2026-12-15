@@ -19,8 +19,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo build --release --locked -p rynthvx --bin rynthvx
-      - run: cargo build --release --locked -p rynthv_plugin_vst3 -p rynthv_ara_vst3
+      - run: cargo build --release --locked -p rynthvx -p rynthv_plugin_vst3 -p rynthv_ara_vst3 --lib --bin rynthvx
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
