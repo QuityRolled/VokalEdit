@@ -10,6 +10,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
+$manifest = Get-Content -LiteralPath (Join-Path $repoRoot "Cargo.toml")
+$version = ($manifest | Select-String '^version = "([^"]+)"').Matches[0].Groups[1].Value
 $binDir = Join-Path $repoRoot "target\$Profile"
 $outRoot = Join-Path $repoRoot "target\vst3"
 
@@ -46,7 +48,7 @@ IconResource=$BundleName,0
     $moduleInfo = @"
 {
   "Name": "$ModuleName",
-  "Version": "1.2.0",
+  "Version": "$version",
   "Factory Info": {
     "Vendor": "RynthV",
     "URL": "https://github.com/ItsPoofy/rynthvx",
@@ -64,14 +66,14 @@ IconResource=$BundleName,0
     Write-Host "Packaged $targetVst3"
 }
 
-$pluginClasses = @'
+$pluginClasses = @"
 [
     {
       "CID": "52594E54485650318F1A4B2C90010001",
       "Category": "Audio Module Class",
       "Name": "RynthVX Plugin",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Instrument", "Synth"]
     },
@@ -80,7 +82,7 @@ $pluginClasses = @'
       "Category": "Component Controller Class",
       "Name": "RynthVX Plugin Controller",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -88,20 +90,20 @@ $pluginClasses = @'
       "Category": "Plugin Compatibility Class",
       "Name": "RynthVX Plugin Compatibility",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     }
   ]
-'@
+"@
 
-$araClasses = @'
+$araClasses = @"
 [
     {
       "CID": "52594E54485641319E2B5C3DA0010001",
       "Category": "Audio Module Class",
       "Name": "RynthVX ARA",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Fx", "Tools"]
     },
@@ -110,7 +112,7 @@ $araClasses = @'
       "Category": "Component Controller Class",
       "Name": "RynthVX ARA Controller",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -118,7 +120,7 @@ $araClasses = @'
       "Category": "ARA Main Factory Class",
       "Name": "RynthVX ARA Main Factory",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
@@ -126,11 +128,11 @@ $araClasses = @'
       "Category": "Plugin Compatibility Class",
       "Name": "RynthVX ARA Compatibility",
       "Vendor": "RynthV",
-      "Version": "1.2.0",
+      "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     }
   ]
-'@
+"@
 
 Write-Bundle -DllName "rynthv_plugin_vst3.dll" -BundleName "RynthVX Plugin.vst3" -ModuleName "RynthVX Plugin" -FactoryClassesJson $pluginClasses
 Write-Bundle -DllName "rynthv_ara_vst3.dll" -BundleName "RynthVX ARA.vst3" -ModuleName "RynthVX ARA" -FactoryClassesJson $araClasses

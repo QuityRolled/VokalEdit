@@ -1,7 +1,7 @@
 [Setup]
 AppId=ItsPoofy.RynthVX
 AppName=RynthVX
-AppVersion=1.2.0
+AppVersion={#AppRelease}
 AppPublisher=ItsPoofy
 AppSupportURL=https://github.com/ItsPoofy/rynthvx/issues
 DefaultDirName={localappdata}\Programs\RynthVX
