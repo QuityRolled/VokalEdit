@@ -51,13 +51,13 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Build
-        run: cargo build --release
+        run: cargo build --release --locked
 
       - name: Test
         shell: bash
         run: |
           set -o pipefail
-          cargo test --release --no-fail-fast 2>&1 | tee test-output.log
+          cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
 
       - name: Report failing tests
         if: failure()
