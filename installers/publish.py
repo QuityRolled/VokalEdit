@@ -69,12 +69,10 @@ def main():
 
     title = f"RynthVX {version}"
     releases = api("releases?per_page=100")
-    draft = next((r for r in releases if r["tag_name"] == tag or
-                  (r["draft"] and r["name"] == title and r["target_commitish"] == sha)), None)
+    draft = next((r for r in releases if r["tag_name"] == tag), None)
     if draft:
         require(draft["draft"] and draft["target_commitish"] == sha,
                 "Release already public or points at another commit")
-        draft = api(f"releases/{draft['id']}", "PATCH", tag_name=tag, target_commitish=sha)
     else:
         notes = api("releases/generate-notes", "POST", tag_name=tag, target_commitish=sha)
         intro = ("Choose standalone, VST3 (instrument and ARA), or both. Close your DAW first. "
@@ -92,8 +90,7 @@ def main():
     assets = api(endpoint)["assets"]
     require({a["name"]: a["digest"] for a in assets if a["state"] == "uploaded"} == digests,
             "Installer set or SHA-256 mismatch")
-    release = api(endpoint, "PATCH", tag_name=tag, target_commitish=sha,
-                  draft=False, prerelease=False, make_latest="true")
+    release = api(endpoint, "PATCH", tag_name=tag, draft=False, prerelease=False, make_latest="true")
     print(release["html_url"])
 
 
