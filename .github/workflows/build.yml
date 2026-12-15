@@ -54,7 +54,36 @@ jobs:
         run: cargo build --release
 
       - name: Test
-        run: cargo test --release
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --release --no-fail-fast 2>&1 | tee test-output.log
+
+      - name: Report failing tests
+        if: failure()
+        shell: bash
+        run: |
+          if [ ! -f test-output.log ]; then exit 0; fi
+          PY=$(command -v python3 || command -v python || true)
+          if [ -z "$PY" ]; then grep -E '^test .* FAILED|^failures:|panicked at|test result:' test-output.log | head -80; exit 0; fi
+          "$PY" - <<'EOF'
+          import re
+          text = open('test-output.log', errors='replace').read()
+          text = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', text)
+          lines = [l.rstrip('\r') for l in text.splitlines()]
+          out = ['FAILED: ' + l for l in lines if l.startswith('test ') and l.endswith('FAILED')]
+          out += [l for l in lines if 'test result:' in l]
+          for idx, l in enumerate(lines):
+              if l.strip() == 'failures:':
+                  out += ['--- failures section ---']
+                  out += lines[idx:idx + 250]
+                  break
+          print('\n'.join(out[:300]))
+          for l in out[:45]:
+              s = l.strip()
+              if s:
+                  print('::error title=test-output::' + s.replace('%', '%25')[:600])
+          EOF
 
       - name: Package Windows zip
         if: runner.os == 'Windows'
