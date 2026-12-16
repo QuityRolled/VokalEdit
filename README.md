@@ -24,7 +24,7 @@ The standalone app checks GitHub once every 24 hours while running. Use **Help â
 
 ## Resources and configuration
 
-On first start, a setup wizard helps you migrate your existing voices, instruments, and supporting resources into RynthVX. **You must supply the resource files yourself.** Voicebanks, instrument libraries, phoneme data, and optional components are not bundled with the editor.
+On first start, a setup wizard helps you migrate your existing voices, instruments, and supporting resources into RynthVX. **You must have installed the official app first or get the files from an official installation to use RynthVX properly.**
 
 On Windows, the wizard detects supported installations and lets you choose which resources to use:
 
