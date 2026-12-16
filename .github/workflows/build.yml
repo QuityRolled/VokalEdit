@@ -61,6 +61,16 @@ jobs:
           set -o pipefail
           cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
 
+      - name: Benchmark synthesis
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo run --release --locked --bin rynthvx-synth -- bench --runs 3 --output bench.json
+          echo '### Synthesis benchmark' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat bench.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Report failing tests
         if: failure()
         shell: bash
