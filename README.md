@@ -49,7 +49,7 @@ Some features also need external model files that are not part of the repo, for 
 - Voice bank library, with folder scan and managed copies.
 - Resource and model management in Settings.
 - Themes and appearance settings.
-- GPU compute for the synthesis engine's dense (affine) layers, with CPU fallback.
+- GPU compute for the synthesis engine: dense (affine) layers, 1D convolution, transposed convolution and GRU cells, with CPU fallback.
 - VST3 and ARA plugin crates from upstream, for Windows only. They are not part of the release packages.
 - Translations through `assets/locales`.
 
@@ -65,13 +65,15 @@ The default build is the root `vokaledit` package. It does not build the plugin 
 
 ### GPU synthesis
 
-The synthesis engine's dense (affine) layers run as a wgpu compute shader (`src/synthesis/gpu.rs`, `src/synthesis/gpu/gemm.wgsl`) on the adapter chosen in **Settings → General → Compute Device** on Windows and Linux:
+The synthesis engine runs dense (affine) layers, 1D convolution, transposed convolution and GRU cells as wgpu compute shaders (`src/synthesis/gpu.rs`, `src/synthesis/gpu/*.wgsl`) on the adapter chosen in **Settings → General → Compute Device** on Windows and Linux:
 
 - **Automatic** — the best available GPU adapter, else the CPU.
 - **CPU only** — the CPU path only.
 - **A specific adapter** — that adapter, with fallback to the CPU path if it cannot be opened.
 
-Convolutions, recurrent cells, pooling, activations and noise stay on the CPU. Small layers stay on the CPU too. The CPU path is the reference and the fallback. Settings and About show the backend the engine is actually using.
+The GEMM shader uses tiled shared memory. Buffers and packed weights are cached and reused across a render. A whole GRU sequence runs in one GPU dispatch; affine and convolution layers keep a readback per layer because CPU ops run between them. Small layers stay on the CPU. Pooling, activations, noise, excitation, filterbanks and postfilter stay on the CPU. The CPU path is the reference and the fallback. Settings and About show the backend the engine is actually using.
+
+To print GPU/CPU op counts and stage timings to stderr, set `VOKALEDIT_SYNTH_LOG=1` before starting the app. The log is not shown in the UI.
 
 ## Build from source
 
