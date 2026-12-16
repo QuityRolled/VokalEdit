@@ -53,6 +53,8 @@ pub(super) fn parameter_unavailable(app: &App, parameter: &Parameter) -> Option<
 }
 
 pub fn end_frame(app: &mut App, ctx: &Context) {
+    super::instruments::dynamics::finish_released(app, ctx);
+    super::instruments::dynamics::end_frame(app, ctx);
     gesture::end_frame(app,ctx);
     rap::end_frame(app,ctx);
     if app.parameter_lane.owner.as_ref().is_some_and(|owner|parameter_unavailable(app,&owner.target).is_some()) {
@@ -71,8 +73,15 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), if instrument {0.0}else{header::HEIGHT}));
     let mut header_ui = child(ui, header, ("lane-header", id));
     if !instrument {header::show(app, &mut header_ui, &mut lane);}
-    if instrument {app.view.instrument_lanes.curve=lane.clone();}
-    else if let Some(target)=app.view.lanes.iter_mut().find(|l|l.id==id) {*target=lane.clone();}
+    if instrument {
+        lane.tool = if super::instruments::lanes::drawing(app, ui) {
+            CurveTool::Pencil
+        } else {
+            CurveTool::Point
+        };
+    } else if let Some(target) = app.view.lanes.iter_mut().find(|l| l.id == id) {
+        *target = lane.clone();
+    }
     let unavailable = parameter_unavailable(app, &lane.foreground);
     let canvas = Rect::from_min_max(pos2(rect.left() + GUTTER, header.bottom()), rect.max);
     if canvas.height() < 5.0 {
@@ -299,7 +308,14 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
             .clamp(allowed_low,allowed_high);
         (time, editing::snap_zero(app, value, min, max, canvas.height()) as f32 as f64)
     };
+    if instrument && lane.tool == CurveTool::Pencil && (response.hovered() || response.dragged()) {
+        super::instruments::lanes::pencil_cursor(app, ui);
+    }
     gesture::interaction(app, ui, &response, canvas, &lane, group_clip);
+    if instrument && lane.tool == CurveTool::Pencil {
+        playhead_line(ui, canvas, &app.view.piano, app.editor.transport.position);
+        return;
+    }
     if lane.tool == CurveTool::Point
         && response.double_clicked()
         && let Some(p) = response.interact_pointer_pos()

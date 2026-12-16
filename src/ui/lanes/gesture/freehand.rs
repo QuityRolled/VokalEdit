@@ -43,3 +43,69 @@ pub(super) fn simplify(points: &mut Vec<(i64, f64)>, left: i64, right: i64, para
     }
     points.drain(kept + 1..end - 1);
 }
+
+// Instrument X 0x109d500 and SV2 0xb62906 modify the current curve
+// one sample at a time. A reversal keeps the preceding sample and replaces
+// only points crossed on the way back.
+pub(super) fn push(
+    app: &mut crate::app::App,
+    g: &mut super::CurveGesture,
+    (time, input): (i64, f64),
+    first: bool,
+) {
+    use crate::ui::settings::EraseBehavior;
+    let spacing = QUARTER / 64;
+    let previous = g.last.0;
+    let remove = g.erasing && app.preferences.editor.parameter_erase == EraseBehavior::RemovePoints;
+    let default = g.parameter.default_value();
+    let value = if g.erasing { default } else { input };
+    let main = g.reference.id == app.editor.current_track().main_ref.id;
+    let in_bounds = |time: i64| {
+        let global = time.saturating_add(g.reference.blick_offset);
+        main || (g.reference.blick_absolute_begin..=g.reference.visible_end()).contains(&global)
+    };
+    let Some(group) = app.editor.group_mut() else {
+        return;
+    };
+    let curve = group.automation_mut(&g.parameter);
+    if !first {
+        if previous == time {
+            if !remove {
+                curve.insert(time, value);
+            }
+            return;
+        }
+        if time.abs_diff(previous) < spacing as u64 {
+            return;
+        }
+    }
+    let low = time.saturating_sub(spacing);
+    let high = time.saturating_add(spacing);
+    let left = f64::from(curve.sample_handled(low, default as f32));
+    let right = f64::from(curve.sample_handled(high, default as f32));
+    if first {
+        if in_bounds(low) {
+            curve.insert(low, left);
+        }
+        if in_bounds(high) {
+            curve.insert(high, right);
+        }
+    } else if previous < time {
+        curve.points.retain(|&(t, _)| t <= previous || t > time);
+    } else {
+        curve.points.retain(|&(t, _)| t < time || t >= previous);
+    }
+    if previous < time && right != value {
+        if in_bounds(high) {
+            curve.insert(high, right);
+        }
+    } else if left != value && in_bounds(low) {
+        curve.insert(low, left);
+    }
+    if !remove {
+        curve.insert(time, value);
+        g.extent.0 = g.extent.0.min(time);
+        g.extent.1 = g.extent.1.max(time);
+    }
+    g.last = (time, value);
+}
