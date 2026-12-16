@@ -15,6 +15,7 @@ pub const HELP: &str = r#"RynthVX synthesis tools
   rynthvx-synth plan-project --project SVP [OPTIONS]
   rynthvx-synth run-module --file INDEX --tree INDEX --node INDEX --input JSON [OPTIONS]
   rynthvx-synth resolve-phone --file INDEX --tree INDEX --language NAME --phone TOKEN [OPTIONS]
+  rynthvx-synth bench [--runs N] [OPTIONS]
 
 OPTIONS: --voice PATH --output REPORT.json
 Omitting --voice uses the voice selected in the saved RynthVX synthesis settings.
@@ -43,6 +44,9 @@ render-score takes explicit note/phone records and writes native float32 WAV.
 See examples/synthesis/mandarin-phrase.json for the score format.
 run-module takes a flat frame-major f32 JSON array and returns intermediate
 model values, not audio. Indices are zero-based.
+bench runs a fixed short synthesis workload N times (default 3) and prints a
+JSON timing report with CPU, hybrid per-layer GPU and device-chain modes plus
+standalone kernel timings. It needs no voice model.
 "#;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,6 +58,7 @@ pub enum Command {
     RunModule,
     ResolvePhone,
     RenderScore,
+    Bench,
 }
 
 pub struct Args {
@@ -65,6 +70,7 @@ pub struct Args {
     pub phone: Option<PhoneArgs>,
     pub render: Option<RenderArgs>,
     pub context: Option<ContextImport>,
+    pub bench: Option<usize>,
 }
 
 pub struct RenderArgs {
@@ -104,6 +110,7 @@ impl Args {
             Some("run-module") => Command::RunModule,
             Some("resolve-phone") => Command::ResolvePhone,
             Some("render-score") => Command::RenderScore,
+            Some("bench") => Command::Bench,
             _ => {
                 return Err(format!(
                     "Unknown command: {}\n{HELP}",
@@ -134,6 +141,7 @@ impl Args {
                         "--wav",
                         "--duration-identity",
                         "--profile",
+                        "--runs",
                     ]
                     .contains(key)
                 })
@@ -152,8 +160,21 @@ impl Args {
         } else {
             None
         };
+        let bench = if command == Command::Bench {
+            Some(match values.remove("--runs") {
+                Some(text) => text
+                    .to_str()
+                    .and_then(|text| text.parse::<usize>().ok())
+                    .filter(|runs| *runs > 0)
+                    .ok_or("--runs must be a positive integer")?,
+                None => 3,
+            })
+        } else {
+            None
+        };
         let voice = match values.remove("--voice") {
             Some(path) => PathBuf::from(path),
+            None if command == Command::Bench => PathBuf::new(),
             None => SynthesisSettings::load()?.selected_directory()?,
         };
         let output = values.remove("--output").map(PathBuf::from);
@@ -240,6 +261,7 @@ impl Args {
             phone,
             render,
             context,
+            bench,
         }))
     }
 }

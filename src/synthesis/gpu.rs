@@ -13,7 +13,11 @@
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{Arc, Mutex, OnceLock, mpsc},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     time::{Duration, Instant},
 };
 
@@ -34,6 +38,15 @@ const MAX_POOL_BYTES: usize = 256 * 1024 * 1024;
 const GEMM_WORKGROUP: u32 = 16;
 const CONV_WORKGROUP: u32 = 8;
 const MAX_GRU_HIDDEN: usize = 256;
+/// Small elementwise / gather / norm layers stay on the CPU.
+const MIN_ELEMENTWISE_ELEMS: usize = 4096;
+const MIN_SOFTMAX_ELEMS: usize = 256;
+const MIN_POOL_MACS: u64 = 8192;
+const MIN_ATTENTION_MACS: u64 = 65_536;
+/// A chained device-resident run is only worth one upload/readback when the
+/// tensor is this large, or when several layers are fused together.
+const CHAIN_MIN_ELEMS: usize = 1024;
+const KERNEL_WORKGROUP: u32 = 64;
 
 fn engine_backends() -> wgpu::Backends {
     if cfg!(windows) {
@@ -111,6 +124,30 @@ struct CachedWeights {
     buffer: wgpu::Buffer,
 }
 
+/// One validated compute pipeline and its bind-group layout. A pipeline whose
+/// shader the device rejected is stored as `None` so the CPU path runs.
+#[derive(Clone)]
+struct Kernel {
+    pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+}
+
+fn make_kernel(
+    device: &wgpu::Device,
+    label: &str,
+    source: &'static str,
+    entries: &[wgpu::BindGroupLayoutEntry],
+) -> Option<Kernel> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let (pipeline, layout) = make_pipeline(device, label, source, entries);
+    let error = block_on(scope.pop());
+    if error.is_none() {
+        Some(Kernel { pipeline, layout })
+    } else {
+        None
+    }
+}
+
 fn buffer_entry(binding: u32, ty: wgpu::BufferBindingType) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -181,6 +218,13 @@ struct EngineGpu {
     conv_layout: wgpu::BindGroupLayout,
     gru_pipeline: wgpu::ComputePipeline,
     gru_layout: wgpu::BindGroupLayout,
+    unary: Option<Kernel>,
+    embedding: Option<Kernel>,
+    norm: Option<Kernel>,
+    channel_affine: Option<Kernel>,
+    softmax: Option<Kernel>,
+    attention: Option<Kernel>,
+    pool_kernel: Option<Kernel>,
     label: String,
     weights: HashMap<(u8, usize, usize), CachedWeights>,
     weight_bytes: usize,
@@ -254,6 +298,72 @@ impl EngineGpu {
             include_str!("gpu/gru.wgsl"),
             &gru_entries,
         );
+        let ops_source = include_str!("gpu/ops.wgsl");
+        let unary = make_kernel(
+            &device,
+            "vokaledit engine unary",
+            ops_source,
+            &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
+        );
+        let embedding = make_kernel(
+            &device,
+            "vokaledit engine embedding",
+            ops_source,
+            &[
+                uniform_entry(0),
+                storage_entry(1, true),
+                storage_entry(2, true),
+                storage_entry(3, false),
+            ],
+        );
+        let norm = make_kernel(
+            &device,
+            "vokaledit engine norm",
+            ops_source,
+            &[
+                uniform_entry(0),
+                storage_entry(1, true),
+                storage_entry(2, true),
+                storage_entry(3, true),
+                storage_entry(4, false),
+            ],
+        );
+        let channel_affine = make_kernel(
+            &device,
+            "vokaledit engine channel affine",
+            ops_source,
+            &[
+                uniform_entry(0),
+                storage_entry(1, true),
+                storage_entry(2, true),
+                storage_entry(3, true),
+                storage_entry(4, false),
+            ],
+        );
+        let softmax = make_kernel(
+            &device,
+            "vokaledit engine softmax",
+            ops_source,
+            &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
+        );
+        let attention = make_kernel(
+            &device,
+            "vokaledit engine attention",
+            ops_source,
+            &[
+                uniform_entry(0),
+                storage_entry(1, true),
+                storage_entry(2, true),
+                storage_entry(3, true),
+                storage_entry(4, false),
+            ],
+        );
+        let pool_kernel = make_kernel(
+            &device,
+            "vokaledit engine pool",
+            ops_source,
+            &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
+        );
         let label = choices[index].label();
         Ok(Self {
             device,
@@ -264,6 +374,13 @@ impl EngineGpu {
             conv_layout,
             gru_pipeline,
             gru_layout,
+            unary,
+            embedding,
+            norm,
+            channel_affine,
+            softmax,
+            attention,
+            pool_kernel,
             label,
             weights: HashMap::new(),
             weight_bytes: 0,
@@ -358,6 +475,40 @@ impl EngineGpu {
                 .map_err(|error| format!("GPU buffer map failed: {error}"))?;
             for (index, chunk) in data.chunks_exact(4).take(output.len()).enumerate() {
                 output[index] = f32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            }
+        }
+        staging.unmap();
+        Ok(())
+    }
+
+    /// Maps one staging buffer that holds two consecutive readbacks. Used to
+    /// fetch a GRU's hidden state and sequence output with one device poll.
+    fn map_read_pair(
+        &self,
+        staging: &wgpu::Buffer,
+        first: &mut [f32],
+        second: &mut [f32],
+    ) -> Result<(), String> {
+        let slice = staging.slice(..);
+        let (sender, receiver) = mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        receiver
+            .recv()
+            .map_err(|_| "GPU readback channel closed".to_string())?
+            .map_err(|error| format!("GPU readback failed: {error}"))?;
+        {
+            let data = slice
+                .get_mapped_range()
+                .map_err(|error| format!("GPU buffer map failed: {error}"))?;
+            for (index, chunk) in data.chunks_exact(4).take(first.len()).enumerate() {
+                first[index] = f32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            }
+            let offset = first.len() * 4;
+            for (index, chunk) in data[offset..].chunks_exact(4).take(second.len()).enumerate() {
+                second[index] = f32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
             }
         }
         staging.unmap();
@@ -596,10 +747,10 @@ impl EngineGpu {
             self.acquire("engine gru hidden", STORAGE_DST | wgpu::BufferUsages::COPY_SRC, (hidden * 4) as u64);
         self.queue.write_buffer(&hidden_buffer, 0, &f32_bytes(hidden_state));
         let out_bytes = (frames * hidden * 4) as u64;
+        let hidden_bytes = (hidden * 4) as u64;
         let output_buffer =
             self.acquire("engine gru output", STORAGE_SRC, out_bytes);
-        let hidden_staging = self.acquire("engine gru hidden readback", READBACK, (hidden * 4) as u64);
-        let staging = self.acquire("engine gru readback", READBACK, out_bytes);
+        let staging = self.acquire("engine gru readback", READBACK, hidden_bytes + out_bytes);
 
         let entries = [
             wgpu::BindGroupEntry {
@@ -646,19 +797,94 @@ impl EngineGpu {
             pass.set_bind_group(0, &bind_group, &[]);
             pass.dispatch_workgroups(1, 1, 1);
         }
-        encoder.copy_buffer_to_buffer(&hidden_buffer, 0, &hidden_staging, 0, (hidden * 4) as u64);
-        encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, 0, out_bytes);
+        encoder.copy_buffer_to_buffer(&hidden_buffer, 0, &staging, 0, hidden_bytes);
+        encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, hidden_bytes, out_bytes);
         self.queue.submit(Some(encoder.finish()));
-        let mut result = self.map_read(&hidden_staging, hidden_state);
-        if result.is_ok() {
-            result = self.map_read(&staging, output);
-        }
+        let result = self.map_read_pair(&staging, hidden_state, output);
         self.release(UNIFORM_DST, params);
         self.release(STORAGE_DST, biases_buffer);
         self.release(STORAGE_DST, input_buffer);
         self.release(STORAGE_DST | wgpu::BufferUsages::COPY_SRC, hidden_buffer);
         self.release(STORAGE_SRC, output_buffer);
-        self.release(READBACK, hidden_staging);
+        self.release(READBACK, staging);
+        result
+    }
+
+    fn upload_storage(&mut self, label: &'static str, values: &[f32]) -> wgpu::Buffer {
+        let buffer = self
+            .acquire(label, STORAGE_DST, (values.len().max(1) * 4) as u64);
+        if !values.is_empty() {
+            self.queue.write_buffer(&buffer, 0, &f32_bytes(values));
+        }
+        buffer
+    }
+
+    /// Encodes one compute dispatch into an open encoder. The bindings are the
+    /// params buffer, read-only inputs, and the read-write output, in order.
+    fn encode_kernel(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        label: &'static str,
+        kernel: &Kernel,
+        bindings: &[wgpu::Buffer],
+        workgroups: (u32, u32, u32),
+    ) {
+        let entries: Vec<wgpu::BindGroupEntry> = bindings
+            .iter()
+            .enumerate()
+            .map(|(index, buffer)| wgpu::BindGroupEntry {
+                binding: index as u32,
+                resource: buffer.as_entire_binding(),
+            })
+            .collect();
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &kernel.layout,
+            entries: &entries,
+        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some(label),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&kernel.pipeline);
+        pass.set_bind_group(0, &bind_group, &[]);
+        pass.dispatch_workgroups(workgroups.0, workgroups.1, workgroups.2);
+    }
+
+    /// Single-kernel submit with one readback. Used by operators that run on
+    /// their own outside a device-resident chain.
+    #[allow(clippy::too_many_arguments)]
+    fn launch_kernel(
+        &mut self,
+        label: &'static str,
+        kernel: &Kernel,
+        params: &[u8],
+        inputs: &[wgpu::Buffer],
+        output_len: usize,
+        workgroups: (u32, u32, u32),
+        output: &mut [f32],
+    ) -> Result<(), String> {
+        let padded = (params.len().max(16)).div_ceil(16) * 16;
+        let params_buffer = self.acquire("engine kernel params", UNIFORM_DST, padded as u64);
+        self.queue.write_buffer(&params_buffer, 0, params);
+        let out_bytes = (output_len.max(1) * 4) as u64;
+        let output_buffer = self.acquire("engine kernel output", STORAGE_SRC, out_bytes);
+        let staging = self.acquire("engine kernel readback", READBACK, out_bytes);
+        let mut bindings = Vec::with_capacity(inputs.len() + 2);
+        bindings.push(params_buffer.clone());
+        bindings.extend(inputs.iter().cloned());
+        bindings.push(output_buffer.clone());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("engine kernel encoder"),
+            });
+        self.encode_kernel(&mut encoder, label, kernel, &bindings, workgroups);
+        encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, 0, out_bytes);
+        self.queue.submit(Some(encoder.finish()));
+        let result = self.map_read(&staging, output);
+        self.release(UNIFORM_DST, params_buffer);
+        self.release(STORAGE_SRC, output_buffer);
         self.release(READBACK, staging);
         result
     }
@@ -691,6 +917,31 @@ fn cache() -> &'static Mutex<EngineCache> {
 
 fn lock_cache() -> std::sync::MutexGuard<'static, EngineCache> {
     cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Bench helper: forces the CPU path or restores automatic GPU selection.
+pub fn set_cpu_only(cpu_only: bool) {
+    configure(if cpu_only {
+        ComputeDevice::CpuOnly
+    } else {
+        ComputeDevice::Automatic
+    });
+}
+
+/// Bench helper: totals for the active statistics window.
+pub fn stats_totals() -> (u64, u64, f64, f64) {
+    let stats = stats_lock();
+    let mut gpu_calls = 0u64;
+    let mut cpu_calls = 0u64;
+    let mut gpu_ms = 0.0f64;
+    let mut cpu_ms = 0.0f64;
+    for entry in stats.values() {
+        gpu_calls += entry.gpu_calls;
+        cpu_calls += entry.cpu_calls;
+        gpu_ms += entry.gpu_time.as_secs_f64() * 1000.0;
+        cpu_ms += entry.cpu_time.as_secs_f64() * 1000.0;
+    }
+    (gpu_calls, cpu_calls, gpu_ms, cpu_ms)
 }
 
 /// Sets the compute device used by the synthesis engine. Changing the choice drops the
@@ -988,6 +1239,903 @@ pub fn try_gru(
     }
 }
 
+fn gpu_allowed() -> bool {
+    !matches!(lock_cache().selection, ComputeDevice::CpuOnly)
+}
+
+/// Runs one elementwise activation kernel. Mode values match `ops.wgsl`:
+/// 0 identity, 1 relu, 2 sigmoid, 3 silu, 4 tanh, 5 leaky relu.
+pub fn try_unary(mode: u32, slope: f32, input: &[f32], output: &mut [f32]) -> bool {
+    if input.len() != output.len()
+        || input.len() < MIN_ELEMENTWISE_ELEMS
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let length = input.len();
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(length.saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .unary
+            .clone()
+            .ok_or_else(|| "activation shader was rejected".to_string())?;
+        let params = u32_bytes(&[mode, length as u32, slope.to_bits(), 0]);
+        let input_buffer = engine.upload_storage("engine unary input", input);
+        let result = engine.launch_kernel(
+            "engine unary",
+            &kernel,
+            &params,
+            &[input_buffer.clone()],
+            length,
+            ((length as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, input_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("unary", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+pub fn try_embedding(
+    features: usize,
+    entries: usize,
+    weights: &Arc<[f32]>,
+    indices: &[f32],
+    output: &mut [f32],
+) -> bool {
+    let Some(expected) = indices.len().checked_mul(features) else {
+        return false;
+    };
+    if features == 0
+        || entries == 0
+        || expected != output.len()
+        || expected < MIN_ELEMENTWISE_ELEMS
+        || weights.len() != features.saturating_mul(entries)
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let count = indices.len();
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(expected.saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .embedding
+            .clone()
+            .ok_or_else(|| "embedding shader was rejected".to_string())?;
+        let params = u32_bytes(&[count as u32, features as u32, entries as u32, 0]);
+        let weight_buffer = engine.weight_buffer(3, Arc::clone(weights))?;
+        let index_buffer = engine.upload_storage("engine embedding indices", indices);
+        let result = engine.launch_kernel(
+            "engine embedding",
+            &kernel,
+            &params,
+            &[weight_buffer, index_buffer.clone()],
+            expected,
+            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, index_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("embedding", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+/// Runs layer normalization (mode 0) or RMS normalization (mode 1) on the GPU.
+#[allow(clippy::too_many_arguments)]
+pub fn try_norm(
+    mode: u32,
+    channels: usize,
+    epsilon: f32,
+    gain: Option<&Arc<[f32]>>,
+    bias: Option<&Arc<[f32]>>,
+    input: &[f32],
+    output: &mut [f32],
+    frames: usize,
+) -> bool {
+    let Some(expected) = frames.checked_mul(channels) else {
+        return false;
+    };
+    if channels == 0
+        || expected == 0
+        || input.len() != expected
+        || output.len() != expected
+        || expected < MIN_ELEMENTWISE_ELEMS
+        || gain.is_some_and(|values| values.len() != channels)
+        || bias.is_some_and(|values| values.len() != channels)
+        || !epsilon.is_finite()
+        || epsilon < 0.0
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(expected.saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .norm
+            .clone()
+            .ok_or_else(|| "normalization shader was rejected".to_string())?;
+        let flags = u32::from(gain.is_some()) | (u32::from(bias.is_some()) << 1);
+        let params = u32_bytes(&[
+            frames as u32,
+            channels as u32,
+            flags,
+            mode,
+            epsilon.to_bits(),
+            0,
+            0,
+            0,
+        ]);
+        let gain_buffer = match gain {
+            Some(values) => engine.weight_buffer(4, Arc::clone(values))?,
+            None => engine.upload_bias(None),
+        };
+        let bias_buffer = match bias {
+            Some(values) => engine.weight_buffer(5, Arc::clone(values))?,
+            None => engine.upload_bias(None),
+        };
+        let input_buffer = engine.upload_storage("engine norm input", input);
+        let result = engine.launch_kernel(
+            "engine norm",
+            &kernel,
+            &params,
+            &[input_buffer.clone(), gain_buffer.clone(), bias_buffer.clone()],
+            expected,
+            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, input_buffer);
+        if gain.is_none() {
+            engine.release(STORAGE_DST, gain_buffer);
+        }
+        if bias.is_none() {
+            engine.release(STORAGE_DST, bias_buffer);
+        }
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu(if mode == 0 { "layer_norm" } else { "rms_norm" }, started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+pub fn try_channel_affine(
+    gain: &Arc<[f32]>,
+    bias: &Arc<[f32]>,
+    input: &[f32],
+    output: &mut [f32],
+    frames: usize,
+) -> bool {
+    let channels = gain.len();
+    let Some(expected) = frames.checked_mul(channels) else {
+        return false;
+    };
+    if channels == 0
+        || bias.len() != channels
+        || expected == 0
+        || input.len() != expected
+        || output.len() != expected
+        || expected < MIN_ELEMENTWISE_ELEMS
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(expected.saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .channel_affine
+            .clone()
+            .ok_or_else(|| "channel affine shader was rejected".to_string())?;
+        let params = u32_bytes(&[frames as u32, channels as u32, 0, 0]);
+        let gain_buffer = engine.weight_buffer(6, Arc::clone(gain))?;
+        let bias_buffer = engine.weight_buffer(7, Arc::clone(bias))?;
+        let input_buffer = engine.upload_storage("engine channel affine input", input);
+        let result = engine.launch_kernel(
+            "engine channel affine",
+            &kernel,
+            &params,
+            &[input_buffer.clone(), gain_buffer, bias_buffer],
+            expected,
+            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, input_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("channel_affine", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+pub fn try_softmax(rows: usize, cols: usize, input: &[f32], output: &mut [f32]) -> bool {
+    let Some(expected) = rows.checked_mul(cols) else {
+        return false;
+    };
+    if rows == 0
+        || cols == 0
+        || expected < MIN_SOFTMAX_ELEMS
+        || input.len() != expected
+        || output.len() != expected
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(expected.saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .softmax
+            .clone()
+            .ok_or_else(|| "softmax shader was rejected".to_string())?;
+        let params = u32_bytes(&[rows as u32, cols as u32, 0, 0]);
+        let input_buffer = engine.upload_storage("engine softmax input", input);
+        let result = engine.launch_kernel(
+            "engine softmax",
+            &kernel,
+            &params,
+            &[input_buffer.clone()],
+            expected,
+            ((rows as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, input_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("softmax", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+/// Runs one head-grouped attention core (Q K^T softmax V) on the GPU and
+/// returns the context, or `None` when the caller must use the CPU path.
+#[allow(clippy::too_many_arguments)]
+pub fn try_attention(
+    query: &[f32],
+    key: &[f32],
+    value: &[f32],
+    heads: usize,
+    key_channels: usize,
+    value_channels: usize,
+    query_frames: usize,
+    key_frames: usize,
+) -> Option<Vec<f32>> {
+    if heads == 0 || key_channels == 0 || value_channels == 0 || query_frames == 0 || key_frames == 0 {
+        return None;
+    }
+    if !gpu_allowed() {
+        return None;
+    }
+    let q_width = heads.checked_mul(key_channels)?;
+    let v_width = heads.checked_mul(value_channels)?;
+    if query.len() != query_frames.checked_mul(q_width)?
+        || key.len() != key_frames.checked_mul(q_width)?
+        || value.len() != key_frames.checked_mul(v_width)?
+    {
+        return None;
+    }
+    let macs = (query_frames as u64)
+        .saturating_mul(key_frames as u64)
+        .saturating_mul(heads as u64)
+        .saturating_mul((key_channels + value_channels) as u64);
+    if macs < MIN_ATTENTION_MACS {
+        return None;
+    }
+    let out_len = query_frames.checked_mul(v_width)?;
+    let mut output = vec![0.0f32; out_len];
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(
+            out_len
+                .max(query.len())
+                .max(key.len())
+                .max(value.len())
+                .saturating_mul(4),
+        ) {
+            return Ok(((), true));
+        }
+        let kernel = engine
+            .attention
+            .clone()
+            .ok_or_else(|| "attention shader was rejected".to_string())?;
+        let scale = 1.0f32 / (key_channels as f32).sqrt();
+        let params = u32_bytes(&[
+            query_frames as u32,
+            key_frames as u32,
+            heads as u32,
+            key_channels as u32,
+            value_channels as u32,
+            scale.to_bits(),
+            0,
+            0,
+        ]);
+        let query_buffer = engine.upload_storage("engine attention query", query);
+        let key_buffer = engine.upload_storage("engine attention key", key);
+        let value_buffer = engine.upload_storage("engine attention value", value);
+        let workgroups = ((query_frames.saturating_mul(heads) as u32).div_ceil(KERNEL_WORKGROUP), 1, 1);
+        let result = engine.launch_kernel(
+            "engine attention",
+            &kernel,
+            &params,
+            &[query_buffer.clone(), key_buffer.clone(), value_buffer.clone()],
+            out_len,
+            workgroups,
+            &mut output,
+        );
+        engine.release(STORAGE_DST, query_buffer);
+        engine.release(STORAGE_DST, key_buffer);
+        engine.release(STORAGE_DST, value_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("attention", started.elapsed());
+        }
+        Some(output)
+    } else {
+        None
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn try_pooling(
+    input: &[f32],
+    in_frames: usize,
+    out_frames: usize,
+    channels: usize,
+    kernel: usize,
+    stride: usize,
+    dilation: usize,
+    output: &mut [f32],
+) -> bool {
+    let Some(expected) = out_frames.checked_mul(channels) else {
+        return false;
+    };
+    if channels == 0
+        || kernel == 0
+        || out_frames == 0
+        || input.len() != in_frames.saturating_mul(channels)
+        || output.len() != expected
+        || (out_frames as u64) * (channels as u64) * (kernel as u64) < MIN_POOL_MACS
+        || !gpu_allowed()
+    {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        if !engine.fits_bytes(input.len().max(expected).saturating_mul(4)) {
+            return Ok(((), true));
+        }
+        let kernel_handle = engine
+            .pool_kernel
+            .clone()
+            .ok_or_else(|| "pooling shader was rejected".to_string())?;
+        let params = u32_bytes(&[
+            out_frames as u32,
+            channels as u32,
+            kernel as u32,
+            stride as u32,
+            dilation as u32,
+            in_frames as u32,
+            0,
+            0,
+        ]);
+        let input_buffer = engine.upload_storage("engine pool input", input);
+        let result = engine.launch_kernel(
+            "engine pool",
+            &kernel_handle,
+            &params,
+            &[input_buffer.clone()],
+            expected,
+            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            output,
+        );
+        engine.release(STORAGE_DST, input_buffer);
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("pool", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
+/// One layer of a device-resident chain. The chain uploads the input once,
+/// keeps every intermediate tensor in VRAM, and reads back only the result.
+pub enum ChainOp<'a> {
+    Affine {
+        matrix: &'a DenseMatrix,
+        bias: Option<&'a Arc<[f32]>>,
+    },
+    Unary {
+        mode: u32,
+        slope: f32,
+    },
+    Embedding {
+        features: usize,
+        entries: usize,
+        weights: &'a Arc<[f32]>,
+    },
+    LayerNorm {
+        channels: usize,
+        epsilon: f32,
+        gain: Option<&'a Arc<[f32]>>,
+        bias: Option<&'a Arc<[f32]>>,
+    },
+    RmsNorm {
+        channels: usize,
+        epsilon: f32,
+        gain: &'a Arc<[f32]>,
+    },
+    ChannelAffine {
+        gain: &'a Arc<[f32]>,
+        bias: &'a Arc<[f32]>,
+    },
+}
+
+/// Resolves the output channel count of a chain, or `None` if any layer shape
+/// is inconsistent and the caller must use the regular execution path.
+pub fn chain_shape(ops: &[ChainOp<'_>], mut channels: usize) -> Option<usize> {
+    if channels == 0 {
+        return None;
+    }
+    for op in ops {
+        channels = match op {
+            ChainOp::Affine { matrix, .. } => {
+                if matrix.columns() != channels || matrix.rows() == 0 {
+                    return None;
+                }
+                matrix.rows()
+            }
+            ChainOp::Unary { .. } => channels,
+            ChainOp::Embedding {
+                features,
+                entries,
+                weights,
+            } => {
+                if channels != 1
+                    || *features == 0
+                    || *entries == 0
+                    || weights.len() != features.checked_mul(*entries)?
+                {
+                    return None;
+                }
+                *features
+            }
+            ChainOp::LayerNorm {
+                channels: width,
+                epsilon,
+                gain,
+                bias,
+            } => {
+                if *width != channels
+                    || !epsilon.is_finite()
+                    || *epsilon < 0.0
+                    || gain.is_some_and(|values| values.len() != channels)
+                    || bias.is_some_and(|values| values.len() != channels)
+                {
+                    return None;
+                }
+                channels
+            }
+            ChainOp::RmsNorm {
+                channels: width,
+                epsilon,
+                gain,
+            } => {
+                if *width != channels
+                    || gain.len() != channels
+                    || !epsilon.is_finite()
+                    || *epsilon < 0.0
+                {
+                    return None;
+                }
+                channels
+            }
+            ChainOp::ChannelAffine { gain, bias } => {
+                if gain.len() != channels || bias.len() != channels {
+                    return None;
+                }
+                channels
+            }
+        };
+    }
+    Some(channels)
+}
+
+const GPU_TENSOR: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE
+    .union(wgpu::BufferUsages::COPY_DST)
+    .union(wgpu::BufferUsages::COPY_SRC);
+
+fn chain_tensor(
+    engine: &mut EngineGpu,
+    owned: &mut Vec<(wgpu::BufferUsages, wgpu::Buffer)>,
+    elements: usize,
+) -> Result<wgpu::Buffer, String> {
+    let bytes = elements.max(1).saturating_mul(4);
+    if !engine.fits_bytes(bytes) {
+        return Err("chain tensor exceeds the GPU buffer limit".into());
+    }
+    let buffer = engine.acquire("engine chain tensor", GPU_TENSOR, bytes as u64);
+    owned.push((GPU_TENSOR, buffer.clone()));
+    Ok(buffer)
+}
+
+/// Executes a contiguous run of stateless layers with one upload, one submit
+/// and one readback. Returns `true` when `output` was filled by the GPU.
+pub fn try_chain(
+    ops: &[ChainOp<'_>],
+    input: &[f32],
+    frames: usize,
+    channels: usize,
+    output: &mut [f32],
+) -> bool {
+    if ops.is_empty() || frames == 0 || channels == 0 || !gpu_allowed() {
+        return false;
+    }
+    if frames.checked_mul(channels) != Some(input.len()) {
+        return false;
+    }
+    let Some(out_channels) = chain_shape(ops, channels) else {
+        return false;
+    };
+    if frames.checked_mul(out_channels) != Some(output.len()) {
+        return false;
+    }
+    if frames.saturating_mul(channels.max(out_channels)) < CHAIN_MIN_ELEMS && ops.len() < 2 {
+        return false;
+    }
+    let started = log_enabled().then(Instant::now);
+    let outcome = with_engine(true, |engine| {
+        let mut owned: Vec<(wgpu::BufferUsages, wgpu::Buffer)> = Vec::new();
+        let mut uniforms: Vec<wgpu::Buffer> = Vec::new();
+        let mut dummies: Vec<(wgpu::BufferUsages, wgpu::Buffer)> = Vec::new();
+        let result = (|| -> Result<(), String> {
+            let mut encoder = engine
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("engine chain encoder"),
+                });
+            let mut current = chain_tensor(engine, &mut owned, input.len())?;
+            engine.queue.write_buffer(&current, 0, &f32_bytes(input));
+            let mut current_channels = channels;
+            for op in ops {
+                let elements = frames
+                    .checked_mul(current_channels)
+                    .ok_or_else(|| "chain shape overflow".to_string())?;
+                match op {
+                    ChainOp::Affine { matrix, bias } => {
+                        let rows = matrix.rows();
+                        let cols = matrix.columns();
+                        if cols != current_channels {
+                            return Err("chain affine shape mismatch".into());
+                        }
+                        let out_elements = frames
+                            .checked_mul(rows)
+                            .ok_or_else(|| "chain shape overflow".to_string())?;
+                        let next = chain_tensor(engine, &mut owned, out_elements)?;
+                        let weights = engine.matrix_buffer(matrix)?;
+                        let bias_buffer = match bias {
+                            Some(values) => engine.weight_buffer(8, Arc::clone(values))?,
+                            None => {
+                                let buffer = engine.upload_bias(None);
+                                dummies.push((STORAGE_DST, buffer.clone()));
+                                buffer
+                            }
+                        };
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 16);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[
+                                frames as u32,
+                                rows as u32,
+                                cols as u32,
+                                u32::from(bias.is_some()),
+                            ]),
+                        );
+                        uniforms.push(params.clone());
+                        let kernel = Kernel {
+                            pipeline: engine.gemm_pipeline.clone(),
+                            layout: engine.gemm_layout.clone(),
+                        };
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain gemm",
+                            &kernel,
+                            &[params, weights, current.clone(), bias_buffer, next.clone()],
+                            (
+                                (frames as u32).div_ceil(GEMM_WORKGROUP),
+                                (rows as u32).div_ceil(GEMM_WORKGROUP),
+                                1,
+                            ),
+                        );
+                        current = next;
+                        current_channels = rows;
+                    }
+                    ChainOp::Unary { mode, slope } => {
+                        let next = chain_tensor(engine, &mut owned, elements)?;
+                        let kernel = engine
+                            .unary
+                            .clone()
+                            .ok_or_else(|| "activation shader was rejected".to_string())?;
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 16);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[
+                                *mode,
+                                elements as u32,
+                                slope.to_bits(),
+                                0,
+                            ]),
+                        );
+                        uniforms.push(params.clone());
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain unary",
+                            &kernel,
+                            &[params, current.clone(), next.clone()],
+                            ((elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+                        );
+                        current = next;
+                    }
+                    ChainOp::Embedding {
+                        features,
+                        entries,
+                        weights,
+                    } => {
+                        if current_channels != 1 {
+                            return Err("chain embedding expects one channel".into());
+                        }
+                        let out_elements = frames
+                            .checked_mul(*features)
+                            .ok_or_else(|| "chain shape overflow".to_string())?;
+                        let next = chain_tensor(engine, &mut owned, out_elements)?;
+                        let kernel = engine
+                            .embedding
+                            .clone()
+                            .ok_or_else(|| "embedding shader was rejected".to_string())?;
+                        let weight_buffer = engine.weight_buffer(3, Arc::clone(weights))?;
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 16);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[
+                                frames as u32,
+                                *features as u32,
+                                *entries as u32,
+                                0,
+                            ]),
+                        );
+                        uniforms.push(params.clone());
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain embedding",
+                            &kernel,
+                            &[params, weight_buffer, current.clone(), next.clone()],
+                            ((out_elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+                        );
+                        current = next;
+                        current_channels = *features;
+                    }
+                    ChainOp::LayerNorm {
+                        channels: width,
+                        epsilon,
+                        gain,
+                        bias,
+                    } => {
+                        if *width != current_channels {
+                            return Err("chain layer norm shape mismatch".into());
+                        }
+                        let next = chain_tensor(engine, &mut owned, elements)?;
+                        let kernel = engine
+                            .norm
+                            .clone()
+                            .ok_or_else(|| "normalization shader was rejected".to_string())?;
+                        let gain_buffer = match gain {
+                            Some(values) => engine.weight_buffer(4, Arc::clone(values))?,
+                            None => {
+                                let buffer = engine.upload_bias(None);
+                                dummies.push((STORAGE_DST, buffer.clone()));
+                                buffer
+                            }
+                        };
+                        let bias_buffer = match bias {
+                            Some(values) => engine.weight_buffer(5, Arc::clone(values))?,
+                            None => {
+                                let buffer = engine.upload_bias(None);
+                                dummies.push((STORAGE_DST, buffer.clone()));
+                                buffer
+                            }
+                        };
+                        let flags = u32::from(gain.is_some()) | (u32::from(bias.is_some()) << 1);
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 32);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[
+                                frames as u32,
+                                current_channels as u32,
+                                flags,
+                                0,
+                                epsilon.to_bits(),
+                                0,
+                                0,
+                                0,
+                            ]),
+                        );
+                        uniforms.push(params.clone());
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain layer norm",
+                            &kernel,
+                            &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
+                            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+                        );
+                        current = next;
+                    }
+                    ChainOp::RmsNorm {
+                        channels: width,
+                        epsilon,
+                        gain,
+                    } => {
+                        if *width != current_channels {
+                            return Err("chain RMS norm shape mismatch".into());
+                        }
+                        let next = chain_tensor(engine, &mut owned, elements)?;
+                        let kernel = engine
+                            .norm
+                            .clone()
+                            .ok_or_else(|| "normalization shader was rejected".to_string())?;
+                        let gain_buffer = engine.weight_buffer(4, Arc::clone(gain))?;
+                        let bias_buffer = engine.upload_bias(None);
+                        dummies.push((STORAGE_DST, bias_buffer.clone()));
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 32);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[
+                                frames as u32,
+                                current_channels as u32,
+                                1,
+                                1,
+                                epsilon.to_bits(),
+                                0,
+                                0,
+                                0,
+                            ]),
+                        );
+                        uniforms.push(params.clone());
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain RMS norm",
+                            &kernel,
+                            &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
+                            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+                        );
+                        current = next;
+                    }
+                    ChainOp::ChannelAffine { gain, bias } => {
+                        if gain.len() != current_channels {
+                            return Err("chain channel affine shape mismatch".into());
+                        }
+                        let next = chain_tensor(engine, &mut owned, elements)?;
+                        let kernel = engine
+                            .channel_affine
+                            .clone()
+                            .ok_or_else(|| "channel affine shader was rejected".to_string())?;
+                        let gain_buffer = engine.weight_buffer(6, Arc::clone(gain))?;
+                        let bias_buffer = engine.weight_buffer(7, Arc::clone(bias))?;
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 16);
+                        engine.queue.write_buffer(
+                            &params,
+                            0,
+                            &u32_bytes(&[frames as u32, current_channels as u32, 0, 0]),
+                        );
+                        uniforms.push(params.clone());
+                        engine.encode_kernel(
+                            &mut encoder,
+                            "engine chain channel affine",
+                            &kernel,
+                            &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
+                            ((elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+                        );
+                        current = next;
+                    }
+                }
+            }
+            if current_channels != out_channels {
+                return Err("chain output shape mismatch".into());
+            }
+            let out_bytes = (output.len().max(1) * 4) as u64;
+            let staging = engine.acquire("engine chain readback", READBACK, out_bytes);
+            encoder.copy_buffer_to_buffer(&current, 0, &staging, 0, out_bytes);
+            engine.queue.submit(Some(encoder.finish()));
+            let result = engine.map_read(&staging, output);
+            engine.release(READBACK, staging);
+            result
+        })();
+        for (usage, buffer) in owned {
+            engine.release(usage, buffer);
+        }
+        for buffer in uniforms {
+            engine.release(UNIFORM_DST, buffer);
+        }
+        for (usage, buffer) in dummies {
+            engine.release(usage, buffer);
+        }
+        result?;
+        Ok(((), false))
+    })
+    .unwrap_or(None);
+    if outcome.is_some() {
+        if let Some(started) = started {
+            record_gpu("chain", started.elapsed());
+        }
+        true
+    } else {
+        false
+    }
+}
+
 /// True when at least one operator has been computed on the GPU in this session.
 pub fn gpu_active() -> bool {
     let guard = lock_cache();
@@ -1051,8 +2199,45 @@ pub fn log_enabled() -> bool {
     *ENABLED.get_or_init(|| std::env::var_os("VOKALEDIT_SYNTH_LOG").is_some())
 }
 
+/// Bench harness flag: collect op statistics even without the env var.
+static FORCE_STATS: AtomicBool = AtomicBool::new(false);
+
+fn stats_enabled() -> bool {
+    log_enabled() || FORCE_STATS.load(Ordering::Relaxed)
+}
+
+/// Starts collecting op statistics for the built-in benchmark.
+pub fn begin_stats() {
+    FORCE_STATS.store(true, Ordering::Relaxed);
+    stats_lock().clear();
+}
+
+pub fn end_stats() {
+    FORCE_STATS.store(false, Ordering::Relaxed);
+}
+
+/// Returns one summary line per operator name: GPU calls/time and CPU calls/time.
+pub fn stats_lines() -> Vec<String> {
+    let stats = stats_lock();
+    let mut keys: Vec<&'static str> = stats.keys().copied().collect();
+    keys.sort_unstable();
+    keys.into_iter()
+        .map(|key| {
+            let entry = &stats[key];
+            format!(
+                "{}: gpu={} ({:.2} ms) cpu={} ({:.2} ms)",
+                key,
+                entry.gpu_calls,
+                entry.gpu_time.as_secs_f64() * 1000.0,
+                entry.cpu_calls,
+                entry.cpu_time.as_secs_f64() * 1000.0
+            )
+        })
+        .collect()
+}
+
 pub fn record_gpu(op: &'static str, elapsed: Duration) {
-    if !log_enabled() {
+    if !stats_enabled() {
         return;
     }
     let mut stats = stats_lock();
@@ -1062,7 +2247,7 @@ pub fn record_gpu(op: &'static str, elapsed: Duration) {
 }
 
 pub fn record_cpu(op: &'static str, elapsed: Duration) {
-    if !log_enabled() {
+    if !stats_enabled() {
         return;
     }
     let mut stats = stats_lock();
@@ -1073,7 +2258,11 @@ pub fn record_cpu(op: &'static str, elapsed: Duration) {
 
 /// Starts a new render timing session. Called at the start of one render.
 pub fn begin_render() {
+    if !stats_enabled() {
+        return;
+    }
     if !log_enabled() {
+        // Bench runs own their own stats window; a render should not wipe it.
         return;
     }
     stats_lock().clear();
@@ -1435,6 +2624,316 @@ mod tests {
                 }
             }
             false => eprintln!("gpu_gru_matches_cpu_reference: no GPU adapter, skipped"),
+        }
+    }
+
+    fn cpu_unary(mode: u32, slope: f32, input: &[f32]) -> Vec<f32> {
+        input
+            .iter()
+            .map(|&x| match mode {
+                0 => x,
+                1 => {
+                    if x > 0.0 {
+                        x
+                    } else {
+                        0.0
+                    }
+                }
+                2 => 1.0 / (1.0 + (-x).exp()),
+                3 => x / (1.0 + (-x).exp()),
+                4 => x.tanh(),
+                _ => {
+                    if x > 0.0 {
+                        x
+                    } else {
+                        slope * x
+                    }
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn gpu_unary_activations_match_cpu_reference() {
+        let input = pseudo(101, 32 * 160, 4.0);
+        for (mode, slope) in [(1u32, 0.0f32), (2, 0.0), (3, 0.0), (4, 0.0), (5, 0.2)] {
+            let cpu = cpu_unary(mode, slope, &input);
+            let mut gpu = vec![0.0f32; input.len()];
+            if try_unary(mode, slope, &input, &mut gpu) {
+                let diff = max_diff(&cpu, &gpu);
+                assert!(diff < 1e-4, "GPU unary mode {mode} differs from CPU by {diff}");
+            } else {
+                eprintln!("gpu_unary_activations_matches_cpu_reference: no GPU adapter, skipped");
+                return;
+            }
+        }
+    }
+
+    #[test]
+    fn gpu_embedding_matches_cpu_reference() {
+        let entries = 64usize;
+        let features = 128usize;
+        let weights: Arc<[f32]> = Arc::from(pseudo(102, entries * features, 1.0));
+        let indices: Vec<f32> = (0..40).map(|i| ((i * 7 + 3) % entries) as f32).collect();
+        let mut cpu = vec![0.0f32; indices.len() * features];
+        for (row, &index) in indices.iter().enumerate() {
+            let entry = index.round().clamp(0.0, (entries - 1) as f32) as usize;
+            cpu[row * features..(row + 1) * features]
+                .copy_from_slice(&weights[entry * features..(entry + 1) * features]);
+        }
+        let mut gpu = vec![0.0f32; cpu.len()];
+        if try_embedding(features, entries, &weights, &indices, &mut gpu) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU embedding differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_embedding_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_layer_norm_matches_cpu_reference() {
+        let frames = 32usize;
+        let channels = 128usize;
+        let epsilon = 1e-5f32;
+        let input = pseudo(103, frames * channels, 2.0);
+        let gain: Arc<[f32]> = Arc::from(pseudo(104, channels, 2.0));
+        let bias: Arc<[f32]> = Arc::from(pseudo(105, channels, 0.5));
+        let mut cpu = vec![0.0f32; input.len()];
+        for (frame, (row, out)) in input
+            .chunks_exact(channels)
+            .zip(cpu.chunks_exact_mut(channels))
+            .enumerate()
+        {
+            let sum: f32 = row.iter().sum();
+            let mean = sum / channels as f32;
+            let squares: f32 = row.iter().map(|v| v * v).sum();
+            let std = (squares / channels as f32 + epsilon - mean * mean).sqrt();
+            for c in 0..channels {
+                out[c] = (row[c] - mean) / std * gain[c] + bias[c];
+            }
+            let _ = frame;
+        }
+        let mut gpu = vec![0.0f32; input.len()];
+        if try_norm(0, channels, epsilon, Some(&gain), Some(&bias), &input, &mut gpu, frames) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU layer norm differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_layer_norm_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_rms_norm_matches_cpu_reference() {
+        let frames = 32usize;
+        let channels = 128usize;
+        let epsilon = 1e-6f32;
+        let input = pseudo(106, frames * channels, 2.0);
+        let gain: Arc<[f32]> = Arc::from(pseudo(107, channels, 2.0));
+        let mut cpu = vec![0.0f32; input.len()];
+        for (row, out) in input
+            .chunks_exact(channels)
+            .zip(cpu.chunks_exact_mut(channels))
+        {
+            let squares: f32 = row.iter().map(|v| v * v).sum();
+            let denom = (squares / channels as f32 + epsilon).sqrt();
+            let scale = 1.0 / denom;
+            for c in 0..channels {
+                out[c] = (row[c] * scale) * gain[c];
+            }
+        }
+        let mut gpu = vec![0.0f32; input.len()];
+        if try_norm(1, channels, epsilon, Some(&gain), None, &input, &mut gpu, frames) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU RMS norm differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_rms_norm_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_channel_affine_matches_cpu_reference() {
+        let frames = 32usize;
+        let channels = 128usize;
+        let input = pseudo(108, frames * channels, 2.0);
+        let gain: Arc<[f32]> = Arc::from(pseudo(109, channels, 2.0));
+        let bias: Arc<[f32]> = Arc::from(pseudo(110, channels, 0.5));
+        let mut cpu = vec![0.0f32; input.len()];
+        for (row, out) in input
+            .chunks_exact(channels)
+            .zip(cpu.chunks_exact_mut(channels))
+        {
+            for c in 0..channels {
+                out[c] = row[c] * gain[c] + bias[c];
+            }
+        }
+        let mut gpu = vec![0.0f32; input.len()];
+        if try_channel_affine(&gain, &bias, &input, &mut gpu, frames) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU channel affine differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_channel_affine_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_softmax_matches_cpu_reference() {
+        let rows = 32usize;
+        let cols = 24usize;
+        let input = pseudo(111, rows * cols, 4.0);
+        let mut cpu = input.clone();
+        for row in cpu.chunks_exact_mut(cols) {
+            let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+            let sum: f32 = row.iter().map(|v| (v - max).exp()).sum();
+            for value in row.iter_mut() {
+                *value = (*value - max).exp() / sum;
+            }
+        }
+        let mut gpu = vec![0.0f32; input.len()];
+        if try_softmax(rows, cols, &input, &mut gpu) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU softmax differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_softmax_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_pooling_matches_cpu_reference() {
+        let channels = 128usize;
+        let in_frames = 72usize;
+        let kernel = 3usize;
+        let stride = 2usize;
+        let dilation = 1usize;
+        let out_frames = 32usize;
+        let input = pseudo(112, in_frames * channels, 2.0);
+        let mut cpu = vec![0.0f32; out_frames * channels];
+        for frame in 0..out_frames {
+            for tap in 0..kernel {
+                let offset = (frame * stride + tap * dilation) * channels;
+                for c in 0..channels {
+                    cpu[frame * channels + c] += input[offset + c];
+                }
+            }
+            for value in &mut cpu[frame * channels..(frame + 1) * channels] {
+                *value /= kernel as f32;
+            }
+        }
+        let mut gpu = vec![0.0f32; out_frames * channels];
+        if try_pooling(
+            &input,
+            in_frames,
+            out_frames,
+            channels,
+            kernel,
+            stride,
+            dilation,
+            &mut gpu,
+        ) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU pooling differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_pooling_matches_cpu_reference: no GPU adapter, skipped");
+        }
+    }
+
+    #[test]
+    fn gpu_attention_matches_cpu_reference() {
+        let query_frames = 32usize;
+        let key_frames = 128usize;
+        let heads = 4usize;
+        let key_channels = 48usize;
+        let value_channels = 32usize;
+        let query = pseudo(113, query_frames * heads * key_channels, 1.0);
+        let key = pseudo(114, key_frames * heads * key_channels, 1.0);
+        let value = pseudo(115, key_frames * heads * value_channels, 1.0);
+        let scale = 1.0 / (key_channels as f32).sqrt();
+        let mut cpu = vec![0.0f32; query_frames * heads * value_channels];
+        let q_width = heads * key_channels;
+        let v_width = heads * value_channels;
+        for q in 0..query_frames {
+            for head in 0..heads {
+                let mut scores = vec![0.0f32; key_frames];
+                for (k, score) in scores.iter_mut().enumerate() {
+                    let qs = q * q_width + head * key_channels;
+                    let ks = k * q_width + head * key_channels;
+                    let mut dot = 0.0f32;
+                    for c in 0..key_channels {
+                        dot += query[qs + c] * key[ks + c];
+                    }
+                    *score = dot * scale;
+                }
+                let max = scores.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                let sum: f32 = scores.iter().map(|v| (v - max).exp()).sum();
+                for (k, &score) in scores.iter().enumerate() {
+                    let weight = (score - max).exp() / sum;
+                    let vs = k * v_width + head * value_channels;
+                    let os = q * v_width + head * value_channels;
+                    for c in 0..value_channels {
+                        cpu[os + c] += weight * value[vs + c];
+                    }
+                }
+            }
+        }
+        match try_attention(
+            &query,
+            &key,
+            &value,
+            heads,
+            key_channels,
+            value_channels,
+            query_frames,
+            key_frames,
+        ) {
+            Some(gpu) => {
+                let diff = max_diff(&cpu, &gpu);
+                assert!(diff < 1e-4, "GPU attention differs from CPU by {diff}");
+            }
+            None => eprintln!("gpu_attention_matches_cpu_reference: no GPU adapter, skipped"),
+        }
+    }
+
+    #[test]
+    fn gpu_chain_matches_cpu_reference() {
+        let frames = 32usize;
+        let input_channels = 160usize;
+        let hidden = 128usize;
+        let input = pseudo(120, frames * input_channels, 1.0);
+        let w1 = DenseMatrix::from_float(
+            hidden,
+            input_channels,
+            Arc::from(pseudo(121, hidden * input_channels, 0.15)),
+        )
+        .unwrap();
+        let b1: Arc<[f32]> = Arc::from(pseudo(122, hidden, 0.2));
+        let w2 = DenseMatrix::from_float(
+            input_channels,
+            hidden,
+            Arc::from(pseudo(123, input_channels * hidden, 0.15)),
+        )
+        .unwrap();
+        let b2: Arc<[f32]> = Arc::from(pseudo(124, input_channels, 0.2));
+        let gain: Arc<[f32]> = Arc::from(pseudo(125, input_channels, 1.5));
+        let bias: Arc<[f32]> = Arc::from(pseudo(126, input_channels, 0.1));
+        // CPU reference: affine -> sigmoid -> affine -> channel affine
+        let mid = cpu_affine(&w1.values_shared(), hidden, input_channels, Some(&b1), &input, frames);
+        let mid: Vec<f32> = cpu_unary(2, 0.0, &mid);
+        let mut cpu = cpu_affine(&w2.values_shared(), input_channels, hidden, Some(&b2), &mid, frames);
+        for (c, value) in cpu.iter_mut().enumerate() {
+            let channel = c % input_channels;
+            *value = *value * gain[channel] + bias[channel];
+        }
+        let ops = [
+            ChainOp::Affine { matrix: &w1, bias: Some(&b1) },
+            ChainOp::Unary { mode: 2, slope: 0.0 },
+            ChainOp::Affine { matrix: &w2, bias: Some(&b2) },
+            ChainOp::ChannelAffine { gain: &gain, bias: &bias },
+        ];
+        let mut gpu = vec![0.0f32; cpu.len()];
+        if try_chain(&ops, &input, frames, input_channels, &mut gpu) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-4, "GPU chain differs from CPU by {diff}");
+        } else {
+            eprintln!("gpu_chain_matches_cpu_reference: no GPU adapter, skipped");
         }
     }
 }

@@ -23,8 +23,15 @@ impl LeakyRelu {
         Ok(Self { negative_slope })
     }
 
+    pub fn negative_slope(&self) -> f32 {
+        self.negative_slope
+    }
+
     pub fn execute(&self, input: &[f32], output: &mut [f32]) -> Result<(), MatrixError> {
         check_length("leaky ReLU output", input.len(), output.len())?;
+        if crate::synthesis::gpu::try_unary(5, self.negative_slope, input, output) {
+            return Ok(());
+        }
         for (&value, target) in input.iter().zip(output.iter_mut()) {
 
             let multiplier = if value > 0.0 {

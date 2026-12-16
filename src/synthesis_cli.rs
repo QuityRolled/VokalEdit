@@ -1,5 +1,7 @@
 #[path = "synthesis_cli/args.rs"]
 mod args;
+#[path = "synthesis_cli/bench.rs"]
+mod bench;
 #[path = "synthesis_cli/context.rs"]
 mod context;
 #[path = "synthesis_cli/render.rs"]
@@ -34,6 +36,10 @@ fn run() -> Result<(), String> {
         print!("{}", args::HELP);
         return Ok(());
     };
+    if args.command == Command::Bench {
+        let report = bench::run(args.bench.unwrap_or(3))?;
+        return write_report(args.output, &report);
+    }
     let start = Instant::now();
     let inventory = VoiceInventory::load(&args.voice).map_err(|e| e.to_string())?;
     let load_ms = start.elapsed().as_secs_f64() * 1000.0;
