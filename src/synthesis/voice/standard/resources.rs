@@ -129,10 +129,11 @@ pub(super) fn shared_pitch(
 ) -> Result<PathBuf> {
     use crate::synthesis::{install::apps, settings::PhonemeVersion};
     let help = format!(
-        "{} > {} > {}: {}",
+        "{} > {} > {} > {}: {}",
         crate::i18n::t("Settings"),
         crate::i18n::t("Resources"),
-        crate::i18n::t("R2 STD Pitch Model"),
+        crate::i18n::t("Pronunciation Models"),
+        crate::i18n::t("+ Add File"),
         crate::i18n::t("Select f0.dnni from your Synthesizer V Studio Flat installation."),
     );
     if let Some(path) = &settings.r2_std_pitch_model {
@@ -153,7 +154,13 @@ pub(super) fn shared_pitch(
                 dir
             }
         });
-    let candidates = std::iter::once(bundled)
+    let model_folders = crate::synthesis::install::pronunciation_models_root()
+        .into_iter()
+        .chain(crate::synthesis::advanced_dictionary::registry::sources().unwrap_or_default())
+        .filter(|path| path.is_dir());
+    let candidates = model_folders
+        .map(|dir| dir.join("f0.dnni"))
+        .chain(std::iter::once(bundled))
         .chain(configured.map(|dir| dir.join("f0.dnni")))
         .chain(
             apps::flat_resource_folders()

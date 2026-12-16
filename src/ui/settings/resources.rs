@@ -50,18 +50,6 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     group(ui, &[t("Voices"), add, rescan, "voicebank"], |ui| {
         voices::show(app, ui)
     });
-    group(
-        ui,
-        &[
-            t("R2 STD Pitch Model"),
-            "f0.dnni",
-            "Standard",
-            "Synthesizer V Studio Flat",
-        ],
-        |ui| {
-            pitch_model(app, ui);
-        },
-    );
     group(ui, &[t("Phoneme Data"), add], |ui| phoneme::show(app, ui));
     group(
         ui,
@@ -74,9 +62,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         ],
         |ui| instruments::show(app, ui),
     );
-    group(ui, &[t("Pronunciation Models"), add, rescan], |ui| {
-        models::show(app, ui)
-    });
+    group(
+        ui,
+        &[
+            t("Pronunciation Models"),
+            t("+ Add File"),
+            add,
+            rescan,
+            "f0.dnni",
+            "R2 STD",
+            "Synthesizer V Studio Flat",
+        ],
+        |ui| models::show(app, ui),
+    );
     group(
         ui,
         &[
@@ -91,30 +89,23 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     );
 }
 
-fn pitch_model(app: &mut App, ui: &mut Ui) {
-    use crate::{i18n::t, synthesis::voice::standard};
-    use layout::{OverrideAction, override_control};
-
-    super::widgets::row(ui, t("R2 STD Pitch Model"), |ui| {
-        let current = app.synthesis.library.settings.r2_std_pitch_model.as_deref();
-        match override_control(ui, current) {
-            Some(OverrideAction::Pick) => {
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title(t("R2 STD Pitch Model"))
-                    .add_filter("f0.dnni", &["dnni"])
-                    .pick_file()
-                else {
-                    return;
-                };
-                match standard::validate_pitch(&path) {
-                    Ok(_) => app.synthesis.set_r2_std_pitch_model(Some(path)),
-                    Err(error) => app.error = Some(error.to_string()),
-                }
-            }
-            Some(OverrideAction::Clear) => app.synthesis.set_r2_std_pitch_model(None),
-            None => {}
+fn default_folder(app: &mut App, ui: &mut Ui, root: Result<PathBuf, String>) -> Option<PathBuf> {
+    use layout::{FolderRow, RowAction, folder_row};
+    let path = match root {
+        Ok(path) => path,
+        Err(error) => {
+            crate::ui::resource_manager::error_label(ui, error);
+            return None;
         }
-    });
+    };
+    let row = FolderRow {
+        is_default: true,
+        ..FolderRow::new(&path)
+    };
+    if let Some(RowAction::Show) = folder_row(ui, row) {
+        reveal(app, &path);
+    }
+    Some(path)
 }
 
 fn reveal(app: &mut App, path: &Path) {

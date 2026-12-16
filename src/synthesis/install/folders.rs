@@ -66,6 +66,14 @@ pub fn phonemes_root() -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Shared pronunciation models and optional R2 Standard f0.dnni.
+pub fn pronunciation_models_root() -> Result<PathBuf, String> {
+    let path = root()?.join("Pronunciation Models");
+    std::fs::create_dir_all(&path)
+        .map_err(|error| format!("Cannot create library folder {}: {error}", path.display()))?;
+    Ok(path)
+}
+
 /// Where RynthVX keeps its room model pack (`Library/rooms.drirpack`).
 pub fn room_pack() -> Result<PathBuf, String> {
     root().map(|root| root.join("rooms.drirpack"))
