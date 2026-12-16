@@ -79,7 +79,12 @@ impl Affine {
         if crate::synthesis::gpu::try_affine(self.matrix(), self.bias(), input, output, frames)? {
             return Ok(());
         }
-        self.execute_frames(input, output, frames)
+        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
+        let result = self.execute_frames(input, output, frames);
+        if let Some(started) = started {
+            crate::synthesis::gpu::record_cpu("affine", started.elapsed());
+        }
+        result
     }
 }
 

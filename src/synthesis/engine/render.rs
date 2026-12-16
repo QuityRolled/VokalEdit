@@ -59,6 +59,7 @@ fn synthesize_member_with_host(
     mut checkpoint: impl FnMut(RenderStage) -> Result<()>,
     host_pitch: Option<&mut super::pitch::HostPitchSampler<'_>>,
 ) -> Result<RenderResult> {
+    crate::synthesis::gpu::begin_render();
     let acoustic = super::acoustics::synthesize_acoustics_with_host(voice, duration_identity, phrase, &mut checkpoint, host_pitch)?;
     publish_acoustic(voice,phrase,acoustic,checkpoint)
 }
@@ -109,6 +110,13 @@ pub(super) fn publish_acoustic(voice:&PreparedVoice,phrase:&PreparedPhrase,acous
         waveform: Waveform::new(&audio),
     };
     timings.visuals_ms = started.elapsed().as_secs_f64() * 1000.0;
+    crate::synthesis::gpu::finish_render(
+        timings.duration_ms,
+        timings.pitch_ms,
+        timings.timbre_ms,
+        timings.vocoder_ms,
+        timings.visuals_ms,
+    );
     Ok(RenderResult {
         audio,
         visuals,

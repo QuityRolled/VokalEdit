@@ -177,12 +177,28 @@ impl Gru {
         check_length("GRU sequence output", outputs, output.len())?;
         self.check_state(state)?;
         let zero = crate::synthesis::execution::zero_gru_weights();
+        if !self.legacy_numeric
+            && crate::synthesis::gpu::try_gru(
+                &self.layers,
+                input,
+                output,
+                frames,
+                &mut state.hidden,
+                zero,
+            )?
+        {
+            return Ok(());
+        }
+        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
         for (input, output) in input
             .chunks_exact(self.input_channels())
             .zip(output.chunks_exact_mut(self.output_channels()))
         {
             self.step_validated(input, state, zero)?;
             output.copy_from_slice(&state.hidden);
+        }
+        if let Some(started) = started {
+            crate::synthesis::gpu::record_cpu("gru", started.elapsed());
         }
         Ok(())
     }

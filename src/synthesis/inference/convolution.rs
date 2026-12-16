@@ -202,8 +202,31 @@ impl Convolution {
                 .ok_or(MatrixError::InvalidShape)?;
         }
         let mut output = vec![0.0; length];
+        if frames != 0 {
+            let in_frames = pending.len() / self.input_channels();
+            if crate::synthesis::gpu::try_convolution(
+                self.weights.packed_values(),
+                self.weights.block_length(),
+                self.input_channels(),
+                output_channels,
+                self.config.kernel,
+                self.config.stride,
+                self.config.dilation,
+                self.bias.as_deref(),
+                pending,
+                in_frames,
+                frames,
+                &mut output,
+            )? {
+                return Ok(output);
+            }
+        }
+        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
         self.weights
             .execute_pending(self.config, pending, &mut output, self.bias.as_deref())?;
+        if let Some(started) = started {
+            crate::synthesis::gpu::record_cpu("conv", started.elapsed());
+        }
         Ok(output)
     }
 }
