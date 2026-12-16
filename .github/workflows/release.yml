@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((!inputs.platform || inputs.platform == 'all') && '["macos-arm64","ubuntu-24.04","windows-2025","macos-x86_64"]' || format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ matrix.os == 'macos-arm64' && 'macos-26' || matrix.os == 'macos-x86_64' && 'macos-26-intel' || matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'macos-') && 'macos-26-intel' || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
