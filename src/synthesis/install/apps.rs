@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 const PUBLISHER_FOLDER: &str = "Dreamtonics";
 const STUDIO: &str = "Synthesizer V Studio";
+const FLAT: &str = "Synthesizer V Studio Flat";
 const STUDIO_2: &str = "Synthesizer V Studio 2";
 const INSTRUMENT_X: &str = "Instrument X";
 const LIBRARY_FOLDER: &str = "databases";
@@ -19,7 +20,7 @@ const OFFICIAL_INSTALLS: &[(&str, Family)] = &[
     ("Synthesizer V Studio 2 Pro", Family::Studio2),
     ("Synthesizer V Studio Pro", Family::Studio1),
     ("Synthesizer V Studio Basic", Family::Studio1),
-    ("Synthesizer V Studio Flat", Family::Studio1),
+    (FLAT, Family::Studio1),
     (INSTRUMENT_X, Family::InstrumentX),
 ];
 
@@ -103,6 +104,29 @@ pub fn inspect(install: &Path) -> Option<FoundApp> {
     }.to_string_lossy().into_owned();
     let library = library_folder(family, install);
     Some(found_app(name, family, install.to_path_buf(), library))
+}
+
+/// Probe only Flat's resource directories without indexing its entire voice library.
+pub(crate) fn flat_resource_folders() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    let parents = [
+        std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Programs")),
+        std::env::var_os("ProgramFiles").map(PathBuf::from),
+    ];
+    #[cfg(target_os = "macos")]
+    let parents = [
+        std::env::var_os("HOME").map(|dir| PathBuf::from(dir).join("Applications")),
+        Some(PathBuf::from("/Applications")),
+    ];
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let parents: [Option<PathBuf>; 0] = [];
+    parents.into_iter().flatten().filter(|dir| dir.is_absolute()).map(|dir| {
+        if cfg!(target_os = "macos") {
+            resources_folder(&dir.join(format!("{FLAT}.app")))
+        } else {
+            dir.join(FLAT)
+        }
+    }).collect()
 }
 
 fn resources_folder(install: &Path) -> PathBuf {
