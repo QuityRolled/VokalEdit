@@ -34,7 +34,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev
+            build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
 
       - name: Install Rust toolchain from rust-toolchain.toml
         run: rustup show
