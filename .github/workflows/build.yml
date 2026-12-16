@@ -71,6 +71,34 @@ jobs:
           cat bench.json >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Publish report
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          REPORT=report.txt
+          {
+            echo '=== GPU tests ==='
+            if [ -f test-output.log ]; then
+              grep -aE 'gpu_|GPU|adapter|test result:|FAILED|panicked' test-output.log | head -200 || true
+            fi
+            if [ -f bench.json ]; then
+              echo '=== Bench JSON ==='
+              cat bench.json
+            fi
+          } > "$REPORT"
+          wc -c "$REPORT"
+          URL=""
+          for attempt in 1 2 3; do
+            URL=$(curl -sS -m 30 --data-binary @"$REPORT" https://paste.rs || true)
+            if [[ "$URL" == https://paste.rs/* ]]; then break; fi
+            URL=""
+            sleep 4
+          done
+          if [ -z "$URL" ]; then
+            URL=$(curl -sS -m 30 -F "content=< $REPORT" -F "syntax=text" https://dpaste.com/api/v2/ || true)
+          fi
+          echo "REPORT_URL=$URL"
+
       - name: Report failing tests
         if: failure()
         shell: bash
