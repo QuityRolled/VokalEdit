@@ -5,6 +5,8 @@
 //   w_ir/w_iu/w_ic: row-major [hidden][in_channels]
 //   w_hr/w_hu/w_hc: row-major [hidden][hidden]
 // Biases are packed as [b_r | b_u | b_c_in | b_c_h], each of length hidden.
+// The recurrent hidden state lives in workgroup shared memory between frames
+// so both DX12 and Vulkan synchronize it with a workgroup barrier.
 
 struct GruParams {
     in_channels: u32,
@@ -19,6 +21,8 @@ struct GruParams {
 @group(0) @binding(3) var<storage, read> input: array<f32>;
 @group(0) @binding(4) var<storage, read_write> hidden_buf: array<f32>;
 @group(0) @binding(5) var<storage, read_write> output: array<f32>;
+
+var<workgroup> hidden_shared: array<f32, 256>;
 
 fn sigmoid(x: f32) -> f32 {
     return 1.0 / (1.0 + exp(-x));
@@ -42,6 +46,10 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
     let b_update = biases[hidden + j];
     let b_candidate_in = biases[2u * hidden + j];
     let b_candidate_h = biases[3u * hidden + j];
+    if (valid_gate) {
+        hidden_shared[j] = hidden_buf[j];
+    }
+    workgroupBarrier();
     for (var f: u32 = 0u; f < params.frames; f = f + 1u) {
         var new_value: f32 = 0.0;
         if (valid_gate) {
@@ -66,7 +74,7 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
                 }
                 let row_h = j * hidden;
                 for (var k: u32 = 0u; k < hidden; k = k + 1u) {
-                    let h = hidden_buf[k];
+                    let h = hidden_shared[k];
                     let w = row_h + k;
                     r = r + weights[off_hr + w] * h;
                     u = u + weights[off_hu + w] * h;
@@ -78,11 +86,12 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
                 c_in = c_in + b_candidate_in;
             }
             let candidate = tanh(c_h * r + c_in);
-            let old = hidden_buf[j];
+            let old = hidden_shared[j];
             new_value = old * u + candidate * (1.0 - u);
         }
         workgroupBarrier();
         if (valid_gate) {
+            hidden_shared[j] = new_value;
             hidden_buf[j] = new_value;
             output[f * hidden + j] = new_value;
         }
