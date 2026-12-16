@@ -136,10 +136,11 @@ fn make_kernel(
     device: &wgpu::Device,
     label: &str,
     source: &'static str,
+    entry: &str,
     entries: &[wgpu::BindGroupLayoutEntry],
 ) -> Option<Kernel> {
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let (pipeline, layout) = make_pipeline(device, label, source, entries);
+    let (pipeline, layout) = make_pipeline(device, label, source, entry, entries);
     let error = block_on(scope.pop());
     if error.is_none() {
         Some(Kernel { pipeline, layout })
@@ -173,6 +174,7 @@ fn make_pipeline(
     device: &wgpu::Device,
     label: &str,
     source: &'static str,
+    entry: &str,
     entries: &[wgpu::BindGroupLayoutEntry],
 ) -> (wgpu::ComputePipeline, wgpu::BindGroupLayout) {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -192,7 +194,7 @@ fn make_pipeline(
         label: Some(label),
         layout: Some(&pipeline_layout),
         module: &shader,
-        entry_point: Some("main"),
+        entry_point: Some(entry),
         compilation_options: Default::default(),
         cache: None,
     });
@@ -264,6 +266,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine gemm",
             include_str!("gpu/gemm.wgsl"),
+            "main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -276,6 +279,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine conv",
             include_str!("gpu/conv.wgsl"),
+            "main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -296,6 +300,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine gru",
             include_str!("gpu/gru.wgsl"),
+            "main",
             &gru_entries,
         );
         let ops_source = include_str!("gpu/ops.wgsl");
@@ -303,12 +308,14 @@ impl EngineGpu {
             &device,
             "vokaledit engine unary",
             ops_source,
+            "unary_main",
             &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
         );
         let embedding = make_kernel(
             &device,
             "vokaledit engine embedding",
             ops_source,
+            "embedding_main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -320,6 +327,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine norm",
             ops_source,
+            "norm_main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -332,6 +340,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine channel affine",
             ops_source,
+            "channel_affine_main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -344,12 +353,14 @@ impl EngineGpu {
             &device,
             "vokaledit engine softmax",
             ops_source,
+            "softmax_main",
             &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
         );
         let attention = make_kernel(
             &device,
             "vokaledit engine attention",
             ops_source,
+            "attention_main",
             &[
                 uniform_entry(0),
                 storage_entry(1, true),
@@ -362,6 +373,7 @@ impl EngineGpu {
             &device,
             "vokaledit engine pool",
             ops_source,
+            "pool_main",
             &[uniform_entry(0), storage_entry(1, true), storage_entry(2, false)],
         );
         let label = choices[index].label();
