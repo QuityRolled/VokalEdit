@@ -29,7 +29,7 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
     let j = local.x;
     let hidden = params.hidden;
     let in_channels = params.in_channels;
-    let active = j < hidden;
+    let valid_gate = j < hidden;
     let in_size = hidden * in_channels;
     let h_size = hidden * hidden;
     let off_ir = 0u;
@@ -44,7 +44,7 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
     let b_candidate_h = biases[3u * hidden + j];
     for (var f: u32 = 0u; f < params.frames; f = f + 1u) {
         var new_value: f32 = 0.0;
-        if (active) {
+        if (valid_gate) {
             var r: f32 = 0.0;
             var u: f32 = 0.0;
             var c_in: f32 = 0.0;
@@ -82,7 +82,7 @@ fn main(@builtin(local_invocation_id) local: vec3<u32>) {
             new_value = old * u + candidate * (1.0 - u);
         }
         workgroupBarrier();
-        if (active) {
+        if (valid_gate) {
             hidden_buf[j] = new_value;
             output[f * hidden + j] = new_value;
         }
