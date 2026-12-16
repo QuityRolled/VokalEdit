@@ -66,6 +66,18 @@ impl LayerNorm {
         self.channels
     }
 
+    pub(crate) fn epsilon(&self) -> f32 {
+        self.epsilon
+    }
+
+    pub(crate) fn gain(&self) -> Option<&Arc<[f32]>> {
+        self.gain.as_ref()
+    }
+
+    pub(crate) fn bias(&self) -> Option<&Arc<[f32]>> {
+        self.bias.as_ref()
+    }
+
     pub fn execute_batch(
         &self,
         input: &[f32],
@@ -75,6 +87,18 @@ impl LayerNorm {
         #[cfg(feature = "synth-profile")]
         let _profile = crate::synthesis::profiling::span("op.layer_norm");
         validate_buffers(self.channels, frames, input.len(), output.len())?;
+        if crate::synthesis::gpu::try_norm(
+            0,
+            self.channels,
+            self.epsilon,
+            self.gain.as_ref(),
+            self.bias.as_ref(),
+            input,
+            output,
+            frames,
+        ) {
+            return Ok(());
+        }
         let reciprocal_channels = 1.0 / self.channels as f32;
         for (input, output) in input
             .chunks_exact(self.channels)
@@ -135,6 +159,14 @@ impl ChannelAffine {
         self.gain.len()
     }
 
+    pub(crate) fn gain(&self) -> &Arc<[f32]> {
+        &self.gain
+    }
+
+    pub(crate) fn bias(&self) -> &Arc<[f32]> {
+        &self.bias
+    }
+
     pub fn execute_batch(
         &self,
         input: &[f32],
@@ -144,6 +176,15 @@ impl ChannelAffine {
         #[cfg(feature = "synth-profile")]
         let _profile = crate::synthesis::profiling::span("op.channel_affine");
         validate_buffers(self.channels(), frames, input.len(), output.len())?;
+        if crate::synthesis::gpu::try_channel_affine(
+            &self.gain,
+            &self.bias,
+            input,
+            output,
+            frames,
+        ) {
+            return Ok(());
+        }
         for (input, output) in input
             .chunks_exact(self.channels())
             .zip(output.chunks_exact_mut(self.channels()))

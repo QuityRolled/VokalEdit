@@ -65,6 +65,10 @@ impl Embedding {
         self.entries
     }
 
+    pub(crate) fn weights(&self) -> &Arc<[f32]> {
+        &self.values
+    }
+
     pub fn execute(&self, indices: &[f32], output: &mut [f32]) -> Result<(), EmbeddingError> {
         let expected = indices
             .len()
@@ -78,6 +82,15 @@ impl Embedding {
         }
         if let Some(position) = indices.iter().position(|value| !value.is_finite()) {
             return Err(EmbeddingError::NonFiniteIndex { position });
+        }
+        if crate::synthesis::gpu::try_embedding(
+            self.features,
+            self.entries,
+            &self.values,
+            indices,
+            output,
+        ) {
+            return Ok(());
         }
         for (&index, frame) in indices.iter().zip(output.chunks_exact_mut(self.features)) {
             let entry = index.round().clamp(0.0, (self.entries - 1) as f32) as usize;

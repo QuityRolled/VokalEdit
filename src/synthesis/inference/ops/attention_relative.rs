@@ -142,6 +142,26 @@ impl RelativeAttention {
         let output_len = query_frames
             .checked_mul(output_width)
             .ok_or(AttentionError::InvalidDimensions)?;
+        let default_options = options.position_offset == 0
+            && options.key_padding_mask.is_none()
+            && options.distance_penalty == 0.0
+            && options.window.is_none_or(|window| window == 0)
+            && self.positions.is_none();
+        if default_options
+            && let Some(result) = crate::synthesis::gpu::try_attention(
+                query,
+                key,
+                value,
+                heads,
+                key_channels,
+                value_channels,
+                query_frames,
+                key_frames,
+            )
+        {
+            return Ok(result);
+        }
+        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
         let mut output = vec![0.0; output_len];
         let mut scores = vec![0.0; key_frames];
         let scale = 1.0 / (key_channels as f32).sqrt();
@@ -197,6 +217,9 @@ impl RelativeAttention {
                     }
                 }
             }
+        }
+        if let Some(started) = started {
+            crate::synthesis::gpu::record_cpu("attention", started.elapsed());
         }
         Ok(output)
     }

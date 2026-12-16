@@ -1,5 +1,6 @@
 mod bidirectional;
 mod composites;
+mod device;
 mod shapes;
 
 use super::{
@@ -159,11 +160,8 @@ impl<'a> ModelRuntime<'a> {
                 output
             }
             PreparedModule::Sequential => {
-                let mut output = input.clone();
-                for &child in &node.children {
-                    output = self.execute(child, &output, flush)?;
-                }
-                output
+                let children = node.children.clone();
+                self.sequential_chained(&children, input, flush)?
             }
             PreparedModule::Embedding(operator) => {
                 #[cfg(feature = "synth-profile")]

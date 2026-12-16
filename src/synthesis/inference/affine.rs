@@ -38,6 +38,10 @@ impl Affine {
         self.bias.as_deref()
     }
 
+    pub(crate) fn bias_shared(&self) -> Option<&Arc<[f32]>> {
+        self.bias.as_ref()
+    }
+
     pub fn execute_accumulate(&self, input: &[f32], output: &mut [f32]) -> Result<(), MatrixError> {
         check_length("affine input", self.input_channels(), input.len())?;
         check_length("affine output", self.output_channels(), output.len())?;

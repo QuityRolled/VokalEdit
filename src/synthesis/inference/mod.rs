@@ -83,6 +83,16 @@ impl UnaryOperator {
                 output: output.len(),
             });
         }
+        let mode = match self {
+            Self::Identity => 0,
+            Self::Relu => 1,
+            Self::Sigmoid => 2,
+            Self::Silu => 3,
+            Self::Tanh => 4,
+        };
+        if crate::synthesis::gpu::try_unary(mode, 0.0, input, output) {
+            return Ok(());
+        }
         match self {
             Self::Identity => output.copy_from_slice(input),
             Self::Sigmoid | Self::Silu => {

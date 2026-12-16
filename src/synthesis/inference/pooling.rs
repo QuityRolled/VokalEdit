@@ -156,6 +156,23 @@ impl PoolStream {
         self.pending.extend_from_slice(input);
         self.pending.resize(length, 0.0);
         let mut output = vec![0.0; out_length];
+        let pending_frames = self.pending.len() / self.channels;
+        if crate::synthesis::gpu::try_pooling(
+            &self.pending,
+            pending_frames,
+            frames,
+            self.channels,
+            self.config.kernel,
+            self.config.stride,
+            self.config.dilation,
+            &mut output,
+        ) {
+            let consumed = frames * self.config.stride * self.channels;
+            self.pending.drain(..consumed);
+            self.finished = final_chunk;
+            return Ok(output);
+        }
+        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
         for (frame, row) in output.chunks_exact_mut(self.channels).enumerate() {
             for tap in 0..self.config.kernel {
                 let offset =
@@ -171,6 +188,9 @@ impl PoolStream {
             for value in row {
                 *value *= scale;
             }
+        }
+        if let Some(started) = started {
+            crate::synthesis::gpu::record_cpu("pool", started.elapsed());
         }
         let consumed = frames * self.config.stride * self.channels;
         self.pending.drain(..consumed);

@@ -36,6 +36,15 @@ impl RmsNorm {
     pub fn channels(&self) -> usize {
         self.channels
     }
+
+    pub(crate) fn epsilon(&self) -> f32 {
+        self.epsilon
+    }
+
+    pub(crate) fn gain(&self) -> &Arc<[f32]> {
+        &self.gain
+    }
+
     pub fn execute_batch(
         &self,
         input: &[f32],
@@ -47,6 +56,18 @@ impl RmsNorm {
             .ok_or(MatrixError::InvalidShape)?;
         check_length("RMS normalization input", length, input.len())?;
         check_length("RMS normalization output", length, output.len())?;
+        if crate::synthesis::gpu::try_norm(
+            1,
+            self.channels,
+            self.epsilon,
+            Some(&self.gain),
+            None,
+            input,
+            output,
+            frames,
+        ) {
+            return Ok(());
+        }
         for (input, output) in input
             .chunks_exact(self.channels)
             .zip(output.chunks_exact_mut(self.channels))
