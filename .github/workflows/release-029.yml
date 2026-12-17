@@ -15,6 +15,6 @@ jobs:
           set -euo pipefail
           gh run download 50157653415 -R QuityRolled/VokalEdit -D dl
           find dl -type f -printf '%p %s\n'
-          WIN=$(find dl -name 'VokalEdit-win-x64.zip' | head -1)
-          LIN=$(find dl -name 'VokalEdit-linux-x64.tar.gz' | head -1)
+          WIN=$(find dl -type f -name 'VokalEdit-win-x64.zip' | head -1)
+          LIN=$(find dl -type f -name 'VokalEdit-linux-x64.tar.gz' | head -1)
           gh release upload v0.1.29 "$WIN" "$LIN" -R QuityRolled/VokalEdit --clobber
