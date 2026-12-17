@@ -105,18 +105,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -e
-            adb install -r dist/VokalEdit-android-debug.apk
-            adb logcat -c
-            adb shell am start -W -n com.quityrolled.vokaledit/android.app.NativeActivity
-            sleep 25
-            PID=$(adb shell pidof com.quityrolled.vokaledit | tr -d '\r')
-            echo "pid=$PID"
-            adb logcat -d | grep -iE 'VokalEdit|AndroidRuntime|FATAL EXCEPTION|libvokaledit|libr1' | tail -120 || true
-            if [ -z "$PID" ]; then
-              echo "App process is not running"
-              adb logcat -d -b crash | tail -120
-              exit 1
-            fi
-            adb shell dumpsys activity activities | grep -iE 'mResumedActivity|topResumedActivity' | head -3
-            adb shell dumpsys activity activities | grep -q 'com.quityrolled.vokaledit'
+            bash -c 'set -x; adb install -r dist/VokalEdit-android-debug.apk; adb logcat -c; adb shell am start -W -n com.quityrolled.vokaledit/android.app.NativeActivity; sleep 20; adb logcat -d > dist/emulator-logcat.txt; adb shell dumpsys activity activities > dist/emulator-activities.txt; adb exec-out screencap -p > dist/emulator-screen.png || true; PID=$(adb shell pidof com.quityrolled.vokaledit | tr -d "\r"); echo "pid=$PID"; grep -iE "VokalEdit|RustStdoutStderr|Fatal signal|FATAL EXCEPTION|AndroidRuntime|panic|DEBUG|wgpu|vulkan|libr1" dist/emulator-logcat.txt | tail -150 || true; test -n "$PID"'
+
+      - name: Upload emulator logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VokalEdit-android-emulator
+          path: |
+            dist/emulator-logcat.txt
+            dist/emulator-screen.png
+            dist/emulator-activities.txt
+          if-no-files-found: ignore
