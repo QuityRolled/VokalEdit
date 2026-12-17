@@ -161,7 +161,7 @@ impl RelativeAttention {
         {
             return Ok(result);
         }
-        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
+        let started = crate::synthesis::gpu::stats_enabled().then(std::time::Instant::now);
         let mut output = vec![0.0; output_len];
         let mut scores = vec![0.0; key_frames];
         let scale = 1.0 / (key_channels as f32).sqrt();
