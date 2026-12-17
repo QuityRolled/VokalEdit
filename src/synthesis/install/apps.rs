@@ -87,6 +87,18 @@ pub fn detect() -> Vec<FoundApp> {
 
 /// The official app installed in `install`, a folder the user chose, recognised by its contents.
 pub fn inspect(install: &Path) -> Option<FoundApp> {
+    let library = if install.file_name()?.eq_ignore_ascii_case(LIBRARY_FOLDER) {
+        install.to_owned()
+    } else {
+        install.join(LIBRARY_FOLDER)
+    };
+    if library.is_dir() && !library_items(Family::Studio1, &library).is_empty() {
+        let studio = library.parent()?;
+        let flat = studio.parent().and_then(Path::parent).and_then(Path::file_name)
+            .is_some_and(|name| name.eq_ignore_ascii_case("OPSV"));
+        let name = if flat { FLAT } else { STUDIO };
+        return Some(found_app(name.to_owned(), Family::Studio1, install.to_owned(), Some(library)));
+    }
     let resources = resources_folder(install);
     let family = if resources.join(STUDIO_2_PHONEMES).is_dir() {
         Family::Studio2
@@ -172,6 +184,14 @@ fn library_folder(family: Family, install: &Path) -> Option<PathBuf> {
     let (publisher, documents) = user_folders();
     let candidates: Vec<PathBuf> = match family {
         Family::Studio2 => publisher.map(|folder| folder.join(STUDIO_2).join(LIBRARY_FOLDER)).into_iter().collect(),
+        Family::Studio1 if install.file_stem().is_some_and(|name| name.eq_ignore_ascii_case(FLAT)) => {
+            let mut folders = Vec::new();
+            if let Some(root) = documents.as_deref().and_then(Path::parent) {
+                folders.push(root.join("OPSV").join(PUBLISHER_FOLDER).join(STUDIO).join(LIBRARY_FOLDER));
+            }
+            folders.push(resources_folder(install).join("data").join(PUBLISHER_FOLDER).join(STUDIO).join(LIBRARY_FOLDER));
+            folders
+        }
         Family::Studio1 => std::iter::once(resources_folder(install).join("data").join(PUBLISHER_FOLDER).join(STUDIO).join(LIBRARY_FOLDER))
             .chain(documents.map(|folder| folder.join(STUDIO).join(LIBRARY_FOLDER)))
             .collect(),
@@ -208,7 +228,7 @@ fn found_app(name: String, family: Family, install: PathBuf, library: Option<Pat
     let items = library.as_deref().map(|folder| library_items(family, folder)).unwrap_or_default();
     let phoneme_data = match family {
         Family::Studio2 => Some(resources.join(STUDIO_2_PHONEMES)),
-        Family::Studio1 => Some(resources.join(STUDIO_PHONEMES)),
+        Family::Studio1 => Some(resources.join(STUDIO_PHONEMES)).filter(|path| path.is_dir()),
         Family::InstrumentX => None,
     };
     let room_pack = (family == Family::InstrumentX)
