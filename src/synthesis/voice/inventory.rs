@@ -138,7 +138,7 @@ impl VoiceInventory {
         Self::load_source(directory)?.prepare().map(|_| ())
     }
 
-    pub(super) fn validate_shared_duration(directory: &Path) -> Result<()> {
+    pub(super) fn duration_availability(directory: &Path) -> Result<super::VoiceAvailability> {
         // Scans run in parallel. Only prepare one full bank at a time, and
         // serialize competing rescans of the same missing duration file.
         static PREPARATION: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -147,11 +147,15 @@ impl VoiceInventory {
         // an arbitrary shared DNNI merely because the duration folder exists.
         let inventory = Self::load_source(directory)?;
         let voice = inventory.prepare()?;
-        voice.model("duration").map(|_| ()).map_err(|_| {
-            VoiceError::new(
-                "No compatible shared duration model is installed for this voice",
-            )
-        })
+        if voice.uses_independent_timing()
+            && crate::synthesis::duration_models::module_path().is_ok()
+        {
+            voice.phoneme_model()?;
+            return Ok(super::VoiceAvailability::IndependentTiming);
+        }
+        voice.model("duration")
+            .map(|_| super::VoiceAvailability::Loadable)
+            .map_err(|_| VoiceError::new("No compatible shared duration model is installed for this voice"))
     }
 
     pub fn identity(&self) -> &str {
