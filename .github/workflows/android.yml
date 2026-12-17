@@ -1,0 +1,117 @@
+name: Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android debug APK
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages and NDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Rust toolchain and Android targets
+        run: |
+          rustup show
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin
+            android/target
+          key: ${{ runner.os }}-android-cargo-${{ hashFiles('android/Cargo.lock', 'android/Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-android-cargo-
+
+      - name: Install cargo-apk2
+        run: command -v cargo-apk2 || cargo install cargo-apk2 --version 1.6.0 --locked
+
+      - name: Build debug APK
+        run: |
+          cd android
+          cargo apk2 build
+          mkdir -p ../dist
+          cp target/debug/apk/VokalEdit.apk ../dist/VokalEdit-android-debug.apk
+          ls -lh ../dist/VokalEdit-android-debug.apk
+          unzip -l ../dist/VokalEdit-android-debug.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VokalEdit-android-debug
+          path: dist/VokalEdit-android-debug.apk
+          if-no-files-found: error
+
+  emulator:
+    name: Android emulator launch smoke test
+    needs: android
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: VokalEdit-android-debug
+          path: dist
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -e
+            adb install -r dist/VokalEdit-android-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.quityrolled.vokaledit/android.app.NativeActivity
+            sleep 25
+            PID=$(adb shell pidof com.quityrolled.vokaledit | tr -d '\r')
+            echo "pid=$PID"
+            adb logcat -d | grep -iE 'VokalEdit|AndroidRuntime|FATAL EXCEPTION|libvokaledit|libr1' | tail -120 || true
+            if [ -z "$PID" ]; then
+              echo "App process is not running"
+              adb logcat -d -b crash | tail -120
+              exit 1
+            fi
+            adb shell dumpsys activity activities | grep -iE 'mResumedActivity|topResumedActivity' | head -3
+            adb shell dumpsys activity activities | grep -q 'com.quityrolled.vokaledit'
