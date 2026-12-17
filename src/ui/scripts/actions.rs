@@ -54,8 +54,14 @@ pub(super) fn request(app:&mut App,state:&mut State,running:&mut Running,ctx:&Co
             app.editor.transport.loop_region=crate::editor::LoopRegion::from_saved(start,end).ok_or("Loop range is too short")?;
             app.editor.transport.looping=true;if !app.editor.transport.playing{app.editor.transport.toggle();}app.editor.transport.position=start;Ok(Value::Null)
         },
+        #[cfg(not(target_os = "android"))]
         "clipboard.get"=>arboard::Clipboard::new().and_then(|mut clipboard|clipboard.get_text()).map(|s|json!(s)).map_err(|e|e.to_string()),
+        #[cfg(target_os = "android")]
+        "clipboard.get"=>Err("Clipboard is not available on Android".into()),
+        #[cfg(not(target_os = "android"))]
         "clipboard.set"=>{let text=arg(0)?.as_str().ok_or("Invalid clipboard text")?;arboard::Clipboard::new().and_then(|mut clipboard|clipboard.set_text(text)).map_err(|e|e.to_string())?;Ok(Value::Null)},
+        #[cfg(target_os = "android")]
+        "clipboard.set"=>Err("Clipboard is not available on Android".into()),
         "print"=>{let text=arg(0)?.as_str().ok_or("Invalid script output")?;println!("{text}");state.log.push_back(text.chars().take(4096).collect());while state.log.len()>128{state.log.pop_front();}Ok(Value::Null)},
         _=>Err(format!("Unknown script request: {method}")),
     }

@@ -11,11 +11,12 @@ use crate::{
 use eframe::egui::*;
 
 pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bool {
+    let touch = cfg!(target_os = "android");
     let response = ui.add_enabled(
         enabled,
         Button::new(text)
             .shortcut_text(super::shortcuts::menu_label(ui.ctx(), shortcut))
-            .min_size(vec2(180.0, 22.0)),
+            .min_size(vec2(if touch { 240.0 } else { 180.0 }, if touch { 40.0 } else { 22.0 })),
     );
     if response.clicked() {
         ui.close();
@@ -26,10 +27,11 @@ pub(crate) fn item(ui: &mut Ui, text: &str, shortcut: &str, enabled: bool) -> bo
 }
 
 pub(crate) fn select_item(ui: &mut Ui, text: &str, selected: bool) -> bool {
+    let touch = cfg!(target_os = "android");
     let response = ui.add(
         Button::new(text)
             .selected(selected)
-            .min_size(vec2(180.0, 22.0)),
+            .min_size(vec2(if touch { 240.0 } else { 180.0 }, if touch { 40.0 } else { 22.0 })),
     );
     if response.clicked() {
         ui.close();
@@ -105,14 +107,16 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
     let ctx = ui.ctx().clone();
     ctx.data_mut(|data| data.insert_temp(Id::new("shortcut-menu-bindings"), app.preferences.shortcuts.clone()));
     MenuBar::new().ui(ui, |ui| {
-        ui.spacing_mut().button_padding = vec2(11.0, 4.0);
+        let phone = super::phone_mode(ui);
+        ui.spacing_mut().button_padding = vec2(if phone { 12.0 } else { 11.0 }, if phone { 9.0 } else { 4.0 });
         ui.spacing_mut().item_spacing.x = 0.0;
-        let condensed = app.host.is_plugin()
-            && app
-                .host
-                .saved_state
-                .read()
-                .is_ok_and(|s| s.session_configuration.condensed_menu_bar);
+        let condensed = phone
+            || (app.host.is_plugin()
+                && app
+                    .host
+                    .saved_state
+                    .read()
+                    .is_ok_and(|s| s.session_configuration.condensed_menu_bar));
         menu::button(ui, crate::i18n::t("File"), |ui| {
             file::menu(app, ui, &ctx);
         });

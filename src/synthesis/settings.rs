@@ -120,6 +120,9 @@ impl SynthesisSettings {
                 candidates.push(parent.join("models"));
             }
         }
+        if let Some(path) = crate::platform::android_models_directory() {
+            candidates.push(path);
+        }
         for root in ["USERPROFILE", "HOME"].into_iter().filter_map(std::env::var_os) {
             let home = PathBuf::from(root);
             candidates.push(home.join("Documents").join("Synthesizer V Studio").join("models"));

@@ -32,16 +32,16 @@ impl GraphicsBackend {
         match self {
             Self::Auto => true,
             Self::DirectX12 => cfg!(windows),
-            Self::Vulkan => cfg!(any(windows, target_os = "linux")),
+            Self::Vulkan => cfg!(any(windows, target_os = "linux", target_os = "android")),
         }
     }
 
     pub fn backends(self) -> wgpu::Backends {
         match self {
             Self::DirectX12 if cfg!(windows) => wgpu::Backends::DX12,
-            Self::Vulkan if cfg!(any(windows, target_os = "linux")) => wgpu::Backends::VULKAN,
+            Self::Vulkan if cfg!(any(windows, target_os = "linux", target_os = "android")) => wgpu::Backends::VULKAN,
             _ if cfg!(windows) => wgpu::Backends::DX12 | wgpu::Backends::VULKAN,
-            _ if cfg!(target_os = "linux") => wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            _ if cfg!(any(target_os = "linux", target_os = "android")) => wgpu::Backends::VULKAN | wgpu::Backends::GL,
             _ => wgpu::Backends::METAL,
         }
     }

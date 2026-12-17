@@ -76,6 +76,11 @@ pub mod voice_library;
 pub mod workspace;
 
 use eframe::egui::*;
+/// True on Android and on narrow desktop windows: use the touch layout.
+pub fn phone_mode(ui: &Ui) -> bool {
+    cfg!(target_os = "android") || ui.available_width() < 700.0
+}
+
 pub fn parameter_label(parameter: &crate::model::Parameter) -> std::borrow::Cow<'_,str> {
     if let crate::model::Parameter::Experimental{key,label}=parameter {
         if key.starts_with("ddsPhoneMix_") {return format!("{} {label}",crate::i18n::t("Mix phoneme")).into();}

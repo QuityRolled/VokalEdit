@@ -3349,6 +3349,7 @@ dependencies = [
  "wasmi",
  "wgpu",
  "whatlang",
+ "winit",
  "xxhash-rust",
  "zeroize",
 ]

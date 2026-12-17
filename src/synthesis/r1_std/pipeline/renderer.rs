@@ -42,7 +42,11 @@ impl Native {
  }
  #[cfg(not(windows))]
  pub fn load(path:&Path)->Result<Self>{use std::{ffi::{CStr,CString},os::unix::ffi::OsStrExt};
-  let full=CString::new(path.canonicalize()?.as_os_str().as_bytes()).expect("canonical paths contain no NUL");
+  let full=if cfg!(target_os="android")&&path.parent().is_none_or(|p|p.as_os_str().is_empty()){
+   CString::new(path.as_os_str().as_bytes()).expect("library names contain no NUL")
+  }else{
+   CString::new(path.canonicalize()?.as_os_str().as_bytes()).expect("canonical paths contain no NUL")
+  };
   let handle=unsafe{dlopen(full.as_ptr(),RTLD_NOW_LOCAL)};
   if handle.is_null(){return Err(StdError::Native(format!("Cannot load independent R1 renderer: {}",unsafe{CStr::from_ptr(dlerror())}.to_string_lossy())));}
   let symbol=|name:&CStr|->Result<*mut c_void>{let p=unsafe{dlsym(handle,name.as_ptr())};if p.is_null(){Err(StdError::Native("Independent R1 renderer ABI is incomplete".into()))}else{Ok(p)}};

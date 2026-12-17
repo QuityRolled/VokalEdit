@@ -279,7 +279,9 @@ impl Preferences {
     pub fn apply(&self, ctx: &Context) {
         crate::synthesis::gpu::configure(self.compute_device.clone());
         crate::i18n::set_language(self.language);
-        ctx.set_zoom_factor(self.zoom);
+        // Android phones need a larger base scale for finger-sized controls.
+        let scale = if cfg!(target_os = "android") { self.zoom.max(1.15) } else { self.zoom };
+        ctx.set_zoom_factor(scale);
         crate::ui::theme::apply(ctx, self.theme);
         ctx.style_mut_of(eframe::egui::Theme::Dark, |style| {
             style.explanation_tooltips = self.control_hints
