@@ -1,0 +1,50 @@
+name: Apply Android patch
+
+on:
+  push:
+    branches:
+      - android-apply
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify payload
+        run: |
+          printf '%s  %s\n' \
+            '151fb0dda1885449b5b1c97d7a8c85990ef218c9f480abcd7f508d0c0fe11ba8' '.android-patch/chunk_aa' \
+            'a2608b9f142dd6e7cb13f0a0d51f29575fff283c86257e1ebe988049019aea13' '.android-patch/chunk_ab' \
+            '1969415c5dd61a4500bbf7016cddb15c1a403cd9d88de9088a4d14511b6cd1d3' '.android-patch/chunk_ac' | sha256sum -c -
+      - name: Install Rust toolchain
+        run: rustup show
+      - name: Apply patch to master
+        run: |
+          set -e
+          cat .android-patch/chunk_aa .android-patch/chunk_ab .android-patch/chunk_ac | base64 -d | gunzip > /tmp/changes.patch
+          git fetch origin master
+          git worktree add /tmp/work origin/master
+          cd /tmp/work
+          git apply /tmp/changes.patch
+          python3 - <<'PY'
+          import re
+          p = 'Cargo.lock'
+          s = open(p).read()
+          m = re.search(r'\[\[package\]\]\nname = "vokaledit"\nversion = "1\.1\.0"\ndependencies = \[\n(.*?)\n\]', s, re.S)
+          assert m and ' "winit",' not in m.group(1)
+          block = m.group(0).replace(' "whatlang",\n', ' "whatlang",\n "winit",\n')
+          open(p, 'w').write(s[:m.start()] + block + s[m.end():])
+          PY
+          cp Cargo.lock android/Cargo.lock
+          (cd android && cargo metadata --format-version 1 > /dev/null)
+          git config user.name "QuityRolled"
+          git config user.email "quityrolled@users.noreply.github.com"
+          git add -A
+          git commit -m "Android port: APK build, touch layout, platform shims"
+          git push origin HEAD:master
