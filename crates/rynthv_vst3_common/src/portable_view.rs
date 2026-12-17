@@ -108,7 +108,6 @@ impl egui_baseview::App for Editor {
 }
 impl Drop for Editor {
     fn drop(&mut self) {
-        self.0.view_attached.store(false, Ordering::Release);
         self.0.host.set_repaint_hook(None);
         if let Ok(mut guard) = self.0.shared_app.lock()
             && let Some(app) = guard.app.as_mut()
@@ -116,6 +115,7 @@ impl Drop for Editor {
             app.on_exit_cleanup();
             app.reattach_gpu(&egui::Context::default(), None);
         }
+        self.0.view_attached.store(false, Ordering::Release);
     }
 }
 

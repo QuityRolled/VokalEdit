@@ -1051,9 +1051,6 @@ impl IPlugViewTrait for PluginPlugView {
     }
 
     unsafe fn removed(&self) -> tresult {
-        self.session
-            .view_attached
-            .store(false, std::sync::atomic::Ordering::Release);
         self.session.host.set_repaint_hook(None);
         if let Ok(mut app_guard) = self.session.shared_app.lock()
             && let Some(app) = app_guard.app.as_mut()
@@ -1073,6 +1070,10 @@ impl IPlugViewTrait for PluginPlugView {
             state.gpu.take();
             let _ = unsafe { DestroyWindow(state.hwnd) };
         }
+        // Let the background pump use the editor only after teardown releases its locks.
+        self.session
+            .view_attached
+            .store(false, std::sync::atomic::Ordering::Release);
         kResultOk
     }
 
