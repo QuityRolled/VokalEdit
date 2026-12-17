@@ -61,7 +61,7 @@ impl Editor {
                 next.switch_note_track_type()?;
                 assign(&mut next);
                 // Preserve intentional blanks when restoring a previous vocal track.
-                if !to_instrument && track.alternate_track_source.is_none() {
+                if !to_instrument && !track.has_alternate_track_source() {
                     groups.extend(track.references().map(|reference| reference.group_id.clone()));
                 }
                 updates.push((index, next));
