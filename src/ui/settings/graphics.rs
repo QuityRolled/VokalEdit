@@ -41,7 +41,8 @@ impl GraphicsBackend {
             Self::DirectX12 if cfg!(windows) => wgpu::Backends::DX12,
             Self::Vulkan if cfg!(any(windows, target_os = "linux", target_os = "android")) => wgpu::Backends::VULKAN,
             _ if cfg!(windows) => wgpu::Backends::DX12 | wgpu::Backends::VULKAN,
-            _ if cfg!(any(target_os = "linux", target_os = "android")) => wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            _ if cfg!(target_os = "android") => wgpu::Backends::GL,
+            _ if cfg!(target_os = "linux") => wgpu::Backends::VULKAN | wgpu::Backends::GL,
             _ => wgpu::Backends::METAL,
         }
     }
