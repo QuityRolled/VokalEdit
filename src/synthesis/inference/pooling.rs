@@ -172,7 +172,7 @@ impl PoolStream {
             self.finished = final_chunk;
             return Ok(output);
         }
-        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
+        let started = crate::synthesis::gpu::stats_enabled().then(std::time::Instant::now);
         for (frame, row) in output.chunks_exact_mut(self.channels).enumerate() {
             for tap in 0..self.config.kernel {
                 let offset =

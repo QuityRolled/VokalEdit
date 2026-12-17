@@ -189,7 +189,7 @@ impl Gru {
         {
             return Ok(());
         }
-        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
+        let started = crate::synthesis::gpu::stats_enabled().then(std::time::Instant::now);
         for (input, output) in input
             .chunks_exact(self.input_channels())
             .zip(output.chunks_exact_mut(self.output_channels()))

@@ -221,7 +221,7 @@ impl Convolution {
                 return Ok(output);
             }
         }
-        let started = crate::synthesis::gpu::log_enabled().then(std::time::Instant::now);
+        let started = crate::synthesis::gpu::stats_enabled().then(std::time::Instant::now);
         self.weights
             .execute_pending(self.config, pending, &mut output, self.bias.as_deref())?;
         if let Some(started) = started {

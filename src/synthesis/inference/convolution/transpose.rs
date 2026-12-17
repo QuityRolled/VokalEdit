@@ -253,7 +253,7 @@ impl TransposedConvolutionStream {
         input: &[f32],
         final_chunk: bool,
     ) -> Result<Vec<f32>, ConvolutionError> {
-        let started = crate::synthesis::gpu::log_enabled().then(Instant::now);
+        let started = crate::synthesis::gpu::stats_enabled().then(Instant::now);
         let result = self.process_cpu_inner(input, final_chunk);
         if let Some(started) = started {
             crate::synthesis::gpu::record_cpu("tconv", started.elapsed());

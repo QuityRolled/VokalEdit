@@ -1027,7 +1027,7 @@ pub fn try_affine(
     if matches!(lock_cache().selection, ComputeDevice::CpuOnly) {
         return Ok(false);
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(
             rows.saturating_mul(cols)
@@ -1078,7 +1078,7 @@ pub fn try_convolution(
     if matches!(lock_cache().selection, ComputeDevice::CpuOnly) {
         return Ok(false);
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         let bytes = weights
             .len()
@@ -1145,7 +1145,7 @@ pub fn try_transposed_convolution(
     if matches!(lock_cache().selection, ComputeDevice::CpuOnly) {
         return Ok(false);
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         let bytes = weights
             .len()
@@ -1215,7 +1215,7 @@ pub fn try_gru(
     if matches!(lock_cache().selection, ComputeDevice::CpuOnly) {
         return Ok(false);
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         let mut packed_weights: Vec<f32> = Vec::with_capacity(3 * hidden * (in_channels + hidden));
         for layer in layers.iter() {
@@ -1264,7 +1264,7 @@ pub fn try_unary(mode: u32, slope: f32, input: &[f32], output: &mut [f32]) -> bo
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let length = input.len();
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(length.saturating_mul(4)) {
@@ -1319,7 +1319,7 @@ pub fn try_embedding(
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let count = indices.len();
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(expected.saturating_mul(4)) {
@@ -1384,7 +1384,7 @@ pub fn try_norm(
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(expected.saturating_mul(4)) {
             return Ok(((), true));
@@ -1464,7 +1464,7 @@ pub fn try_channel_affine(
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(expected.saturating_mul(4)) {
             return Ok(((), true));
@@ -1514,7 +1514,7 @@ pub fn try_softmax(rows: usize, cols: usize, input: &[f32], output: &mut [f32]) 
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(expected.saturating_mul(4)) {
             return Ok(((), true));
@@ -1585,7 +1585,7 @@ pub fn try_attention(
     }
     let out_len = query_frames.checked_mul(v_width)?;
     let mut output = vec![0.0f32; out_len];
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(
             out_len
@@ -1665,7 +1665,7 @@ pub fn try_pooling(
     {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         if !engine.fits_bytes(input.len().max(expected).saturating_mul(4)) {
             return Ok(((), true));
@@ -1854,7 +1854,7 @@ pub fn try_chain(
     if frames.saturating_mul(channels.max(out_channels)) < CHAIN_MIN_ELEMS && ops.len() < 2 {
         return false;
     }
-    let started = log_enabled().then(Instant::now);
+    let started = stats_enabled().then(Instant::now);
     let outcome = with_engine(true, |engine| {
         let mut owned: Vec<(wgpu::BufferUsages, wgpu::Buffer)> = Vec::new();
         let mut uniforms: Vec<wgpu::Buffer> = Vec::new();
@@ -2214,7 +2214,7 @@ pub fn log_enabled() -> bool {
 /// Bench harness flag: collect op statistics even without the env var.
 static FORCE_STATS: AtomicBool = AtomicBool::new(false);
 
-fn stats_enabled() -> bool {
+pub fn stats_enabled() -> bool {
     log_enabled() || FORCE_STATS.load(Ordering::Relaxed)
 }
 
