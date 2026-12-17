@@ -104,8 +104,7 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            bash -c 'set -x; adb install -r dist/VokalEdit-android-debug.apk; adb logcat -c; adb shell am start -W -n com.quityrolled.vokaledit/android.app.NativeActivity; sleep 20; adb logcat -d > dist/emulator-logcat.txt; adb shell dumpsys activity activities > dist/emulator-activities.txt; adb exec-out screencap -p > dist/emulator-screen.png || true; PID=$(adb shell pidof com.quityrolled.vokaledit | tr -d "\r"); echo "pid=$PID"; grep -iE "VokalEdit|RustStdoutStderr|Fatal signal|FATAL EXCEPTION|AndroidRuntime|panic|DEBUG|wgpu|vulkan|libr1" dist/emulator-logcat.txt | tail -150 || true; test -n "$PID"'
+          script: bash .github/scripts/android-emulator-smoke.sh
 
       - name: Upload emulator logs
         if: always()
