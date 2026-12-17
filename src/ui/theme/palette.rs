@@ -5,10 +5,10 @@
 //! derived from those so a theme stays coherent with only a handful of choices.
 
 use eframe::egui::Color32;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use std::sync::RwLock;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Palette {
     #[serde(with = "hex")]
     pub panels: [u8; 3],
@@ -32,6 +32,113 @@ pub struct Palette {
     pub grid_lines: [u8; 3],
     #[serde(with = "hex")]
     pub chrome: [u8; 3],
+    #[serde(with = "hex")]
+    pub note_color: [u8; 3],
+    #[serde(with = "hex")]
+    pub note_inactive: [u8; 3],
+    #[serde(with = "hex")]
+    pub note_selected: [u8; 3],
+    #[serde(with = "hex")]
+    pub note_border: [u8; 3],
+    #[serde(with = "hex")]
+    pub grid_background: [u8; 3],
+}
+
+#[derive(Deserialize)]
+struct PaletteRaw {
+    #[serde(with = "hex")]
+    panels: [u8; 3],
+    #[serde(with = "hex")]
+    controls: [u8; 3],
+    #[serde(with = "hex")]
+    voice_accent: [u8; 3],
+    #[serde(with = "hex")]
+    instrument_accent: [u8; 3],
+    #[serde(with = "hex")]
+    grid_light: [u8; 3],
+    #[serde(with = "hex")]
+    grid_dark: [u8; 3],
+    #[serde(with = "hex")]
+    piano_light: [u8; 3],
+    #[serde(with = "hex")]
+    piano_dark: [u8; 3],
+    #[serde(with = "hex")]
+    text: [u8; 3],
+    #[serde(with = "hex")]
+    grid_lines: [u8; 3],
+    #[serde(with = "hex")]
+    chrome: [u8; 3],
+    #[serde(default)]
+    note_color: Option<String>,
+    #[serde(default)]
+    note_inactive: Option<String>,
+    #[serde(default)]
+    note_selected: Option<String>,
+    #[serde(default)]
+    note_border: Option<String>,
+    #[serde(default)]
+    grid_background: Option<String>,
+}
+
+fn parse_hex(text: &str) -> Result<[u8; 3], String> {
+    let digits = text
+        .strip_prefix('#')
+        .filter(|digits| digits.len() == 6 && digits.is_ascii())
+        .ok_or_else(|| format!("invalid color {text:?}, expected #RRGGBB"))?;
+    let channel = |index: usize| {
+        u8::from_str_radix(&digits[index..index + 2], 16)
+            .map_err(|_| format!("invalid color {text:?}"))
+    };
+    Ok([channel(0)?, channel(2)?, channel(4)?])
+}
+
+impl<'de> Deserialize<'de> for Palette {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = PaletteRaw::deserialize(deserializer)?;
+        let fill = |value: Option<String>, fallback: [u8; 3]| -> Result<[u8; 3], D::Error> {
+            match value {
+                Some(text) => parse_hex(&text).map_err(D::Error::custom),
+                None => Ok(fallback),
+            }
+        };
+        let note_color = fill(raw.note_color, raw.voice_accent)?;
+        let note_inactive = fill(
+            raw.note_inactive,
+            [
+                raw.voice_accent[0].saturating_mul(7) / 10,
+                raw.voice_accent[1].saturating_mul(7) / 10,
+                raw.voice_accent[2].saturating_mul(7) / 10,
+            ],
+        )?;
+        let note_selected = fill(
+            raw.note_selected,
+            [
+                raw.voice_accent[0].saturating_add(40),
+                raw.voice_accent[1].saturating_add(40),
+                raw.voice_accent[2].saturating_add(40),
+            ],
+        )?;
+        let note_border = fill(raw.note_border, note_color)?;
+        let grid_background = fill(raw.grid_background, raw.grid_dark)?;
+        Ok(Self {
+            panels: raw.panels,
+            controls: raw.controls,
+            voice_accent: raw.voice_accent,
+            instrument_accent: raw.instrument_accent,
+            grid_light: raw.grid_light,
+            grid_dark: raw.grid_dark,
+            piano_light: raw.piano_light,
+            piano_dark: raw.piano_dark,
+            text: raw.text,
+            grid_lines: raw.grid_lines,
+            chrome: raw.chrome,
+            note_color,
+            note_inactive,
+            note_selected,
+            note_border,
+            grid_background,
+        })
+    }
 }
 
 impl Default for Palette {
@@ -53,10 +160,15 @@ pub enum Slot {
     Text,
     GridLines,
     Chrome,
+    NoteColor,
+    NoteInactive,
+    NoteSelected,
+    NoteBorder,
+    GridBackground,
 }
 
 impl Slot {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 16] = [
         Self::Panels,
         Self::Controls,
         Self::VoiceAccent,
@@ -68,6 +180,11 @@ impl Slot {
         Self::Text,
         Self::GridLines,
         Self::Chrome,
+        Self::NoteColor,
+        Self::NoteInactive,
+        Self::NoteSelected,
+        Self::NoteBorder,
+        Self::GridBackground,
     ];
 
     pub fn label(self) -> &'static str {
@@ -83,6 +200,11 @@ impl Slot {
             Self::Text => "Text",
             Self::GridLines => "Grid Lines",
             Self::Chrome => "Tabs / Menu Bar",
+            Self::NoteColor => "Note / Pitch Color",
+            Self::NoteInactive => "Inactive Note",
+            Self::NoteSelected => "Selected Note",
+            Self::NoteBorder => "Note Border",
+            Self::GridBackground => "Grid Background",
         })
     }
 }
@@ -100,6 +222,11 @@ impl Palette {
         text: [201, 199, 204],
         grid_lines: [105, 102, 108],
         chrome: [27, 27, 29],
+        note_color: [125, 178, 53],
+        note_inactive: [87, 124, 37],
+        note_selected: [165, 218, 93],
+        note_border: [125, 178, 53],
+        grid_background: [31, 31, 33],
     };
 
     pub fn get(&self, slot: Slot) -> [u8; 3] {
@@ -119,6 +246,11 @@ impl Palette {
             Slot::Text => &mut self.text,
             Slot::GridLines => &mut self.grid_lines,
             Slot::Chrome => &mut self.chrome,
+            Slot::NoteColor => &mut self.note_color,
+            Slot::NoteInactive => &mut self.note_inactive,
+            Slot::NoteSelected => &mut self.note_selected,
+            Slot::NoteBorder => &mut self.note_border,
+            Slot::GridBackground => &mut self.grid_background,
         }
     }
 
@@ -135,6 +267,11 @@ impl Palette {
             Slot::Text => &self.text,
             Slot::GridLines => &self.grid_lines,
             Slot::Chrome => &self.chrome,
+            Slot::NoteColor => &self.note_color,
+            Slot::NoteInactive => &self.note_inactive,
+            Slot::NoteSelected => &self.note_selected,
+            Slot::NoteBorder => &self.note_border,
+            Slot::GridBackground => &self.grid_background,
         }
     }
 
@@ -157,6 +294,11 @@ pub struct Tokens {
     pub row: Color32,
     pub black_row: Color32,
     pub grid: Color32,
+    pub grid_background: Color32,
+    pub note_color: Color32,
+    pub note_inactive: Color32,
+    pub note_selected: Color32,
+    pub note_border: Color32,
     pub row_line: Color32,
     pub bar_line: Color32,
     pub beat_line: Color32,
@@ -194,6 +336,11 @@ impl Tokens {
             row: p(Slot::GridLight),
             black_row: grid_dark,
             grid: lines.lerp_to_gamma(grid_dark, 0.64),
+            grid_background: p(Slot::GridBackground),
+            note_color: p(Slot::NoteColor),
+            note_inactive: p(Slot::NoteInactive),
+            note_selected: p(Slot::NoteSelected),
+            note_border: p(Slot::NoteBorder),
             // FL's note separators sit just below the dark-row color, making
             // adjacent natural-note rows distinct without bright grid stripes.
             row_line: Color32::from_rgb(
@@ -240,6 +387,34 @@ pub fn set(palette: Palette) -> bool {
     }
     *current = Some(Tokens::resolve(palette));
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_theme_without_note_fields_uses_voice_accent_fallbacks() {
+        let old = r##"{"panels":"#2D2B2E","controls":"#444247","voice_accent":"#7DB235","instrument_accent":"#489CE5","grid_light":"#272729","grid_dark":"#1F1F21","piano_light":"#93919B","piano_dark":"#1F1F21","text":"#C9C7CC","grid_lines":"#69666C","chrome":"#1B1B1D"}"##;
+        let palette: Palette = serde_json::from_str(old).unwrap();
+        assert_eq!(palette.note_color, palette.voice_accent);
+        assert_eq!(palette.note_border, palette.voice_accent);
+        assert_eq!(palette.grid_background, palette.grid_dark);
+        assert_eq!(palette.note_selected, [165, 218, 93]);
+    }
+
+    #[test]
+    fn note_fields_roundtrip() {
+        let mut palette = Palette::DEFAULT;
+        palette.note_color = [1, 2, 3];
+        palette.note_inactive = [4, 5, 6];
+        palette.note_selected = [7, 8, 9];
+        palette.note_border = [10, 11, 12];
+        palette.grid_background = [13, 14, 15];
+        let text = serde_json::to_string(&palette).unwrap();
+        let loaded: Palette = serde_json::from_str(&text).unwrap();
+        assert_eq!(loaded, palette);
+    }
 }
 
 mod hex {

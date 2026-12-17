@@ -116,7 +116,7 @@ fn take_u32(bytes: &[u8]) -> Option<(u32, &[u8])> {
 }
 
 /// Built-in presets ship as ordinary `.rvtheme` files (palette plus screenshot) in `assets/themes`.
-const BUILTIN_FILES: [&[u8]; 7] = [
+const BUILTIN_FILES: [&[u8]; 13] = [
     include_bytes!("../../../assets/themes/Default.rvtheme"),
     include_bytes!("../../../assets/themes/White.rvtheme"),
     include_bytes!("../../../assets/themes/Midnight.rvtheme"),
@@ -124,6 +124,12 @@ const BUILTIN_FILES: [&[u8]; 7] = [
     include_bytes!("../../../assets/themes/Ember.rvtheme"),
     include_bytes!("../../../assets/themes/Orchid.rvtheme"),
     include_bytes!("../../../assets/themes/Forest.rvtheme"),
+    include_bytes!("../../../assets/themes/Ocean.rvtheme"),
+    include_bytes!("../../../assets/themes/Sunset.rvtheme"),
+    include_bytes!("../../../assets/themes/Neon.rvtheme"),
+    include_bytes!("../../../assets/themes/Rose.rvtheme"),
+    include_bytes!("../../../assets/themes/Sand.rvtheme"),
+    include_bytes!("../../../assets/themes/Lavender.rvtheme"),
 ];
 
 pub fn builtins() -> &'static [ThemeFile] {
@@ -185,5 +191,23 @@ pub fn scan() -> (Vec<Custom>, Vec<String>) {
     }
     themes.sort_by_key(|custom| custom.theme.name.to_lowercase());
     (themes, errors)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_builtin_theme_decodes_and_new_presets_are_present() {
+        let names: Vec<_> = builtins().iter().map(|theme| theme.name.as_str()).collect();
+        for expected in ["Default", "Ocean", "Sunset", "Neon", "Rose", "Sand", "Lavender"] {
+            assert!(names.contains(&expected), "missing built-in theme {expected}");
+        }
+        for theme in builtins() {
+            let encoded = theme.encode().unwrap();
+            let decoded = ThemeFile::decode(&encoded).unwrap();
+            assert_eq!(decoded.palette, theme.palette);
+        }
+    }
 }
 

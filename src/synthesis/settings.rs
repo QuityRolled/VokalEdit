@@ -47,6 +47,10 @@ pub struct SynthesisSettings {
     pub r2_ai_flat_databases: Option<PathBuf>,
     #[serde(default)]
     pub r2_ai_flat_models: Option<PathBuf>,
+    /// Shared folder with acoustic/duration/f0/vocoder `.dnni` models.
+    /// Flat and non-Flat banks resolve missing models from here without copying.
+    #[serde(default)]
+    pub models_folder: Option<PathBuf>,
     pub selected_voice: Option<VoiceSelection>,
     #[serde(default)]
     pub duration_key_override_enabled: bool,
@@ -65,7 +69,7 @@ impl Default for SynthesisSettings {
         Self {
             instruments: Default::default(),
             experiments: Default::default(),
-            databases: None, sv1_databases: None, phoneme_data:Default::default(), phoneme_sources: Vec::new(), r2_ai_flat_databases:None, r2_ai_flat_models:None, selected_voice: None,
+            databases: None, sv1_databases: None, phoneme_data:Default::default(), phoneme_sources: Vec::new(), r2_ai_flat_databases:None, r2_ai_flat_models:None, models_folder: None, selected_voice: None,
             voice_sources: Vec::new(),
             audio_converter: None, phone_conversion: None, r2_vocoder: None, r2_vocoder_voice: None, vocoder_r3: false,
             duration_key_override_enabled: false, duration_key_override_value: default_duration_key(),
@@ -83,6 +87,45 @@ impl SynthesisSettings {
         let a = fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf());
         let b = fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf());
         a == b
+    }
+
+    /// The shared models folder chosen by the user, or an existing folder found
+    /// automatically from the legacy Flat models path, the RynthVX data folder,
+    /// voice folder parents, or the usual Synthesizer V Studio locations.
+    pub fn resolved_models_folder(&self) -> Option<PathBuf> {
+        if let Some(path) = self.models_folder.as_deref()
+            && path.is_dir()
+        {
+            return Some(path.to_path_buf());
+        }
+        let mut candidates = Vec::new();
+        if let Some(path) = self.r2_ai_flat_models.as_ref() {
+            candidates.push(path.clone());
+        }
+        if let Ok(root) = super::install::root() {
+            candidates.push(root.join("models"));
+        }
+        if let Ok(root) = crate::platform::config_directory() {
+            candidates.push(root.join("models"));
+        }
+        for path in [
+            self.databases.as_deref(),
+            self.sv1_databases.as_deref(),
+            self.r2_ai_flat_databases.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(parent) = path.parent() {
+                candidates.push(parent.join("models"));
+            }
+        }
+        for root in ["USERPROFILE", "HOME"].into_iter().filter_map(std::env::var_os) {
+            let home = PathBuf::from(root);
+            candidates.push(home.join("Documents").join("Synthesizer V Studio").join("models"));
+            candidates.push(home.join("Synthesizer V Studio").join("models"));
+        }
+        candidates.into_iter().find(|path| path.is_dir())
     }
 
     /// Unified user-configured extra voice folders (merging any legacy split path fields).
@@ -222,5 +265,23 @@ mod tests {
                 .first()
                 .is_some_and(|(_, root)| root.ends_with("Voices"))
         );
+    }
+
+    #[test]
+    fn chosen_models_folder_is_used_and_missing_folder_is_ignored() {
+        let dir = std::env::temp_dir().join(format!("rynthvx-models-folder-{}", uuid::Uuid::new_v4()));
+        let models = dir.join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let settings = SynthesisSettings {
+            models_folder: Some(models.clone()),
+            ..Default::default()
+        };
+        assert_eq!(settings.resolved_models_folder(), Some(models));
+        let missing = SynthesisSettings {
+            models_folder: Some(dir.join("does-not-exist")),
+            ..Default::default()
+        };
+        assert_ne!(missing.resolved_models_folder(), Some(dir.join("does-not-exist")), "a stale chosen path must not be returned");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

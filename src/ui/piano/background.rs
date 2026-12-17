@@ -14,6 +14,7 @@ pub fn draw(app: &App, ui: &Ui, canvas: Rect) {
     let painter = ui
         .painter()
         .with_clip_rect(canvas.intersect(ui.clip_rect()));
+    painter.rect_filled(canvas, 0, GRID_BACKGROUND());
     let count = (canvas.height() / row_height).ceil() as i32 + 2;
     let pixel = 1.0 / ui.ctx().pixels_per_point();
     let audition = super::keyboard::audition_notes(app);

@@ -35,11 +35,13 @@ pub(super) fn resolve(bank: &Discovered) -> Result<StdResources> {
     } else {
         PhonemeVersion::R2Std
     };
+    let models_folder = settings.resolved_models_folder();
     let roots = settings.phoneme_data.get(version).map(Path::to_owned).into_iter()
         .chain(settings.phoneme_sources.iter().cloned())
         .chain(crate::synthesis::install::phonemes_folder().ok())
         .chain(settings.scan_roots().into_iter().map(|(_, path)| path))
-        .chain(settings.r2_ai_flat_models);
+        .chain(models_folder.clone())
+        .chain(settings.r2_ai_flat_models.clone());
     let pack = LanguagePack::find(roots, &bank.language, &bank.phoneset, bank.family)?;
     if let Some(expected) = bank.embedding_count {
         require(
@@ -79,7 +81,33 @@ pub(super) fn resolve(bank: &Discovered) -> Result<StdResources> {
             f0_model: None,
         });
     }
-    let f0 = file(&root.join("r2/f0.dnni"))?;
+    let local_f0 = root.join("r2/f0.dnni");
+    let f0 = if local_f0.is_file() {
+        file(&local_f0)?
+    } else if let Some(models) = models_folder.as_deref() {
+        let mut searched = Vec::new();
+        let mut found = None;
+        for candidate in [
+            models.join("f0").join("f0.dnni"),
+            models.join("r2").join("f0.dnni"),
+            models.join("f0.dnni"),
+        ] {
+            searched.push(candidate.display().to_string());
+            if candidate.is_file() {
+                found = Some(candidate);
+                break;
+            }
+        }
+        found.map(|path| file(&path)).transpose()?.ok_or_else(|| {
+            VoiceError::new(format!(
+                "Shared STD F0 model is missing: wanted f0.dnni (searched: {}; {})",
+                local_f0.display(),
+                searched.join("; ")
+            ))
+        })?
+    } else {
+        file(&local_f0)?
+    };
     let mut input = File::open(&f0)?;
     require(
         (8..=32 * 1024 * 1024).contains(&input.metadata()?.len()),

@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const MAX_OUTSTANDING: usize = 2;
+const MAX_OUTSTANDING: usize = 4;
 const WAIT: Duration = Duration::from_millis(10);
 mod diagnostics;
 

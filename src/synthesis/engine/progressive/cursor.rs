@@ -130,51 +130,86 @@ impl SingleRender {
             return Err(VoiceError::new("Progressive frame budget must be positive"));
         }
         self.acoustic.timings.timbre_ms += std::mem::take(&mut cursor.setup_timbre_ms);
-        checkpoint(RenderStage::Vocoder)?;
-        if let Some(output) = cursor.vocoder.poll()? {
-            return self.publish_output(cursor, output);
+        let mut outputs = Vec::new();
+        // Drain any completed vocoder work before producing more acoustic frames.
+        while let Some(output) = cursor.vocoder.poll()? {
+            outputs.extend(self.publish_output(cursor, output)?);
+            if cursor.is_finished() {
+                return Ok(outputs);
+            }
         }
-        if !cursor.vocoder.can_submit() {
-            if !wait { return Ok(Vec::new()); }
-            let output = cursor.vocoder.wait()?;
-            checkpoint(RenderStage::Vocoder)?;
-            return output.map_or_else(
-                || Ok(Vec::new()),
-                |output| self.publish_output(cursor, output),
-            );
+        // Produce one acoustic batch (up to max_frames) and feed it to the vocoder
+        // in 128-frame chunks. The timbre and vocoder stages therefore run in
+        // batches instead of alternating after every small chunk.
+        let mut budget = max_frames;
+        let mut vocoder_checkpoint = false;
+        while budget > 0 {
+            if cursor.pending.is_none() {
+                if cursor.timbre.is_finished() {
+                    break;
+                }
+                checkpoint(RenderStage::Timbre)?;
+                let started = Instant::now();
+                cursor.pending = Some(cursor.timbre.next(budget)?);
+                cursor.pending_offset = 0;
+                self.acoustic.timings.timbre_ms += started.elapsed().as_secs_f64() * 1000.0;
+            }
+            let Some(pending) = cursor.pending.as_ref() else {
+                break;
+            };
+            if cursor.pending_offset >= pending.acoustics.frames {
+                cursor.pending = None;
+                continue;
+            }
+            if !cursor.vocoder.can_submit() {
+                if !wait {
+                    break;
+                }
+                match cursor.vocoder.wait()? {
+                    Some(output) => {
+                        outputs.extend(self.publish_output(cursor, output)?);
+                        if cursor.is_finished() {
+                            return Ok(outputs);
+                        }
+                    }
+                    None => break,
+                }
+                continue;
+            }
+            if !vocoder_checkpoint {
+                checkpoint(RenderStage::Vocoder)?;
+                vocoder_checkpoint = true;
+            }
+            crate::synthesis::execution::checkpoint()?;
+            let pending = cursor
+                .pending
+                .as_ref()
+                .expect("acoustic output prepared above");
+            let chunk = budget.min(128);
+            let end = (cursor.pending_offset + chunk).min(pending.acoustics.frames);
+            let frames = cursor.pending_offset..end;
+            let acoustics = pending.acoustics.slice_frames(frames.clone())?;
+            let controls = pending
+                .controls
+                .as_ref()
+                .map(|controls| controls.slice_frames(frames))
+                .transpose()?;
+            let drained = end == pending.acoustics.frames;
+            let natural_final = drained && cursor.timbre.is_finished();
+            cursor.vocoder.submit(acoustics, controls, natural_final)?;
+            budget -= end - cursor.pending_offset;
+            cursor.pending_offset = end;
+            if drained {
+                cursor.pending = None;
+            }
+            while let Some(output) = cursor.vocoder.poll()? {
+                outputs.extend(self.publish_output(cursor, output)?);
+                if cursor.is_finished() {
+                    return Ok(outputs);
+                }
+            }
         }
-        if cursor.pending.is_none() {
-            checkpoint(RenderStage::Timbre)?;
-            let started = Instant::now();
-            cursor.pending = Some(cursor.timbre.next(max_frames)?);
-            cursor.pending_offset = 0;
-            self.acoustic.timings.timbre_ms += started.elapsed().as_secs_f64() * 1000.0;
-        }
-        checkpoint(RenderStage::Vocoder)?;
-
-        let pending = cursor
-            .pending
-            .as_ref()
-            .expect("acoustic output prepared above");
-        let end = (cursor.pending_offset + max_frames.min(128)).min(pending.acoustics.frames);
-        let frames = cursor.pending_offset..end;
-        let acoustics = pending.acoustics.slice_frames(frames.clone())?;
-        let controls = pending
-            .controls
-            .as_ref()
-            .map(|controls| controls.slice_frames(frames))
-            .transpose()?;
-        let drained = end == pending.acoustics.frames;
-        let natural_final = drained && cursor.timbre.is_finished();
-        cursor.vocoder.submit(acoustics, controls, natural_final)?;
-        cursor.pending_offset = end;
-        if drained {
-            cursor.pending = None;
-        }
-        if let Some(output) = cursor.vocoder.poll()? {
-            return self.publish_output(cursor, output);
-        }
-        Ok(Vec::new())
+        Ok(outputs)
     }
 
     fn publish_output(

@@ -288,6 +288,39 @@ impl VoiceInventory {
             inventory.files.push(file);
             inventory._models.push(LoadedModel::Dnni { archive, trees });
         }
+        // Resolve missing model roles from the shared models folder in place.
+        if inventory.configuration.is_some() {
+            let mut needed: std::collections::BTreeSet<&'static str> =
+                ["duration", "f0", "timbre", "vocoder"].into_iter().collect();
+            for graph in inventory.files.iter().flat_map(|file| &file.graphs) {
+                needed.remove(graph.role);
+            }
+            if !needed.is_empty() {
+                for path in super::shared_models::files() {
+                    let Ok(archive) = Archive::load(&path, &context) else {
+                        continue;
+                    };
+                    let archive = Arc::new(archive);
+                    if archive.index(CONFIGURATION_ID).is_some() {
+                        continue;
+                    }
+                    let Ok((file, trees)) = inspect::file(&path, &archive) else {
+                        continue;
+                    };
+                    if !file.graphs.iter().any(|graph| needed.contains(graph.role)) {
+                        continue;
+                    }
+                    for graph in &file.graphs {
+                        needed.remove(graph.role);
+                    }
+                    inventory.files.push(file);
+                    inventory._models.push(LoadedModel::Dnni { archive, trees });
+                    if needed.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
         let complete_core = ["f0", "timbre", "vocoder"].iter().all(|role| {
             inventory.files.iter().flat_map(|file| &file.graphs).any(|graph| graph.role == *role)
         });

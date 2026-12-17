@@ -24,7 +24,7 @@ pub fn synthesize_owner(
     let network = progressive::Network::prepare(voice)?;
     while let Some(mut cursor) = prepared.start(&network, voice, 0.0)? {
         while !cursor.is_finished() {
-            prepared.advance(&mut cursor, 128, &mut checkpoint)?;
+            prepared.advance(&mut cursor, 512, &mut checkpoint)?;
         }
     }
     prepared.finish()

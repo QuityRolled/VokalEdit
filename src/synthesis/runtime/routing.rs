@@ -46,6 +46,13 @@ impl Runtime {
     }
 
     fn reconcile_voices(&mut self, project: &Project) {
+        // A voice scan temporarily hides the catalog. Keep the resident workers
+        // and routes intact until the scan finishes so a render job never
+        // reloads its models because of a transient catalog gap.
+        if self.library.catalog().is_none() && !self.voices.is_empty() {
+            return;
+        }
+        let previous_routes = self.routes.clone();
         self.routes.clear();
         self.binding_errors.clear();
         self.pending_voices.clear();
@@ -68,6 +75,14 @@ impl Runtime {
                         self.routes.insert(OwnerId::new(reference.id), key);
                     }
                     Ok(None) => {
+                        let owner = OwnerId::new(reference.id);
+                        if let Some(previous) = previous_routes.get(&owner) {
+                            // Keep an already-resident voice when resolution is
+                            // temporarily unavailable (for example during a scan).
+                            required.insert(previous.clone());
+                            self.routes.insert(owner, previous.clone());
+                            continue;
+                        }
                         let database = crate::model::singer_database(
                             &track.main_ref.database,
                             &reference.database,
@@ -78,7 +93,7 @@ impl Runtime {
                                 .and_then(serde_json::Value::as_str)
                                 .is_some_and(|s| !s.is_empty())
                         }) {
-                            self.pending_voices.insert(OwnerId::new(reference.id));
+                            self.pending_voices.insert(owner);
                         }
                     }
                     Err(error) => {

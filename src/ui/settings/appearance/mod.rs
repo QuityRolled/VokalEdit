@@ -76,7 +76,59 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(14.0);
     group::show(ui, crate::i18n::t("Colors"), |ui| swatches::show(app, ui));
     ui.add_space(14.0);
+    note_options(app, ui);
+    ui.add_space(14.0);
     save_row(app, ui);
+}
+
+fn note_options(app: &mut App, ui: &mut Ui) {
+    group::show(ui, crate::i18n::t("Notes"), |ui| {
+        super::widgets::row(ui, crate::i18n::t("Note Shape"), |ui| {
+            crate::ui::theme::dropdown("note-shape")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(app.preferences.note_shape.label())
+                .show_ui(ui, |ui| {
+                    for shape in super::NoteShape::ALL {
+                        ui.selectable_value(&mut app.preferences.note_shape, shape, shape.label());
+                    }
+                });
+        });
+        super::widgets::toggle_hint(
+            ui,
+            crate::i18n::t("Note Border"),
+            Some(crate::i18n::t("Draw an outline around notes.")),
+            &mut app.preferences.note_border,
+        );
+        super::widgets::row(ui, crate::i18n::t("Note Border Width"), |ui| {
+            let output = crate::ui::slider::Slider::new(
+                ui.make_persistent_id("note-border-width"),
+                "",
+                f64::from(app.preferences.note_border_width),
+                0.0,
+                4.0,
+                0.7,
+            )
+            .step(0.1)
+            .live()
+            .show(ui);
+            if let Some(change) = output.change {
+                app.preferences.note_border_width = (change.value as f32).clamp(0.0, 4.0);
+            }
+        });
+        super::widgets::toggle_hint(
+            ui,
+            crate::i18n::t("Use Theme Note Colors"),
+            Some(crate::i18n::t(
+                "Paint notes and pitch curves with the theme's note colors instead of each track's color.",
+            )),
+            &mut app.preferences.use_theme_note_colors,
+        );
+        super::widgets::commentary(
+            ui,
+            crate::i18n::t("Note colors, border color and grid background are in the Colors section above."),
+        );
+    });
 }
 
 /// The theme preset box on its own, as first-run setup shows it.

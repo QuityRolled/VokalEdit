@@ -88,11 +88,13 @@ pub(super) fn revision(
                     VoiceAvailability::Unsupported("Voice configuration revision does not match its directory revision".to_owned());
             } else if missing == ["Duration"] {
                 entry.availability = if configuration.model_version == 2 {
-                    if crate::synthesis::duration_models::available() {
+                    if crate::synthesis::duration_models::available()
+                        || super::super::shared_models::covers(&missing)
+                    {
                         VoiceAvailability::IndependentTiming
                     } else {
                         VoiceAvailability::Unsupported(
-                            crate::synthesis::duration_models::MISSING.to_owned(),
+                            super::super::shared_models::missing_message(&entry.directory, &missing),
                         )
                     }
                 } else {
@@ -102,10 +104,13 @@ pub(super) fn revision(
                     }
                 };
             } else if !missing.is_empty() {
-                entry.availability = VoiceAvailability::Unsupported(format!(
-                    "Local {} model is missing; the installed files cannot synthesize on this device",
-                    missing.join("、")
-                ));
+                entry.availability = if super::super::shared_models::covers(&missing) {
+                    VoiceAvailability::Loadable
+                } else {
+                    VoiceAvailability::Unsupported(
+                        super::super::shared_models::missing_message(&entry.directory, &missing),
+                    )
+                };
             }
             entry.display_name = configuration.name;
             entry.vendor = configuration.vendor;
