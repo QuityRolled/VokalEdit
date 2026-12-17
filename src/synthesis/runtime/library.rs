@@ -269,6 +269,13 @@ impl Runtime {
     }
     pub fn rescan_instruments(&mut self){self.instruments.rescan(&self.repaint);self.last_revision=None;}
     pub fn retry_instruments(&mut self){self.instruments.retry_errors();self.last_revision=None;}
+    pub fn set_models_folder(&mut self, path: Option<PathBuf>) {
+        let mut settings = self.library.settings.clone();
+        settings.models_folder = path;
+        if settings != self.library.settings && self.library.update(settings) {
+            self.rescan_voices();
+        }
+    }
     pub fn set_voice_sources(&mut self, paths: Vec<PathBuf>) {
         let default_root = crate::synthesis::install::voices_root().ok();
         let mut normalized: Vec<PathBuf> = Vec::new();

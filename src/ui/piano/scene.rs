@@ -126,7 +126,20 @@ pub fn hit_note(
     })
 }
 pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
-    let colors = TrackColors::new(app.editor.current_track());
+    let track_colors = TrackColors::new(app.editor.current_track());
+    let colors = if app.preferences.use_theme_note_colors {
+        TrackColors {
+            accent: NOTE_COLOR(),
+            note: NOTE_COLOR(),
+            inactive: NOTE_INACTIVE(),
+            highlight: NOTE_SELECTED(),
+        }
+    } else {
+        track_colors
+    };
+    let shape = app.preferences.note_shape;
+    let border = app.preferences.note_border && app.preferences.note_border_width > 0.0;
+    let border_width = app.preferences.note_border_width.clamp(0.1, 4.0);
     let drawing_pitch = app.piano_tool.is_pitch();
     let audition = super::keyboard::audition_notes(app);
     for g in groups {
@@ -214,8 +227,14 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
             } else {
                 color
             };
-            let outline = Stroke::new(0.7, if selected { colors.highlight }
-                else { colors.accent.gamma_multiply(if active { 0.7 } else { 0.35 }) });
+            let outline_color = if app.preferences.use_theme_note_colors {
+                NOTE_BORDER()
+            } else if selected {
+                colors.highlight
+            } else {
+                colors.accent.gamma_multiply(if active { 0.7 } else { 0.35 })
+            };
+            let outline = Stroke::new(if app.preferences.use_theme_note_colors { border_width } else { 0.7 }, outline_color);
             let auditioned = super::keyboard::is_auditioned(audition, note.pitch + g.reference.pitch_offset);
             if let Some(marks) = &instrument_marks {
                 let paint = |fill, stroke| super::instrument_articulations::paint(
@@ -223,15 +242,17 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 paint(color, if drawing_pitch { Stroke::NONE } else { outline });
                 if auditioned { paint(colors.highlight.gamma_multiply(0.5), Stroke::new(1.5, colors.highlight)); }
             } else {
-                let radius = if note.musical_type == NoteMode::Rap.id() {
-                    CornerRadius::from(r.height() / 2.0)
-                } else { CornerRadius::same(2) };
-                painter.rect_filled(r, radius, color);
+                let fill = color;
+                paint_note_shape(&painter, r, shape, fill, if border && !drawing_pitch { outline } else { Stroke::NONE });
                 if auditioned {
-                    painter.rect_filled(r, radius, colors.highlight.gamma_multiply(0.5));
-                    painter.rect_stroke(r, radius, Stroke::new(1.5, colors.highlight), StrokeKind::Inside);
+                    paint_note_shape(
+                        &painter,
+                        r,
+                        shape,
+                        colors.highlight.gamma_multiply(0.5),
+                        Stroke::new(1.5, colors.highlight),
+                    );
                 }
-                if !drawing_pitch { painter.rect_stroke(r, radius, outline, StrokeKind::Inside); }
             }
             let text_color = if drawing_pitch || (note.muted() && active) {
                 TEXT()
@@ -274,6 +295,46 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 FontId::proportional(12.0),
                 text_color,
             );
+        }
+    }
+}
+/// Paints one vocal note in the selected shape (round, sharp, oval or diamond).
+fn paint_note_shape(painter: &Painter, rect: Rect, shape: crate::ui::settings::NoteShape, fill: Color32, stroke: Stroke) {
+    use crate::ui::settings::NoteShape;
+    match shape {
+        NoteShape::Round => {
+            let radius = CornerRadius::same((rect.height() * 0.25).min(8.0).max(2.0) as u8);
+            painter.rect_filled(rect, radius, fill);
+            if stroke != Stroke::NONE {
+                painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
+            }
+        }
+        NoteShape::Sharp => {
+            painter.rect_filled(rect, 0, fill);
+            if stroke != Stroke::NONE {
+                painter.rect_stroke(rect, 0, stroke, StrokeKind::Inside);
+            }
+        }
+        NoteShape::Oval => {
+            let center = rect.center();
+            let radius = rect.size() * 0.5;
+            let points: Vec<Pos2> = (0..24)
+                .map(|index| {
+                    let angle = std::f32::consts::TAU * index as f32 / 24.0;
+                    pos2(center.x + radius.x * angle.cos(), center.y + radius.y * angle.sin())
+                })
+                .collect();
+            painter.add(Shape::convex_polygon(points, fill, stroke));
+        }
+        NoteShape::Diamond => {
+            let center = rect.center();
+            let points = vec![
+                pos2(center.x, rect.top()),
+                pos2(rect.right(), center.y),
+                pos2(center.x, rect.bottom()),
+                pos2(rect.left(), center.y),
+            ];
+            painter.add(Shape::convex_polygon(points, fill, stroke));
         }
     }
 }

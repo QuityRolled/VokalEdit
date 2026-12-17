@@ -46,4 +46,40 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if changed {
         app.synthesis.set_voice_sources(paths);
     }
+
+    ui.add_space(8.0);
+    ui.label(RichText::new(t("Shared Models Folder")).strong());
+    ui.label(RichText::new(t(
+        "Flat and non-Flat voices use acoustic, duration, f0 and vocoder models from this folder when the bank does not contain them. Files are not copied into the bank.",
+    )).small().weak());
+    let configured = app.synthesis.library.settings.models_folder.clone();
+    let effective = app.synthesis.library.settings.resolved_models_folder();
+    let mut change = false;
+    let mut clear = false;
+    if let Some(path) = configured.as_deref().filter(|path| path.is_dir()).or(effective.as_deref()) {
+        match folder_row(ui, FolderRow::new(path)) {
+            Some(RowAction::Show) => super::reveal(app, path),
+            Some(RowAction::Change) => change = true,
+            Some(RowAction::Remove) => clear = true,
+            None => {}
+        }
+        if configured.is_none() {
+            ui.label(RichText::new(t("Found automatically")).small().weak());
+        }
+    } else {
+        ui.label(RichText::new(t("No shared models folder selected.")).small().weak());
+    }
+    if text_button(ui, t("Choose Models Folder…"), true) {
+        change = true;
+    }
+    if configured.is_some() && text_button(ui, t("Clear Models Folder"), true) {
+        clear = true;
+    }
+    if change {
+        if let Some(path) = super::pick_folder(effective.as_deref()) {
+            app.synthesis.set_models_folder(Some(path));
+        }
+    } else if clear {
+        app.synthesis.set_models_folder(None);
+    }
 }

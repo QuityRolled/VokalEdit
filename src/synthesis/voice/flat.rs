@@ -177,6 +177,7 @@ impl Profile {
 
         // 1. Installed `.sfpk` packages bundle their models directly inside the voice directory.
         let mut local = Vec::new();
+        let mut searched = Vec::new();
         if let Some(voice_dir) = self.path.parent() {
             let bundled = voice_dir.join("models");
             local.push(bundled.join(file));
@@ -185,17 +186,28 @@ impl Profile {
                 local.push(voice_dir.join(directory).join(file));
             }
             local.push(voice_dir.join(file));
+            searched.push(voice_dir.to_path_buf());
+            searched.push(bundled);
         }
         if let Some(found) = pick_consistent_model(local)? {
             return Ok(found);
         }
 
-        // 2. Otherwise resolve from configured unified voice folders (and any legacy model root).
+        // 2. Otherwise resolve from the shared models folder, configured unified
+        // voice folders, and any legacy Flat model root. Files are used in place.
         let settings =
             crate::synthesis::settings::SynthesisSettings::load().map_err(VoiceError::new)?;
         let mut search_bases = Vec::new();
         for ancestor in self.path.ancestors().skip(1).take(4) {
             search_bases.push(ancestor.to_path_buf());
+        }
+        if let Some(models_folder) = settings.resolved_models_folder() {
+            search_bases.push(models_folder);
+        }
+        if let Some(configured) = settings.models_folder.as_ref()
+            && !searched.iter().any(|path| path == configured)
+        {
+            searched.push(configured.clone());
         }
         for (_, root) in settings.scan_roots() {
             search_bases.push(root);
@@ -218,14 +230,25 @@ impl Profile {
                 if !root.is_dir() {
                     continue;
                 }
+                if !searched.iter().any(|path| path == root) {
+                    searched.push(root.clone());
+                }
                 for directory in folders {
                     shared.push(root.join(directory).join(file));
                 }
                 shared.push(root.join(file));
             }
         }
-        pick_consistent_model(shared)?
-            .ok_or_else(|| VoiceError::new(format!("Selected Flat {role} model is missing")))
+        pick_consistent_model(shared)?.ok_or_else(|| {
+            let searched = searched
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join("; ");
+            VoiceError::new(format!(
+                "Selected Flat {role} model is missing: wanted {reference} (searched: {searched})"
+            ))
+        })
     }
 }
 fn pick_consistent_model(mut choices: Vec<PathBuf>) -> Result<Option<PathBuf>> {
@@ -302,6 +325,27 @@ mod tests {
 
         let profile = Profile::open(&manifest).unwrap();
         assert_eq!(profile.model("timbre").unwrap(), dnni);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_flat_model_error_names_file_and_searched_folder() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("rynthvx-flat-missing-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("info.nofs");
+        fs::write(
+            &manifest,
+            br#"{"name":"Missing","version":"100","language":"japanese","acoustic":"deadbeef"}"#,
+        )
+        .unwrap();
+        let profile = Profile::open(&manifest).unwrap();
+        let error = profile.model("timbre").unwrap_err().to_string();
+        assert!(error.contains("wanted deadbeef.dnni"), "{error}");
+        assert!(error.contains(&dir.display().to_string()), "{error}");
         let _ = fs::remove_dir_all(&dir);
     }
 

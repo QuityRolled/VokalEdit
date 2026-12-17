@@ -2,6 +2,28 @@ use eframe::egui::Context;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteShape {
+    #[default]
+    Round,
+    Sharp,
+    Oval,
+    Diamond,
+}
+
+impl NoteShape {
+    pub const ALL: [Self; 4] = [Self::Round, Self::Sharp, Self::Oval, Self::Diamond];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Round => "Round",
+            Self::Sharp => "Sharp",
+            Self::Oval => "Oval",
+            Self::Diamond => "Diamond",
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -38,6 +60,14 @@ pub struct Preferences {
     pub theme: crate::ui::theme::Palette,
     /// Name of the built-in or custom theme the palette was last picked from.
     pub theme_preset: String,
+    /// Shape used to draw vocal notes in the piano roll.
+    pub note_shape: NoteShape,
+    /// Draw an outline around notes.
+    pub note_border: bool,
+    /// Note outline width in points (0–4).
+    pub note_border_width: f32,
+    /// Use the theme's note colors instead of each track's color.
+    pub use_theme_note_colors: bool,
     pub display_background_image: bool,
     pub background_transparency: f32,
     pub metronome: bool,
@@ -112,6 +142,10 @@ impl Default for Preferences {
             live_preview_max_quarters: 8,
             theme: crate::ui::theme::Palette::DEFAULT,
             theme_preset: crate::ui::theme::library::DEFAULT_PRESET.into(),
+            note_shape: NoteShape::Round,
+            note_border: true,
+            note_border_width: 0.7,
+            use_theme_note_colors: false,
             display_background_image: true,
             background_transparency: 0.5,
             metronome: false,
@@ -220,6 +254,10 @@ impl Preferences {
             1.0
         };
         value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
+        if !value.note_border_width.is_finite() {
+            value.note_border_width = 0.7;
+        }
+        value.note_border_width = value.note_border_width.clamp(0.0, 4.0);
         value.live_preview_max_notes = value.live_preview_max_notes.clamp(1, 16);
         value.live_preview_max_quarters = value.live_preview_max_quarters.clamp(1, 16);
         if !AUTOSAVE_INTERVAL_OPTIONS.contains(&value.autosave_interval_minutes) {
@@ -316,6 +354,10 @@ mod tests {
             device_type: "DiscreteGpu".into(),
         });
         prefs.render_speed = super::super::RenderSpeed::HighQuality;
+        prefs.note_shape = NoteShape::Diamond;
+        prefs.note_border = false;
+        prefs.note_border_width = 2.5;
+        prefs.use_theme_note_colors = true;
         prefs.autosave_interval_minutes = 10;
         prefs.window = super::super::WindowPreference {
             inner_size: Some([1000.0, 700.0]),
@@ -328,6 +370,10 @@ mod tests {
         let loaded = Preferences::load(&path).unwrap();
         assert_eq!(loaded.compute_device, prefs.compute_device);
         assert_eq!(loaded.render_speed, super::super::RenderSpeed::HighQuality);
+        assert_eq!(loaded.note_shape, NoteShape::Diamond);
+        assert!(!loaded.note_border);
+        assert_eq!(loaded.note_border_width, 2.5);
+        assert!(loaded.use_theme_note_colors);
         assert_eq!(loaded.autosave_interval_minutes, 10);
         assert_eq!(loaded.window, prefs.window);
         assert_eq!(loaded.recent_projects, prefs.recent_projects);

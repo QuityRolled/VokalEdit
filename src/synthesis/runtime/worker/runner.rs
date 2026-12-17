@@ -294,7 +294,7 @@ fn advance<'network, 'tree>(
             session.cursor = session.prepared.start(network, voice, target)?;
         }
         match session.cursor.as_mut() {
-            Some(cursor) => session.prepared.advance(cursor, 128, |stage| {
+            Some(cursor) => session.prepared.advance(cursor, 512, |stage| {
                 checkpoint(state, commands, events, owner, stage)
             }),
             None if session.prepared.is_complete() => Ok(Vec::new()),

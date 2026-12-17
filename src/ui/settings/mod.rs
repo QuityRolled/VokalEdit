@@ -33,6 +33,7 @@ use crate::{
 };
 use eframe::egui::*;
 pub use appearance::Appearance;
+pub use preferences::NoteShape;
 pub use preferences::Preferences;
 pub use graphics::{GraphicsBackend, GraphicsInfo};
 pub use device::{AdapterChoice, ComputeDevice, RenderSpeed, adapter_selector};

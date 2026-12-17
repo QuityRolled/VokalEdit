@@ -10,21 +10,50 @@ pub fn directory() -> Result<PathBuf, String> {
     crate::platform::config_directory().map(|root| root.join("models").join("duration"))
 }
 
+/// Every folder that can hold shared duration models: the RynthVX data folder
+/// and the user's shared models folder (chosen in Settings or auto-found).
+pub fn search_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Ok(root) = directory() {
+        roots.push(root);
+    }
+    if let Ok(settings) = crate::synthesis::settings::SynthesisSettings::load()
+        && let Some(models) = settings.resolved_models_folder()
+    {
+        for candidate in [models.clone(), models.join("duration"), models.join("timing")] {
+            if !roots.iter().any(|root| root == &candidate) {
+                roots.push(candidate);
+            }
+        }
+    }
+    roots
+}
+
 pub const MISSING: &str = "No duration models found";
 
 /// The optional duration predictor module. It is not part of a standard
 /// install, so its absence reports that no duration model is available.
 pub(crate) fn module_path() -> Result<PathBuf, String> {
-    let path = directory()?.join("duration_predictor.wasm");
-    if path.is_file() { Ok(path) } else { Err(MISSING.to_owned()) }
+    for root in search_roots() {
+        let path = root.join("duration_predictor.wasm");
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    let searched = search_roots()
+        .iter()
+        .map(|root| root.display().to_string())
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(format!("{MISSING} (searched: {searched})"))
 }
 
 /// Whether any shared DNNI or the optional predictor module can supply durations
 /// for a voice that ships without its own duration model.
 pub fn available() -> bool {
-    directory().is_ok_and(|root| {
+    search_roots().iter().any(|root| {
         root.join("duration_predictor.wasm").is_file()
-            || model_files(&root).is_ok_and(|models| !models.is_empty())
+            || model_files(root).is_ok_and(|models| !models.is_empty())
     })
 }
 
