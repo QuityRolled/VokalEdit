@@ -17,6 +17,10 @@ use eframe::{egui::*, emath::GuiRounding};
 const GROUP_GAP: f32 = 2.0;
 
 pub fn show(app: &mut App, ui: &mut Ui) {
+    if crate::ui::phone_mode(ui) {
+        show_phone(app, ui);
+        return;
+    }
     let rect = ui.max_rect();
     let w = transport_width();
     let left = (rect.center().x - w * 0.5).round_to_pixels(ui.pixels_per_point());
@@ -217,6 +221,79 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Rect::from_center_size(pos2(rect.right() - 23.0, rect.center().y), vec2(27.0, 27.0)),
         Color32::WHITE,
     );
+}
+
+/// Touch toolbar for phones: big buttons in one row at the bottom of the screen.
+fn show_phone(app: &mut App, ui: &mut Ui) {
+    let rect = ui.max_rect();
+    ui.painter().rect_filled(rect, 0, PANEL());
+    let mut bar = child(ui, rect.shrink2(vec2(4.0, 4.0)), "transport-phone");
+    bar.horizontal_centered(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let button = |icon, label| {
+            IconButton::new(icon, label)
+                .size(vec2(40.0, 46.0))
+                .icon_size(25.0)
+        };
+        let transport = &mut app.editor.transport;
+        if ui
+            .add(button(
+                if transport.playing { Icon::Pause } else { Icon::Play },
+                crate::i18n::t("Play / Pause (Space)"),
+            ))
+            .clicked()
+        {
+            app.stop_midi_recording(true);
+            if !app.plugin_requests_host_play_toggle() {
+                app.editor.transport.toggle();
+            }
+        }
+        if ui
+            .add(button(Icon::Stop, crate::i18n::t("Stop (Ctrl+Space)")))
+            .clicked()
+        {
+            app.stop_midi_recording(true);
+            if app.is_host_transport_linked() {
+                app.host.push_command(crate::plugin::HostCommand::RequestHostPlayback(false));
+            }
+            app.editor.transport.stop();
+        }
+        if ui.add(button(Icon::Rewind, crate::i18n::t("Seek to the Beginning"))).clicked() {
+            app.editor.transport.position = 0;
+            app.plugin_seek_to(0.0);
+        }
+        if ui.add(button(Icon::Forward, crate::i18n::t("Seek to the End"))).clicked() {
+            let end_pos = app.editor.project.end();
+            app.editor.transport.position = end_pos;
+            let secs = app.editor.project.time.seconds_at(end_pos);
+            app.plugin_seek_to(secs);
+        }
+        if ui
+            .add(
+                button(Icon::Loop, crate::i18n::t("Show Loop Markers / Loop Playback"))
+                    .selected(app.editor.transport.looping)
+                    .background(BACKGROUND()),
+            )
+            .clicked()
+        {
+            app.editor.transport.looping = !app.editor.transport.looping;
+            app.preferences.looping = app.editor.transport.looping;
+            app.plugin_set_loop(app.editor.transport.looping);
+        }
+        ui.add_space(4.0);
+        let position = app.editor.transport.position;
+        let seconds = app.editor.project.time.seconds_at(position).max(0.0);
+        display(
+            ui,
+            &format!(
+                "{:02}:{:02}",
+                (seconds / 60.0) as u64,
+                seconds as u64 % 60
+            ),
+            88.0,
+            CornerRadius::same(4),
+        );
+    });
 }
 
 fn transport_width() -> f32 {

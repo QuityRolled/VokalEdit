@@ -11,6 +11,14 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
     super::transport::follow_note_groups(app);
     super::instruments::dynamics::finish_released(app, ui.ctx());
     let rect = ui.max_rect();
+    if super::phone_mode(ui) {
+        // Simplified phone layout: one full-width editor column, no side panels or tool rail.
+        app.view.auto_hidden.clear();
+        let mut column_ui = child(ui, rect, ("column", Column::Editor));
+        editor(app, &mut column_ui, seeked);
+        super::instruments::finish_effects_frame(app, ui.ctx());
+        return;
+    }
     let main = super::tool_rail::cards_area(app, rect);
     let selected: Vec<_> = app
         .view
@@ -125,6 +133,11 @@ pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
 }
 fn editor(app: &mut App, ui: &mut Ui, seeked: bool) {
     let rect = ui.max_rect();
+    if super::phone_mode(ui) {
+        // The arrangement track is hidden on phones so the piano roll gets all the room.
+        piano_stack(app, &mut child(ui, rect, "piano-stack-phone"));
+        return;
+    }
     let available = (rect.height() - 5.0).max(0.0);
     let arrangement_height = if app.view.arrangement_collapsed {
         42.0

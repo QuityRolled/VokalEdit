@@ -110,15 +110,17 @@ pub fn install(ctx: &Context) {
         visuals: Visuals::dark(),
         ..Default::default()
     };
-    style.spacing.item_spacing = vec2(6.0, 6.0);
-    style.spacing.button_padding = vec2(7.0, 4.0);
-    style.spacing.interact_size.y = 24.0;
+    let touch = cfg!(target_os = "android");
+    style.spacing.item_spacing = vec2(if touch { 8.0 } else { 6.0 }, if touch { 8.0 } else { 6.0 });
+    style.spacing.button_padding = vec2(if touch { 10.0 } else { 7.0 }, if touch { 8.0 } else { 4.0 });
+    style.spacing.interact_size = if touch { vec2(44.0, 44.0) } else { vec2(40.0, 24.0) };
+    let body = if touch { 15.0 } else { 12.0 };
     style
         .text_styles
-        .insert(TextStyle::Body, FontId::proportional(12.0));
+        .insert(TextStyle::Body, FontId::proportional(body));
     style
         .text_styles
-        .insert(TextStyle::Button, FontId::proportional(12.0));
+        .insert(TextStyle::Button, FontId::proportional(body));
     ctx.set_theme(Theme::Dark);
     ctx.set_style_of(Theme::Dark, style);
     restyle(ctx);

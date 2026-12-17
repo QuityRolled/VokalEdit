@@ -141,7 +141,25 @@ pub fn dialog(app: &mut App, ctx: &Context) {
                     let (sender, receiver) = mpsc::sync_channel(1);
                     let repaint = ctx.clone();
                     match std::thread::Builder::new().name("delete-product".into()).spawn(move || {
-                        let _ = sender.send(trash::delete_all(paths).map_err(|error| error.to_string()));
+                        #[cfg(not(target_os = "android"))]
+                        let result = trash::delete_all(paths).map_err(|error| error.to_string());
+                        #[cfg(target_os = "android")]
+                        let result = {
+                            let mut outcome = Ok(());
+                            for path in paths {
+                                let removed = if path.is_dir() {
+                                    std::fs::remove_dir_all(&path)
+                                } else {
+                                    std::fs::remove_file(&path)
+                                };
+                                if let Err(error) = removed {
+                                    outcome = Err(error.to_string());
+                                    break;
+                                }
+                            }
+                            outcome
+                        };
+                        let _ = sender.send(result);
                         repaint.request_repaint();
                     }) {
                         Ok(_) => state.result = Some(Arc::new(Mutex::new(receiver))),

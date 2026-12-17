@@ -160,9 +160,27 @@ impl App {
     /// theme thumbnails into an offscreen context.
     pub fn draw_layout(&mut self, ui: &mut Ui, seeked: bool) {
         let rect = ui.max_rect();
+        let phone = ui::phone_mode(ui);
         ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND());
-        let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 27.0));
+        let menu_height = if phone { 44.0 } else { 27.0 };
+        let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + menu_height));
         ui::chrome::menus(self, &mut ui::child(ui, menu, "menu"));
+        if phone {
+            // Phone mode: the main toolbar sits at the bottom and the piano roll fills the rest.
+            let transport_height = 68.0;
+            let transport = Rect::from_min_max(
+                pos2(rect.left(), rect.bottom() - transport_height),
+                rect.max,
+            );
+            let work = Rect::from_min_max(
+                pos2(rect.left() + 2.0, menu.bottom() + 2.0),
+                pos2(rect.right() - 2.0, transport.top() - 2.0),
+            );
+            ui::status_bar::begin_frame(ui);
+            ui::workspace::show(self, &mut ui::child(ui, work, "workspace"), seeked);
+            ui::transport::show(self, &mut ui::child(ui, transport, "transport"));
+            return;
+        }
         let transport = Rect::from_min_max(
             pos2(rect.left(), menu.bottom()),
             pos2(rect.right(), menu.bottom() + 44.0),
@@ -348,6 +366,8 @@ impl App {
         if let Err(error) = app.synthesis.set_midi_input(&midi_input) {
             app.error = Some(crate::lformat!("MIDI input: {error}"));
         }
+        // The desktop first-run wizard is too large for a phone; Android goes straight to the editor.
+        #[cfg(not(target_os = "android"))]
         if !app.host.is_plugin() {
             app.begin_first_run();
         }
@@ -468,7 +488,7 @@ impl App {
                     if std::thread::Builder::new()
                         .name("rynthv-open-dialog".into())
                         .spawn(move || {
-                            let picked = rfd::FileDialog::new()
+                            let picked = crate::platform::dialogs::FileDialog::new()
                                 .add_filter(&label, &extensions)
                                 .pick_file();
                             let _ = tx.send(picked);

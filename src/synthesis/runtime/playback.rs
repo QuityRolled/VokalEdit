@@ -1,3 +1,7 @@
+#[cfg(not(target_os = "android"))]
+pub mod midi;
+#[cfg(target_os = "android")]
+#[path = "playback/midi_android.rs"]
 pub mod midi;
 mod worker;
 

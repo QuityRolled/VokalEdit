@@ -51,18 +51,25 @@ pub(super) fn resolve(bank: &Discovered) -> Result<StdResources> {
     }
     let directory = pack.directory;
     if bank.family == VoiceFamily::R1Std {
-        let renderer = file(&root.join(format!(
-            "r1/{}r1_llsm2{}",
-            std::env::consts::DLL_PREFIX,
-            std::env::consts::DLL_SUFFIX
-        )))?;
-        let mut input = File::open(&renderer)?;
-        let mut magic = [0; RENDERER_MAGIC.len()];
-        input.read_exact(&mut magic)?;
-        require(
-            magic == RENDERER_MAGIC,
-            "Invalid R1 renderer library in std-resources",
-        )?;
+        // Android packages the renderer in the APK lib folder; dlopen finds it by name.
+        #[cfg(target_os = "android")]
+        let renderer = PathBuf::from("libr1_llsm2.so");
+        #[cfg(not(target_os = "android"))]
+        let renderer = {
+            let renderer = file(&root.join(format!(
+                "r1/{}r1_llsm2{}",
+                std::env::consts::DLL_PREFIX,
+                std::env::consts::DLL_SUFFIX
+            )))?;
+            let mut input = File::open(&renderer)?;
+            let mut magic = [0; RENDERER_MAGIC.len()];
+            input.read_exact(&mut magic)?;
+            require(
+                magic == RENDERER_MAGIC,
+                "Invalid R1 renderer library in std-resources",
+            )?;
+            renderer
+        };
         return Ok(StdResources::R1 {
             metadata: bank.path.clone(),
             data: file(
