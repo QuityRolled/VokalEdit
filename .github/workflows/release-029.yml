@@ -7,6 +7,7 @@ jobs:
   upload:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download artifacts and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -16,4 +17,4 @@ jobs:
           find dl -type f -printf '%p %s\n'
           WIN=$(find dl -name 'VokalEdit-win-x64.zip' | head -1)
           LIN=$(find dl -name 'VokalEdit-linux-x64.tar.gz' | head -1)
-          gh release upload v0.1.29 "$WIN" "$LIN" --clobber
+          gh release upload v0.1.29 "$WIN" "$LIN" -R QuityRolled/VokalEdit --clobber
