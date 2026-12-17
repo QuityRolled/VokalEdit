@@ -16,13 +16,16 @@ use rynthvx::{
 use std::{
     cell::{Cell, RefCell},
     ffi::c_void,
-    sync::{Arc, atomic::Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicPtr, Ordering},
+    },
 };
 use vst3::{
-    Class, ComWrapper,
+    Class, ComPtr, ComRef, ComWrapper,
     Steinberg::{
-        FIDString, IPlugFrame, IPlugView, IPlugViewTrait, TBool, ViewRect, char16, int16,
-        kInvalidArgument, kResultFalse, kResultOk, kResultTrue, tresult,
+        FIDString, IPlugFrame, IPlugFrameTrait, IPlugView, IPlugViewTrait, TBool, ViewRect, char16,
+        int16, kInvalidArgument, kResultFalse, kResultOk, kResultTrue, tresult,
     },
 };
 
@@ -40,7 +43,13 @@ fn load_preferences() -> (ui::settings::Preferences, Option<String>) {
     }
 }
 
-struct Editor(Arc<PluginSession>);
+#[derive(Default)]
+struct ResizeBridge {
+    frame: Mutex<Option<ComPtr<IPlugFrame>>>,
+    view: AtomicPtr<IPlugView>,
+}
+
+struct Editor(Arc<PluginSession>, Arc<ResizeBridge>);
 impl egui_baseview::App for Editor {
     fn build(&mut self, ctx: egui::Context, _: &mut Frame) -> Result<(), HandlerError> {
         let session = &self.0;
@@ -78,6 +87,23 @@ impl egui_baseview::App for Editor {
         {
             app.render_ui(ui);
         }
+        // The host can synchronously call onSize. Release UI and frame locks first.
+        if let Some((width, height)) = self.0.host.take_window_resize() {
+            let frame = self.1.frame.lock().ok().and_then(|slot| slot.clone());
+            let view = self.1.view.load(Ordering::Acquire);
+            if let Some(frame) = frame
+                && !view.is_null()
+            {
+                let mut rect = ViewRect {
+                    left: 0,
+                    top: 0,
+                    right: width as i32,
+                    bottom: height as i32,
+                };
+                // The host owns the view until removal detaches the editor.
+                unsafe { frame.resizeView(view, &mut rect) };
+            }
+        }
     }
 }
 impl Drop for Editor {
@@ -95,6 +121,7 @@ impl Drop for Editor {
 
 pub struct PluginPlugView {
     session: Arc<PluginSession>,
+    resize: Arc<ResizeBridge>,
     window: RefCell<Option<Window>>,
     size: Cell<(i32, i32)>,
 }
@@ -107,11 +134,16 @@ impl PluginPlugView {
             (DEFAULT_PLUGIN_WINDOW_WIDTH, DEFAULT_PLUGIN_WINDOW_HEIGHT),
             |saved| saved.window_size(),
         );
-        ComWrapper::new(Self {
+        let wrapper = ComWrapper::new(Self {
             session,
+            resize: Arc::default(),
             window: RefCell::new(None),
             size: Cell::new((w as i32, h as i32)),
-        })
+        });
+        if let Some(view) = wrapper.as_com_ref::<IPlugView>() {
+            wrapper.resize.view.store(view.as_ptr(), Ordering::Release);
+        }
+        wrapper
     }
 }
 impl IPlugViewTrait for PluginPlugView {
@@ -141,7 +173,7 @@ impl IPlugViewTrait for PluginPlugView {
         let settings = EguiWindowSettings::new()
             .with_parent(&handle)
             .with_size(LogicalSize::new(w as f32, h as f32));
-        match EguiWindow::create(settings, Editor(self.session.clone())) {
+        match EguiWindow::create(settings, Editor(self.session.clone(), self.resize.clone())) {
             Ok(window) => {
                 self.window.replace(Some(window));
                 kResultOk
@@ -167,7 +199,11 @@ impl IPlugViewTrait for PluginPlugView {
     unsafe fn onFocus(&self, _: TBool) -> tresult {
         kResultOk
     }
-    unsafe fn setFrame(&self, _: *mut IPlugFrame) -> tresult {
+    unsafe fn setFrame(&self, frame: *mut IPlugFrame) -> tresult {
+        let frame = unsafe { ComRef::from_raw(frame) }.map(|f| f.to_com_ptr());
+        if let Ok(mut slot) = self.resize.frame.lock() {
+            *slot = frame;
+        }
         kResultOk
     }
     unsafe fn canResize(&self) -> tresult {

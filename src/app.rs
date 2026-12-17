@@ -762,6 +762,9 @@ impl App {
         {
             ui::group_edit::finish(self);
         }
+        if self.host.is_plugin() {
+            self.plugin_resize_grip(&ctx);
+        }
         self.dialogs(&ctx);
         ui::first_run::show(self, &ctx);
         ui::recording::dialog(self, &ctx);

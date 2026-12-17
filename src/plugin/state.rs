@@ -257,14 +257,17 @@ impl PluginSavedState {
         (w.max(MIN_PLUGIN_WINDOW_WIDTH), h.max(min_h))
     }
 
-    pub fn set_window_size(&mut self, width: u32, height: u32) {
+    pub fn constrain_window_size(&self, width: u32, height: u32) -> (u32, u32) {
         let min_h = if self.session_configuration.condensed_menu_bar {
             MIN_PLUGIN_WINDOW_HEIGHT_CONDENSED
         } else {
             MIN_PLUGIN_WINDOW_HEIGHT
         };
-        let w = width.max(MIN_PLUGIN_WINDOW_WIDTH);
-        let h = height.max(min_h);
+        (width.max(MIN_PLUGIN_WINDOW_WIDTH), height.max(min_h))
+    }
+
+    pub fn set_window_size(&mut self, width: u32, height: u32) {
+        let (w, h) = self.constrain_window_size(width, height);
         self.plugin_window_state = format!("{w} {h}");
     }
 
@@ -377,6 +380,10 @@ impl PluginHostBridge {
             pending_window_resize: Mutex::new(None),
             repaint_hook: Mutex::new(None),
         })
+    }
+
+    pub fn has_window_resize(&self) -> bool {
+        self.pending_window_resize.lock().is_ok_and(|slot| slot.is_some())
     }
 
     pub fn take_window_resize(&self) -> Option<(u32, u32)> {
