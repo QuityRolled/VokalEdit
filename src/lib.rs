@@ -28,6 +28,7 @@ pub use winit;
 #[cfg(target_os = "android")]
 pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
     platform::set_android_paths(app.internal_data_path(), app.external_data_path());
+    platform::android_selftest::start();
     eprintln!("VokalEdit: Android start");
     let (preferences, preferences_error) = match settings_store::path("preferences.json")
         .and_then(|path| ui::settings::Preferences::load(&path))

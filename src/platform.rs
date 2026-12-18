@@ -1,4 +1,6 @@
 pub mod dialogs;
+#[cfg(target_os = "android")]
+pub mod android_selftest;
 
 use std::path::{Path, PathBuf};
 
