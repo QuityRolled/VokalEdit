@@ -87,7 +87,7 @@ impl Pitch {
     }
 }
 
-pub(super) fn document(project: &Project, name: &str) -> Result<Value, String> {
+pub(crate) fn document(project: &Project, name: &str) -> Result<Value, String> {
     let mut tracks = Vec::new();
     for track in &project.tracks {
         let mut pitch = Pitch::default();
@@ -141,7 +141,11 @@ pub(super) fn document(project: &Project, name: &str) -> Result<Value, String> {
             } else {
                 format!("{} ({})", track.name, index + 1)
             };
-            tracks.push(json!({"name": label, "pitch": pitch.encode(&lane), "notes": lane}));
+            let mut row = json!({"name": label, "pitch": pitch.encode(&lane), "notes": lane});
+            let voice = track.extra.get("voicebankName").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+                .or_else(|| track.main_ref.database.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty() && *s != "-2"));
+            if let Some(voice) = voice { row["voicebank"] = json!(voice); }
+            tracks.push(row);
         }
     }
     let tempos = project
