@@ -88,6 +88,25 @@ impl LocalBlendWeight {
         Ok(result)
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn growl_controls_roundtrip_in_project_extra() {
+        let controls = ExperimentControls {
+            growl: Some(GrowlControls { frequency: 55.0, amplitude: 0.75 }),
+            ..Default::default()
+        };
+        controls.validate().unwrap();
+        let value = serde_json::to_value(&controls).unwrap();
+        let mut extra = Extra::new();
+        extra.insert("rynthvExperiments".into(), value);
+        let parsed = ExperimentControls::from_extra(&extra).unwrap();
+        assert_eq!(parsed, controls);
+        assert_eq!(parsed.growl.unwrap().amplitude, 0.75);
+    }
+}
+
 impl ExperimentControls {
     pub fn effective(extra:&Extra,settings:super::ExperimentalSettings)->Result<Self> {
         let mut value=Self::from_extra(extra)?;

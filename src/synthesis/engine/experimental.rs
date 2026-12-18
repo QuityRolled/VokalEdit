@@ -45,7 +45,12 @@ pub fn needs_complete(input:&OwnerInput,family:VoiceFamily)->Result<bool> {
     let dds_active = s.dds_controls && (dds.vocoder.is_some()
         || dds.output != crate::synthesis::experiments::ComponentOutput::Complete
         || dds.default_as_style || phone_mix || tone_shift);
-    Ok(dds_active || (s.voice_blending && active.into_iter().any(|v|v)) || (s.component_effects
+    let growl = if s.growl {
+        let controls=crate::synthesis::experiments::GrowlControls::from_voice(&input.voice)?;
+        controls.amplitude>0.0 || input.automation.get("growl_amplitude").is_some_and(|curve|
+            curve.points.iter().any(|(_,value)|*value>0.0))
+    } else {false};
+    Ok(dds_active || growl || (s.voice_blending && active.into_iter().any(|v|v)) || (s.component_effects
         && (c.harmonic_gain!=0.0 || c.aspiration_gain!=0.0 || c.ring_depth!=0.0)))
 }
 
@@ -141,6 +146,10 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
         let pcm=&mut primary.state.components;
         if controls.dds.output==ComponentOutput::Harmonics {pcm.secondary=vec![0.0;pcm.secondary.len()].into();}
         else {pcm.primary=vec![0.0;pcm.primary.len()].into();}
+        republish(&mut primary,phrase)?;
+    }
+    if input.experiments.settings.active(input.experiments.settings.growl)
+        && super::growl::apply(&mut primary.state.components,phrase)? {
         republish(&mut primary,phrase)?;
     }
     Ok(primary)

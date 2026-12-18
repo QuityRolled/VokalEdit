@@ -3,7 +3,7 @@ mod articulation;
 mod components;
 mod ensemble;
 mod ensemble_pitch;
-pub mod incremental;
+mod growl;
 mod models;
 mod pitch;
 mod prepared;
