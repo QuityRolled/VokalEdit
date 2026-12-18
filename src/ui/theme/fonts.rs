@@ -35,34 +35,44 @@ pub fn install(ctx: &Context) -> Result<(), String> {
 }
 
 fn load(fonts: &mut FontDefinitions) -> Result<(), String> {
-    let regular = system_font(false)?;
-    fonts.font_data.insert("Chinese".into(), regular.into());
-    fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, "Chinese".into());
-    fonts
-        .families
-        .entry(FontFamily::Monospace)
-        .or_default()
-        .push("Chinese".into());
-    let bold = system_font(true)?;
-    fonts.font_data.insert("ChineseBold".into(), bold.into());
-    native::load(fonts)?;
-    #[cfg(target_os = "windows")]
-    if let Some(root)=std::env::var_os("WINDIR") {
-        for (name,file) in [("JapaneseFallback","meiryo.ttc"),("KoreanFallback","malgun.ttf")] {
-            let path=std::path::PathBuf::from(&root).join("Fonts").join(file);
-            if path.is_file() && let Ok(data)=read_font(&path,0) {
-                fonts.font_data.insert(name.into(),data.into());
-                for family in [FontFamily::Proportional,FontFamily::Monospace] {
-                    fonts.families.entry(family).or_default().push(name.into());
+    #[cfg(target_os = "android")]
+    {
+        // Android does not expose the desktop system font paths; keep egui's bundled fonts.
+        native::load(fonts)?;
+        return Ok(());
+    }
+
+    #[cfg(not(target_os = "android"))]
+    {
+        let regular = system_font(false)?;
+        fonts.font_data.insert("Chinese".into(), regular.into());
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "Chinese".into());
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .push("Chinese".into());
+        let bold = system_font(true)?;
+        fonts.font_data.insert("ChineseBold".into(), bold.into());
+        native::load(fonts)?;
+        #[cfg(target_os = "windows")]
+        if let Some(root)=std::env::var_os("WINDIR") {
+            for (name,file) in [("JapaneseFallback","meiryo.ttc"),("KoreanFallback","malgun.ttf")] {
+                let path=std::path::PathBuf::from(&root).join("Fonts").join(file);
+                if path.is_file() && let Ok(data)=read_font(&path,0) {
+                    fonts.font_data.insert(name.into(),data.into());
+                    for family in [FontFamily::Proportional,FontFamily::Monospace] {
+                        fonts.families.entry(family).or_default().push(name.into());
+                    }
                 }
             }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 fn read_font(path: &Path, index: u32) -> Result<FontData, String> {
