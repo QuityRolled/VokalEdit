@@ -12,6 +12,8 @@ struct Lane {
     pitch: Option<Pitch>,
     #[serde(default)]
     instrument: bool,
+    #[serde(default)]
+    voicebank: Option<String>,
 }
 #[derive(Deserialize)]#[serde(rename_all="camelCase")]
 struct SourceNote {
@@ -53,6 +55,12 @@ pub(super) fn project(value:serde_json::Value)->Result<Project,String> {
     if p.time.meter.is_empty(){p.time.meter=TimeAxis::default().meter;}
     for lane in source.tracks {
         let mut track=Track::new(p.tracks.len());track.name=lane.name;
+        if let Some(voice) = lane.voicebank.filter(|v| !v.trim().is_empty()) {
+            track.main_ref.database = serde_json::json!({
+                "id": voice, "name": voice, "version": "0", "language": "", "phoneset": "", "backendType": ""
+            });
+            track.extra.insert("voicebankName".into(), voice.into());
+        }
         if lane.instrument {
             track.instrument = Some(InstrumentTrack::default());
         }
