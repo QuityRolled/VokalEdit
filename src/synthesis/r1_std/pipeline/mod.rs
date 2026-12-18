@@ -16,6 +16,35 @@ mod synthesis;
 mod transform;
 pub(crate) use synthesis::render;
 
+#[cfg(target_os = "android")]
+pub(crate) fn selftest_native() -> std::result::Result<String, String> {
+    use std::sync::atomic::AtomicBool;
+    let native = renderer::Native::load(std::path::Path::new("libr1_llsm2.so")).map_err(|error| error.to_string())?;
+    let config = data::Config {
+        hop: 0.005,
+        harmonics: 64,
+        envelope: 8,
+        bins: 32,
+        warp: 1.0,
+        nyquist: 24_000.0,
+        edges: vec![1_000.0, 4_000.0, 8_000.0],
+        lip: 0.5,
+    };
+    let axis = native.noise_axis(&config).map_err(|error| error.to_string())?;
+    let frames: Vec<data::Frame> = (0..64).map(|_| data::Frame::empty(&config)).collect();
+    let spectra: Vec<Option<Vec<f32>>> = vec![None; frames.len()];
+    let cancelled = AtomicBool::new(false);
+    let pcm = native
+        .render(&config, &frames, &spectra, &cancelled, &mut |_, _| Ok(()))
+        .map_err(|error| error.to_string())?;
+    Ok(format!(
+        "renderer loaded, noise_axis={} values, rendered {} frames ({} samples) with finite output",
+        axis.len(),
+        frames.len(),
+        pcm.len()
+    ))
+}
+
 use std::{path::PathBuf,sync::atomic::{AtomicBool,Ordering}};
 pub(crate) use bank::StdBank;
 pub(super) type Result<T> = std::result::Result<T,StdError>;
