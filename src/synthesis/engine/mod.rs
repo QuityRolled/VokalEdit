@@ -4,6 +4,7 @@ mod components;
 mod ensemble;
 mod ensemble_pitch;
 mod growl;
+pub mod incremental;
 mod models;
 mod pitch;
 mod prepared;
