@@ -146,6 +146,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 super::scripts::menu(app, ui);
             });
             menu::button(ui, crate::i18n::t("Help"), |ui| {
+                if item(ui, crate::i18n::t("Neural Engine Tuner"), "", true) {
+                    app.neural_tuner.open = true;
+                }
+                ui.separator();
                 if item(ui, crate::i18n::t("About VokalEdit"), "", true) {
                     app.about = true;
                 }
@@ -176,6 +180,10 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 ui.menu_button(crate::i18n::t("Scripts"), |ui| {
                     super::scripts::menu(app, ui);
                 });
+                if item(ui, crate::i18n::t("Neural Engine Tuner"), "", true) {
+                    app.neural_tuner.open = true;
+                }
+                ui.separator();
                 if item(ui, crate::i18n::t("About VokalEdit"), "", true) {
                     app.about = true;
                 }
