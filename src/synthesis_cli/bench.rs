@@ -195,6 +195,44 @@ impl GraphWorkload {
         Ok(activated[..out.len()].to_vec())
     }
 
+    fn run_duration(&self) -> Result<(), String> {
+        let frames = CHUNK_FRAMES;
+        let mut hidden = vec![0.0f32; frames * HIDDEN];
+        self.affine1.execute_batch(&self.input, &mut hidden, frames).map_err(|e| e.to_string())?;
+        std::hint::black_box(hidden.len());
+        Ok(())
+    }
+
+    fn run_acoustic(&self) -> Result<(), String> {
+        let frames = CHUNK_FRAMES;
+        let mut hidden = vec![0.0f32; frames * HIDDEN];
+        let mut activated = vec![0.0f32; frames * HIDDEN];
+        self.affine1.execute_batch(&self.input, &mut hidden, frames).map_err(|e| e.to_string())?;
+        self.affine2.execute_batch(&hidden, &mut activated, frames).map_err(|e| e.to_string())?;
+        self.sigmoid.execute(&activated, &mut hidden).map_err(|e| e.to_string())?;
+        self.layernorm.execute_batch(&hidden, &mut activated, frames).map_err(|e| e.to_string())?;
+        std::hint::black_box(activated.len());
+        Ok(())
+    }
+
+    fn run_f0(&self) -> Result<(), String> {
+        let frames = CHUNK_FRAMES;
+        let hidden = vec![0.0f32; frames * HIDDEN];
+        let mut out = vec![0.0f32; frames * INPUT_CHANNELS];
+        self.affine3.execute_batch(&hidden, &mut out, frames).map_err(|e| e.to_string())?;
+        std::hint::black_box(out.len());
+        Ok(())
+    }
+
+    fn run_vocoder(&self) -> Result<(), String> {
+        let frames = CHUNK_FRAMES;
+        let input = vec![0.0f32; frames * INPUT_CHANNELS];
+        let mut out = vec![0.0f32; frames * INPUT_CHANNELS];
+        self.chaffine.execute_batch(&input, &mut out, frames).map_err(|e| e.to_string())?;
+        std::hint::black_box(out.len());
+        Ok(())
+    }
+
     fn run_chained(&self) -> Option<Vec<f32>> {
         let frames = CHUNK_FRAMES;
         let mut out = vec![0.0f32; frames * INPUT_CHANNELS];
@@ -262,6 +300,34 @@ pub fn run(runs: usize) -> Result<Value, String> {
         Ok(value) => value,
         Err(_) => json!({"unavailable": true}),
     };
+
+    // Measure each synthesis stage separately on the CPU path and name the slowest.
+    gpu::set_cpu_only(true);
+    let mut stage_times: Vec<(&str, f64)> = Vec::new();
+    for (name, stage) in [
+        ("duration", 0u8),
+        ("acoustic", 1u8),
+        ("f0", 2u8),
+        ("vocoder", 3u8),
+    ] {
+        let started = Instant::now();
+        for _ in 0..runs {
+            for _ in 0..chunks {
+                match stage {
+                    0 => graph.run_duration()?,
+                    1 => graph.run_acoustic()?,
+                    2 => graph.run_f0()?,
+                    _ => graph.run_vocoder()?,
+                }
+            }
+        }
+        stage_times.push((name, started.elapsed().as_secs_f64() * 1000.0));
+    }
+    let slowest = stage_times
+        .iter()
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(name, _)| *name)
+        .unwrap_or("none");
 
     // Standalone GPU kernels against their CPU paths.
     let attention = RelativeAttention::new(None, None).map_err(|e| e.to_string())?;
@@ -398,6 +464,13 @@ pub fn run(runs: usize) -> Result<Value, String> {
             "device_chain": graph_chain,
             "chain_speedup_vs_hybrid": speedup(&graph_hybrid, &graph_chain),
             "chain_speedup_vs_cpu": speedup(&graph_cpu, &graph_chain),
+        },
+        "stages": {
+            "duration_ms": stage_times[0].1,
+            "acoustic_ms": stage_times[1].1,
+            "f0_ms": stage_times[2].1,
+            "vocoder_ms": stage_times[3].1,
+            "slowest": slowest,
         },
         "kernels": {
             "attention": {"cpu": attention_cpu, "gpu": attention_gpu, "speedup": speedup(&attention_cpu, &attention_gpu)},

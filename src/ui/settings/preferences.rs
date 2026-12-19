@@ -99,6 +99,14 @@ pub struct Preferences {
     pub compute_device: super::ComputeDevice,
     /// Speed / quality preset for the UI-side live preview.
     pub render_speed: super::RenderSpeed,
+    /// Engine power management selected by the Neural Engine Tuner or by hand.
+    pub power_mode: crate::synthesis::tuning::PowerMode,
+    /// Engine render mode selected by the Neural Engine Tuner or by hand.
+    pub render_mode: crate::synthesis::tuning::RenderMode,
+    /// GPU kernel tile profile chosen by the Neural Engine Tuner or by hand.
+    pub gpu_tile_profile: crate::synthesis::tuning::GpuTileProfile,
+    /// Playback buffer size in blocks (2-8). Mapped to the live audio buffer.
+    pub playback_buffer_blocks: u32,
     /// Recovery autosave interval in minutes; 0 turns autosave off.
     pub autosave_interval_minutes: u32,
     /// Saved main-window size, position and maximized state.
@@ -172,6 +180,10 @@ impl Default for Preferences {
             recent_projects: Vec::new(),
             compute_device: super::ComputeDevice::Automatic,
             render_speed: super::RenderSpeed::Balanced,
+            power_mode: crate::synthesis::tuning::PowerMode::Balanced,
+            render_mode: crate::synthesis::tuning::RenderMode::PreferSpeed,
+            gpu_tile_profile: crate::synthesis::tuning::GpuTileProfile::Tiled32,
+            playback_buffer_blocks: 4,
             autosave_interval_minutes: DEFAULT_AUTOSAVE_MINUTES,
             window: super::WindowPreference::default(),
             setup_complete: false,
@@ -248,6 +260,7 @@ impl Preferences {
             }
         }
         value.render_threads = value.render_threads.min(crate::synthesis::disk_cache::MAX_RENDER_THREADS);
+        value.playback_buffer_blocks = value.playback_buffer_blocks.clamp(2, 8);
         value.editor.horizontal_scroll_speed = if value.editor.horizontal_scroll_speed.is_finite() {
             value.editor.horizontal_scroll_speed.clamp(0.25, 4.0)
         } else {
@@ -278,6 +291,7 @@ impl Preferences {
 
     pub fn apply(&self, ctx: &Context) {
         crate::synthesis::gpu::configure(self.compute_device.clone());
+        crate::synthesis::tuning::configure(self.power_mode, self.render_mode, self.gpu_tile_profile);
         crate::i18n::set_language(self.language);
         // Android phones need a larger base scale for finger-sized controls.
         let scale = if cfg!(target_os = "android") { self.zoom.max(1.15) } else { self.zoom };
