@@ -127,7 +127,7 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     );
     row_with_hint(
         ui,
-        crate::i18n::t("Number of Threads Used for Rendering"),
+        crate::i18n::t("Background Threads"),
         Some(crate::i18n::t("Set the number of CPU threads used for rendering.")),
         |ui| {
             let mut value = app.preferences.render_threads as f64;
@@ -158,6 +158,90 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
             Some(output.response)
         },
     );
+
+    row_with_hint(
+        ui,
+        crate::i18n::t("Playback Buffer Size"),
+        Some(crate::i18n::t("Live playback buffer in blocks (2-8). Larger values absorb render or disk stalls; smaller values lower latency.")),
+        |ui| {
+            let mut blocks = app.preferences.playback_buffer_blocks;
+            let response = crate::ui::slider::Slider::new(
+                ui.make_persistent_id("playback-buffer-blocks"),
+                "",
+                f64::from(blocks),
+                2.0,
+                8.0,
+                4.0,
+            )
+            .step(1.0)
+            .numeric(true)
+            .suffix(" blocks")
+            .show(ui);
+            if let Some(change) = response.change {
+                blocks = change.value.round().clamp(2.0, 8.0) as u32;
+                app.preferences.playback_buffer_blocks = blocks;
+            }
+            Some(response.response)
+        },
+    );
+
+    section(ui, crate::i18n::t("Engine Tuning"));
+    row_with_hint(
+        ui,
+        crate::i18n::t("Power Management"),
+        Some(crate::i18n::t("Max Performance renders background work without pacing. Balanced keeps responsive editing. Power Save adds a short pause between background render steps.")),
+        |ui| {
+            let response = crate::ui::theme::dropdown("engine-power-mode")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(crate::i18n::t(app.preferences.power_mode.label()))
+                .show_ui(ui, |ui| {
+                    for mode in crate::synthesis::tuning::PowerMode::ALL {
+                        ui.selectable_value(&mut app.preferences.power_mode, mode, crate::i18n::t(mode.label()));
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
+    row_with_hint(
+        ui,
+        crate::i18n::t("Render Mode"),
+        Some(crate::i18n::t("Prefer Speed keeps small layers on the CPU to avoid GPU round-trip stalls. Prefer Quality offloads more layers to the GPU. Both use the same float32 math.")),
+        |ui| {
+            let response = crate::ui::theme::dropdown("engine-render-mode")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(crate::i18n::t(app.preferences.render_mode.label()))
+                .show_ui(ui, |ui| {
+                    for mode in crate::synthesis::tuning::RenderMode::ALL {
+                        ui.selectable_value(&mut app.preferences.render_mode, mode, crate::i18n::t(mode.label()));
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
+    row_with_hint(
+        ui,
+        crate::i18n::t("GPU Tile Profile"),
+        Some(crate::i18n::t("Workgroup and tile layout for the GPU compute kernels. Run Help > Neural Engine Tuner to pick the fastest one for this PC.")),
+        |ui| {
+            let response = crate::ui::theme::dropdown("engine-gpu-tile")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(app.preferences.gpu_tile_profile.label())
+                .show_ui(ui, |ui| {
+                    for profile in crate::synthesis::tuning::GpuTileProfile::ALL {
+                        ui.selectable_value(&mut app.preferences.gpu_tile_profile, profile, profile.label());
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
+    commentary(ui, &crate::lformat!("Engine sample rate: {} Hz (fixed synthesis rate)", 48000));
+    commentary(ui, crate::i18n::t("Run Help > Neural Engine Tuner to benchmark this PC and apply its best backend, thread count and tile profile."));
 
     section(ui, crate::i18n::t("Render Cache"));
     commentary(

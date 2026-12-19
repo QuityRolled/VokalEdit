@@ -84,6 +84,7 @@ pub struct App {
     pub rocoflex: ui::rocoflex::Integration,
     pub voice_finetuning: ui::voice_finetuning::VoiceFinetuningState,
     pub about: bool,
+    pub neural_tuner: ui::neural_tuner::State,
     pub piano_tool: ui::piano::Tool,
     pub piano_anchor: ui::piano::AnchorSelection,
     pub parameter_lane: ui::lanes::ParameterSelection,
@@ -307,6 +308,7 @@ impl App {
             rocoflex: ui::rocoflex::Integration::new(gpu),
             voice_finetuning: Default::default(),
             about: false,
+            neural_tuner: Default::default(),
             piano_tool: ui::piano::Tool::NoteSelect,
             piano_anchor: ui::piano::AnchorSelection::default(),
             parameter_lane: Default::default(),
@@ -537,6 +539,10 @@ impl App {
         }
     }
     pub fn sync_rendering_preferences(&mut self, prune_now: bool) {
+        let buffer_frames = self.preferences.playback_buffer_blocks.clamp(2, 8) * 512;
+        if self.preferences.audio.buffer_frames != buffer_frames {
+            self.preferences.audio.buffer_frames = buffer_frames;
+        }
         self.synthesis.configure_rendering(
             self.preferences.render_threads,
             self.preferences.render_cache_level,
@@ -546,7 +552,7 @@ impl App {
         );
     }
 
-    fn persist_layout(&mut self) {
+    pub(crate) fn persist_layout(&mut self) {
         self.last_persist = Instant::now();
         let Some(settings_path) = self.settings_path.as_ref() else {
             return;
@@ -619,6 +625,7 @@ impl App {
         if let Some(error) = self.error.clone()
             && ui::prompt::error(ctx,&error){self.error=None;}
         ui::about::dialog(self, ctx);
+        ui::neural_tuner::show(self, ctx);
         self.recovery_prompt(ctx);
         if self.settings {
             ui::settings::show(self, ctx);
