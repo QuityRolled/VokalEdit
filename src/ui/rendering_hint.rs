@@ -6,6 +6,6 @@ pub(super) fn show(ui:&mut Ui,area:Rect,rendering:bool,_instrument:bool) {
     let mut overlay=ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     Frame::new().fill(BUTTON()).corner_radius(3).inner_margin(vec2(12.0,3.0)).show(&mut overlay,|ui| {
         ui.add(Spinner::new().size(16.0).color(TEXT()));
-        ui.label(RichText::new(crate::i18n::t("ROCOFLEX_RENDERING")).color(TEXT()));
+        ui.label(RichText::new(crate::i18n::t("Rendering")).color(TEXT()));
     });
 }
