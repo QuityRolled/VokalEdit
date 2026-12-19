@@ -99,6 +99,11 @@ pub fn render_threads() -> usize {
     RENDER_THREADS.load(Ordering::Acquire)
 }
 
+/// Sets only the worker thread count (used by the Neural Engine Tuner).
+pub fn set_render_threads(threads: usize) {
+    RENDER_THREADS.store(threads.min(MAX_RENDER_THREADS), Ordering::Release);
+}
+
 pub fn level() -> RenderCacheLevel {
     RenderCacheLevel::from_u8(CACHE_LEVEL.load(Ordering::Acquire))
 }

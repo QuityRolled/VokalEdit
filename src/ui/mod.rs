@@ -56,6 +56,7 @@ pub(crate) mod shortcuts;
 pub mod settings;
 pub mod library_install;
 pub mod missing_voices;
+pub mod neural_tuner;
 pub mod sv1_migration;
 pub mod state;
 pub mod synthesis;
