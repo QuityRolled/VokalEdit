@@ -350,9 +350,9 @@ impl Runtime {
         } else if self.voices.values().any(|voice| voice.context_required) {
             "This voice requires imported model context"
         } else if self.desired_playing && self.playback.snapshot().buffering {
-            "Preparing audio near the playback position"
+            "Rendering audio for playback"
         } else if self.stats.running > 0 || self.stats.queued > 0 {
-            "Synthesizing voice"
+            "Rendering"
         } else if self.has_audio() {
             "Audio ready"
         } else if self.voices.values().any(|v| v.ready) {
