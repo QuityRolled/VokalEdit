@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
@@ -84,6 +85,30 @@ jobs:
               grep -aE 'gpu_|GPU|adapter|test result:|FAILED|panicked' test-output.log | head -200 || true
             fi
             if [ -f bench.json ]; then
+              echo '=== Before vs After (total_ms, 3 runs x 4 chunks) ==='
+              python3 - <<'PY' || true
+          import json
+          before = {"cpu": 155.55, "hybrid_gpu": 1229.85, "device_chain": 1091.42}
+          try:
+              bench = json.load(open("bench.json"))
+              graph = bench.get("graph", {})
+              print("metric               before_ms  after_ms   change")
+              for key, label in (("cpu", "synthesis_cpu"), ("hybrid_gpu", "synthesis_hybrid_gpu"), ("device_chain", "render_chain_gpu")):
+                  after = graph.get(key, {}).get("total_ms") if isinstance(graph.get(key), dict) else None
+                  old = before[key]
+                  if isinstance(after, (int, float)):
+                      pct = (after - old) / old * 100.0 if old else 0.0
+                      print(f"{label:20} {old:9.2f} {after:9.2f} {pct:+7.1f}%")
+                  else:
+                      print(f"{label:20} {old:9.2f}   unavailable")
+              stages = bench.get("stages") or {}
+              if stages:
+                  print("stages: duration={:.2} ms acoustic={:.2} ms f0={:.2} ms vocoder={:.2} ms slowest={}".format(
+                      stages.get("duration_ms", 0.0), stages.get("acoustic_ms", 0.0),
+                      stages.get("f0_ms", 0.0), stages.get("vocoder_ms", 0.0), stages.get("slowest", "?")))
+          except Exception as exc:
+              print("benchmark compare unavailable:", exc)
+          PY
               echo '=== Bench JSON ==='
               cat bench.json
             fi
@@ -167,6 +192,67 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Download Android APK for this commit
+        id: android_apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -u
+          run_id=""
+          conclusion=""
+          for _ in $(seq 1 90); do
+            line=$(gh run list --repo "$REPO" --workflow android.yml --commit "$SHA" --json databaseId,status,conclusion --limit 1 --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"' 2>/dev/null || true)
+            if [ -n "$line" ]; then
+              run_id=$(printf '%s' "$line" | awk '{print $1}')
+              status=$(printf '%s' "$line" | awk '{print $2}')
+              conclusion=$(printf '%s' "$line" | awk '{print $3}')
+              if [ "$status" = "completed" ]; then break; fi
+            fi
+            sleep 10
+          done
+          echo "Android run: ${run_id:-none} status=${status:-none} conclusion=${conclusion:-none}"
+          if [ -n "$run_id" ] && [ "$conclusion" = "success" ]; then
+            mkdir -p dist/android
+            if gh run download "$run_id" --repo "$REPO" --name VokalEdit-android-debug --dir dist/android; then
+              cp dist/android/VokalEdit-android-debug.apk dist/VokalEdit-android.apk
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              ls -lh dist/VokalEdit-android.apk
+            fi
+          fi
+          if [ ! -f dist/VokalEdit-android.apk ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Android APK artifact was not available for this commit; publishing desktop packages only."
+          fi
+
+      - name: Prepare release notes
+        run: |
+          cat > release-body.md <<'EOF'
+          VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }}).
+
+          - Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`.
+          - Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`.
+          EOF
+          if [ -f dist/VokalEdit-android.apk ]; then
+            cat >> release-body.md <<'EOF'
+          - Android: `VokalEdit-android.apk` (debug-signed, install directly on the phone).
+
+            On the phone, allow installing from unknown apps when asked. Open VokalEdit, use the Voices/Models settings to pick folders on phone storage through the Android file picker, and open or save projects from shared storage. If Android asks for "All files access", enable it so folders on phone storage can be read and written.
+
+            The Android APK is debug-signed for sideloading and testing; it is not a Play Store build. No voice banks, models or phoneme data are included. You supply your own resources.
+          EOF
+          else
+            echo "Android APK was not available for this run." >> release-body.md
+          fi
+          cat >> release-body.md <<'EOF'
+
+          Keep the `std-resources` folder next to the desktop app. No voice banks, models or phoneme data are included. You supply your own resources.
+
+          VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package.
+          EOF
+          cat release-body.md
+
       - name: List packages
         run: ls -la dist
 
@@ -175,15 +261,9 @@ jobs:
         with:
           tag_name: v0.1.${{ github.run_number }}
           name: v0.1.${{ github.run_number }}
-          body: |
-            VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }}).
-
-            - Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`.
-            - Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`.
-
-            Keep the `std-resources` folder next to the app. No voice banks, models or phoneme data are included. You supply your own resources.
-
-            VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package.
+          body_path: release-body.md
+          fail_on_unmatched_files: false
           files: |
             dist/VokalEdit-win-x64.zip
             dist/VokalEdit-linux-x64.tar.gz
+            dist/VokalEdit-android.apk
