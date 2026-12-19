@@ -216,6 +216,14 @@ pub(super) fn run(
                 owner,
                 target,
             );
+            // Power Save adds a short pause between background render slices;
+            // playback-critical work keeps full speed.
+            if !state.playing
+                && crate::synthesis::tuning::power_mode()
+                    == crate::synthesis::tuning::PowerMode::PowerSave
+            {
+                std::thread::sleep(Duration::from_millis(1));
+            }
         }
         state.publish(&events);
     }
