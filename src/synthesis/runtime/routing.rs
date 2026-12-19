@@ -324,6 +324,7 @@ impl Runtime {
                 voice.error = None;
             }
 
+            let mut sent = false;
             if let Some(worker) = &voice.worker
                 && !matches!(voice.state, super::VoiceState::Loading)
             {
@@ -333,8 +334,13 @@ impl Runtime {
                     solo_tracks: self.solo_tracks.clone(),
                     pitch_preview,
                 });
+                sent = true;
             }
-            voice.plan = subset;
+            // While the voice is still loading, keep the last submitted plan so
+            // the next sync after the worker becomes ready sends this plan too.
+            if sent || voice.worker.is_none() {
+                voice.plan = subset;
+            }
         }
     }
 }

@@ -143,6 +143,9 @@ impl Runtime {
         };
         match event {
             worker::Event::Voice { state, elapsed } => {
+                if matches!(state, super::VoiceState::Loaded(_)) {
+                    v.ready = false;
+                }
                 v.state = state;
                 v.elapsed = Some(elapsed);
                 self.last_revision = None;
@@ -154,6 +157,11 @@ impl Runtime {
                 v.ready = true;
                 v.context_required = false;
                 updates.status = true;
+                // The plan may have been prepared while the voice was still
+                // loading. Force the next frame to dispatch it so background
+                // rendering starts without waiting for playback or an edit.
+                self.last_revision = None;
+                self.render_wake.request();
             }
             worker::Event::Error { revision, error }
                 if revision.is_none_or(|r| r == v.revision) =>
