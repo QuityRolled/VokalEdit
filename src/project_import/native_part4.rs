@@ -51,6 +51,7 @@ pub fn export_vocals(doc: &Value, format: &str) -> Result<Vec<u8>, String> {
         }
         "vsq" => {
             let mut txt = String::new();
+            txt.push_str("DM:0000:");
             txt.push_str(&format!("[Common]\nVersion=DSB301\nName={}\nDynamicsMode=1\nPlayMode=1\n[Master]\nPreMeasure=0\nTempo={}\n[EventList]\n", name, bpm));
             let mut notes = Vec::new(); let mut idx = 0;
             for t in &tracks {
@@ -225,7 +226,7 @@ mod tests {
             assert_eq!(project.tracks[0].main_group.notes.len(), 2, "roundtrip {f}");
             assert_eq!(project.tracks[0].main_group.notes[0].lyrics, "la", "roundtrip lyric {f}");
         }
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
