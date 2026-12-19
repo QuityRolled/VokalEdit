@@ -53,6 +53,54 @@ fn unary_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // ---------------------------------------------------------------------------
+// Fused elementwise chain: applies up to four unary activations in one pass.
+// The uniform stores modes m0..m3 and slopes s0..s3. count limits the chain.
+// ---------------------------------------------------------------------------
+struct FusedUnaryParams {
+    length: u32,
+    count: u32,
+    m0: u32,
+    m1: u32,
+    m2: u32,
+    m3: u32,
+    s0: f32,
+    s1: f32,
+    s2: f32,
+    s3: f32,
+}
+@group(0) @binding(0) var<uniform> fused_params: FusedUnaryParams;
+@group(0) @binding(1) var<storage, read> fused_input: array<f32>;
+@group(0) @binding(2) var<storage, read_write> fused_output: array<f32>;
+
+fn apply_unary(value: f32, mode: u32, slope: f32) -> f32 {
+    switch mode {
+        case 0u: { return value; }
+        case 1u: { return max(value, 0.0); }
+        case 2u: { return 1.0 / (1.0 + exp(-value)); }
+        case 3u: { return value / (1.0 + exp(-value)); }
+        case 4u: { return tanh(value); }
+        default: {
+            if (value > 0.0) { return value; }
+            return slope * value;
+        }
+    }
+}
+
+@compute @workgroup_size(64)
+fn fused_unary_main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let index = id.x;
+    if (index >= fused_params.length) {
+        return;
+    }
+    var value = fused_input[index];
+    if (fused_params.count >= 1u) { value = apply_unary(value, fused_params.m0, fused_params.s0); }
+    if (fused_params.count >= 2u) { value = apply_unary(value, fused_params.m1, fused_params.s1); }
+    if (fused_params.count >= 3u) { value = apply_unary(value, fused_params.m2, fused_params.s2); }
+    if (fused_params.count >= 4u) { value = apply_unary(value, fused_params.m3, fused_params.s3); }
+    fused_output[index] = value;
+}
+
+// ---------------------------------------------------------------------------
 // Embedding gather: every index selects one row of weights.
 // ---------------------------------------------------------------------------
 struct EmbeddingParams {
