@@ -612,4 +612,3 @@ use super::*;
             eprintln!("gpu_chain_matches_cpu_reference: no GPU adapter, skipped");
         }
     }
-}
