@@ -12,6 +12,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
     ui.spacing_mut().item_spacing.y = 10.0;
     let selection = entry.selection();
     text(ui, crate::lformat!("Voice type: {}", family_name(entry)));
+    let characters = entry.characters();
+    if !characters.is_empty() {
+        text(ui, crate::lformat!("Characters: {}", characters.join(" · ")));
+    }
+    text(ui, crate::lformat!("Version: {}", entry.revision));
     if let Some(range) = &entry.pitch_range {
         weak(ui, crate::lformat!("Recommended range  {range}"));
     }

@@ -31,11 +31,17 @@ enum Action {
     AddPhonemeFolder,
     AddDurationModels,
     AddRoomPack,
+    InstallVoicebank,
     Reveal(PathBuf),
 }
 
-/// Renders first-run setup while `app.first_run` is set.
+/// Renders first-run setup while `app.first_run` is set, then any voicebank install dialog.
 pub fn show(app: &mut App, ctx: &Context) {
+    setup(app, ctx);
+    crate::ui::voicebank_install::dialog(app, ctx);
+}
+
+fn setup(app: &mut App, ctx: &Context) {
     if app.error.is_some() || app.first_run.is_none() {
         return;
     }
@@ -78,6 +84,9 @@ pub fn show(app: &mut App, ctx: &Context) {
             if let Some(file) = crate::platform::dialogs::FileDialog::new().add_filter(t("Room models"), &["drirpack"]).pick_file() {
                 app.add_room_pack(&file);
             }
+        }
+        Action::InstallVoicebank => {
+            crate::ui::voicebank_install::choose_package(app);
         }
         Action::Reveal(folder) => {
             let shown = std::fs::create_dir_all(&folder)

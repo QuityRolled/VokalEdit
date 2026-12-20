@@ -39,6 +39,14 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) -> Option<Action> {
             add: Action::AddDurationModels,
         },
         Row {
+            name: "Voicebank",
+            found: None,
+            note: "Optional: install a .svpk, .sfpk, .sfpks or extracted voicebank folder without Dreamtonics Studio.",
+            place: folder(install::voices_root()),
+            button: "Install Voicebank…",
+            add: Action::InstallVoicebank,
+        },
+        Row {
             name: "Room models",
             found: files.room_models.then(|| t("Found").to_owned()),
             note: "Required for Inst instruments to work. Add rooms.drirpack.",

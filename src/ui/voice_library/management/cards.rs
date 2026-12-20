@@ -151,6 +151,7 @@ fn version(
 
 fn tags_row(ui: &Ui, entry: &VoiceCatalogEntry, rect: Rect) {
     let mut values = vec![family_name(entry)];
+    values.extend(entry.characters());
     if entry.genres.is_empty() {
         values.extend(entry.languages.iter().map(|s| language_name(s)));
     } else {

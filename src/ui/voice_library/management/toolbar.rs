@@ -42,6 +42,15 @@ fn sorting(ui: &mut Ui, state: &mut State, _reverse: bool) { crate::ui::resource
 fn refresh(app: &mut App, ui: &mut Ui) {
     if ui
         .add_enabled(
+            !app.library_install.busy(),
+            Button::new(crate::i18n::t("Install Voicebank")).min_size(vec2(132.0, 36.0)),
+        )
+        .clicked()
+    {
+        crate::ui::voicebank_install::choose_package(app);
+    }
+    if ui
+        .add_enabled(
             !app.synthesis.library.is_scanning() && app.synthesis.library.settings.has_databases(),
             Button::new(crate::i18n::t("Refresh")).min_size(vec2(52.0, 36.0)),
         )

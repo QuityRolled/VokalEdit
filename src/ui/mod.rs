@@ -55,6 +55,7 @@ pub mod scrollbars;
 pub(crate) mod shortcuts;
 pub mod settings;
 pub mod library_install;
+pub mod voicebank_install;
 pub mod missing_voices;
 pub mod neural_tuner;
 pub mod sv1_migration;
@@ -101,7 +102,7 @@ pub fn child(ui: &mut Ui, rect: Rect, id: impl std::hash::Hash + std::fmt::Debug
     child.set_clip_rect(ui.clip_rect().intersect(rect));
     child
 }
-pub fn label(ui: &Ui, pos: Pos2, text: impl ToString, color: Color32) {
+pub fn label(ui: &mut Ui, pos: Pos2, text: impl ToString, color: Color32) {
     ui.painter().text(
         pos,
         Align2::LEFT_CENTER,

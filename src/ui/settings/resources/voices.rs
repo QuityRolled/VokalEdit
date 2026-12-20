@@ -69,6 +69,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     } else {
         ui.label(RichText::new(t("No shared models folder selected.")).small().weak());
     }
+    if text_button(ui, t("Install Voicebank…"), true) {
+        crate::ui::voicebank_install::choose_package(app);
+        ui.ctx().request_repaint();
+    }
     if text_button(ui, t("Choose Models Folder…"), true) {
         change = true;
     }
