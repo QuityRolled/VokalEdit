@@ -62,18 +62,78 @@ fn fast_tiles() -> bool {
     }
 }
 
-fn gemm_workgroups(frames: usize, rows: usize, fast: bool) -> (u32, u32) {
-    let tile = if fast { GEMM_TILE_FAST } else { GEMM_WORKGROUP };
-    ((frames as u32).div_ceil(tile), (rows as u32).div_ceil(tile))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DispatchPlan {
+    grid: (u32, u32, u32),
+    /// Logical tiles along the first shader axis, used to decode the flattened grid.
+    tiles_x: u32,
 }
 
-fn conv_workgroups(out_frames: usize, out_channels: usize, fast: bool) -> (u32, u32) {
-    if fast {
-        let blocks = out_channels.div_ceil(8);
-        ((blocks as u32).div_ceil(CONV_TILE_FAST), (out_frames as u32).div_ceil(CONV_TILE_FAST))
-    } else {
-        ((out_frames as u32).div_ceil(CONV_WORKGROUP), (out_channels as u32).div_ceil(CONV_WORKGROUP))
+fn ceil_sqrt(value: u64) -> u64 {
+    if value <= 1 {
+        return value;
     }
+    let mut root = (value as f64).sqrt() as u64;
+    while root.checked_mul(root).is_some_and(|square| square < value) {
+        root += 1;
+    }
+    while root > 1 && (root - 1).checked_mul(root - 1).is_some_and(|square| square >= value) {
+        root -= 1;
+    }
+    root
+}
+
+/// Fits `total` logical workgroups into a 1D, 2D or 3D grid whose dimensions
+/// never exceed the adapter's `max_compute_workgroups_per_dimension`.
+fn bounded_grid(total: u64, limit: u32) -> Option<(u32, u32, u32)> {
+    if total == 0 {
+        return None;
+    }
+    let limit = u64::from(limit.max(1));
+    let square = limit.checked_mul(limit)?;
+    let cube = square.checked_mul(limit)?;
+    if total > cube {
+        return None;
+    }
+    if total <= limit {
+        return Some((total as u32, 1, 1));
+    }
+    if total <= square {
+        let x = ceil_sqrt(total).min(limit);
+        let y = total.div_ceil(x);
+        if y <= limit {
+            return Some((x as u32, y as u32, 1));
+        }
+    }
+    let z = total.div_ceil(square);
+    (z <= limit).then_some((limit as u32, limit as u32, z as u32))
+}
+
+fn gemm_dispatch_plan(frames: usize, rows: usize, fast: bool, limit: u32) -> Option<DispatchPlan> {
+    let tile = u64::from(if fast { GEMM_TILE_FAST } else { GEMM_WORKGROUP });
+    let tiles_x = (frames as u64).div_ceil(tile);
+    let tiles_y = (rows as u64).div_ceil(tile);
+    let total = tiles_x.checked_mul(tiles_y)?;
+    Some(DispatchPlan {
+        grid: bounded_grid(total, limit)?,
+        tiles_x: u32::try_from(tiles_x).ok()?,
+    })
+}
+
+fn conv_dispatch_plan(out_frames: usize, out_channels: usize, fast: bool, limit: u32) -> Option<DispatchPlan> {
+    let frames = out_frames as u64;
+    let channels = out_channels as u64;
+    let (tiles_x, tiles_y) = if fast {
+        let blocks = channels.div_ceil(8);
+        (blocks.div_ceil(u64::from(CONV_TILE_FAST)), frames.div_ceil(u64::from(CONV_TILE_FAST)))
+    } else {
+        (frames.div_ceil(u64::from(CONV_WORKGROUP)), channels.div_ceil(u64::from(CONV_WORKGROUP)))
+    };
+    let total = tiles_x.checked_mul(tiles_y)?;
+    Some(DispatchPlan {
+        grid: bounded_grid(total, limit)?,
+        tiles_x: u32::try_from(tiles_x).ok()?,
+    })
 }
 const MAX_GRU_HIDDEN: usize = 256;
 /// Small elementwise / gather / norm layers stay on the CPU.
@@ -284,6 +344,8 @@ struct EngineGpu {
     weight_bytes: usize,
     pool: HashMap<(u32, u64), Vec<wgpu::Buffer>>,
     pool_bytes: usize,
+    /// Effective per-dimension workgroup limit, read from the selected adapter at runtime.
+    max_workgroups: u32,
 }
 
 impl EngineGpu {
@@ -306,6 +368,20 @@ impl EngineGpu {
         };
         let index = index.min(adapters.len() - 1);
         let adapter = &adapters[index];
+        let adapter_limits = adapter.limits();
+        if adapter_limits.max_compute_invocations_per_workgroup < 256
+            || adapter_limits.max_compute_workgroup_size_x < 256
+            || adapter_limits.max_compute_workgroup_size_y < 16
+            || adapter_limits.max_compute_workgroup_size_z < 1
+        {
+            return Err(format!(
+                "adapter compute limits are too small for the engine shaders (max invocations {}, max workgroup {}x{}x{})",
+                adapter_limits.max_compute_invocations_per_workgroup,
+                adapter_limits.max_compute_workgroup_size_x,
+                adapter_limits.max_compute_workgroup_size_y,
+                adapter_limits.max_compute_workgroup_size_z
+            ));
+        }
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("VokalEdit engine"),
             required_features: wgpu::Features::empty(),
@@ -313,6 +389,11 @@ impl EngineGpu {
             ..Default::default()
         }))
         .map_err(|error| format!("cannot open the GPU device: {error}"))?;
+        let max_workgroups = adapter
+            .limits()
+            .max_compute_workgroups_per_dimension
+            .min(device.limits().max_compute_workgroups_per_dimension)
+            .max(1);
 
         let (gemm_pipeline, gemm_layout) = make_pipeline(
             &device,
@@ -489,6 +570,39 @@ impl EngineGpu {
             weight_bytes: 0,
             pool: HashMap::new(),
             pool_bytes: 0,
+            max_workgroups,
+        })
+    }
+
+    fn dispatch_grid(&self, total_workgroups: u64) -> Result<(u32, u32, u32), String> {
+        bounded_grid(total_workgroups, self.max_workgroups).ok_or_else(|| {
+            format!(
+                "GPU dispatch needs {total_workgroups} workgroups; adapter limit is {} per dimension",
+                self.max_workgroups
+            )
+        })
+    }
+
+    fn linear_grid(&self, items: usize) -> Result<(u32, u32, u32), String> {
+        let workgroups = (items as u64).div_ceil(u64::from(KERNEL_WORKGROUP));
+        self.dispatch_grid(workgroups)
+    }
+
+    fn gemm_plan(&self, frames: usize, rows: usize, fast: bool) -> Result<DispatchPlan, String> {
+        gemm_dispatch_plan(frames, rows, fast, self.max_workgroups).ok_or_else(|| {
+            format!(
+                "GEMM shape ({frames}x{rows}) exceeds GPU dispatch limits ({} workgroups per dimension)",
+                self.max_workgroups
+            )
+        })
+    }
+
+    fn conv_plan(&self, out_frames: usize, out_channels: usize, fast: bool) -> Result<DispatchPlan, String> {
+        conv_dispatch_plan(out_frames, out_channels, fast, self.max_workgroups).ok_or_else(|| {
+            format!(
+                "convolution shape ({out_frames}x{out_channels}) exceeds GPU dispatch limits ({} workgroups per dimension)",
+                self.max_workgroups
+            )
         })
     }
 
@@ -643,13 +757,19 @@ impl EngineGpu {
         let frames_u32 = frames as u32;
         let outputs = frames * matrix.rows();
         let weights = self.matrix_buffer(matrix)?;
+        let fast = fast_tiles();
+        let plan = self.gemm_plan(frames, matrix.rows(), fast)?;
 
-        let params = self.acquire("engine params", UNIFORM_DST, 16);
+        let params = self.acquire("engine params", UNIFORM_DST, 32);
         let params_bytes = u32_bytes(&[
             frames_u32,
             rows,
             cols,
             u32::from(bias.is_some()),
+            plan.tiles_x,
+            0,
+            0,
+            0,
         ]);
         self.queue.write_buffer(&params, 0, &params_bytes);
         let input_buffer = self.acquire("engine input", STORAGE_DST, (input.len() * 4) as u64);
@@ -659,7 +779,6 @@ impl EngineGpu {
         let output_buffer = self.acquire("engine output", STORAGE_SRC, out_bytes);
         let staging = self.acquire("engine readback", READBACK, out_bytes);
 
-        let fast = fast_tiles();
         let gemm_layout = if fast { &self.gemm_layout } else { &self.gemm_layout_basic };
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("engine gemm bindings"),
@@ -699,8 +818,7 @@ impl EngineGpu {
             });
             pass.set_pipeline(if fast { &self.gemm_pipeline } else { &self.gemm_pipeline_basic });
             pass.set_bind_group(0, &bind_group, &[]);
-            let (gx, gy) = gemm_workgroups(frames, rows as usize, fast);
-            pass.dispatch_workgroups(gx, gy, 1);
+            pass.dispatch_workgroups(plan.grid.0, plan.grid.1, plan.grid.2);
         }
         encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, 0, out_bytes);
         self.queue.submit(Some(encoder.finish()));
@@ -732,6 +850,8 @@ impl EngineGpu {
         mode: u32,
     ) -> Result<(), String> {
         let weights = self.weight_buffer(1, weights_values)?;
+        let fast = fast_tiles();
+        let plan = self.conv_plan(out_frames, out_channels, fast)?;
         let params = self.acquire("engine conv params", UNIFORM_DST, 48);
         let params_bytes = u32_bytes(&[
             out_frames as u32,
@@ -745,7 +865,7 @@ impl EngineGpu {
             mode,
             u32::from(bias.is_some()),
             start_frame as u32,
-            0,
+            plan.tiles_x,
         ]);
         self.queue.write_buffer(&params, 0, &params_bytes);
         let input_buffer = self.acquire("engine conv input", STORAGE_DST, (input.len() * 4) as u64);
@@ -755,7 +875,6 @@ impl EngineGpu {
         let output_buffer = self.acquire("engine conv output", STORAGE_SRC, out_bytes);
         let staging = self.acquire("engine conv readback", READBACK, out_bytes);
 
-        let fast = fast_tiles();
         let conv_layout = if fast { &self.conv_layout } else { &self.conv_layout_basic };
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("engine conv bindings"),
@@ -795,8 +914,7 @@ impl EngineGpu {
             });
             pass.set_pipeline(if fast { &self.conv_pipeline } else { &self.conv_pipeline_basic });
             pass.set_bind_group(0, &bind_group, &[]);
-            let (gx, gy) = conv_workgroups(out_frames, out_channels, fast);
-            pass.dispatch_workgroups(gx, gy, 1);
+            pass.dispatch_workgroups(plan.grid.0, plan.grid.1, plan.grid.2);
         }
         encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, 0, out_bytes);
         self.queue.submit(Some(encoder.finish()));
@@ -896,7 +1014,8 @@ impl EngineGpu {
             if !input.is_empty() {
                 self.queue.write_buffer(&input_buffer_handle, 0, &f32_bytes(input));
             }
-            let gate_params = self.acquire("engine gru input params", UNIFORM_DST, 16);
+            let gate_plan = self.gemm_plan(frames, 3 * hidden, fast)?;
+            let gate_params = self.acquire("engine gru input params", UNIFORM_DST, 32);
             self.queue.write_buffer(
                 &gate_params,
                 0,
@@ -905,6 +1024,10 @@ impl EngineGpu {
                     (3 * hidden) as u32,
                     in_channels as u32,
                     1,
+                    gate_plan.tiles_x,
+                    0,
+                    0,
+                    0,
                 ]),
             );
             let layout = if fast { &self.gemm_layout } else { &self.gemm_layout_basic };
@@ -930,8 +1053,7 @@ impl EngineGpu {
                 });
                 pass.set_pipeline(if fast { &self.gemm_pipeline } else { &self.gemm_pipeline_basic });
                 pass.set_bind_group(0, &bind_group, &[]);
-                let (gx, gy) = gemm_workgroups(frames, 3 * hidden, fast);
-                pass.dispatch_workgroups(gx, gy, 1);
+                pass.dispatch_workgroups(gate_plan.grid.0, gate_plan.grid.1, gate_plan.grid.2);
             }
             self.queue.submit(Some(encoder.finish()));
             input_buffer = Some(input_buffer_handle);
@@ -1007,7 +1129,19 @@ impl EngineGpu {
         kernel: &Kernel,
         bindings: &[wgpu::Buffer],
         workgroups: (u32, u32, u32),
-    ) {
+    ) -> Result<(), String> {
+        if workgroups.0 == 0
+            || workgroups.1 == 0
+            || workgroups.2 == 0
+            || workgroups.0 > self.max_workgroups
+            || workgroups.1 > self.max_workgroups
+            || workgroups.2 > self.max_workgroups
+        {
+            return Err(format!(
+                "GPU dispatch grid {:?} exceeds adapter limit {} per dimension",
+                workgroups, self.max_workgroups
+            ));
+        }
         let entries: Vec<wgpu::BindGroupEntry> = bindings
             .iter()
             .enumerate()
@@ -1028,6 +1162,7 @@ impl EngineGpu {
         pass.set_pipeline(&kernel.pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
         pass.dispatch_workgroups(workgroups.0, workgroups.1, workgroups.2);
+        Ok(())
     }
 
     /// Single-kernel submit with one readback. Used by operators that run on
@@ -1058,7 +1193,7 @@ impl EngineGpu {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("engine kernel encoder"),
             });
-        self.encode_kernel(&mut encoder, label, kernel, &bindings, workgroups);
+        self.encode_kernel(&mut encoder, label, kernel, &bindings, workgroups)?;
         encoder.copy_buffer_to_buffer(&output_buffer, 0, &staging, 0, out_bytes);
         self.queue.submit(Some(encoder.finish()));
         let result = self.map_read(&staging, output);
@@ -1437,7 +1572,7 @@ pub fn try_unary(mode: u32, slope: f32, input: &[f32], output: &mut [f32]) -> bo
             &params,
             &[input_buffer.clone()],
             length,
-            ((length as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(length)?,
             output,
         );
         engine.release(STORAGE_DST, input_buffer);
@@ -1493,7 +1628,7 @@ pub fn try_embedding(
             &params,
             &[weight_buffer, index_buffer.clone()],
             expected,
-            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(expected)?,
             output,
         );
         engine.release(STORAGE_DST, index_buffer);
@@ -1574,7 +1709,7 @@ pub fn try_norm(
             &params,
             &[input_buffer.clone(), gain_buffer.clone(), bias_buffer.clone()],
             expected,
-            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(frames)?,
             output,
         );
         engine.release(STORAGE_DST, input_buffer);
@@ -1638,7 +1773,7 @@ pub fn try_channel_affine(
             &params,
             &[input_buffer.clone(), gain_buffer, bias_buffer],
             expected,
-            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(expected)?,
             output,
         );
         engine.release(STORAGE_DST, input_buffer);
@@ -1686,7 +1821,7 @@ pub fn try_softmax(rows: usize, cols: usize, input: &[f32], output: &mut [f32]) 
             &params,
             &[input_buffer.clone()],
             expected,
-            ((rows as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(rows)?,
             output,
         );
         engine.release(STORAGE_DST, input_buffer);
@@ -1769,7 +1904,10 @@ pub fn try_attention(
         let query_buffer = engine.upload_storage("engine attention query", query);
         let key_buffer = engine.upload_storage("engine attention key", key);
         let value_buffer = engine.upload_storage("engine attention value", value);
-        let workgroups = ((query_frames.saturating_mul(heads) as u32).div_ceil(KERNEL_WORKGROUP), 1, 1);
+        let attention_items = query_frames
+            .checked_mul(heads)
+            .ok_or_else(|| "attention shape overflow".to_string())?;
+        let workgroups = engine.linear_grid(attention_items)?;
         let result = engine.launch_kernel(
             "engine attention",
             &kernel,
@@ -1846,7 +1984,7 @@ pub fn try_pooling(
             &params,
             &[input_buffer.clone()],
             expected,
-            ((expected as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
+            engine.linear_grid(expected)?,
             output,
         );
         engine.release(STORAGE_DST, input_buffer);
@@ -2049,7 +2187,9 @@ pub fn try_chain(
                                 buffer
                             }
                         };
-                        let params = engine.acquire("engine chain params", UNIFORM_DST, 16);
+                        let fast = fast_tiles();
+                        let plan = engine.gemm_plan(frames, rows, fast)?;
+                        let params = engine.acquire("engine chain params", UNIFORM_DST, 32);
                         engine.queue.write_buffer(
                             &params,
                             0,
@@ -2058,22 +2198,24 @@ pub fn try_chain(
                                 rows as u32,
                                 cols as u32,
                                 u32::from(bias.is_some()),
+                                plan.tiles_x,
+                                0,
+                                0,
+                                0,
                             ]),
                         );
                         uniforms.push(params.clone());
-                        let fast = fast_tiles();
                         let kernel = Kernel {
                             pipeline: if fast { engine.gemm_pipeline.clone() } else { engine.gemm_pipeline_basic.clone() },
                             layout: if fast { engine.gemm_layout.clone() } else { engine.gemm_layout_basic.clone() },
                         };
-                        let (gx, gy) = gemm_workgroups(frames, rows, fast);
                         engine.encode_kernel(
                             &mut encoder,
                             "engine chain gemm",
                             &kernel,
                             &[params, weights, current.clone(), bias_buffer, next.clone()],
-                            (gx, gy, 1),
-                        );
+                            plan.grid,
+                        )?;
                         current = next;
                         current_channels = rows;
                     }
@@ -2119,8 +2261,8 @@ pub fn try_chain(
                             "engine chain fused unary",
                             &kernel,
                             &[params, current.clone(), next.clone()],
-                            ((elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
-                        );
+                            engine.linear_grid(elements)?,
+                        )?;
                         current = next;
                         op_index += count;
                         continue;
@@ -2159,8 +2301,8 @@ pub fn try_chain(
                             "engine chain embedding",
                             &kernel,
                             &[params, weight_buffer, current.clone(), next.clone()],
-                            ((out_elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
-                        );
+                            engine.linear_grid(out_elements)?,
+                        )?;
                         current = next;
                         current_channels = *features;
                     }
@@ -2216,8 +2358,8 @@ pub fn try_chain(
                             "engine chain layer norm",
                             &kernel,
                             &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
-                            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
-                        );
+                            engine.linear_grid(frames)?,
+                        )?;
                         current = next;
                     }
                     ChainOp::RmsNorm {
@@ -2257,8 +2399,8 @@ pub fn try_chain(
                             "engine chain RMS norm",
                             &kernel,
                             &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
-                            ((frames as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
-                        );
+                            engine.linear_grid(frames)?,
+                        )?;
                         current = next;
                     }
                     ChainOp::ChannelAffine { gain, bias } => {
@@ -2284,8 +2426,8 @@ pub fn try_chain(
                             "engine chain channel affine",
                             &kernel,
                             &[params, current.clone(), gain_buffer, bias_buffer, next.clone()],
-                            ((elements as u32).div_ceil(KERNEL_WORKGROUP), 1, 1),
-                        );
+                            engine.linear_grid(elements)?,
+                        )?;
                         current = next;
                     }
                 }
