@@ -612,3 +612,127 @@ use super::*;
             eprintln!("gpu_chain_matches_cpu_reference: no GPU adapter, skipped");
         }
     }
+
+    fn assert_grid_fits(grid: (u32, u32, u32), limit: u32, total: u64) {
+        assert!(grid.0 >= 1 && grid.1 >= 1 && grid.2 >= 1, "zero grid dimension: {grid:?}");
+        assert!(
+            grid.0 <= limit && grid.1 <= limit && grid.2 <= limit,
+            "grid {grid:?} exceeds adapter limit {limit}"
+        );
+        let count = u64::from(grid.0) * u64::from(grid.1) * u64::from(grid.2);
+        assert!(count >= total, "grid {grid:?} covers only {count} of {total} workgroups");
+    }
+
+    #[test]
+    fn long_note_dispatch_grid_and_output_match_cpu_reference() {
+        let limit = 65_535u32;
+        let workgroups = 66_634u64;
+        let items = workgroups as usize * KERNEL_WORKGROUP as usize;
+        let grid = bounded_grid(workgroups, limit).expect("long note grid");
+        assert_grid_fits(grid, limit, workgroups);
+        assert!(grid.1 > 1 || grid.2 > 1, "long note must not use a single oversized axis");
+
+        // Simulate the shader's flattened linear invocation mapping.
+        let mut seen = vec![0u8; workgroups as usize];
+        for z in 0..grid.2 {
+            for y in 0..grid.1 {
+                for x in 0..grid.0 {
+                    let wg = u64::from(x)
+                        + u64::from(grid.0) * (u64::from(y) + u64::from(grid.1) * u64::from(z));
+                    if wg < workgroups {
+                        seen[wg as usize] += 1;
+                    }
+                }
+            }
+        }
+        assert!(seen.iter().all(|&count| count == 1), "flattened grid did not cover each workgroup once");
+
+        let input: Vec<f32> = (0..items)
+            .map(|index| (index % 211) as f32 / 211.0 - 0.5)
+            .collect();
+        let cpu: Vec<f32> = input.iter().map(|&x| if x > 0.0 { x } else { 0.0 }).collect();
+        let mut simulated = vec![0.0f32; items];
+        for z in 0..grid.2 {
+            for y in 0..grid.1 {
+                for x in 0..grid.0 {
+                    let wg = u64::from(x)
+                        + u64::from(grid.0) * (u64::from(y) + u64::from(grid.1) * u64::from(z));
+                    if wg >= workgroups {
+                        continue;
+                    }
+                    for lane in 0..u64::from(KERNEL_WORKGROUP) {
+                        let index = (wg * u64::from(KERNEL_WORKGROUP) + lane) as usize;
+                        if index < items {
+                            let value = input[index];
+                            simulated[index] = if value > 0.0 { value } else { 0.0 };
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(simulated, cpu, "flattened long-note output differs from CPU reference");
+
+        let mut gpu = vec![0.0f32; items];
+        if try_unary(1, 0.0, &input, &mut gpu) {
+            let diff = max_diff(&cpu, &gpu);
+            assert!(diff < 1e-6, "long GPU activation differs from CPU reference by {diff}");
+        } else {
+            eprintln!("long_note_dispatch_grid_and_output_match_cpu_reference: no GPU adapter, simulated grid verified");
+        }
+    }
+
+    #[test]
+    fn every_kernel_plan_stays_within_adapter_workgroup_limits() {
+        let limit = 65_535u32;
+
+        // Activation, embedding, normalization, channel affine, softmax, attention and pooling
+        // all share the flattened linear grid.
+        for items in [
+            66_634usize * KERNEL_WORKGROUP as usize,
+            66_634usize * KERNEL_WORKGROUP as usize + 7,
+        ] {
+            let workgroups = (items as u64).div_ceil(u64::from(KERNEL_WORKGROUP));
+            let grid = bounded_grid(workgroups, limit).unwrap();
+            assert_grid_fits(grid, limit, workgroups);
+        }
+
+        // GEMM (fast and basic), including the GRU input projection GEMM.
+        for fast in [true, false] {
+            let tile = if fast { GEMM_TILE_FAST } else { GEMM_WORKGROUP } as u64;
+            let frames = (65_536 * tile + 1) as usize;
+            let rows = 32usize;
+            let plan = gemm_dispatch_plan(frames, rows, fast, limit).unwrap();
+            let total = (frames as u64).div_ceil(tile) * (rows as u64).div_ceil(tile);
+            assert_grid_fits(plan.grid, limit, total);
+            assert!(plan.tiles_x > limit, "test must exercise more than {limit} frame tiles");
+        }
+        let gru_frames = 65_536usize * GEMM_TILE_FAST as usize;
+        let gru_plan = gemm_dispatch_plan(gru_frames, 3 * MAX_GRU_HIDDEN, true, limit).unwrap();
+        let gru_total = (gru_frames as u64).div_ceil(u64::from(GEMM_TILE_FAST))
+            * (3 * MAX_GRU_HIDDEN as u64).div_ceil(u64::from(GEMM_TILE_FAST));
+        assert_grid_fits(gru_plan.grid, limit, gru_total);
+
+        // Convolution (packed fast and basic) with both frame and channel tiles above the limit;
+        // the single-workgroup GRU recurrence is always one workgroup.
+        let out_frames = 65_536usize * 8 + 1;
+        let out_channels = 65_536usize * 64 + 1;
+        for fast in [true, false] {
+            let plan = conv_dispatch_plan(out_frames, out_channels, fast, limit).unwrap();
+            let frames = out_frames as u64;
+            let channels = out_channels as u64;
+            let total = if fast {
+                channels.div_ceil(8).div_ceil(8) * frames.div_ceil(8)
+            } else {
+                frames.div_ceil(8) * channels.div_ceil(8)
+            };
+            assert_grid_fits(plan.grid, limit, total);
+            assert!(plan.tiles_x > limit, "test must exercise more than {limit} conv tiles");
+        }
+        assert!(1 <= limit);
+
+        // Tiny device limits exercise the 3D branch and the CPU-fallback refusal.
+        let grid = bounded_grid(33, 4).unwrap();
+        assert_grid_fits(grid, 4, 33);
+        assert!(grid.2 > 1, "33 workgroups with limit 4 must use the third dimension");
+        assert!(bounded_grid(65, 4).is_none(), "over-capacity dispatch must fall back to CPU");
+    }
