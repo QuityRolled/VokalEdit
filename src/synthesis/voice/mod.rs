@@ -26,7 +26,7 @@ mod prepared;
 mod revision;
 #[cfg(windows)]
 mod runtime_config;
-mod shared_models;
+pub(crate) mod shared_models;
 mod singing_languages;
 pub mod session_identity;
 pub(crate) mod speakers;

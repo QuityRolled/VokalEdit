@@ -59,6 +59,14 @@ pub struct VoiceCatalogEntry {
 }
 
 impl VoiceCatalogEntry {
+    /// Character (speaker) names this voicebank provides, when its configuration declares them.
+    pub fn characters(&self) -> Vec<&str> {
+        self.configuration
+            .as_ref()
+            .map(|config| config.speakers.iter().map(|speaker| speaker.name.as_str()).collect())
+            .unwrap_or_default()
+    }
+
     pub fn localized_display_name(&self) -> &str {
         self.localized_names.get(crate::i18n::language().key()).map_or(self.display_name.as_str(), String::as_str)
     }
@@ -220,7 +228,7 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
     if let Some(database_id) = path
         .file_name()
         .and_then(|name| name.to_str())
-        .and_then(|name| uuid::Uuid::parse_str(name).ok())
+        .and_then(|name| name.parse::<uuid::Uuid>().ok())
     {
         if let Err(error) = dnni::scan(path, database_id, &mut catalog, metadata) {
             catalog.warnings.push(format!("{}: {error}", path.display()));

@@ -17,11 +17,12 @@ pub(super) struct Entry {
     method: u16,
     crc: u32,
     compressed: u64,
-    size: u64,
+    pub size: u64,
     local_offset: u64,
 }
 
 pub(super) struct Archive {
+    path: PathBuf,
     file: File,
     pub entries: Vec<Entry>,
 }
@@ -76,7 +77,7 @@ impl Archive {
                 return Err(format!("{} contains encrypted entries", path.display()));
             }
             entries.push(Entry {
-                name: String::from_utf8_lossy(name).into_owned(),
+                name: String::from_utf8_lossy(name).into_owned().replace('\\', "/"),
                 method: u16_at(&directory, at + 10),
                 crc: u32_at(&directory, at + 16),
                 compressed: u32_at(&directory, at + 20).into(),
@@ -85,7 +86,11 @@ impl Archive {
             });
             at += 46 + name_length + extra_length + comment_length;
         }
-        Ok(Self { file, entries })
+        Ok(Self { path: path.to_owned(), file, entries })
+    }
+
+    pub fn total_size(&self) -> u64 {
+        self.entries.iter().map(|entry| entry.size).sum()
     }
 
     pub fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
@@ -101,25 +106,60 @@ impl Archive {
 
     /// Writes every file entry under `destination`, rejecting paths that would escape it.
     pub fn extract_all(&mut self, destination: &Path) -> Result<(), String> {
+        self.extract(destination, None, &mut |_, _| {})
+    }
+
+    /// Extracts file entries under `destination`, optionally stripping a `prefix`.
+    /// `progress` receives bytes written and total bytes expected.
+    pub fn extract(
+        &mut self,
+        destination: &Path,
+        prefix: Option<&str>,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<(), String> {
+        let total = self.total_size();
+        let mut done = 0u64;
         for index in 0..self.entries.len() {
             let name = &self.entries[index].name;
             if name.ends_with('/') {
                 continue;
             }
-            let target = destination.join(safe_relative(name)?);
+            let relative = match prefix {
+                Some(prefix) => {
+                    let Some(rest) = name.strip_prefix(prefix) else {
+                        continue;
+                    };
+                    rest.to_owned()
+                }
+                None => name.clone(),
+            };
+            if relative.is_empty() {
+                continue;
+            }
+            let target = destination.join(safe_relative(&relative)?);
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
             }
             let mut output = File::create(&target).map_err(|e| format!("Cannot write {}: {e}", target.display()))?;
-            self.copy(index, &mut output)?;
+            let written = self.copy_count(index, &mut output)?;
             output.flush().map_err(|e| e.to_string())?;
+            done += written;
+            progress(done, total.max(done));
         }
         Ok(())
     }
 
     fn copy(&mut self, index: usize, output: &mut impl Write) -> Result<(), String> {
+        self.copy_count(index, output).map(|_| ())
+    }
+
+    fn copy_count(&mut self, index: usize, output: &mut impl Write) -> Result<u64, String> {
         let entry = &self.entries[index];
-        let broken = || format!("Package entry {} is damaged", entry.name);
+        let broken = || format!(
+            "Checksum mismatch or damaged data for package entry '{}' in {}",
+            entry.name,
+            self.path.display()
+        );
         let mut header = [0; 30];
         self.file.seek(SeekFrom::Start(entry.local_offset)).map_err(|e| e.to_string())?;
         self.file.read_exact(&mut header).map_err(|_| broken())?;
@@ -137,9 +177,17 @@ impl Archive {
         }
         .map_err(|e| format!("Cannot unpack {}: {e}", entry.name))?;
         if written != entry.size || checked.crc.sum() != entry.crc {
-            return Err(broken());
+            return Err(format!(
+                "Checksum mismatch for package entry '{}' in {}: expected CRC {:08x}, got {:08x} ({} bytes expected, {} written)",
+                entry.name,
+                self.path.display(),
+                entry.crc,
+                checked.crc.sum(),
+                entry.size,
+                written
+            ));
         }
-        Ok(())
+        Ok(written)
     }
 }
 

@@ -33,16 +33,24 @@ impl Kind {
 
     fn relative(self) -> &'static str {
         match self {
-            Self::R3Voice => "Voices/R3 AI 2",
-            Self::R2Voice => "Voices/R2 AI",
-            Self::R2FlatVoice => "Voices/R2 AI Flat",
-            Self::Instrument => "Instruments",
+            Kind::R3Voice => "Voices/R3 AI 2",
+            Kind::R2Voice => "Voices/R2 AI",
+            Kind::R2FlatVoice => "Voices/R2 AI Flat",
+            Kind::Instrument => "Instruments",
         }
     }
 }
 
 pub fn root() -> Result<PathBuf, String> {
     crate::platform::config_directory().map(|directory| directory.join("Library"))
+}
+
+/// The common shared-models folder (`Library/models`), created on demand.
+pub fn models_root() -> Result<PathBuf, String> {
+    let path = root()?.join("models");
+    std::fs::create_dir_all(&path)
+        .map_err(|error| format!("Cannot create models folder {}: {error}", path.display()))?;
+    Ok(path)
 }
 
 /// RynthVX's single default voices folder (`Library/Voices`), created on demand.
