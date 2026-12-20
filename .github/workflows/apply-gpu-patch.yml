@@ -1,0 +1,35 @@
+name: Apply GPU dispatch patch
+
+on:
+  push:
+    paths:
+      - gpu-dispatch.patch
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          git apply --check gpu-dispatch.patch
+          git apply gpu-dispatch.patch
+          rm gpu-dispatch.patch
+          rm .github/workflows/apply-gpu-patch.yml
+          git config user.name "QuityRolled"
+          git config user.email "quityrolled@users.noreply.github.com"
+          git add -A
+          test "$(git hash-object src/synthesis/gpu.rs)" = "ff367f2f02f9ad0d78ebc236fa2b3099798579f8"
+          git commit -m "Use adapter-bounded dispatch grids for all GPU kernels"
+          git push origin HEAD:master
+      - name: Start cloud build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref master
