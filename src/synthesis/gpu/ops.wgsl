@@ -2,6 +2,13 @@
 // VokalEdit synthesis engine. Each pipeline binds its own small param struct
 // on binding 0, read-only inputs after it, and the output on the last binding.
 // All kernels use the frame-major layout that the engine's CPU operators use.
+// Long workloads use a flattened 1D/2D/3D grid so every dispatch dimension
+// stays within the adapter's max_compute_workgroups_per_dimension.
+
+fn linear_invocation(group: vec3<u32>, num: vec3<u32>, local_x: u32) -> u32 {
+    let workgroup = group.x + num.x * (group.y + num.y * group.z);
+    return workgroup * 64u + local_x;
+}
 
 // ---------------------------------------------------------------------------
 // Elementwise activations: mode 0 identity, 1 relu, 2 sigmoid, 3 silu,
@@ -18,8 +25,12 @@ struct UnaryParams {
 @group(0) @binding(2) var<storage, read_write> unary_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn unary_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn unary_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     if (index >= unary_params.length) {
         return;
     }
@@ -87,8 +98,12 @@ fn apply_unary(value: f32, mode: u32, slope: f32) -> f32 {
 }
 
 @compute @workgroup_size(64)
-fn fused_unary_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn fused_unary_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     if (index >= fused_params.length) {
         return;
     }
@@ -115,8 +130,12 @@ struct EmbeddingParams {
 @group(0) @binding(3) var<storage, read_write> emb_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn embedding_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn embedding_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     let total = emb_params.count * emb_params.features;
     if (index >= total) {
         return;
@@ -150,8 +169,12 @@ struct NormParams {
 @group(0) @binding(4) var<storage, read_write> norm_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn norm_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let frame = id.x;
+fn norm_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let frame = linear_invocation(group, num, local.x);
     if (frame >= norm_params.frames) {
         return;
     }
@@ -209,8 +232,12 @@ struct ChannelParams {
 @group(0) @binding(4) var<storage, read_write> ch_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn channel_affine_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn channel_affine_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     if (index >= ch_params.frames * ch_params.channels) {
         return;
     }
@@ -232,8 +259,12 @@ struct SoftmaxParams {
 @group(0) @binding(2) var<storage, read_write> sm_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn softmax_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let row = id.x;
+fn softmax_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let row = linear_invocation(group, num, local.x);
     if (row >= sm_params.rows) {
         return;
     }
@@ -287,8 +318,12 @@ fn attention_score(index: u32, head: u32, key_index: u32) -> f32 {
 }
 
 @compute @workgroup_size(64)
-fn attention_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn attention_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     if (index >= att_params.q_frames * att_params.heads) {
         return;
     }
@@ -329,14 +364,18 @@ struct PoolParams {
     in_frames: u32,
     pad0: u32,
     pad1: u32,
-}
+};
 @group(0) @binding(0) var<uniform> pool_params: PoolParams;
 @group(0) @binding(1) var<storage, read> pool_input: array<f32>;
 @group(0) @binding(2) var<storage, read_write> pool_output: array<f32>;
 
 @compute @workgroup_size(64)
-fn pool_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let index = id.x;
+fn pool_main(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+) {
+    let index = linear_invocation(group, num, local.x);
     if (index >= pool_params.out_frames * pool_params.channels) {
         return;
     }

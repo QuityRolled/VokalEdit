@@ -11,6 +11,7 @@ struct Params {
     rows: u32,
     cols: u32,
     has_bias: u32,
+    tiles_x: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -26,10 +27,15 @@ var<workgroup> tile_w: array<f32, 1024>;
 fn main(
     @builtin(local_invocation_id) local: vec3<u32>,
     @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
 ) {
     let lx = local.x;
     let ly = local.y;
     let tid = ly * 8u + lx;
+    let tile = group.x + num.x * (group.y + num.y * group.z);
+    let tiles_x = max(params.tiles_x, 1u);
+    let group_x = tile % tiles_x;
+    let group_y = tile / tiles_x;
     let cols = params.cols;
     let frames = params.frames;
     let rows = params.rows;
@@ -52,14 +58,14 @@ fn main(
             let kk = idx % TILE;
             let k = k0 + kk;
 
-            let frame = group.x * TILE + row_in_tile;
+            let frame = group_x * TILE + row_in_tile;
             var xv: f32 = 0.0;
             if (frame < frames && k < cols) {
                 xv = input[frame * cols + k];
             }
             tile_x[row_in_tile * TILE + kk] = xv;
 
-            let row = group.y * TILE + row_in_tile;
+            let row = group_y * TILE + row_in_tile;
             var wv: f32 = 0.0;
             if (row < rows && k < cols) {
                 wv = weights[row * cols + k];
@@ -100,8 +106,8 @@ fn main(
         k0 = k0 + TILE;
     }
 
-    let frame_base = group.x * TILE + lx * 4u;
-    let row_base = group.y * TILE + ly * 4u;
+    let frame_base = group_x * TILE + lx * 4u;
+    let row_base = group_y * TILE + ly * 4u;
     for (var j: u32 = 0u; j < 4u; j = j + 1u) {
         let row = row_base + j;
         if (row >= rows) {

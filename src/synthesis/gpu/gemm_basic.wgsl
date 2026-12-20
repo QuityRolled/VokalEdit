@@ -8,6 +8,7 @@ struct Params {
     rows: u32,
     cols: u32,
     has_bias: u32,
+    tiles_x: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -23,11 +24,16 @@ var<workgroup> tile_w: array<f32, 256>;
 fn main(
     @builtin(local_invocation_id) local: vec3<u32>,
     @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
 ) {
     let lx = local.x;
     let ly = local.y;
-    let frame = group.x * TILE + lx;
-    let row = group.y * TILE + ly;
+    let tile = group.x + num.x * (group.y + num.y * group.z);
+    let tiles_x = max(params.tiles_x, 1u);
+    let group_x = tile % tiles_x;
+    let group_y = tile / tiles_x;
+    let frame = group_x * TILE + lx;
+    let row = group_y * TILE + ly;
     let cols = params.cols;
     let frames = params.frames;
     let rows = params.rows;

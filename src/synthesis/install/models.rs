@@ -47,7 +47,7 @@ pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
     let unsupported = || crate::lformat!("{} is not a voice package or model RynthVX can install.", name);
     if let Some(id) = identifier(path) {
         let revisions: Vec<PathBuf> = subfolders(path).into_iter().filter(|r| revision_name(r).is_some()).collect();
-        let kind = revisions.iter().find_map(|revision| folder_kind(revision)).ok_or(unsupported)?;
+        let kind = revisions.iter().find_map(|revision| folder_kind(revision)).ok_or_else(unsupported)?;
         let target = folders::folder(kind)?.join(&id);
         let fresh: Vec<_> = revisions
             .iter()
@@ -74,7 +74,7 @@ pub(super) fn install_folder(path: &Path) -> Result<Installed, String> {
             name
         )
     })?;
-    let kind = folder_kind(path).ok_or(unsupported)?;
+    let kind = folder_kind(path).ok_or_else(unsupported)?;
     staged(|staging| {
         let assembled = staging.join(&revision);
         super::copy_dir(path, &assembled)?;

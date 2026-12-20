@@ -21,7 +21,7 @@ struct ConvParams {
     mode: u32,
     has_bias: u32,
     start_frame: u32,
-    reserved: u32,
+    tiles_x: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: ConvParams;
@@ -34,10 +34,15 @@ struct ConvParams {
 fn main(
     @builtin(local_invocation_id) local: vec3<u32>,
     @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(num_workgroups) num: vec3<u32>,
 ) {
     // local.x selects the 8-channel output block; local.y selects the frame.
-    let out_block = group.x * 8u + local.x;
-    let frame = group.y * 8u + local.y;
+    let tile = group.x + num.x * (group.y + num.y * group.z);
+    let tiles_x = max(params.tiles_x, 1u);
+    let group_x = tile % tiles_x;
+    let group_y = tile / tiles_x;
+    let out_block = group_x * 8u + local.x;
+    let frame = group_y * 8u + local.y;
     let first_oc = out_block * 8u;
     if (frame >= params.out_frames || first_oc >= params.out_channels) {
         return;

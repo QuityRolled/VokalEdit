@@ -231,6 +231,13 @@ jobs:
           cat > release-body.md <<'EOF'
           VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }}).
 
+          ## Changelog
+
+          - Fixed the GPU synthesis panic on long notes: compute kernels now tile their work using the adapter's runtime `max_compute_workgroups_per_dimension` limit, so no dispatch exceeds 65535 workgroups on RADV/Vulkan and other GPUs.
+          - Applied the bounded 1D/2D/3D grid to activation, embedding, normalization, channel affine, softmax, attention and pooling kernels, plus tiled/basic GEMM, convolution and the GRU input projection.
+          - Kept the CPU fallback when a workload cannot fit the device dispatch limits.
+          - Added regression tests for a 66,634-workgroup long-note workload and dispatch plans for every kernel.
+
           - Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`.
           - Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`.
           EOF
