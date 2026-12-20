@@ -8,18 +8,14 @@ pub enum NoteShape {
     #[default]
     Round,
     Sharp,
-    Oval,
-    Diamond,
 }
 
 impl NoteShape {
-    pub const ALL: [Self; 4] = [Self::Round, Self::Sharp, Self::Oval, Self::Diamond];
+    pub const ALL: [Self; 2] = [Self::Round, Self::Sharp];
     pub fn label(self) -> &'static str {
         match self {
             Self::Round => "Round",
             Self::Sharp => "Sharp",
-            Self::Oval => "Oval",
-            Self::Diamond => "Diamond",
         }
     }
 }
@@ -62,6 +58,10 @@ pub struct Preferences {
     pub theme_preset: String,
     /// Shape used to draw vocal notes in the piano roll.
     pub note_shape: NoteShape,
+    /// Corner roundness of round notes (0-1): 0 is square, 1 is fully round.
+    pub note_roundness: f32,
+    /// Corner sharpness of sharp notes (0-1): 0 is rounded, 1 is fully sharp.
+    pub note_sharpness: f32,
     /// Draw an outline around notes.
     pub note_border: bool,
     /// Note outline width in points (0–4).
@@ -151,6 +151,8 @@ impl Default for Preferences {
             theme: crate::ui::theme::Palette::DEFAULT,
             theme_preset: crate::ui::theme::library::DEFAULT_PRESET.into(),
             note_shape: NoteShape::Round,
+            note_roundness: 0.5,
+            note_sharpness: 1.0,
             note_border: true,
             note_border_width: 0.7,
             use_theme_note_colors: false,
@@ -267,6 +269,14 @@ impl Preferences {
             1.0
         };
         value.render_cache_max_gb = value.render_cache_max_gb.min(crate::synthesis::disk_cache::MAX_CACHE_GB_SLIDER);
+        if !value.note_roundness.is_finite() {
+            value.note_roundness = Self::default().note_roundness;
+        }
+        value.note_roundness = value.note_roundness.clamp(0.0, 1.0);
+        if !value.note_sharpness.is_finite() {
+            value.note_sharpness = Self::default().note_sharpness;
+        }
+        value.note_sharpness = value.note_sharpness.clamp(0.0, 1.0);
         if !value.note_border_width.is_finite() {
             value.note_border_width = 0.7;
         }
@@ -370,7 +380,9 @@ mod tests {
             device_type: "DiscreteGpu".into(),
         });
         prefs.render_speed = super::super::RenderSpeed::HighQuality;
-        prefs.note_shape = NoteShape::Diamond;
+        prefs.note_shape = NoteShape::Sharp;
+        prefs.note_roundness = 0.8;
+        prefs.note_sharpness = 0.35;
         prefs.note_border = false;
         prefs.note_border_width = 2.5;
         prefs.use_theme_note_colors = true;
@@ -386,7 +398,9 @@ mod tests {
         let loaded = Preferences::load(&path).unwrap();
         assert_eq!(loaded.compute_device, prefs.compute_device);
         assert_eq!(loaded.render_speed, super::super::RenderSpeed::HighQuality);
-        assert_eq!(loaded.note_shape, NoteShape::Diamond);
+        assert_eq!(loaded.note_shape, NoteShape::Sharp);
+        assert_eq!(loaded.note_roundness, 0.8);
+        assert_eq!(loaded.note_sharpness, 0.35);
         assert!(!loaded.note_border);
         assert_eq!(loaded.note_border_width, 2.5);
         assert!(loaded.use_theme_note_colors);

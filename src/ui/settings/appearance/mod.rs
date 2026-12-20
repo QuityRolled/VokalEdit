@@ -94,6 +94,52 @@ fn note_options(app: &mut App, ui: &mut Ui) {
                     }
                 });
         });
+        super::widgets::row_with_hint(
+            ui,
+            crate::i18n::t("Round Corner Roundness"),
+            Some(crate::i18n::t("How round the corners of round notes are. Changes show on the piano roll canvas right away.")),
+            |ui| {
+                let output = crate::ui::slider::Slider::new(
+                    ui.make_persistent_id("note-roundness"),
+                    "",
+                    f64::from(app.preferences.note_roundness * 100.0),
+                    0.0,
+                    100.0,
+                    50.0,
+                )
+                .step(1.0)
+                .suffix("%")
+                .live()
+                .show(ui);
+                if let Some(change) = output.change {
+                    app.preferences.note_roundness = ((change.value as f32) / 100.0).clamp(0.0, 1.0);
+                }
+                Some(output.response)
+            },
+        );
+        super::widgets::row_with_hint(
+            ui,
+            crate::i18n::t("Sharp Corner Sharpness"),
+            Some(crate::i18n::t("How sharp the corners of sharp notes are. Changes show on the piano roll canvas right away.")),
+            |ui| {
+                let output = crate::ui::slider::Slider::new(
+                    ui.make_persistent_id("note-sharpness"),
+                    "",
+                    f64::from(app.preferences.note_sharpness * 100.0),
+                    0.0,
+                    100.0,
+                    100.0,
+                )
+                .step(1.0)
+                .suffix("%")
+                .live()
+                .show(ui);
+                if let Some(change) = output.change {
+                    app.preferences.note_sharpness = ((change.value as f32) / 100.0).clamp(0.0, 1.0);
+                }
+                Some(output.response)
+            },
+        );
         super::widgets::toggle_hint(
             ui,
             crate::i18n::t("Note Border"),
