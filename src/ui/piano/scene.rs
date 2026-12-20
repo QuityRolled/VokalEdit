@@ -138,6 +138,8 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
         track_colors
     };
     let shape = app.preferences.note_shape;
+    let roundness = app.preferences.note_roundness.clamp(0.0, 1.0);
+    let sharpness = app.preferences.note_sharpness.clamp(0.0, 1.0);
     let border = app.preferences.note_border && app.preferences.note_border_width > 0.0;
     let border_width = app.preferences.note_border_width.clamp(0.1, 4.0);
     let drawing_pitch = app.piano_tool.is_pitch();
@@ -243,12 +245,14 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 if auditioned { paint(colors.highlight.gamma_multiply(0.5), Stroke::new(1.5, colors.highlight)); }
             } else {
                 let fill = color;
-                paint_note_shape(&painter, r, shape, fill, if border && !drawing_pitch { outline } else { Stroke::NONE });
+                paint_note_shape(&painter, r, shape, roundness, sharpness, fill, if border && !drawing_pitch { outline } else { Stroke::NONE });
                 if auditioned {
                     paint_note_shape(
                         &painter,
                         r,
                         shape,
+                        roundness,
+                        sharpness,
                         colors.highlight.gamma_multiply(0.5),
                         Stroke::new(1.5, colors.highlight),
                     );
@@ -298,44 +302,27 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
         }
     }
 }
-/// Paints one vocal note in the selected shape (round, sharp, oval or diamond).
-fn paint_note_shape(painter: &Painter, rect: Rect, shape: crate::ui::settings::NoteShape, fill: Color32, stroke: Stroke) {
+/// Paints one vocal note in the selected shape. Round notes use the roundness
+/// value for their corner radius; sharp notes use the sharpness value.
+fn paint_note_shape(
+    painter: &Painter,
+    rect: Rect,
+    shape: crate::ui::settings::NoteShape,
+    roundness: f32,
+    sharpness: f32,
+    fill: Color32,
+    stroke: Stroke,
+) {
     use crate::ui::settings::NoteShape;
-    match shape {
-        NoteShape::Round => {
-            let radius = CornerRadius::same((rect.height() * 0.25).min(8.0).max(2.0) as u8);
-            painter.rect_filled(rect, radius, fill);
-            if stroke != Stroke::NONE {
-                painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
-            }
-        }
-        NoteShape::Sharp => {
-            painter.rect_filled(rect, 0, fill);
-            if stroke != Stroke::NONE {
-                painter.rect_stroke(rect, 0, stroke, StrokeKind::Inside);
-            }
-        }
-        NoteShape::Oval => {
-            let center = rect.center();
-            let radius = rect.size() * 0.5;
-            let points: Vec<Pos2> = (0..24)
-                .map(|index| {
-                    let angle = std::f32::consts::TAU * index as f32 / 24.0;
-                    pos2(center.x + radius.x * angle.cos(), center.y + radius.y * angle.sin())
-                })
-                .collect();
-            painter.add(Shape::convex_polygon(points, fill, stroke));
-        }
-        NoteShape::Diamond => {
-            let center = rect.center();
-            let points = vec![
-                pos2(center.x, rect.top()),
-                pos2(rect.right(), center.y),
-                pos2(center.x, rect.bottom()),
-                pos2(rect.left(), center.y),
-            ];
-            painter.add(Shape::convex_polygon(points, fill, stroke));
-        }
+    let max_radius = rect.height().min(rect.width()) * 0.5;
+    let corner = match shape {
+        NoteShape::Round => roundness.clamp(0.0, 1.0) * max_radius,
+        NoteShape::Sharp => (1.0 - sharpness.clamp(0.0, 1.0)) * max_radius,
+    };
+    let radius = CornerRadius::same(corner.clamp(0.0, 255.0).round() as u8);
+    painter.rect_filled(rect, radius, fill);
+    if stroke != Stroke::NONE {
+        painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
     }
 }
 /// Draws group outlines, labels and edge handles. Returns the outlines, which the scrollbars
