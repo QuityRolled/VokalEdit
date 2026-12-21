@@ -19,9 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat .ci-apply/p0 > /tmp/payload.b64
-          base64 -w0 .ci-apply/p1 >> /tmp/payload.b64
-          cat .ci-apply/p2 .ci-apply/p3 >> /tmp/payload.b64
+          cat .ci-apply/p0 .ci-apply/p1 .ci-apply/p2 .ci-apply/p3 > /tmp/payload.b64
           base64 -d /tmp/payload.b64 > /tmp/change.patch.xz
           python3 -c "import lzma,hashlib,pathlib; d=lzma.open('/tmp/change.patch.xz','rb').read(); h=hashlib.sha256(d).hexdigest(); print('patch sha256', h); assert h=='f021b5b6ca2cd0ec98ca0933356c96aa631c905426bdf7e0da9b54371fbc97e8', 'payload copy mismatch'; pathlib.Path('/tmp/change.patch').write_bytes(d)"
       - name: Apply patch and push
