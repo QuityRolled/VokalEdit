@@ -9,6 +9,7 @@ pub mod clipboard;
 pub mod crash_log;
 pub mod editor;
 pub mod i18n;
+pub mod logging;
 pub mod midi;
 pub mod model;
 pub mod platform;
@@ -29,7 +30,8 @@ pub use winit;
 pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
     platform::set_android_paths(app.internal_data_path(), app.external_data_path());
     platform::android_selftest::start();
-    eprintln!("VokalEdit: Android start");
+    logging::init();
+    logging::log("app", "VokalEdit: Android start");
     let (preferences, preferences_error) = match settings_store::path("preferences.json")
         .and_then(|path| ui::settings::Preferences::load(&path))
     {
@@ -66,6 +68,6 @@ pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
         }),
     );
     if let Err(error) = result {
-        eprintln!("VokalEdit: failed to start: {error}");
+        logging::log("app", &format!("VokalEdit: failed to start: {error}"));
     }
 }

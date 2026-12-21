@@ -4,12 +4,13 @@ use rynthvx::{app, crash_log, synthesis, ui};
 
 fn main() -> eframe::Result {
     if synthesis::phone_conversion::run_extraction_helper() { return Ok(()); }
+    rynthvx::logging::init();
     crash_log::install();
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--register-rvp") {
         let result = std::env::current_exe().map_err(|error| error.to_string())
             .and_then(|path| rynthvx::platform::file_association::register(&path));
         if let Err(error) = result {
-            eprintln!("RVP registration failed: {error}");
+            rynthvx::logging::log("app", &format!("RVP registration failed: {error}"));
             std::process::exit(1);
         }
         return Ok(());
@@ -28,7 +29,7 @@ fn main() -> eframe::Result {
             match ui::settings::GraphicsBackend::parse(value).filter(|backend| backend.supported()) {
                 Some(backend) => graphics_backend = backend,
                 None => {
-                    eprintln!("Unsupported graphics backend: {value}");
+                    rynthvx::logging::log("app", &format!("Unsupported graphics backend: {value}"));
                     return Ok(());
                 }
             }

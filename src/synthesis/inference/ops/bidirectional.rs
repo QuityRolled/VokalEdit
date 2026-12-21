@@ -69,7 +69,46 @@ impl BidirectionalGru {
         }
         let channels = self.input_channels();
         let split = self.forward.output_channels();
+        let backwards = self.backward.output_channels();
         let cancellation = crate::synthesis::execution::current();
+        if frames > 0
+            && !cancellation
+                .as_ref()
+                .is_some_and(|token| token.is_cancelled())
+            && let Some(input_len) = frames.checked_mul(channels)
+            && let Some(forward_len) = frames.checked_mul(split)
+            && let Some(backward_len) = frames.checked_mul(backwards)
+        {
+            // Both directions fit the GPU engine independently. The backward
+            // direction runs on the reversed sequence; the result is flipped back.
+            let mut fwd_state = states[0].clone();
+            let mut bwd_state = states[1].clone();
+            let mut fwd_out = vec![0.0_f32; forward_len];
+            let mut rev_in = vec![0.0_f32; input_len];
+            for frame in 0..frames {
+                let src = &input[frame * channels..(frame + 1) * channels];
+                let rev = frames - 1 - frame;
+                rev_in[rev * channels..(rev + 1) * channels].copy_from_slice(src);
+            }
+            let mut bwd_out = vec![0.0_f32; backward_len];
+            if self
+                .forward
+                .try_execute_sequence_gpu(input, &mut fwd_out, frames, &mut fwd_state)?
+                && self
+                    .backward
+                    .try_execute_sequence_gpu(&rev_in, &mut bwd_out, frames, &mut bwd_state)?
+            {
+                for frame in 0..frames {
+                    let dst = &mut output[frame * self.output_channels()..(frame + 1) * self.output_channels()];
+                    dst[..split].copy_from_slice(&fwd_out[frame * split..(frame + 1) * split]);
+                    let rev = frames - 1 - frame;
+                    dst[split..].copy_from_slice(&bwd_out[rev * backwards..(rev + 1) * backwards]);
+                }
+                states[0] = fwd_state;
+                states[1] = bwd_state;
+                return Ok(());
+            }
+        }
         for frame in 0..frames {
             if frame.is_multiple_of(32)
                 && cancellation

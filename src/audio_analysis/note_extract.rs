@@ -1,8 +1,16 @@
 use rustfft::{FftPlanner, num_complex::Complex};
+use rayon::prelude::*;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::Instant;
 
 use crate::synthesis::audio::{ChannelLayout, RenderedAudio, conversion};
 
 use super::a2s_model::{Audio2ScoreModel, IntervalTrie};
+
+const CANCELLED_MESSAGE: &str = "Note extraction cancelled";
 
 const ANALYSIS_RATE: u32 = 48_000;
 const PYIN_RATE: usize = 8_000;
@@ -75,6 +83,25 @@ impl ExtractLanguage {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtractAccuracy {
+    Fast,
+    Balanced,
+    Accurate,
+}
+
+impl ExtractAccuracy {
+    pub const CHOICES: [Self; 3] = [Self::Fast, Self::Balanced, Self::Accurate];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fast => "Fast",
+            Self::Balanced => "Balanced",
+            Self::Accurate => "Accurate",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ExtractNotesOptions {
     pub onset_sensitivity: i32,
@@ -82,6 +109,7 @@ pub struct ExtractNotesOptions {
     pub pitch_correction: bool,
     pub enable_lyrics: bool,
     pub language: ExtractLanguage,
+    pub accuracy: ExtractAccuracy,
 }
 
 impl Default for ExtractNotesOptions {
@@ -92,6 +120,32 @@ impl Default for ExtractNotesOptions {
             pitch_correction: true,
             enable_lyrics: false,
             language: ExtractLanguage::Auto,
+            accuracy: ExtractAccuracy::Balanced,
+        }
+    }
+}
+
+/// Progress of one extraction run, sent from the worker to the editor.
+#[derive(Clone, Debug)]
+pub struct ExtractUpdate {
+    pub percent: f32,
+    pub stage: &'static str,
+    pub note_count: usize,
+    pub eta_seconds: Option<f64>,
+    pub detected_language: ExtractLanguage,
+    /// Complete snapshot of the notes detected so far, when it changed.
+    pub notes: Option<Vec<ExtractedNote>>,
+}
+
+impl Default for ExtractUpdate {
+    fn default() -> Self {
+        Self {
+            percent: 0.0,
+            stage: "Starting",
+            note_count: 0,
+            eta_seconds: None,
+            detected_language: ExtractLanguage::Auto,
+            notes: None,
         }
     }
 }
@@ -113,12 +167,116 @@ pub struct ExtractedScore {
     pub detected_language: ExtractLanguage,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct RawSegment {
     kind: u8, // 0 = rest, 1 = note onset, 2 = slur/continuation
     start_5ms: usize,
     end_5ms: usize,
     midi_pitch: f64,
+    /// Mean voicing probability over the segment, used to drop weak fragments.
+    strength: f32,
+}
+
+struct ExtractRun<'a> {
+    cancel: Option<&'a AtomicBool>,
+    on_update: Option<&'a (dyn Fn(ExtractUpdate) + Sync)>,
+    started: Instant,
+    state: Mutex<ReportState>,
+    language: Mutex<ExtractLanguage>,
+}
+
+struct ReportState {
+    last_percent: f32,
+    last_emit: Instant,
+}
+
+impl<'a> ExtractRun<'a> {
+    fn new(cancel: Option<&'a AtomicBool>, on_update: Option<&'a (dyn Fn(ExtractUpdate) + Sync)>) -> Self {
+        let now = Instant::now();
+        Self {
+            cancel,
+            on_update,
+            started: now,
+            state: Mutex::new(ReportState {
+                last_percent: -1.0,
+                last_emit: now,
+            }),
+            language: Mutex::new(ExtractLanguage::Auto),
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
+
+    fn elapsed_seconds(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
+    }
+
+    fn set_language(&self, language: ExtractLanguage) {
+        if let Ok(mut guard) = self.language.lock() {
+            *guard = language;
+        }
+    }
+
+    fn detect_language(&self) -> ExtractLanguage {
+        self.language
+            .lock()
+            .map(|guard| *guard)
+            .unwrap_or(ExtractLanguage::Auto)
+    }
+
+    /// Sends a throttled progress update. Notes snapshots are throttled by time.
+    fn report(
+        &self,
+        percent: f32,
+        stage: &'static str,
+        note_count: usize,
+        notes: Option<Vec<ExtractedNote>>,
+        force: bool,
+    ) {
+        let percent = percent.clamp(0.0, 100.0);
+        let Some(callback) = self.on_update else {
+            return;
+        };
+        let now = Instant::now();
+        let emit = {
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let due = if notes.is_some() {
+                now.duration_since(state.last_emit).as_millis() >= 120
+            } else {
+                percent - state.last_percent >= 0.5
+            };
+            if force || due {
+                state.last_percent = percent;
+                state.last_emit = now;
+                true
+            } else {
+                false
+            }
+        };
+        if !emit {
+            return;
+        }
+        let elapsed = self.elapsed_seconds();
+        let eta_seconds = if percent >= 1.0 && percent < 100.0 {
+            Some(elapsed * f64::from(100.0 - percent) / f64::from(percent))
+        } else {
+            None
+        };
+        callback(ExtractUpdate {
+            percent,
+            stage,
+            note_count,
+            eta_seconds,
+            detected_language: self.detect_language(),
+            notes,
+        });
+    }
 }
 
 /// Runs `audio2score` transcription on `audio`, returning extracted notes, optional pitch curve,
@@ -127,7 +285,96 @@ pub fn extract_notes_from_audio(
     audio: &RenderedAudio,
     options: &ExtractNotesOptions,
 ) -> Result<ExtractedScore, String> {
-    let model = Audio2ScoreModel::global()?;
+    extract_notes_from_audio_with_progress(audio, options, None, None)
+}
+
+/// Runs `audio2score` transcription with live progress updates and optional cancellation.
+/// `on_update` is called from worker threads; `cancel` stops the run at the next checkpoint.
+pub fn extract_notes_from_audio_with_progress(
+    audio: &RenderedAudio,
+    options: &ExtractNotesOptions,
+    cancel: Option<&AtomicBool>,
+    on_update: Option<&(dyn Fn(ExtractUpdate) + Sync)>,
+) -> Result<ExtractedScore, String> {
+    let run = ExtractRun::new(cancel, on_update);
+    let result = extract_inner(audio, options, &run);
+    let elapsed_ms = run.elapsed_seconds() * 1000.0;
+    match &result {
+        Ok(score) => crate::logging::log(
+            "audio2score",
+            &format!(
+                "done: total={elapsed_ms:.0} ms notes={} language={:?} preset={:?} backend={}",
+                score.notes.len(),
+                score.detected_language,
+                options.accuracy,
+                crate::synthesis::gpu::engine_status()
+            ),
+        ),
+        Err(error) => crate::logging::log(
+            "audio2score",
+            &format!("failed after {elapsed_ms:.0} ms: {error}"),
+        ),
+    }
+    result
+}
+
+struct ChunkSpec {
+    win_start: usize,
+    core_start: usize,
+    core_end: usize,
+    win_end: usize,
+}
+
+struct ChunkAcoustic {
+    hidden: Vec<f32>,
+    mean_mel: Vec<f32>,
+    onset: Vec<f32>,
+    slur: Vec<f32>,
+    voicing: Vec<f32>,
+    lang: Vec<f32>,
+}
+
+fn log_stage(stage: &str, started: Instant, detail: &str) {
+    crate::logging::log(
+        "audio2score",
+        &format!(
+            "stage {stage}: {:.0} ms{}",
+            started.elapsed().as_secs_f64() * 1000.0,
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!(" | {detail}")
+            }
+        ),
+    );
+}
+
+fn extract_inner(
+    audio: &RenderedAudio,
+    options: &ExtractNotesOptions,
+    run: &ExtractRun<'_>,
+) -> Result<ExtractedScore, String> {
+    run.report(0.5, "Loading model", 0, None, true);
+    let model_start = Instant::now();
+    let model = match Audio2ScoreModel::global() {
+        Ok(model) => model,
+        Err(error) => {
+            crate::logging::log("audio2score", &format!("model load failed: {error}"));
+            return Err(error);
+        }
+    };
+    let threads = rayon::current_num_threads();
+    let gpu_backend = crate::synthesis::gpu::engine_status();
+    log_stage(
+        "model_load",
+        model_start,
+        &format!("backend={gpu_backend} gpu_active={} cpu_threads={threads}", crate::synthesis::gpu::gpu_active()),
+    );
+    run.report(2.0, "Preparing audio", 0, None, true);
+
+    let load_start = Instant::now();
+    let source_rate = audio.sample_rate();
+    let source_channels = audio.layout().channels();
     let mut mono_48k = if audio.sample_rate() == ANALYSIS_RATE && audio.layout() == ChannelLayout::Mono
     {
         audio.samples().to_vec()
@@ -137,25 +384,122 @@ pub fn extract_notes_from_audio(
             .samples()
             .to_vec()
     };
+    let audio_seconds = mono_48k.len() as f64 / f64::from(ANALYSIS_RATE);
 
-    let hop = model.stft_hop_size.max(1);
     let win = model.stft_window_weights()?;
-    if mono_48k.len() < model.stft_fft_size.max(hop * 4) {
+    if mono_48k.len() < model.stft_fft_size.max(model.stft_hop_size.max(1) * 4) {
         return Err("Audio is too short to extract notes".into());
     }
 
     // Global full-audio peak normalization (0.1 / (peak + 0.005)).
     normalize_full_audio(&mut mono_48k);
 
+    let hop = model.stft_hop_size.max(1);
     let total_5ms = mono_48k.len() / hop;
     if total_5ms < 4 {
         return Err("Not enough valid audio frames".into());
     }
+    log_stage(
+        "audio_load",
+        load_start,
+        &format!(
+            "source_sr={source_rate} source_channels={source_channels} duration={audio_seconds:.2}s frames_5ms={total_5ms} offset={:.2}s",
+            audio.start_seconds()
+        ),
+    );
+    if run.cancelled() {
+        return Err(CANCELLED_MESSAGE.into());
+    }
 
-    let (full_f0_midi, full_voiced_flag) = estimate_f0_pyin_5ms(&mono_48k, total_5ms);
+    run.report(5.0, "Detecting pitch", 0, None, true);
+    let pyin_start = Instant::now();
+    let (full_f0_midi, full_voiced_flag) = estimate_f0_pyin_5ms_with(
+        &mono_48k,
+        total_5ms,
+        run.cancel,
+        Some(&|fraction: f32| {
+            run.report(5.0 + fraction.clamp(0.0, 1.0) * 35.0, "Detecting pitch", 0, None, false);
+        }),
+    )?;
+    let voiced_frames = full_voiced_flag.iter().filter(|&&v| v).count();
+    log_stage(
+        "pyin_f0",
+        pyin_start,
+        &format!("frames={total_5ms} voiced={voiced_frames} threads={threads}"),
+    );
+    if run.cancelled() {
+        return Err(CANCELLED_MESSAGE.into());
+    }
 
+    let mut specs = Vec::new();
+    let mut chunk_start_5ms = 0usize;
+    while chunk_start_5ms < total_5ms {
+        let win_start_5ms = chunk_start_5ms.saturating_sub(CHUNK_PAD_5MS_FRAMES);
+        let core_end_5ms = (chunk_start_5ms + CHUNK_5MS_FRAMES).min(total_5ms);
+        let win_end_5ms = (core_end_5ms + CHUNK_PAD_5MS_FRAMES).min(total_5ms);
+        specs.push(ChunkSpec {
+            win_start: win_start_5ms,
+            core_start: chunk_start_5ms,
+            core_end: core_end_5ms,
+            win_end: win_end_5ms,
+        });
+        chunk_start_5ms = core_end_5ms;
+    }
+
+    run.report(40.0, "Transcribing audio", 0, None, true);
+    let acoustic_start = Instant::now();
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(model.stft_fft_size);
+    let chunk_total = specs.len().max(1);
+    let completed_chunks = std::sync::atomic::AtomicUsize::new(0);
+    let chunk_errors: Mutex<Option<String>> = Mutex::new(None);
+    let chunk_results: Vec<Option<ChunkAcoustic>> = specs
+        .par_iter()
+        .map(|spec| {
+            if run.cancelled() {
+                return None;
+            }
+            let result = compute_chunk_acoustic(
+                model,
+                &fft,
+                &win,
+                &mono_48k,
+                spec,
+                &full_f0_midi,
+            );
+            match result {
+                Ok(chunk) => {
+                    let done = completed_chunks.fetch_add(1, Ordering::Relaxed) + 1;
+                    run.report(
+                        40.0 + 30.0 * done as f32 / chunk_total as f32,
+                        "Transcribing audio",
+                        0,
+                        None,
+                        false,
+                    );
+                    Some(chunk)
+                }
+                Err(error) => {
+                    let mut guard = chunk_errors
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if guard.is_none() {
+                        *guard = Some(error);
+                    }
+                    None
+                }
+            }
+        })
+        .collect();
+    if let Some(error) = chunk_errors
+        .into_inner()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    {
+        return Err(error);
+    }
+    if run.cancelled() {
+        return Err(CANCELLED_MESSAGE.into());
+    }
 
     let mut full_hidden = Vec::with_capacity(total_5ms * 256);
     let mut full_mean_mel = Vec::with_capacity(total_5ms);
@@ -163,48 +507,42 @@ pub fn extract_notes_from_audio(
     let mut full_slur = Vec::with_capacity(total_5ms);
     let mut full_voicing = Vec::with_capacity(total_5ms);
     let mut full_lang = Vec::with_capacity(total_5ms * 5);
-
-    let mut chunk_start_5ms = 0usize;
-    while chunk_start_5ms < total_5ms {
-        let win_start_5ms = chunk_start_5ms.saturating_sub(CHUNK_PAD_5MS_FRAMES);
-        let core_end_5ms = (chunk_start_5ms + CHUNK_5MS_FRAMES).min(total_5ms);
-        let win_end_5ms = (core_end_5ms + CHUNK_PAD_5MS_FRAMES).min(total_5ms);
-        let win_frames = win_end_5ms - win_start_5ms;
-
-        let mut feats_72 = vec![0.0_f32; win_frames * 72];
-        compute_mel_features(
-            model,
-            &fft,
-            &win,
-            &mono_48k,
-            win_start_5ms,
-            &full_f0_midi[win_start_5ms..win_end_5ms],
-            &mut feats_72,
-        )?;
-
-        let ac = model.forward_acoustic(&feats_72)?;
-
-        let trim_left = chunk_start_5ms - win_start_5ms;
-        let keep_end = (trim_left + (core_end_5ms - chunk_start_5ms)).min(ac.frames_5ms);
-        for f in trim_left..keep_end {
-            full_hidden.extend_from_slice(&ac.hidden[f * 256..(f + 1) * 256]);
-            full_mean_mel.push(ac.mean_mel_5ms[f]);
-            full_onset.push(ac.onset_prob[f]);
-            full_slur.push(ac.slur_prob[f]);
-            full_voicing.push(ac.voicing_prob[f]);
-            full_lang.extend_from_slice(&ac.lang_logits[f * 5..(f + 1) * 5]);
-        }
-
-        chunk_start_5ms = core_end_5ms;
+    for chunk in chunk_results.into_iter().flatten() {
+        full_hidden.extend_from_slice(&chunk.hidden);
+        full_mean_mel.extend_from_slice(&chunk.mean_mel);
+        full_onset.extend_from_slice(&chunk.onset);
+        full_slur.extend_from_slice(&chunk.slur);
+        full_voicing.extend_from_slice(&chunk.voicing);
+        full_lang.extend_from_slice(&chunk.lang);
     }
+    log_stage(
+        "acoustic_model",
+        acoustic_start,
+        &format!(
+            "chunks={} frames={} backend={} gpu_active={} threads={threads}",
+            specs.len(),
+            full_onset.len(),
+            crate::synthesis::gpu::engine_status(),
+            crate::synthesis::gpu::gpu_active()
+        ),
+    );
 
     let final_5ms = full_onset.len();
+    let detect_start = Instant::now();
     let detected_lang_idx = options
         .language
         .model_index()
         .unwrap_or_else(|| detect_language_index(&full_lang, &full_voicing, final_5ms));
     let detected_language = ExtractLanguage::from_model_index(detected_lang_idx);
+    run.set_language(detected_language);
+    log_stage(
+        "language",
+        detect_start,
+        &format!("detected={detected_language:?} index={detected_lang_idx}"),
+    );
 
+    run.report(71.0, "Segmenting notes", 0, None, true);
+    let segment_start = Instant::now();
     let sensitivity = (options.onset_sensitivity as f64).clamp(0.0, 100.0);
     let onset_thresh = (1.0 - sensitivity / 100.0).clamp(0.01, 0.99);
     let voicing_thresh = 0.6;
@@ -218,20 +556,72 @@ pub fn extract_notes_from_audio(
     if segments.is_empty() {
         return Err("No vocal notes were detected in the audio".into());
     }
+    let voiced_segments = segments.iter().filter(|seg| seg.kind != 0).count();
+    log_stage(
+        "segmentation",
+        segment_start,
+        &format!(
+            "segments={} voiced={voiced_segments} onset_thresh={:.2}",
+            segments.len(),
+            onset_thresh
+        ),
+    );
 
-    refine_segment_pitches(
+    let dt_5ms = model.frame_step_seconds;
+    let start_offset = audio.start_seconds();
+    let params = post_params(options.accuracy);
+    let refine_start = Instant::now();
+    refine_segment_pitches_streaming(
         model,
         &mut segments,
         &full_f0_midi[..final_5ms],
         &full_voiced_flag[..final_5ms],
         &full_mean_mel[..final_5ms],
+        params.robust_pitch,
+        run,
+        dt_5ms,
+        start_offset,
+        final_5ms,
+        options,
     )?;
+    log_stage(
+        "pitch_refinement",
+        refine_start,
+        &format!("segments={}", segments.iter().filter(|seg| seg.kind != 0).count()),
+    );
+    if run.cancelled() {
+        return Err(CANCELLED_MESSAGE.into());
+    }
+
+    let cleanup_start = Instant::now();
+    let before_cleanup = segments.iter().filter(|seg| seg.kind != 0).count();
+    post_process_segments(&mut segments, params, options.pitch_correction, dt_5ms);
+    let after_cleanup = segments.iter().filter(|seg| seg.kind != 0).count();
+    log_stage(
+        "post_cleanup",
+        cleanup_start,
+        &format!(
+            "preset={:?} notes {before_cleanup} -> {after_cleanup} min_note_ms={} merge_gap_ms={}",
+            options.accuracy, params.min_note_ms, params.merge_gap_ms
+        ),
+    );
+    if segments.is_empty() {
+        return Err("No valid notes could be extracted from the audio".into());
+    }
 
     if options.pitch_correction {
-        smooth_pitch_intervals(&model.trie, &mut segments);
+        let smooth_start = Instant::now();
+        smooth_pitch_intervals(&model.trie, &mut segments, params.beam_width);
+        log_stage(
+            "pitch_quantize",
+            smooth_start,
+            &format!("beam_width={}", params.beam_width),
+        );
     }
 
     let phone_lists = if options.enable_lyrics {
+        run.report(90.0, "Detecting lyrics", 0, None, true);
+        let lyrics_start = Instant::now();
         // Collapse consecutive slurs onto parent note interval before phoneme decoding.
         let mut collapsed_intervals: Vec<(usize, usize, bool)> = Vec::new();
         let mut orig_indices: Vec<usize> = Vec::new();
@@ -248,6 +638,7 @@ pub fn extract_notes_from_audio(
             final_5ms,
             &collapsed_intervals,
             detected_lang_idx,
+            run.cancel,
         )?;
         let mut by_seg = vec![Vec::new(); segments.len()];
         for (iv_idx, phones) in decoded.into_iter().enumerate() {
@@ -256,59 +647,25 @@ pub fn extract_notes_from_audio(
             }
         }
         reassign_boundary_phonemes(model, detected_lang_idx, &mut segments, &mut by_seg);
+        log_stage(
+            "lyrics",
+            lyrics_start,
+            &format!("intervals={}", collapsed_intervals.len()),
+        );
         Some(by_seg)
     } else {
         None
     };
 
-    let dt_5ms = model.frame_step_seconds;
-    let start_offset = audio.start_seconds();
-    let mut notes = Vec::new();
-    let mut note_segments = Vec::new();
-
-    for (idx, seg) in segments.iter().enumerate() {
-        if seg.kind == 0 || seg.end_5ms <= seg.start_5ms {
-            continue;
-        }
-        let duration = (seg.end_5ms - seg.start_5ms) as f64 * dt_5ms;
-        let onset = start_offset + seg.start_5ms as f64 * dt_5ms;
-        let raw_midi = seg.midi_pitch.clamp(24.0, 108.0);
-        let midi = raw_midi.floor() as i32;
-        let detune_cents = if options.pitch_correction {
-            0
-        } else {
-            let detune_raw = ((raw_midi - midi as f64) * 100.0).trunc() as i32;
-            ((detune_raw as f64 / 25.0).floor() as i32) * 25
-        };
-        let is_slur = seg.kind == 2;
-        let lyric = if is_slur {
-            "-".into()
-        } else if let Some(list) = &phone_lists {
-            let syms: Vec<&str> = list[idx]
-                .iter()
-                .map(String::as_str)
-                .filter(|s| !matches!(*s, "silence" | "breath" | "sil" | "br" | "pau"))
-                .collect();
-            if syms.is_empty() {
-                "la".into()
-            } else {
-                format!(".{}", syms.join(" "))
-            }
-        } else {
-            "la".into()
-        };
-        let effective_midi = midi as f64 + detune_cents as f64 / 100.0;
-        notes.push(ExtractedNote {
-            onset_seconds: onset,
-            duration_seconds: duration,
-            midi_pitch: midi,
-            detune_cents,
-            lyric,
-            is_slur,
-        });
-        note_segments.push((seg.start_5ms, seg.end_5ms.min(final_5ms), effective_midi));
-    }
-
+    let notes_start = Instant::now();
+    let (notes, note_segments) = segments_to_notes(
+        &segments,
+        final_5ms,
+        dt_5ms,
+        start_offset,
+        options,
+        phone_lists.as_deref(),
+    );
     if notes.is_empty() {
         return Err("No valid notes could be extracted from the audio".into());
     }
@@ -323,11 +680,74 @@ pub fn extract_notes_from_audio(
     } else {
         Vec::new()
     };
+    log_stage(
+        "build_output",
+        notes_start,
+        &format!("notes={} pitch_curve_points={}", notes.len(), pitch_curve_cents.len()),
+    );
 
-    Ok(ExtractedScore {
+    let score = ExtractedScore {
         notes,
         pitch_curve_cents,
         detected_language,
+    };
+    run.report(
+        100.0,
+        "Finished",
+        score.notes.len(),
+        Some(score.notes.clone()),
+        true,
+    );
+    Ok(score)
+}
+
+fn compute_chunk_acoustic(
+    model: &Audio2ScoreModel,
+    fft: &std::sync::Arc<dyn rustfft::Fft<f32>>,
+    win: &[f32],
+    pcm: &[f32],
+    spec: &ChunkSpec,
+    f0_midi: &[f32],
+) -> Result<ChunkAcoustic, String> {
+    let win_frames = spec.win_end - spec.win_start;
+    let bins = model.stft_fft_size / 2 + 1;
+    let mut powers = vec![0.0_f32; win_frames * bins];
+    compute_power_spectra(model, fft, win, pcm, spec.win_start, &mut powers);
+    let mut mel_raw = vec![0.0_f32; win_frames * 72];
+    model.project_mel_batch(&powers, &mut mel_raw, win_frames)?;
+    drop(powers);
+    let mut feats = vec![0.0_f32; win_frames * 72];
+    feats
+        .par_chunks_mut(72)
+        .enumerate()
+        .for_each(|(idx, out)| {
+            let mel = &mel_raw[idx * 72..(idx + 1) * 72];
+            for b in 0..71 {
+                out[b] = (mel[b].max(0.0) + 1.0e-5_f32).ln();
+            }
+            out[71] = f0_midi[spec.win_start + idx];
+        });
+
+    let ac = model.forward_acoustic(&feats)?;
+    let trim_left = spec.core_start - spec.win_start;
+    let keep_end = (trim_left + (spec.core_end - spec.core_start)).min(ac.frames_5ms);
+    if keep_end <= trim_left {
+        return Ok(ChunkAcoustic {
+            hidden: Vec::new(),
+            mean_mel: Vec::new(),
+            onset: Vec::new(),
+            slur: Vec::new(),
+            voicing: Vec::new(),
+            lang: Vec::new(),
+        });
+    }
+    Ok(ChunkAcoustic {
+        hidden: ac.hidden[trim_left * 256..keep_end * 256].to_vec(),
+        mean_mel: ac.mean_mel_5ms[trim_left..keep_end].to_vec(),
+        onset: ac.onset_prob[trim_left..keep_end].to_vec(),
+        slur: ac.slur_prob[trim_left..keep_end].to_vec(),
+        voicing: ac.voicing_prob[trim_left..keep_end].to_vec(),
+        lang: ac.lang_logits[trim_left * 5..keep_end * 5].to_vec(),
     })
 }
 
@@ -370,38 +790,174 @@ fn resample_to_8k_nuttall4(pcm_48k: &[f32]) -> Vec<f32> {
     }
 
     let out_len = pcm_48k.len().div_ceil(FACTOR);
-    let mut out = Vec::with_capacity(out_len);
     let n_in = pcm_48k.len() as isize;
-    for i in 0..out_len {
-        let center = (i * FACTOR) as isize;
-        let mut acc = 0.0_f32;
-        for (k_idx, &coef) in kernel.iter().enumerate() {
-            let src = center + (k_idx as isize - HALF_TAPS);
-            if src >= 0 && src < n_in {
-                acc += pcm_48k[src as usize] * coef;
+    (0..out_len)
+        .into_par_iter()
+        .map(|i| {
+            let center = (i * FACTOR) as isize;
+            let mut acc = 0.0_f32;
+            for (k_idx, &coef) in kernel.iter().enumerate() {
+                let src = center + (k_idx as isize - HALF_TAPS);
+                if src >= 0 && src < n_in {
+                    acc += pcm_48k[src as usize] * coef;
+                }
             }
-        }
-        out.push(acc);
-    }
-    out
+            acc
+        })
+        .collect()
 }
 
 /// Estimates 5ms F0 in MIDI and raw voiced flags using `8000 Hz` / `hop = 40` / `128`-bin pYIN
 /// (`40..1000 Hz`), followed by `< 10` frame island removal, `[60, 1000)` Hz clamping, and Hz gap-filling.
-fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>) {
-    let pcm_8k = resample_to_8k_nuttall4(pcm_48k);
-    const FMIN_PYIN: f64 = 40.0;
-    const FMAX_PYIN: f64 = 1000.0;
-    const MIN_LAG: usize = 8;
-    const MAX_LAG: usize = 200;
-    const YIN_WIN: usize = 256;
-    const N_THRESH: usize = 36;
+/// Per-frame pYIN observation probabilities (voiced pitch histogram and unvoiced probability).
+struct PyinFrameObs {
+    voiced: [f64; PYIN_BINS],
+    hz_sum: [f64; PYIN_BINS],
+    hz_w: [f64; PYIN_BINS],
+    unvoiced: f64,
+}
 
-    let mut beta_w = [0.0_f64; N_THRESH];
-    let mut th_vals = [0.0_f64; N_THRESH];
+const PYIN_FMIN: f64 = 40.0;
+const PYIN_FMAX: f64 = 1000.0;
+const PYIN_MIN_LAG: usize = 8;
+const PYIN_MAX_LAG: usize = 200;
+const PYIN_YIN_WIN: usize = 256;
+const PYIN_THRESH: usize = 36;
+
+fn pyin_frame_obs(
+    pcm_8k: &[f32],
+    frame: usize,
+    th_vals: &[f64; PYIN_THRESH],
+    beta_w: &[f64; PYIN_THRESH],
+    log_span: f64,
+) -> PyinFrameObs {
+    let mut obs = PyinFrameObs {
+        voiced: [1.0e-12_f64; PYIN_BINS],
+        hz_sum: [0.0_f64; PYIN_BINS],
+        hz_w: [0.0_f64; PYIN_BINS],
+        unvoiced: 1.0,
+    };
+    let center = (frame * PYIN_HOP + PYIN_HOP / 2) as isize;
+    let win_start = center - ((PYIN_YIN_WIN + PYIN_MAX_LAG) / 2) as isize;
+    let mut window = [0.0_f64; PYIN_YIN_WIN + PYIN_MAX_LAG];
+    let n_in = pcm_8k.len() as isize;
+    for (j, slot) in window.iter_mut().enumerate() {
+        let idx = win_start + j as isize;
+        if idx >= 0 && idx < n_in {
+            *slot = pcm_8k[idx as usize] as f64;
+        }
+    }
+    let mut energy = 0.0_f64;
+    for &s in &window[..PYIN_YIN_WIN] {
+        energy += s * s;
+    }
+    if energy < 1.0e-8 {
+        obs.unvoiced = 1.0;
+        return obs;
+    }
+
+    let mut diff = [0.0_f64; PYIN_MAX_LAG + 1];
+    let mut running = 0.0_f64;
+    let head = &window[..PYIN_YIN_WIN];
+    for tau in 1..=PYIN_MAX_LAG {
+        let mut d = 0.0_f64;
+        for (x, y) in head.iter().zip(&window[tau..tau + PYIN_YIN_WIN]) {
+            let delta = *x - *y;
+            d += delta * delta;
+        }
+        running += d;
+        diff[tau] = if running > 0.0 {
+            d * tau as f64 / running
+        } else {
+            1.0
+        };
+    }
+
+    let mut minima: Vec<(f64, f64)> = Vec::with_capacity(8);
+    for tau in PYIN_MIN_LAG..PYIN_MAX_LAG {
+        if diff[tau] < diff[tau - 1] && diff[tau] <= diff[tau + 1] {
+            let y0 = diff[tau - 1];
+            let y1 = diff[tau];
+            let y2 = diff[tau + 1];
+            let denom = 2.0 * (y0 - 2.0 * y1 + y2);
+            let offset = if denom > 1.0e-9 {
+                ((y0 - y2) / denom).clamp(-0.5, 0.5)
+            } else {
+                0.0
+            };
+            let hz = PYIN_RATE as f64 / (tau as f64 + offset);
+            if (PYIN_FMIN..=PYIN_FMAX).contains(&hz) {
+                minima.push((diff[tau], hz));
+            }
+        }
+    }
+    if minima.is_empty() {
+        return obs;
+    }
+
+    let mut unvoiced_p = 0.0_f64;
+    for k in 0..PYIN_THRESH {
+        let th = th_vals[k];
+        let wk = beta_w[k];
+        let n_pass = minima.iter().filter(|&&(val, _)| val < th).count();
+        if n_pass == 0 {
+            unvoiced_p += wk;
+            continue;
+        }
+        let first_share = if n_pass == 1 { wk } else { 0.99 * wk };
+        let rest_share = if n_pass > 1 {
+            0.01 * wk / (n_pass - 1) as f64
+        } else {
+            0.0
+        };
+        let mut assigned_first = false;
+        for &(val, hz) in &minima {
+            if val >= th {
+                continue;
+            }
+            let weight = if !assigned_first {
+                assigned_first = true;
+                first_share
+            } else {
+                rest_share
+            };
+            let b_float = (PYIN_BINS - 1) as f64 * (hz / PYIN_FMIN).ln() / log_span;
+            let b_idx = b_float.round().clamp(0.0, (PYIN_BINS - 1) as f64) as usize;
+            obs.voiced[b_idx] += weight;
+            obs.hz_sum[b_idx] += weight * hz;
+            obs.hz_w[b_idx] += weight;
+        }
+    }
+    obs.unvoiced = unvoiced_p.max(1.0e-6);
+    obs
+}
+
+/// Estimates 5ms F0 in MIDI and raw voiced flags using `8000 Hz` / `hop = 40` / `128`-bin pYIN
+/// (`40..1000 Hz`), followed by `< 10` frame island removal, `[60, 1000)` Hz clamping, and Hz gap-filling.
+#[cfg(test)]
+fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>) {
+    estimate_f0_pyin_5ms_with(pcm_48k, frames, None, None)
+        .unwrap_or_else(|_| (vec![60.0; frames], vec![false; frames]))
+}
+
+fn estimate_f0_pyin_5ms_with(
+    pcm_48k: &[f32],
+    frames: usize,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(f32) + Sync)>,
+) -> Result<(Vec<f32>, Vec<bool>), String> {
+    if frames == 0 {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let pcm_8k = resample_to_8k_nuttall4(pcm_48k);
+    if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return Err(CANCELLED_MESSAGE.into());
+    }
+    let mut beta_w = [0.0_f64; PYIN_THRESH];
+    let mut th_vals = [0.0_f64; PYIN_THRESH];
     let mut b_sum = 0.0_f64;
-    for k in 0..N_THRESH {
-        let th = (k + 1) as f64 * (0.9 / N_THRESH as f64);
+    for k in 0..PYIN_THRESH {
+        let th = (k + 1) as f64 * (0.9 / PYIN_THRESH as f64);
         let w = th * (1.0 - th).powi(17);
         th_vals[k] = th;
         beta_w[k] = w;
@@ -410,108 +966,29 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
     for w in &mut beta_w {
         *w /= b_sum;
     }
+    let log_span = (PYIN_FMAX / PYIN_FMIN).ln();
 
-    let log_span = (FMAX_PYIN / FMIN_PYIN).ln();
-    let sample_8k = |idx: isize| -> f32 {
-        if idx >= 0 && (idx as usize) < pcm_8k.len() {
-            pcm_8k[idx as usize]
-        } else {
-            0.0
-        }
-    };
-
-    let mut voiced_obs = vec![[1.0e-12_f64; PYIN_BINS]; frames];
-    let mut unvoiced_obs = vec![1.0_f64; frames];
-    let mut bin_hz_accum = vec![[0.0_f64; PYIN_BINS]; frames];
-    let mut bin_w_accum = vec![[0.0_f64; PYIN_BINS]; frames];
-    let mut diff = vec![0.0_f64; MAX_LAG + 1];
-
-    for f in 0..frames {
-        let center = (f * PYIN_HOP + PYIN_HOP / 2) as isize;
-        let win_start = center - ((YIN_WIN + MAX_LAG) / 2) as isize;
-
-        let mut energy = 0.0_f64;
-        for j in 0..YIN_WIN {
-            let s = sample_8k(win_start + j as isize) as f64;
-            energy += s * s;
-        }
-        if energy < 1.0e-8 {
-            continue;
-        }
-
-        let mut running = 0.0_f64;
-        for (tau, difference) in diff.iter_mut().enumerate().take(MAX_LAG + 1).skip(1) {
-            let mut d = 0.0_f64;
-            for j in 0..YIN_WIN {
-                let delta = sample_8k(win_start + j as isize) as f64
-                    - sample_8k(win_start + (j + tau) as isize) as f64;
-                d += delta * delta;
+    let done_frames = std::sync::atomic::AtomicUsize::new(0);
+    let observed: Vec<Option<PyinFrameObs>> = (0..frames)
+        .into_par_iter()
+        .map(|f| {
+            if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                return None;
             }
-            running += d;
-            (*difference) = if running > 0.0 {
-                d * tau as f64 / running
-            } else {
-                1.0
-            };
-        }
-
-        let mut minima = Vec::new();
-        for tau in MIN_LAG..MAX_LAG {
-            if diff[tau] < diff[tau - 1] && diff[tau] <= diff[tau + 1] {
-                let y0 = diff[tau - 1];
-                let y1 = diff[tau];
-                let y2 = diff[tau + 1];
-                let denom = 2.0 * (y0 - 2.0 * y1 + y2);
-                let offset = if denom > 1.0e-9 {
-                    ((y0 - y2) / denom).clamp(-0.5, 0.5)
-                } else {
-                    0.0
-                };
-                let hz = PYIN_RATE as f64 / (tau as f64 + offset);
-                if (FMIN_PYIN..=FMAX_PYIN).contains(&hz) {
-                    minima.push((diff[tau], hz));
-                }
+            let obs = pyin_frame_obs(&pcm_8k, f, &th_vals, &beta_w, log_span);
+            let done = done_frames.fetch_add(1, Ordering::Relaxed) + 1;
+            if (done % 128 == 0 || done == frames)
+                && let Some(callback) = progress
+            {
+                callback(0.85 * done as f32 / frames as f32);
             }
-        }
-        if minima.is_empty() {
-            continue;
-        }
-
-        let mut unvoiced_p = 0.0_f64;
-        for k in 0..N_THRESH {
-            let th = th_vals[k];
-            let wk = beta_w[k];
-            let n_pass = minima.iter().filter(|&&(val, _)| val < th).count();
-            if n_pass == 0 {
-                unvoiced_p += wk;
-                continue;
-            }
-            let first_share = if n_pass == 1 { wk } else { 0.99 * wk };
-            let rest_share = if n_pass > 1 {
-                0.01 * wk / (n_pass - 1) as f64
-            } else {
-                0.0
-            };
-            let mut assigned_first = false;
-            for &(val, hz) in &minima {
-                if val >= th {
-                    continue;
-                }
-                let weight = if !assigned_first {
-                    assigned_first = true;
-                    first_share
-                } else {
-                    rest_share
-                };
-                let b_float = (PYIN_BINS - 1) as f64 * (hz / FMIN_PYIN).ln() / log_span;
-                let b_idx = b_float.round().clamp(0.0, (PYIN_BINS - 1) as f64) as usize;
-                voiced_obs[f][b_idx] += weight;
-                bin_hz_accum[f][b_idx] += weight * hz;
-                bin_w_accum[f][b_idx] += weight;
-            }
-        }
-        unvoiced_obs[f] = unvoiced_p.max(1.0e-6);
-    }
+            Some(obs)
+        })
+        .collect();
+    let obs: Vec<PyinFrameObs> = observed
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| CANCELLED_MESSAGE.to_string())?;
 
     const STATES: usize = PYIN_BINS * 2;
     const SIGMA_BINS: f64 = 2.0;
@@ -538,15 +1015,23 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
 
     let init_log = (0.5 / PYIN_BINS as f64).ln();
     for b in 0..PYIN_BINS {
-        prev[b] = init_log + voiced_obs[0][b].ln();
-        prev[PYIN_BINS + b] = init_log + (unvoiced_obs[0] / PYIN_BINS as f64).ln();
+        prev[b] = init_log + obs[0].voiced[b].ln();
+        prev[PYIN_BINS + b] = init_log + (obs[0].unvoiced / PYIN_BINS as f64).ln();
     }
 
     for f in 1..frames {
+        if f % 512 == 0 {
+            if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+                return Err(CANCELLED_MESSAGE.into());
+            }
+            if let Some(callback) = progress {
+                callback(0.85 + 0.15 * f as f32 / frames as f32);
+            }
+        }
         curr.fill(f64::NEG_INFINITY);
-        let u_emit = (unvoiced_obs[f] / PYIN_BINS as f64).ln();
+        let u_emit = (obs[f].unvoiced / PYIN_BINS as f64).ln();
         for b in 0..PYIN_BINS {
-            let v_emit = voiced_obs[f][b].ln();
+            let v_emit = obs[f].voiced[b].ln();
             let lo = (b as isize - MAX_STEP).max(0) as usize;
             let hi = (b as isize + MAX_STEP).min(PYIN_BINS as isize - 1) as usize;
             let mut best_v = f64::NEG_INFINITY;
@@ -597,13 +1082,12 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
     }
 
     let mut raw_hz = vec![0.0_f32; frames];
-    for f in 0..frames {
-        let s = path[f];
-        if s < PYIN_BINS {
-            let hz = if bin_w_accum[f][s] > 0.0 {
-                bin_hz_accum[f][s] / bin_w_accum[f][s]
+    for (f, &state) in path.iter().enumerate() {
+        if state < PYIN_BINS {
+            let hz = if obs[f].hz_w[state] > 0.0 {
+                obs[f].hz_sum[state] / obs[f].hz_w[state]
             } else {
-                FMIN_PYIN * (s as f64 / (PYIN_BINS - 1) as f64 * log_span).exp()
+                PYIN_FMIN * (state as f64 / (PYIN_BINS - 1) as f64 * log_span).exp()
             };
             if (60.0..1000.0).contains(&hz) {
                 raw_hz[f] = hz as f32;
@@ -664,52 +1148,45 @@ fn estimate_f0_pyin_5ms(pcm_48k: &[f32], frames: usize) -> (Vec<f32>, Vec<bool>)
         .into_iter()
         .map(|h| 69.0_f32 + 12.0 * (h / 440.0).log2())
         .collect();
-    (midi, voiced_flag)
+    Ok((midi, voiced_flag))
 }
 
-fn compute_mel_features(
+/// Computes the 513-bin power spectra of all frames in a chunk on all CPU cores.
+fn compute_power_spectra(
     model: &Audio2ScoreModel,
     fft: &std::sync::Arc<dyn rustfft::Fft<f32>>,
     win: &[f32],
     pcm: &[f32],
     start_frame_5ms: usize,
-    f0_midi: &[f32],
-    out_72: &mut [f32],
-) -> Result<(), String> {
+    out_power: &mut [f32],
+) {
     let n = model.stft_fft_size;
     let win_len = win.len();
-    let fft_offset = (n.saturating_sub(win_len)) / 2;
+    let fft_offset = n.saturating_sub(win_len) / 2;
     let pad_left = model.stft_pad_left as isize;
     let bins = n / 2 + 1; // 513
     let hop = model.stft_hop_size;
     let n_pcm = pcm.len() as isize;
-    let mut buf = vec![Complex::new(0.0_f32, 0.0); n];
-    let mut power = vec![0.0_f32; bins];
-    let mut mel = vec![0.0_f32; 72];
-
-    for (f_idx, f_out) in out_72.as_chunks_mut::<72>().0.iter_mut().enumerate() {
-        let base = ((start_frame_5ms + f_idx) * hop) as isize - pad_left;
-        buf.fill(Complex::new(0.0_f32, 0.0));
-        for (i, &w) in win.iter().enumerate() {
-            let src = base + i as isize;
-            let s = if src >= 0 && src < n_pcm {
-                pcm[src as usize]
-            } else {
-                0.0
-            };
-            buf[fft_offset + i] = Complex::new(s * w, 0.0);
-        }
-        fft.process(&mut buf);
-        for (k, dst) in power.iter_mut().enumerate() {
-            *dst = buf[k].re * buf[k].re + buf[k].im * buf[k].im;
-        }
-        model.project_mel_frame(&power, &mut mel)?;
-        for b in 0..71 {
-            f_out[b] = (mel[b].max(0.0) + 1.0e-5_f32).ln();
-        }
-        f_out[71] = f0_midi[f_idx];
-    }
-    Ok(())
+    out_power
+        .par_chunks_mut(bins)
+        .enumerate()
+        .for_each_init(
+            || vec![Complex::new(0.0_f32, 0.0); n],
+            |buf, (f_idx, dst)| {
+                let base = ((start_frame_5ms + f_idx) * hop) as isize - pad_left;
+                buf.fill(Complex::new(0.0_f32, 0.0));
+                for (i, &w) in win.iter().enumerate() {
+                    let src = base + i as isize;
+                    if src >= 0 && src < n_pcm {
+                        buf[fft_offset + i] = Complex::new(pcm[src as usize] * w, 0.0);
+                    }
+                }
+                fft.process(buf);
+                for (k, out) in dst.iter_mut().enumerate() {
+                    *out = buf[k].re * buf[k].re + buf[k].im * buf[k].im;
+                }
+            },
+        );
 }
 
 fn detect_language_index(lang_probs: &[f32], voicing: &[f32], frames: usize) -> usize {
@@ -767,11 +1244,19 @@ fn segment_notes(
             s_slur += slur[k] as f64;
         }
         let kind = if s_slur > s_onset * 0.5 { 2 } else { 1 };
+        let lo_v = s.min(n);
+        let hi_v = e.min(n);
+        let strength = if hi_v > lo_v {
+            (voicing[lo_v..hi_v].iter().map(|&v| v as f64).sum::<f64>() / (hi_v - lo_v) as f64) as f32
+        } else {
+            0.0_f32
+        };
         RawSegment {
             kind,
             start_5ms: s,
             end_5ms: e,
             midi_pitch: 60.0,
+            strength,
         }
     };
 
@@ -793,6 +1278,7 @@ fn segment_notes(
                     start_5ms: silence_start,
                     end_5ms: frame,
                     midi_pitch: 60.0,
+                    strength: 0.0,
                 });
                 active = true;
                 note_start = frame;
@@ -804,6 +1290,7 @@ fn segment_notes(
                         start_5ms: silence_start,
                         end_5ms: start,
                         midi_pitch: 60.0,
+                        strength: 0.0,
                     });
                     active = true;
                     note_start = start;
@@ -827,12 +1314,18 @@ fn segment_notes(
     out
 }
 
-fn refine_segment_pitches(
+fn refine_segment_pitches_streaming(
     model: &Audio2ScoreModel,
     segments: &mut [RawSegment],
     f0_midi_5ms: &[f32],
     voiced_flag: &[bool],
     mean_mel_5ms: &[f32],
+    robust: bool,
+    run: &ExtractRun<'_>,
+    dt_5ms: f64,
+    start_offset: f64,
+    final_5ms: usize,
+    options: &ExtractNotesOptions,
 ) -> Result<(), String> {
     let norm = model.note_std_normalizer()?;
     let n5 = f0_midi_5ms.len();
@@ -854,71 +1347,383 @@ fn refine_segment_pitches(
     } else {
         0.0_f32
     };
-
-    for seg in segments.iter_mut() {
-        let s5 = seg.start_5ms.min(n5);
-        let e5 = seg.end_5ms.min(n5);
-        if e5 <= s5 {
-            continue;
+    let total = segments.len();
+    if total == 0 {
+        return Ok(());
+    }
+    let chunk_size = (rayon::current_num_threads() * 4).max(8);
+    let mut done = 0usize;
+    while done < total {
+        if run.cancelled() {
+            return Err(CANCELLED_MESSAGE.into());
         }
-        let len5 = e5 - s5;
-        let dur_sec = len5 as f64 * 0.005;
-        let raw_ctx = [
-            if seg.kind == 0 { 1.0_f32 } else { 0.0_f32 },
-            if seg.kind == 2 { 1.0_f32 } else { 0.0_f32 },
-            0.0_f32,
-            (dur_sec.max(0.0) + 0.001).ln() as f32,
-        ];
-        let mut norm_ctx = [0.0_f32; 4];
-        norm.normalize(&raw_ctx, &mut norm_ctx)
-            .map_err(|e| format!("Note feature normalization failed: {e}"))?;
-
-        let mut feat10 = vec![0.0_f32; len5 * 10];
-        let mut feat2 = vec![0.0_f32; len5 * 2];
-
-        for idx in 0..len5 {
-            let f = s5 + idx;
-            let rel = if len5 == 1 {
-                0.5_f32
-            } else {
-                idx as f32 / (len5 - 1) as f32
-            };
-            let centered = f0_norm_5ms[f] - global_mean_norm;
-            let mel_m = mean_mel_5ms[f];
-            let row10 = &mut feat10[idx * 10..(idx + 1) * 10];
-            row10[0] = mel_m;
-            row10[1] = norm_ctx[0];
-            row10[2] = norm_ctx[1];
-            row10[3] = norm_ctx[3];
-            row10[4] = if voiced_flag[f] { 1.0_f32 } else { 0.0_f32 };
-            row10[5] = centered;
-            for b in 0..4 {
-                let phase = (rel - (b as f32 - 1.0) / 4.0) * 2.0 * std::f32::consts::PI;
-                row10[6 + b] = 0.5 * phase.cos() + 0.5;
-            }
-            feat2[idx * 2] = centered;
-            feat2[idx * 2 + 1] = mel_m;
-        }
-
-        let (weights, offsets) = model.forward_pitch_refinement(&feat10, &feat2)?;
-        let mut w_sum = 0.0_f64;
-        let mut p_sum = 0.0_f64;
-        for idx in 0..len5 {
-            let w = weights[idx] as f64;
-            let corrected = ((f0_norm_5ms[s5 + idx] - global_mean_norm) + offsets[idx]) as f64;
-            w_sum += w;
-            p_sum += w * corrected;
-        }
-        let est_norm = if w_sum > 0.0 {
-            global_mean_norm as f64 + p_sum / w_sum
-        } else {
-            global_mean_norm as f64
-        };
-        seg.midi_pitch = norm
-            .denormalize_scalar(2, est_norm as f32)
-            .map_err(|e| format!("Pitch denormalization failed: {e}"))? as f64;
+        let end = (done + chunk_size).min(total);
+        segments[done..end].par_iter_mut().try_for_each(|seg| {
+            refine_one_segment(
+                model,
+                norm,
+                seg,
+                &f0_norm_5ms,
+                voiced_flag,
+                mean_mel_5ms,
+                global_mean_norm,
+                robust,
+            )
+        })?;
+        done = end;
+        let (partial, _) = segments_to_notes(
+            &segments[..done],
+            final_5ms,
+            dt_5ms,
+            start_offset,
+            options,
+            None,
+        );
+        run.report(
+            72.0 + 14.0 * done as f32 / total as f32,
+            "Refining notes",
+            partial.len(),
+            Some(partial),
+            false,
+        );
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn refine_one_segment(
+    model: &Audio2ScoreModel,
+    norm: &crate::synthesis::inference::ops::standard_normalizer::StandardNormalizer,
+    seg: &mut RawSegment,
+    f0_norm_5ms: &[f32],
+    voiced_flag: &[bool],
+    mean_mel_5ms: &[f32],
+    global_mean_norm: f32,
+    robust: bool,
+) -> Result<(), String> {
+    let n5 = f0_norm_5ms.len();
+    let s5 = seg.start_5ms.min(n5);
+    let e5 = seg.end_5ms.min(n5);
+    if e5 <= s5 {
+        return Ok(());
+    }
+    let len5 = e5 - s5;
+    let dur_sec = len5 as f64 * 0.005;
+    let raw_ctx = [
+        if seg.kind == 0 { 1.0_f32 } else { 0.0_f32 },
+        if seg.kind == 2 { 1.0_f32 } else { 0.0_f32 },
+        0.0_f32,
+        (dur_sec.max(0.0) + 0.001).ln() as f32,
+    ];
+    let mut norm_ctx = [0.0_f32; 4];
+    norm.normalize(&raw_ctx, &mut norm_ctx)
+        .map_err(|e| format!("Note feature normalization failed: {e}"))?;
+
+    let mut feat10 = vec![0.0_f32; len5 * 10];
+    let mut feat2 = vec![0.0_f32; len5 * 2];
+
+    for idx in 0..len5 {
+        let f = s5 + idx;
+        let rel = if len5 == 1 {
+            0.5_f32
+        } else {
+            idx as f32 / (len5 - 1) as f32
+        };
+        let centered = f0_norm_5ms[f] - global_mean_norm;
+        let mel_m = mean_mel_5ms[f];
+        let row10 = &mut feat10[idx * 10..(idx + 1) * 10];
+        row10[0] = mel_m;
+        row10[1] = norm_ctx[0];
+        row10[2] = norm_ctx[1];
+        row10[3] = norm_ctx[3];
+        row10[4] = if voiced_flag[f] { 1.0_f32 } else { 0.0_f32 };
+        row10[5] = centered;
+        for b in 0..4 {
+            let phase = (rel - (b as f32 - 1.0) / 4.0) * 2.0 * std::f32::consts::PI;
+            row10[6 + b] = 0.5 * phase.cos() + 0.5;
+        }
+        feat2[idx * 2] = centered;
+        feat2[idx * 2 + 1] = mel_m;
+    }
+
+    let (weights, offsets) = model.forward_pitch_refinement(&feat10, &feat2)?;
+    let fallback_midi = norm
+        .denormalize_scalar(2, global_mean_norm)
+        .map_err(|e| format!("Pitch denormalization failed: {e}"))? as f64;
+    let frames: Vec<(f64, f64)> = (0..len5)
+        .map(|idx| -> Result<(f64, f64), String> {
+            let w = weights[idx] as f64;
+            let corrected = ((f0_norm_5ms[s5 + idx] - global_mean_norm) + offsets[idx]) as f64;
+            let midi = norm
+                .denormalize_scalar(2, (global_mean_norm as f64 + corrected) as f32)
+                .map_err(|e| format!("Pitch denormalization failed: {e}"))? as f64;
+            Ok((midi, w))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    seg.midi_pitch = if robust {
+        robust_weighted_pitch(&frames)
+    } else {
+        let mut w_sum = 0.0_f64;
+        let mut p_sum = 0.0_f64;
+        for &(midi, w) in &frames {
+            w_sum += w;
+            p_sum += w * midi;
+        }
+        if w_sum > 0.0 {
+            p_sum / w_sum
+        } else {
+            fallback_midi
+        }
+    };
+    Ok(())
+}
+
+/// Robust note pitch: weighted mean, then a weighted mean of the frames within
+/// 1.25 semitones of the estimate. Vibrato within that band stays unbiased
+/// (symmetric vibrato averages to the note pitch); portamento glides and gross
+/// outliers are dropped before quantization.
+fn robust_weighted_pitch(frames: &[(f64, f64)]) -> f64 {
+    if frames.is_empty() {
+        return 60.0;
+    }
+    let mut w_sum = 0.0_f64;
+    let mut p_sum = 0.0_f64;
+    for &(midi, w) in frames {
+        let w = w.max(0.0);
+        w_sum += w;
+        p_sum += w * midi;
+    }
+    let mut estimate = if w_sum > 0.0 {
+        p_sum / w_sum
+    } else {
+        frames.iter().map(|&(midi, _)| midi).sum::<f64>() / frames.len() as f64
+    };
+    for _ in 0..2 {
+        let mut w_sum = 0.0_f64;
+        let mut p_sum = 0.0_f64;
+        for &(midi, w) in frames {
+            let w = w.max(0.0);
+            if w > 0.0 && (midi - estimate).abs() <= 1.25 {
+                w_sum += w;
+                p_sum += w * midi;
+            }
+        }
+        if w_sum <= 0.0 {
+            break;
+        }
+        estimate = p_sum / w_sum;
+    }
+    estimate
+}
+
+#[derive(Clone, Copy)]
+struct PostProcessParams {
+    min_note_ms: f64,
+    merge_gap_ms: f64,
+    min_strength: f32,
+    robust_pitch: bool,
+    beam_width: usize,
+}
+
+fn post_params(accuracy: ExtractAccuracy) -> PostProcessParams {
+    match accuracy {
+        ExtractAccuracy::Fast => PostProcessParams {
+            min_note_ms: 30.0,
+            merge_gap_ms: 20.0,
+            min_strength: 0.0,
+            robust_pitch: false,
+            beam_width: 10,
+        },
+        ExtractAccuracy::Balanced => PostProcessParams {
+            min_note_ms: 45.0,
+            merge_gap_ms: 40.0,
+            min_strength: 0.30,
+            robust_pitch: true,
+            beam_width: 20,
+        },
+        ExtractAccuracy::Accurate => PostProcessParams {
+            min_note_ms: 60.0,
+            merge_gap_ms: 60.0,
+            min_strength: 0.40,
+            robust_pitch: true,
+            beam_width: 40,
+        },
+    }
+}
+
+/// Cleans raw segments before quantization: drops weak blips, merges tiny fragments
+/// into a same-pitch neighbour, and joins same-pitch notes across short gaps and
+/// slur splits. Modified model weights are never involved.
+fn post_process_segments(
+    segments: &mut Vec<RawSegment>,
+    params: PostProcessParams,
+    quantized: bool,
+    dt_5ms: f64,
+) {
+    if segments.is_empty() {
+        return;
+    }
+    let dt_ms = dt_5ms * 1000.0;
+    let mut units: Vec<RawSegment> = segments
+        .iter()
+        .copied()
+        .filter(|seg| seg.kind != 0 && seg.end_5ms > seg.start_5ms)
+        .collect();
+    if units.is_empty() {
+        segments.clear();
+        return;
+    }
+    let same_pitch = |a: f64, b: f64| -> bool {
+        if quantized {
+            a.round() == b.round() || (a - b).abs() < 0.01
+        } else {
+            (a - b).abs() < 0.35
+        }
+    };
+    let gap_ms = |a: &RawSegment, b: &RawSegment| -> f64 {
+        b.start_5ms.saturating_sub(a.end_5ms) as f64 * dt_ms
+    };
+
+    // Pass 1: remove tiny fragments and weak blips, merging them into a neighbour
+    // when it has the same pitch and the gap is short.
+    let mut i = 0usize;
+    while i < units.len() {
+        let duration_ms = (units[i].end_5ms - units[i].start_5ms) as f64 * dt_ms;
+        let weak = units[i].strength < params.min_strength
+            && duration_ms < params.min_note_ms * 3.0;
+        if duration_ms < params.min_note_ms || weak {
+            if i > 0
+                && gap_ms(&units[i - 1], &units[i]) <= params.merge_gap_ms
+                && same_pitch(units[i - 1].midi_pitch, units[i].midi_pitch)
+            {
+                let end = units[i].end_5ms;
+                let strength = units[i - 1].strength.max(units[i].strength);
+                let prev = &mut units[i - 1];
+                prev.end_5ms = prev.end_5ms.max(end);
+                prev.strength = strength;
+                units.remove(i);
+                continue;
+            }
+            if i + 1 < units.len()
+                && gap_ms(&units[i], &units[i + 1]) <= params.merge_gap_ms
+                && same_pitch(units[i].midi_pitch, units[i + 1].midi_pitch)
+            {
+                let start = units[i].start_5ms;
+                let strength = units[i + 1].strength.max(units[i].strength);
+                let next = &mut units[i + 1];
+                next.start_5ms = next.start_5ms.min(start);
+                next.strength = strength;
+                units.remove(i);
+                continue;
+            }
+            units.remove(i);
+            continue;
+        }
+        i += 1;
+    }
+    if units.is_empty() {
+        segments.clear();
+        return;
+    }
+
+    // Pass 2: join same-pitch notes across short pitch dips, breaths and slur splits.
+    let mut i = 1usize;
+    while i < units.len() {
+        if same_pitch(units[i - 1].midi_pitch, units[i].midi_pitch)
+            && gap_ms(&units[i - 1], &units[i]) <= params.merge_gap_ms
+        {
+            let end = units[i].end_5ms;
+            let strength = units[i - 1].strength.max(units[i].strength);
+            let prev = &mut units[i - 1];
+            prev.end_5ms = prev.end_5ms.max(end);
+            prev.strength = strength;
+            units.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+
+    // Rebuild the segment list, keeping rest gaps for lyric boundary moves.
+    let mut rebuilt = Vec::with_capacity(units.len() * 2);
+    let mut cursor: Option<usize> = None;
+    for unit in &units {
+        if let Some(end) = cursor
+            && unit.start_5ms > end
+        {
+            rebuilt.push(RawSegment {
+                kind: 0,
+                start_5ms: end,
+                end_5ms: unit.start_5ms,
+                midi_pitch: 60.0,
+                strength: 0.0,
+            });
+        }
+        rebuilt.push(*unit);
+        cursor = Some(unit.end_5ms);
+    }
+    *segments = rebuilt;
+}
+
+fn segments_to_notes(
+    segments: &[RawSegment],
+    final_5ms: usize,
+    dt_5ms: f64,
+    start_offset: f64,
+    options: &ExtractNotesOptions,
+    phone_lists: Option<&[Vec<String>]>,
+) -> (Vec<ExtractedNote>, Vec<(usize, usize, f64)>) {
+    let mut notes = Vec::new();
+    let mut note_segments = Vec::new();
+    for (idx, seg) in segments.iter().enumerate() {
+        if seg.kind == 0 || seg.end_5ms <= seg.start_5ms {
+            continue;
+        }
+        let duration = (seg.end_5ms - seg.start_5ms) as f64 * dt_5ms;
+        let onset = start_offset + seg.start_5ms as f64 * dt_5ms;
+        let raw_midi = seg.midi_pitch.clamp(24.0, 108.0);
+        let midi = raw_midi.floor() as i32;
+        let detune_cents = if options.pitch_correction {
+            0
+        } else {
+            let detune_raw = ((raw_midi - midi as f64) * 100.0).trunc() as i32;
+            ((detune_raw as f64 / 25.0).floor() as i32) * 25
+        };
+        let is_slur = seg.kind == 2;
+        let lyric = if is_slur {
+            "-".into()
+        } else if let Some(list) = phone_lists {
+            let syms: Vec<&str> = list
+                .get(idx)
+                .map(|phones| {
+                    phones
+                        .iter()
+                        .map(|phone| phone.as_str())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|s| !matches!(*s, "silence" | "breath" | "sil" | "br" | "pau"))
+                .collect();
+            if syms.is_empty() {
+                "la".into()
+            } else {
+                format!(".{}", syms.join(" "))
+            }
+        } else {
+            "la".into()
+        };
+        let effective_midi = midi as f64 + detune_cents as f64 / 100.0;
+        notes.push(ExtractedNote {
+            onset_seconds: onset,
+            duration_seconds: duration,
+            midi_pitch: midi,
+            detune_cents,
+            lyric,
+            is_slur,
+        });
+        note_segments.push((seg.start_5ms, seg.end_5ms.min(final_5ms), effective_midi));
+    }
+    (notes, note_segments)
 }
 
 fn pitch_candidates_for_est(est: f64) -> Vec<(u8, f64)> {
@@ -977,14 +1782,14 @@ fn score_pitch_transition(trie: &IntervalTrie, history: &[u8]) -> f64 {
     }
 }
 
-fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment]) {
+fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment], beam_width: usize) {
     #[derive(Clone)]
     struct PitchBeam {
         pitches: Vec<u8>,
         score: f64,
     }
 
-    const BEAM_WIDTH: usize = 20;
+    let beam_width = beam_width.max(1);
     let mut beams = vec![PitchBeam {
         pitches: Vec::with_capacity(segments.len()),
         score: 0.0,
@@ -1008,7 +1813,7 @@ fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment]) {
             }
         }
         next_beams.sort_by(|a, b| b.score.total_cmp(&a.score));
-        next_beams.truncate(BEAM_WIDTH);
+        next_beams.truncate(beam_width);
         beams = next_beams;
     }
 
@@ -1141,11 +1946,12 @@ fn build_pitch_curve_cents(
         let hi_f = e5.min(n5);
         let mut pts = Vec::new();
         for f in lo_f..hi_f {
+            // Three-frame median removes 5 ms jitter spikes but keeps vibrato.
+            let v = median3_f0(f0_midi_5ms, f);
             let is_end = f == lo_f || f + 1 == hi_f;
             let keep = if is_end {
                 true
             } else if f >= 2 && f + 2 < n5 {
-                let v = f0_midi_5ms[f];
                 let wlo = f - 2;
                 let whi = f + 2;
                 (wlo..=whi).all(|j| f0_midi_5ms[j] <= v) || (wlo..=whi).all(|j| f0_midi_5ms[j] >= v)
@@ -1153,7 +1959,7 @@ fn build_pitch_curve_cents(
                 false
             };
             if keep {
-                let cents = (f0_midi_5ms[f] as f64 - base_midi) * 100.0;
+                let cents = (v as f64 - base_midi) * 100.0;
                 if cents.abs() <= 1200.0 {
                     pts.push((start_offset + f as f64 * dt_5ms, cents));
                 }
@@ -1162,6 +1968,14 @@ fn build_pitch_curve_cents(
         simplify_vertical_rdp(&pts, 20.0, &mut curve);
     }
     curve
+}
+
+fn median3_f0(f0: &[f32], f: usize) -> f32 {
+    if f == 0 || f + 1 >= f0.len() {
+        return f0[f];
+    }
+    let (a, b, c) = (f0[f - 1], f0[f], f0[f + 1]);
+    a + b + c - a.min(b).min(c) - a.max(b).max(c)
 }
 
 fn simplify_vertical_rdp(pts: &[(f64, f64)], tol_cents: f64, out: &mut Vec<(f64, f64)>) {
@@ -1213,6 +2027,79 @@ fn simplify_vertical_rdp(pts: &[(f64, f64)], tol_cents: f64, out: &mut Vec<(f64,
 mod tests {
     use super::*;
     use crate::audio_analysis::{detect_tempo, track_beats_for_bpm};
+
+    #[test]
+    fn post_process_merges_fragments_and_drops_blips() {
+        let params = post_params(ExtractAccuracy::Balanced);
+        let mut segments = vec![
+            RawSegment { kind: 1, start_5ms: 100, end_5ms: 160, midi_pitch: 60.1, strength: 0.9 },
+            RawSegment { kind: 2, start_5ms: 160, end_5ms: 190, midi_pitch: 60.0, strength: 0.8 },
+            RawSegment { kind: 0, start_5ms: 190, end_5ms: 194, midi_pitch: 60.0, strength: 0.0 },
+            RawSegment { kind: 1, start_5ms: 194, end_5ms: 240, midi_pitch: 60.2, strength: 0.85 },
+            RawSegment { kind: 1, start_5ms: 242, end_5ms: 246, midi_pitch: 67.0, strength: 0.05 },
+            RawSegment { kind: 1, start_5ms: 300, end_5ms: 400, midi_pitch: 64.0, strength: 0.9 },
+        ];
+        post_process_segments(&mut segments, params, true, 0.005);
+        let voiced: Vec<RawSegment> = segments
+            .iter()
+            .copied()
+            .filter(|seg| seg.kind != 0)
+            .collect();
+        assert_eq!(voiced.len(), 2);
+        assert_eq!(voiced[0].start_5ms, 100);
+        assert_eq!(voiced[0].end_5ms, 240);
+        assert_eq!(voiced[0].midi_pitch.round() as i32, 60);
+        assert_eq!(voiced[1].start_5ms, 300);
+        assert_eq!(voiced[1].midi_pitch.round() as i32, 64);
+        assert_eq!(voiced[1].end_5ms, 400);
+        let accurate = post_params(ExtractAccuracy::Accurate);
+        let fast = post_params(ExtractAccuracy::Fast);
+        assert!(accurate.merge_gap_ms > params.merge_gap_ms);
+        assert!(params.merge_gap_ms > fast.merge_gap_ms);
+        assert!(accurate.beam_width > params.beam_width);
+        assert!(params.beam_width > fast.beam_width);
+        assert!(!fast.robust_pitch);
+        assert!(params.robust_pitch);
+    }
+
+    #[test]
+    fn robust_weighted_pitch_drops_glide_frames() {
+        let mut frames: Vec<(f64, f64)> = Vec::new();
+        for _ in 0..5 {
+            frames.push((58.0, 0.2));
+        }
+        for _ in 0..15 {
+            frames.push((60.0, 1.0));
+        }
+        let pitch = robust_weighted_pitch(&frames);
+        assert!((pitch - 60.0).abs() < 0.05, "pitch was {pitch}");
+
+        // Symmetric vibrato around 60 must average back to 60.
+        let mut vibrato = Vec::new();
+        for i in 0..20 {
+            let offset = if i % 2 == 0 { -0.8 } else { 0.8 };
+            vibrato.push((60.0 + offset, 1.0));
+        }
+        let pitch = robust_weighted_pitch(&vibrato);
+        assert!((pitch - 60.0).abs() < 0.05, "pitch was {pitch}");
+    }
+
+    #[test]
+    fn post_process_drops_isolated_weak_notes() {
+        let params = post_params(ExtractAccuracy::Accurate);
+        let mut segments = vec![
+            RawSegment { kind: 1, start_5ms: 10, end_5ms: 90, midi_pitch: 62.0, strength: 0.8 },
+            RawSegment { kind: 1, start_5ms: 100, end_5ms: 122, midi_pitch: 65.0, strength: 0.1 },
+            RawSegment { kind: 1, start_5ms: 130, end_5ms: 210, midi_pitch: 67.0, strength: 0.8 },
+        ];
+        post_process_segments(&mut segments, params, true, 0.005);
+        let pitches: Vec<i32> = segments
+            .iter()
+            .filter(|seg| seg.kind != 0)
+            .map(|seg| seg.midi_pitch.round() as i32)
+            .collect();
+        assert_eq!(pitches, vec![62, 67]);
+    }
 
     #[test]
     fn audio_analysis_runtime_smoke() {
@@ -1332,6 +2219,7 @@ mod tests {
             pitch_correction: true,
             enable_lyrics: true,
             language: ExtractLanguage::Auto,
+            accuracy: ExtractAccuracy::Balanced,
         };
 
         let Some(fixture_root) = std::env::var_os("RYNTHV_AUDIO_EXTRACT_FIXTURES").map(std::path::PathBuf::from) else {

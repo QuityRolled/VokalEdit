@@ -3,7 +3,17 @@ use crate::{
     ui::theme::*,
 };
 use eframe::egui::*;
-use rynthvx::audio_analysis::ExtractLanguage;
+use rynthvx::audio_analysis::{ExtractAccuracy, ExtractLanguage};
+use std::sync::atomic::Ordering;
+
+fn format_remaining(seconds: f64) -> String {
+    let secs = seconds.max(0.0).ceil() as u64;
+    if secs >= 3600 {
+        format!("{}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
+    } else {
+        format!("{}:{:02}", secs / 60, secs % 60)
+    }
+}
 
 pub fn show(app: &mut App, ctx: &Context) {
     let Some(mut state) = app.extract_notes.take() else {
@@ -41,11 +51,30 @@ pub fn show(app: &mut App, ctx: &Context) {
 
             match &state.phase {
                 ExtractNotesPhase::Running(_) => {
+                    let progress = &state.progress;
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(crate::i18n::t("Extracting notes from audio..."));
+                        ui.label(crate::i18n::t(progress.stage));
+                        if let Some(eta) = progress.eta_seconds {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(format!(
+                                    "{}: {}",
+                                    crate::i18n::t("Remaining"),
+                                    format_remaining(eta)
+                                ));
+                            });
+                        }
                     });
+                    ui.add(
+                        ProgressBar::new((progress.percent / 100.0).clamp(0.0, 1.0))
+                            .show_percentage(),
+                    );
+                    ui.label(format!(
+                        "{}: {}",
+                        crate::i18n::t("Notes"),
+                        progress.note_count
+                    ));
                     ui.add_space(4.0);
                 }
                 ExtractNotesPhase::Ready => {
@@ -70,6 +99,24 @@ pub fn show(app: &mut App, ctx: &Context) {
                                         .suffix("%")
                                         .integer(),
                                 );
+                            });
+                        });
+
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("Accuracy"));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                crate::ui::theme::dropdown("extract-notes-accuracy")
+                                    .width(150.0)
+                                    .selected_text(crate::i18n::t(state.options.accuracy.label()))
+                                    .show_ui(ui, |ui| {
+                                        for preset in ExtractAccuracy::CHOICES {
+                                            ui.selectable_value(
+                                                &mut state.options.accuracy,
+                                                preset,
+                                                crate::i18n::t(preset.label()),
+                                            );
+                                        }
+                                    });
                             });
                         });
 
@@ -148,6 +195,10 @@ pub fn show(app: &mut App, ctx: &Context) {
 
     if cancel {
         if is_running {
+            state.cancel.store(true, Ordering::Relaxed);
+            if state.preview.take().is_some() {
+                app.editor.cancel_extracted_preview();
+            }
             app.status = crate::i18n::t("Note extraction cancelled").into();
         }
         return;

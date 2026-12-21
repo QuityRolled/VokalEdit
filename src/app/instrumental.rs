@@ -305,6 +305,8 @@ impl App {
             lyrics: String::new(),
             snap: true,
             cancel: Arc::default(),
+            progress: rynthvx::audio_analysis::ExtractUpdate::default(),
+            preview: None,
         });
     }
 
@@ -354,12 +356,16 @@ impl App {
         let origin = clip.onset_seconds;
         // A fresh flag per run, so a cancelled run cannot stop the next one.
         state.cancel = Arc::default();
+        state.error = None;
+        state.progress = rynthvx::audio_analysis::ExtractUpdate::default();
         let cancel = Arc::clone(&state.cancel);
         let wake = ctx.clone();
-        let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let result = match external {
-                Some((lyrics, snap)) => rynthvx::audio_analysis::alignment::extract(
+        let (tx, rx) = mpsc::channel::<ExtractJobEvent>();
+        if external.is_some() {
+            let (lyrics, snap) = external.unwrap();
+            state.preview = None;
+            std::thread::spawn(move || {
+                let result = rynthvx::audio_analysis::alignment::extract(
                     &settings,
                     &audio,
                     origin,
@@ -368,13 +374,37 @@ impl App {
                     &time,
                     snap,
                     &cancel,
-                ),
-                None => rynthvx::audio_analysis::extract_notes_from_audio(&audio, &options),
+                );
+                let _ = tx.send(ExtractJobEvent::Done(result));
+                wake.request_repaint();
+            });
+        } else {
+            // The preview track exists for the whole run so detected notes
+            // appear in the piano roll as soon as each batch is ready.
+            state.preview = self.editor.begin_extracted_preview(options.language);
+            let tx = Arc::new(std::sync::Mutex::new(tx));
+            let update_tx = Arc::clone(&tx);
+            let repaint = ctx.clone();
+            let on_update = move |update: rynthvx::audio_analysis::ExtractUpdate| {
+                if let Ok(sender) = update_tx.lock() {
+                    let _ = sender.send(ExtractJobEvent::Update(update));
+                }
+                repaint.request_repaint();
             };
-            let _ = tx.send(result);
-            wake.request_repaint();
-        });
-        state.error = None;
+            let done_tx = Arc::clone(&tx);
+            std::thread::spawn(move || {
+                let result = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
+                    &audio,
+                    &options,
+                    Some(cancel.as_ref()),
+                    Some(&on_update),
+                );
+                if let Ok(sender) = done_tx.lock() {
+                    let _ = sender.send(ExtractJobEvent::Done(result));
+                }
+                wake.request_repaint();
+            });
+        }
         state.phase = ExtractNotesPhase::Running(rx);
         self.extract_notes = Some(state);
         self.status = crate::i18n::t("Extracting notes from audio...").into();
@@ -384,39 +414,82 @@ impl App {
         let Some(mut state) = self.extract_notes.take() else {
             return;
         };
-        let ExtractNotesPhase::Running(rx) = &state.phase else {
-            self.extract_notes = Some(state);
-            return;
-        };
-        // Leave a completed result in the channel until it can enter its own undo edit.
-        if self.editor.is_editing() {
-            self.extract_notes = Some(state);
-            return;
+        let mut events = Vec::new();
+        if let ExtractNotesPhase::Running(rx) = &state.phase {
+            loop {
+                match rx.try_recv() {
+                    Ok(event) => events.push(event),
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        events.push(ExtractJobEvent::Disconnected);
+                        break;
+                    }
+                }
+            }
         }
-        let result = match rx.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => {
-                self.extract_notes = Some(state);
-                return;
+        let mut finished = false;
+        let mut keep_open = true;
+        for event in events {
+            if finished {
+                break;
             }
-            Err(mpsc::TryRecvError::Disconnected) => {
-                state.phase = ExtractNotesPhase::Ready;
-                state.error = Some("Note extraction thread stopped unexpectedly".into());
-                self.extract_notes = Some(state);
-                return;
+            match event {
+                ExtractJobEvent::Update(update) => {
+                    state.progress = update.clone();
+                    if let (Some((track, group)), Some(notes)) =
+                        (state.preview.as_ref(), update.notes)
+                    {
+                        let partial = rynthvx::audio_analysis::ExtractedScore {
+                            notes,
+                            pitch_curve_cents: Vec::new(),
+                            detected_language: update.detected_language,
+                        };
+                        self.editor
+                            .update_extracted_preview(*track, group, &partial);
+                    }
+                }
+                ExtractJobEvent::Done(result) => {
+                    finished = true;
+                    match result {
+                        Ok(score) => {
+                            let count = score.notes.len();
+                            if let Some((track, group)) = state.preview.take() {
+                                self.editor.update_extracted_preview(track, &group, &score);
+                                self.editor.finish_extracted_preview();
+                            } else {
+                                self.editor.insert_extracted_notes(&score);
+                            }
+                            self.status = crate::lformat!("Extracted {} notes", count);
+                            keep_open = false;
+                        }
+                        Err(error) => {
+                            if state.preview.take().is_some() {
+                                self.editor.cancel_extracted_preview();
+                            }
+                            if state.cancel.load(Ordering::Relaxed) {
+                                self.status = crate::i18n::t("Note extraction cancelled").into();
+                                keep_open = false;
+                            } else {
+                                state.phase = ExtractNotesPhase::Ready;
+                                state.error = Some(error);
+                                keep_open = true;
+                            }
+                        }
+                    }
+                }
+                ExtractJobEvent::Disconnected => {
+                    finished = true;
+                    if state.preview.take().is_some() {
+                        self.editor.cancel_extracted_preview();
+                    }
+                    state.phase = ExtractNotesPhase::Ready;
+                    state.error = Some("Note extraction thread stopped unexpectedly".into());
+                    keep_open = true;
+                }
             }
-        };
-        match result {
-            Err(error) => {
-                state.phase = ExtractNotesPhase::Ready;
-                state.error = Some(error);
-                self.extract_notes = Some(state);
-            }
-            Ok(score) => {
-                let count = score.notes.len();
-                self.editor.insert_extracted_notes(&score);
-                self.status = crate::lformat!("Extracted {} notes", count);
-            }
+        }
+        if keep_open {
+            self.extract_notes = Some(state);
         }
     }
 }
@@ -431,17 +504,26 @@ pub struct ExtractNotesState {
     pub external: bool,
     pub lyrics: String,
     pub snap: bool,
-    cancel: Arc<AtomicBool>,
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub progress: rynthvx::audio_analysis::ExtractUpdate,
+    /// Track and group id of the live preview track while notes stream in.
+    pub(crate) preview: Option<(EntityId, String)>,
 }
 
 impl Drop for ExtractNotesState {
-    // Closing the dialog stops any external transcription tool still running.
+    // Closing the dialog stops any transcription still running.
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
 }
 
+pub enum ExtractJobEvent {
+    Update(rynthvx::audio_analysis::ExtractUpdate),
+    Done(Result<rynthvx::audio_analysis::ExtractedScore, String>),
+    Disconnected,
+}
+
 pub enum ExtractNotesPhase {
     Ready,
-    Running(mpsc::Receiver<Result<rynthvx::audio_analysis::ExtractedScore, String>>),
+    Running(mpsc::Receiver<ExtractJobEvent>),
 }

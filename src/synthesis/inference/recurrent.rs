@@ -203,6 +203,39 @@ impl Gru {
         Ok(())
     }
 
+    /// Runs the whole sequence on the GPU engine when the layer fits it.
+    /// Returns `false` when the GPU path does not apply, so the caller can use
+    /// `execute_sequence` (the fp32 CPU path).
+    pub(crate) fn try_execute_sequence_gpu(
+        &self,
+        input: &[f32],
+        output: &mut [f32],
+        frames: usize,
+        state: &mut GruState,
+    ) -> Result<bool, RecurrentError> {
+        if self.legacy_numeric {
+            return Ok(false);
+        }
+        let inputs = frames
+            .checked_mul(self.input_channels())
+            .ok_or(MatrixError::InvalidShape)?;
+        let outputs = frames
+            .checked_mul(self.output_channels())
+            .ok_or(MatrixError::InvalidShape)?;
+        check_length("GRU sequence input", inputs, input.len())?;
+        check_length("GRU sequence output", outputs, output.len())?;
+        self.check_state(state)?;
+        let zero = crate::synthesis::execution::zero_gru_weights();
+        Ok(crate::synthesis::gpu::try_gru(
+            &self.layers,
+            input,
+            output,
+            frames,
+            &mut state.hidden,
+            zero,
+        )?)
+    }
+
     fn check_state(&self, state: &GruState) -> Result<(), MatrixError> {
         check_length(
             "GRU hidden state",
