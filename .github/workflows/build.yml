@@ -139,13 +139,13 @@ jobs:
             echo
             cat RELEASE_NOTES.md
             echo
-            echo "- Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`."
-            echo "- Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`."
+            echo '- Windows x64: VokalEdit-win-x64.zip. Unpack and run vokaledit.exe.'
+            echo '- Linux x64: VokalEdit-linux-x64.tar.gz. Unpack and run ./vokaledit.'
             if [ -f dist/VokalEdit-android.apk ]; then
-              echo "- Android: `VokalEdit-android.apk` (debug-signed, install directly on the phone)."
+              echo '- Android: VokalEdit-android.apk (debug-signed, install directly on the phone).'
             fi
             echo
-            echo "Keep the `std-resources` folder next to the desktop app. No voice banks, models or phoneme data are included. You supply your own resources."
+            echo 'Keep the std-resources folder next to the desktop app. No voice banks, models or phoneme data are included. You supply your own resources.'
             echo
             echo "VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package."
           } > release-body.md
@@ -157,8 +157,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: v0.1.${{ github.run_number }}
+          tag_name: v0.1.67
+          name: v0.1.67
           body_path: release-body.md
           fail_on_unmatched_files: false
           files: |
