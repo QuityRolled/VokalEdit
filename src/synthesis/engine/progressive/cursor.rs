@@ -1,4 +1,5 @@
 use super::{Network, SingleRender, network::Stream, pcm::Segment, pipeline};
+use std::sync::Arc;
 use crate::synthesis::{
     audio::RenderedAudio,
     engine::{PcmComponents, RenderStage},
@@ -47,6 +48,7 @@ impl SingleRender {
         &self,
         network: &'network Network<'tree>,
         voice: &'tree PreparedVoice,
+        vocoder: &Arc<pipeline::VocoderTemplate>,
         seconds: f64,
     ) -> Result<Option<SingleCursor<'network, 'tree>>> {
         let _floating_point = crate::synthesis::execution::FloatingPointScope::new();
@@ -83,7 +85,7 @@ impl SingleRender {
         let seeds=if voice.family==crate::synthesis::voice::VoiceFamily::Sv2 {
             Some(crate::synthesis::stages::vocoder::noise_seeds::for_phrase(phrase,timbre.first_frame())?.into())
         }else{None};
-        let vocoder = pipeline::Pipeline::new(voice.shared_model("vocoder")?,effects,
+        let vocoder = pipeline::Pipeline::new(Arc::clone(vocoder),effects,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv2Compatible,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv1,seeds)?;
         Ok(Some(SingleCursor {

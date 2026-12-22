@@ -2,6 +2,8 @@ mod prepare;
 pub(super) use prepare::prepare;
 
 use super::{Network, PcmStore, SingleCursor, SingleRender};
+use super::pipeline::VocoderTemplate;
+use std::sync::Arc;
 use crate::synthesis::{
     audio::RenderedAudio,
     engine::{RenderResult, RenderStage, StageTimings, prepared::EnsembleSynthesis},
@@ -49,6 +51,7 @@ impl EnsembleRender {
         &self,
         network: &'network Network<'tree>,
         voice: &'tree PreparedVoice,
+        vocoder: &Arc<VocoderTemplate>,
         seconds: f64,
     ) -> Result<Option<EnsembleCursor<'network, 'tree>>> {
         if self.pcm.is_complete() {
@@ -61,7 +64,7 @@ impl EnsembleRender {
             |member, _| {
                 member
                     .render
-                    .start(network.member(member.speaker)?, voice, seconds)
+                    .start(network.member(member.speaker)?, voice, vocoder, seconds)
             },
         )?;
         Ok(Some(EnsembleCursor { members, next: 0 }))

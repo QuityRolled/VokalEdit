@@ -17,6 +17,30 @@ const MAX_OUTSTANDING: usize = 4;
 const WAIT: Duration = Duration::from_millis(10);
 mod diagnostics;
 
+/// One prepared vocoder model per loaded voice worker. Preparing the stage
+/// parses every vocoder module and weight; it must happen once per job, not
+/// once per rendered cursor or PCM block.
+pub struct VocoderTemplate {
+    #[allow(dead_code)]
+    tree: Arc<PreparedTree>,
+    stage: VocoderStage<'static>,
+}
+
+impl VocoderTemplate {
+    pub fn prepare(tree: Arc<PreparedTree>) -> Result<Self> {
+        let stage = VocoderStage::prepare(&tree)?;
+        // SAFETY: `stage` only borrows the `PreparedTree` owned by `self.tree`,
+        // which lives next to it for the whole lifetime of this value. The
+        // `Arc` keeps the tree at a stable heap address when the template moves.
+        let stage: VocoderStage<'static> = unsafe { std::mem::transmute(stage) };
+        Ok(Self { tree, stage })
+    }
+
+    fn stage(&self) -> VocoderStage<'_> {
+        self.stage.clone()
+    }
+}
+
 struct Input {
     sequence: usize,
     physical: Sequence,
@@ -53,7 +77,7 @@ impl Pipeline {
         })
     }
 
-    pub fn new(tree: Arc<PreparedTree>,effects:Option<crate::synthesis::stages::vocoder::effects::EffectTimeline>,compatible_dispatch:bool,native_dds:bool,seeds:Option<Arc<[u64]>>) -> Result<Self> {
+    pub fn new(template: Arc<VocoderTemplate>,effects:Option<crate::synthesis::stages::vocoder::effects::EffectTimeline>,compatible_dispatch:bool,native_dds:bool,seeds:Option<Arc<[u64]>>) -> Result<Self> {
         let cancellation = Cancellation::child(execution::current());
         let worker_cancellation = cancellation.clone();
         let progress = diagnostics::Progress::default();
@@ -69,7 +93,7 @@ impl Pipeline {
             .spawn(move || {
                 execution::render_scope(worker_cancellation, zero, || {
                     let result = run(
-                        &tree,
+                        &template,
                         &inputs,
                         &outputs,
                         effects,
@@ -200,7 +224,7 @@ fn worker_stopped() -> VoiceError {
 
 #[expect(clippy::too_many_arguments, reason = "Vocoder worker owns model, channels, controls, and its live progress reporter")]
 fn run(
-    tree: &PreparedTree,
+    template: &VocoderTemplate,
     inputs: &Receiver<Input>,
     outputs: &mpsc::Sender<Result<Output>>,
     effects:Option<crate::synthesis::stages::vocoder::effects::EffectTimeline>,
@@ -212,8 +236,8 @@ fn run(
 ) -> Result<()> {
     execution::checkpoint()?;
     let started = Instant::now();
-    let mut stage=VocoderStage::prepare(tree)?;
-    stage.effects = effects.map(|timeline| timeline.configured(&tree.r3));
+    let mut stage = template.stage();
+    stage.effects = effects.map(|timeline| timeline.configured(&template.tree.r3));
     if compatible_dispatch {stage.set_compatible_dispatch();}
     if native_dds {stage.set_native_dds();}
     if let Some(seeds)=seeds {stage.set_editor_seed_source(seeds);}

@@ -31,6 +31,10 @@ pub(super) struct VoiceSlot {
     pub context_required: bool,
     pub error: Option<String>,
     pub progress: Option<String>,
+    /// Per-job stage text keyed by owner. Several note groups can render at
+    /// the same time, so the displayed line is rebuilt from this map instead
+    /// of following whichever stage event arrived last.
+    progress_owners: BTreeMap<crate::synthesis::plan::OwnerId, String>,
     pub revision: u64,
     pub plan: RenderPlan,
     pub solo: BTreeSet<u64>,
@@ -57,6 +61,7 @@ impl VoiceSlot {
             context_required: false,
             error: None,
             progress: None,
+            progress_owners: BTreeMap::new(),
             revision: 0,
             plan: RenderPlan::default(),
             solo: BTreeSet::new(),
@@ -71,6 +76,19 @@ impl VoiceSlot {
         }
     }
 }
+fn progress_line(owners: &BTreeMap<crate::synthesis::plan::OwnerId, String>) -> String {
+    let mut iter = owners.iter();
+    let Some((first, display)) = iter.next() else {
+        return String::new();
+    };
+    let rest = iter.count();
+    if rest == 0 {
+        format!("Note group {} · {display}", first.0)
+    } else {
+        format!("Note group {} + {rest} more · {display}", first.0)
+    }
+}
+
 impl Runtime {
     pub fn loaded_voice_keys(&self) -> impl Iterator<Item = &crate::synthesis::settings::VoiceSelection> {
         self.voices.iter().filter(|(_, voice)| matches!(voice.state, super::VoiceState::Loaded(_))).map(|(key, _)| key)
@@ -117,6 +135,7 @@ impl Runtime {
                         v.stats.queued = 0;
                         v.stats.running = 0;
                         v.progress = None;
+                        v.progress_owners.clear();
                         v.ready = false;
                         v.live = None;
                         v.audio = None;
@@ -181,7 +200,8 @@ impl Runtime {
                     "Timbre" | "Vocoder" => crate::i18n::t("Rendering audio"),
                     _ => stage.as_str(),
                 };
-                v.progress = Some(format!("Note group {} · {display}", owner.0));
+                v.progress_owners.insert(owner, display.to_string());
+                v.progress = Some(progress_line(&v.progress_owners));
                 updates.status = true;
             }
             worker::Event::Publication {
@@ -233,6 +253,7 @@ impl Runtime {
                 updates.playback |= v.failures != failures;
                 v.failures = failures;
                 if stats.running == 0 {
+                    v.progress_owners.clear();
                     v.progress = None;
                 }
                 updates.status = true;

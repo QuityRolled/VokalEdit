@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Buffer sizes offered in settings, filtered by what the device accepts.
 pub const BUFFER_SIZES: [u32; 7] = [64, 128, 256, 512, 1024, 2048, 4096];
 /// Buffer size used when the user has not picked one.
-pub const AUTO_BUFFER: u32 = 1024;
+pub const AUTO_BUFFER: u32 = 4096;
 const RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

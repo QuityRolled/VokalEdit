@@ -13,7 +13,12 @@ use std::{
 pub(super) struct Session<'network, 'tree> {
     pub job: RenderJob,
     pub prepared: PreparedRender,
+    /// Background cursor: renders the note group from where it stopped to the
+    /// end. Playback never restarts or discards it.
     pub cursor: Option<Cursor<'network, 'tree>>,
+    /// Playback cursor: renders only the audio near the playhead beside the
+    /// background cursor. It is dropped on seek/pause and recreated on demand.
+    pub demand: Option<Cursor<'network, 'tree>>,
     pub seek_generation: u64,
     pub visuals: SessionVisuals,
     pub diagnostics: super::diagnostics::SessionDiagnostics,
@@ -30,6 +35,7 @@ impl<'network, 'tree> Session<'network, 'tree> {
             job,
             prepared,
             cursor: None,
+            demand: None,
             seek_generation,
             visuals,
             diagnostics: Default::default(),
@@ -48,6 +54,10 @@ pub(super) struct WorkState<'network, 'tree> {
     pub demand_seconds: f64,
     pub playing: bool,
     pub pitch_preview: bool,
+    /// Round-robin order for background rendering: each advanced owner gets
+    /// the next tick so independent note groups share the workers.
+    pub last_advanced: BTreeMap<OwnerId, u64>,
+    pub tick: u64,
     pub seek_generation: u64,
     pub reset_generation: u64,
     pub(super) solo_tracks: BTreeSet<u64>,
@@ -71,6 +81,8 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
             demand_seconds: 0.0,
             playing: false,
             pitch_preview: false,
+            last_advanced: BTreeMap::new(),
+            tick: 0,
             seek_generation: 0,
             reset_generation: 0,
             solo_tracks: BTreeSet::new(),
@@ -118,6 +130,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                 self.reset_generation = self.reset_generation.wrapping_add(1);
                 self.cache.reset();
                 self.sessions.clear();
+                self.last_advanced.clear();
                 self.plan = RenderPlan::default();
                 self.solo_tracks.clear();
                 self.rebuild_source = true;

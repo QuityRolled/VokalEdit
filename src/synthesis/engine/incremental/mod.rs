@@ -22,7 +22,10 @@ pub fn synthesize_owner(
     let mut prepared =
         progressive::prepare(voice, identity, input, lexicon, base, &mut checkpoint)?;
     let network = progressive::Network::prepare(voice)?;
-    while let Some(mut cursor) = prepared.start(&network, voice, 0.0)? {
+    let vocoder = std::sync::Arc::new(progressive::VocoderTemplate::prepare(
+        voice.shared_model("vocoder")?,
+    )?);
+    while let Some(mut cursor) = prepared.start(&network, voice, &vocoder, 0.0)? {
         while !cursor.is_finished() {
             prepared.advance(&mut cursor, 512, &mut checkpoint)?;
         }

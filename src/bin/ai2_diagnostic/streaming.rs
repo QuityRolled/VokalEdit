@@ -44,7 +44,8 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
             chunks+=1;samples+=audio.frames();
         };
         for audio in prepared.ready_audio()? {record(&audio);}
-        while let Some(mut cursor)=prepared.start(&network,&voice,0.0)? {
+        let vocoder=std::sync::Arc::new(engine::progressive::VocoderTemplate::prepare(voice.shared_model("vocoder")?)?);
+        while let Some(mut cursor)=prepared.start(&network,&voice,&vocoder,0.0)? {
             while !cursor.is_finished() {
                 for audio in prepared.advance(&mut cursor,128,|_|Ok(()))? {record(&audio);}
             }

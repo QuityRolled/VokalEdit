@@ -350,13 +350,9 @@ struct EngineGpu {
 
 impl EngineGpu {
     fn create(selection: &ComputeDevice) -> Result<Self, String> {
-        let backends = engine_backends();
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-        descriptor.backends = backends;
-        let instance = wgpu::Instance::new(descriptor);
-        let adapters = block_on(instance.enumerate_adapters(backends));
+        let adapters = hardware_adapters();
         if adapters.is_empty() {
-            return Err("no graphics adapter was found".into());
+            return Err("no hardware graphics adapter was found (software adapters are not used)".into());
         }
         let choices: Vec<AdapterChoice> = adapters
             .iter()
@@ -2486,18 +2482,32 @@ pub struct GpuCapabilities {
     pub path: String,
 }
 
+/// Enumerates real hardware adapters only; software rasterizers such as
+/// llvmpipe, WARP and SwiftShader are never used for synthesis.
+fn hardware_adapters() -> Vec<wgpu::Adapter> {
+    let backends = engine_backends();
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = backends;
+    let instance = wgpu::Instance::new(descriptor);
+    block_on(instance.enumerate_adapters(backends))
+        .into_iter()
+        .filter(|adapter| AdapterChoice::from_info(&adapter.get_info()).is_hardware())
+        .collect()
+}
+
+/// True when at least one real hardware adapter is available for synthesis.
+pub fn hardware_adapter_available() -> bool {
+    !hardware_adapters().is_empty()
+}
+
 /// Reports hardware capabilities of the adapter the engine will use and the
 /// safe math path selected for it. The engine shaders use fp32 math; fp16 is
 /// only marked fast when the device is a discrete Vulkan GPU, and the safe
 /// fp32 path always matches the CPU reference.
 pub fn capabilities() -> GpuCapabilities {
-    let backends = engine_backends();
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = backends;
-    let instance = wgpu::Instance::new(descriptor);
-    let adapters = block_on(instance.enumerate_adapters(backends));
+    let adapters = hardware_adapters();
     if adapters.is_empty() {
-        return GpuCapabilities { path: "CPU only (no graphics adapter)".into(), ..Default::default() };
+        return GpuCapabilities { path: "CPU only (no hardware graphics adapter)".into(), ..Default::default() };
     }
     let choices: Vec<AdapterChoice> = adapters.iter().map(|adapter| AdapterChoice::from_info(&adapter.get_info())).collect();
     let selection = lock_cache().selection.clone();
@@ -2532,13 +2542,9 @@ pub fn capabilities() -> GpuCapabilities {
     }
 }
 
-/// Labels of the graphics adapters the engine can use, for the hardware info panel.
+/// Labels of the hardware graphics adapters the engine can use, for the hardware info panel.
 pub fn available_adapters() -> Vec<String> {
-    let backends = engine_backends();
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = backends;
-    let instance = wgpu::Instance::new(descriptor);
-    let adapters = block_on(instance.enumerate_adapters(backends));
+    let adapters = hardware_adapters();
     adapters
         .iter()
         .map(|adapter| {

@@ -125,12 +125,15 @@ pub(super) fn run(
         loading_checkpoint()?;
         events.diagnostics.phase("Preparing acoustic networks");
         let network = progressive::Network::prepare(&voice)?;
-        Ok((lexicon, identity, network))
+        let vocoder = voice
+            .shared_model("vocoder")
+            .and_then(progressive::VocoderTemplate::prepare)?;
+        Ok((lexicon, identity, network, Arc::new(vocoder)))
     });
     if !alive.load(Ordering::Acquire) {
         return;
     }
-    let (lexicon, identity, network) = match context {
+    let (lexicon, identity, network, vocoder) = match context {
         Ok(context) => context,
         Err(error) => {
             let error = format!("Failed to prepare synthesis: {error}");
@@ -177,7 +180,32 @@ pub(super) fn run(
         };
         state.preparing = pending.owners();
         state.preparation_limit = limit;
-        let Some((owner, target)) = state.next_work() else {
+        // Start every queued note group that fits the preparation limit so
+        // independent regions prepare side by side instead of waiting in a
+        // single queue behind the first one.
+        if !state.pitch_preview && state.preparing.len() < limit {
+            for owner in state.cache.queued_owners() {
+                if state.preparing.len() >= limit {
+                    break;
+                }
+                if state.sessions.contains_key(&owner) || state.preparing.contains(&owner) {
+                    continue;
+                }
+                start_preparation(
+                    &mut state,
+                    &mut pending,
+                    &preparation_context,
+                    &events,
+                    &name,
+                    &version,
+                    &database_id,
+                    voice_tag.as_deref(),
+                    owner,
+                );
+            }
+            state.preparing = pending.owners();
+        }
+        let Some((owner, target, playback)) = state.next_work_detail() else {
             let wait = if pending.is_empty() { 100 } else { 5 };
             match commands.recv_timeout(Duration::from_millis(wait)) {
                 Ok(command) => state.apply(command),
@@ -187,45 +215,71 @@ pub(super) fn run(
             continue;
         };
         if !state.sessions.contains_key(&owner) {
-            if let Some(job) = state.cache.take_owner(owner) {
-                events.diagnostics.begin(owner, &job.request.input);
-                let disk_lookup = {
-                    let _active = control.register(&job, state.reset_generation);
-                    visuals::try_load_disk_cache(&mut state, &events, &job, voice_tag.as_deref())
-                };
-                if matches!(disk_lookup, DiskLookup::FullHit) {
-                    events.diagnostics.finished(owner, None);
-                    state.publish(&events);
-                    continue;
-                }
-                let result = score::validate_voice(&job.request.input, &name, &version, &database_id)
-                    .and_then(|()| pending.start(job.clone(), &preparation_context, state.reset_generation, state.revision, super::state::equivalent_owners(&state.cache, owner)));
-                if let Err(error) = result {
-                    finish_error(&mut state, &events, &job, error.to_string());
-                }
-            }
-        } else {
-            advance(
-                &mut state,
-                &network,
-                &voice,
-                voice_tag.as_deref(),
-                &commands,
-                &events,
-                &control,
-                owner,
-                target,
-            );
-            // Power Save adds a short pause between background render slices;
-            // playback-critical work keeps full speed.
-            if !state.playing
-                && crate::synthesis::tuning::power_mode()
-                    == crate::synthesis::tuning::PowerMode::PowerSave
-            {
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            std::thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        advance(
+            &mut state,
+            &network,
+            &vocoder,
+            &voice,
+            voice_tag.as_deref(),
+            &commands,
+            &events,
+            &control,
+            owner,
+            target,
+            playback,
+        );
+        state.last_advanced.insert(owner, state.tick);
+        state.tick = state.tick.wrapping_add(1);
+        // Power Save adds a short pause between background render slices;
+        // playback-critical work keeps full speed.
+        if !state.playing
+            && crate::synthesis::tuning::power_mode()
+                == crate::synthesis::tuning::PowerMode::PowerSave
+        {
+            std::thread::sleep(Duration::from_millis(1));
         }
         state.publish(&events);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn start_preparation(
+    state: &mut WorkState<'_, '_>,
+    pending: &mut preparation::Queue,
+    context: &preparation::Context,
+    events: &Events,
+    name: &str,
+    version: &str,
+    database_id: &str,
+    voice_tag: Option<&str>,
+    owner: OwnerId,
+) {
+    let Some(job) = state.cache.take_owner(owner) else {
+        return;
+    };
+    events.diagnostics.begin(owner, &job.request.input);
+    let disk_lookup = {
+        let _active = context.control.register(&job, state.reset_generation);
+        visuals::try_load_disk_cache(state, events, &job, voice_tag)
+    };
+    if matches!(disk_lookup, DiskLookup::FullHit) {
+        events.diagnostics.finished(owner, None);
+        state.publish(events);
+        return;
+    }
+    let result = score::validate_voice(&job.request.input, name, version, database_id)
+        .and_then(|()| pending.start(
+            job.clone(),
+            context,
+            state.reset_generation,
+            state.revision,
+            super::state::equivalent_owners(&state.cache, owner),
+        ));
+    if let Err(error) = result {
+        finish_error(state, events, &job, error.to_string());
     }
 }
 
@@ -256,6 +310,7 @@ fn accept_preparation(
 fn advance<'network, 'tree>(
     state: &mut WorkState<'network, 'tree>,
     network: &'network progressive::Network<'tree>,
+    vocoder: &Arc<progressive::VocoderTemplate>,
     voice: &'tree PreparedVoice,
     voice_tag: Option<&str>,
     commands: &Receiver<Command>,
@@ -263,43 +318,78 @@ fn advance<'network, 'tree>(
     control: &Control,
     owner: OwnerId,
     target: f64,
+    playback: bool,
 ) {
     let Some(mut session) = state.sessions.remove(&owner) else {
         return;
     };
     let _active = control.register(&session.job, state.reset_generation);
     let zero = session.job.request.input.experiments.settings.zero_gru_weights;
+    let demand_seconds = state.demand_seconds;
+    let playing = state.playing;
+    let seek_generation = state.seek_generation;
     session.diagnostics.advances += 1;
     let result = execution::render_scope(session.job.cancellation(), zero, || {
         execution::checkpoint()?;
-        if session.seek_generation != state.seek_generation {
-            session.seek_generation = state.seek_generation;
-            if session.prepared.needs_audio(target) {
-                if session.cursor.is_some() {
-                    session.diagnostics.restarted("seek");
-                }
-                session.cursor = None;
-            }
+        // A seek repositions only the playback cursor. The background cursor
+        // keeps its position so nothing already rendered is thrown away.
+        if session.seek_generation != seek_generation {
+            session.seek_generation = seek_generation;
+            session.demand = None;
         }
-        if session.prepared.needs_audio(target)
-            && session
-                .cursor
-                .as_ref()
-                .is_some_and(|cursor| !cursor.covers_demand(&session.prepared, target))
-        {
-            session.diagnostics.restarted("target outside cursor");
+        if !playing {
+            session.demand = None;
+        }
+        if session.demand.as_ref().is_some_and(|cursor| cursor.is_finished()) {
+            session.demand = None;
+        }
+        if session.cursor.as_ref().is_some_and(|cursor| cursor.is_finished()) {
             session.cursor = None;
         }
+        // A background cursor that already covers the requested target is
+        // simply advanced; playback never interrupts it.
         if session
             .cursor
             .as_ref()
-            .is_some_and(|cursor| cursor.is_finished())
+            .is_some_and(|cursor| cursor.covers_demand(&session.prepared, target))
         {
-            session.cursor = None;
+            let cursor = session.cursor.as_mut().expect("background cursor checked above");
+            return session.prepared.advance(cursor, 512, |stage| {
+                checkpoint(state, commands, events, owner, stage)
+            });
         }
+        // Playback-critical audio outside the background cursor gets its own
+        // cursor beside the paused background cursor.
+        if playback && playing && session.prepared.needs_audio(target) {
+            let focus = if session.prepared.needs_audio(demand_seconds)
+                && target >= demand_seconds
+                && target <= demand_seconds + 2.0
+            {
+                demand_seconds
+            } else {
+                target
+            };
+            let covered = session
+                .demand
+                .as_ref()
+                .is_some_and(|cursor| cursor.covers_demand(&session.prepared, focus));
+            if !covered {
+                let start_at = session.prepared.next_needed(focus).unwrap_or(focus);
+                if session.demand.is_some() {
+                    session.diagnostics.restarted("demand");
+                }
+                session.demand = session.prepared.start(network, voice, vocoder, start_at)?;
+            }
+            let cursor = session.demand.as_mut().expect("playback cursor started above");
+            return session.prepared.advance(cursor, 512, |stage| {
+                checkpoint(state, commands, events, owner, stage)
+            });
+        }
+        // Background render: start at the first missing range if there is no
+        // cursor, otherwise continue the existing cursor where it stopped.
         if session.cursor.is_none() {
             session.diagnostics.cursor_starts += 1;
-            session.cursor = session.prepared.start(network, voice, target)?;
+            session.cursor = session.prepared.start(network, voice, vocoder, target)?;
         }
         match session.cursor.as_mut() {
             Some(cursor) => session.prepared.advance(cursor, 512, |stage| {
@@ -321,12 +411,7 @@ fn advance<'network, 'tree>(
             events.diagnostics.observe(&mut session, target, false);
             if let Err(error) = state.publish_chunks(&mut session, chunks, events) {
                 finish_error(state, events, &session.job, error);
-            } else if session.prepared.is_complete()
-                && session
-                    .cursor
-                    .as_ref()
-                    .is_none_or(|cursor| cursor.is_finished())
-            {
+            } else if session.prepared.is_complete() {
                 events.diagnostics.observe(&mut session, target, true);
                 finish(state, events, &session.job, voice_tag, session.prepared.finish());
             } else {

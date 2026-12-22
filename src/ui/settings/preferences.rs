@@ -185,7 +185,7 @@ impl Default for Preferences {
             power_mode: crate::synthesis::tuning::PowerMode::Balanced,
             render_mode: crate::synthesis::tuning::RenderMode::PreferSpeed,
             gpu_tile_profile: crate::synthesis::tuning::GpuTileProfile::Tiled32,
-            playback_buffer_blocks: 4,
+            playback_buffer_blocks: 8,
             autosave_interval_minutes: DEFAULT_AUTOSAVE_MINUTES,
             window: super::WindowPreference::default(),
             setup_complete: false,

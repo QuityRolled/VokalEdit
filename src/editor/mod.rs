@@ -182,8 +182,10 @@ impl Editor {
         self.history.is_editing()
     }
     /// Returns the revision to feed synthesis: `self.revision` when idle, or a live preview
-    /// synthetic revision during an edit gesture when changes stay within `max_notes` / `max_quarters`.
-    pub fn sync_revision(&mut self, max_notes: usize, max_quarters: usize) -> Option<u64> {
+    /// synthetic revision during an edit gesture.
+    /// Wide edits also get a synthetic revision: every edit must reach the
+    /// renderer even while the gesture is still open.
+    pub fn sync_revision(&mut self, _max_notes: usize, _max_quarters: usize) -> Option<u64> {
         if !self.is_editing() {
             self.live_preview.reset();
             return Some(self.revision);
@@ -192,10 +194,7 @@ impl Editor {
         if *baseline == self.project {
             return None;
         }
-        let impact = live_preview::evaluate_edit_impact(baseline, &self.project);
-        impact
-            .within_limits(max_notes, max_quarters)
-            .then(|| self.live_preview.revision_for(&self.project))
+        Some(self.live_preview.revision_for(&self.project))
     }
     pub fn finish(&mut self) {
         self.performance_edit = None;
@@ -319,5 +318,34 @@ impl Editor {
         self.reference = Some(reference);
         self.selected.clear();
         self.reconcile();
+    }
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    use crate::model::{Note, Project, QUARTER};
+
+    #[test]
+    fn wide_edit_during_gesture_still_feeds_synthesis() {
+        let mut project = Project::default();
+        for index in 0..20 {
+            project.tracks[0]
+                .main_group
+                .notes
+                .push(Note::new((index as i64) * QUARTER, QUARTER, 60));
+        }
+        let mut editor = Editor::new(project);
+        editor.begin("drag");
+        assert!(editor.is_editing());
+        // A wide tuning edit far beyond any preview limit.
+        editor.project.tracks[0]
+            .main_group
+            .parameters
+            .get_mut("loudness")
+            .unwrap()
+            .points
+            .push((0, 1.0));
+        assert!(editor.sync_revision(1, 1).is_some());
     }
 }

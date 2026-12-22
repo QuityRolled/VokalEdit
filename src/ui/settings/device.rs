@@ -21,6 +21,30 @@ impl AdapterChoice {
         self.device_type == "Cpu"
     }
 
+    /// True for software rasterizers (llvmpipe, WARP, SwiftShader, lavapipe).
+    pub fn is_software(&self) -> bool {
+        if self.is_cpu() {
+            return true;
+        }
+        let name = self.name.to_ascii_lowercase();
+        [
+            "llvmpipe",
+            "softpipe",
+            "lavapipe",
+            "swiftshader",
+            "software",
+            "microsoft basic render",
+            "gdi generic",
+        ]
+        .iter()
+        .any(|marker| name.contains(marker))
+    }
+
+    /// True for real hardware adapters only.
+    pub fn is_hardware(&self) -> bool {
+        !self.is_software()
+    }
+
     pub fn label(&self) -> String {
         format!(
             "{} · {} · {}",
@@ -348,6 +372,15 @@ mod tests {
         assert!(startup_notice(&ComputeDevice::CpuOnly, Some(&gpu)).unwrap().contains("CPU renderer"));
         assert!(startup_notice(&ComputeDevice::Adapter(cpu), Some(&gpu)).unwrap().contains("not found"));
         assert_eq!(startup_notice(&ComputeDevice::CpuOnly, None), None);
+    }
+
+    #[test]
+    fn software_adapters_are_not_hardware() {
+        assert!(adapter("llvmpipe (LLVM 19.1.0, 256 bits)", "Vulkan", "Cpu").is_software());
+        assert!(adapter("Microsoft Basic Render Driver", "Dx12", "Cpu").is_software());
+        assert!(adapter("SwiftShader Device", "Vulkan", "Cpu").is_software());
+        assert!(!adapter("NVIDIA GeForce RTX 3060", "Vulkan", "DiscreteGpu").is_software());
+        assert!(adapter("NVIDIA GeForce RTX 3060", "Vulkan", "DiscreteGpu").is_hardware());
     }
 
     #[test]

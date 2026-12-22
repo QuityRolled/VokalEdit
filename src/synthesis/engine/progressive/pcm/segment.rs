@@ -134,6 +134,15 @@ impl PcmStore {
             }
         } else if natural_final && segment.next_sample == self.clock.end {
             segment.finished = true;
+        } else if !segment.finished
+            && segment.next_sample < self.clock.end
+            && segment.next_sample.rem_euclid(BLOCK) == 0
+            && self.block_ready(segment.next_sample.div_euclid(BLOCK))
+        {
+            // Another cursor (for example playback lookahead) already
+            // published the next complete block. Stop here so those blocks
+            // are not computed a second time.
+            segment.finished = true;
         }
         Ok(updates)
     }

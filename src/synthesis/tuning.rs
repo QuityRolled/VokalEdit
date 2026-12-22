@@ -342,8 +342,9 @@ impl Workload {
     }
 
     /// Times each real synthesis stage separately (duration, acoustic, f0, vocoder).
+    /// Each stage gets a warm-up run and the median of `runs` timed runs.
     fn measure_stages(&mut self, runs: usize) -> Result<Vec<(String, f64)>, String> {
-        let total_audio = audio_seconds() * runs as f64;
+        let runs = runs.max(1);
         let mut stages = Vec::with_capacity(4);
         for (name, run) in [
             ("duration", 0u8),
@@ -351,17 +352,22 @@ impl Workload {
             ("f0", 2u8),
             ("vocoder", 3u8),
         ] {
-            let started = Instant::now();
-            for _ in 0..runs {
+            let execute = |workload: &mut Self| -> Result<(), String> {
                 match run {
-                    0 => self.run_duration()?,
-                    1 => self.run_acoustic()?,
-                    2 => self.run_f0()?,
-                    _ => self.run_vocoder()?,
+                    0 => workload.run_duration(),
+                    1 => workload.run_acoustic(),
+                    2 => workload.run_f0(),
+                    _ => workload.run_vocoder(),
                 }
+            };
+            execute(self)?;
+            let mut samples = Vec::with_capacity(runs);
+            for _ in 0..runs {
+                let started = Instant::now();
+                execute(self)?;
+                samples.push(started.elapsed().as_secs_f64() * 1000.0 / audio_seconds());
             }
-            let ms_per_audio_second = started.elapsed().as_secs_f64() * 1000.0 / total_audio;
-            stages.push((name.to_string(), ms_per_audio_second));
+            stages.push((name.to_string(), median(&mut samples)));
         }
         Ok(stages)
     }
@@ -371,25 +377,44 @@ fn audio_seconds() -> f64 {
     FRAMES as f64 * FRAME_SECONDS
 }
 
+/// Middle value of the samples (mean of the two middle values for an even count).
+fn median(samples: &mut [f64]) -> f64 {
+    samples.sort_by(f64::total_cmp);
+    let mid = samples.len() / 2;
+    if samples.len() % 2 == 0 {
+        (samples[mid - 1] + samples[mid]) / 2.0
+    } else {
+        samples[mid]
+    }
+}
+
 fn run_config(mut workload: Workload, runs: usize) -> Result<(f64, f64, Vec<(String, f64)>), String> {
-    // One warm-up pass primes weight caches and pipelines.
-    workload.run()?;
-    let started = Instant::now();
-    for _ in 0..runs {
+    let runs = runs.max(1);
+    // Warm-up passes prime weight caches, pipelines and CPU clocks before timing.
+    for _ in 0..2 {
         workload.run()?;
     }
-    let total_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let total_audio = audio_seconds() * runs as f64;
-    let ms_per_audio_second = total_ms / total_audio;
-    let realtime_factor = total_audio * 1000.0 / total_ms.max(0.001);
+    let mut samples = Vec::with_capacity(runs);
+    for _ in 0..runs {
+        let started = Instant::now();
+        workload.run()?;
+        samples.push(started.elapsed().as_secs_f64() * 1000.0 / audio_seconds());
+    }
+    let ms_per_audio_second = median(&mut samples);
+    let realtime_factor = 1000.0 / ms_per_audio_second.max(0.001);
     let stages = workload.measure_stages(runs)?;
     Ok((ms_per_audio_second, realtime_factor, stages))
 }
 
 fn cpu_thread_candidates(cores: usize) -> Vec<usize> {
-    let mut candidates = vec![1, 2, 4, 6, 8, 12];
-    if (1..=12).contains(&cores) && !candidates.contains(&cores) {
-        candidates.push(cores);
+    // Never benchmark more threads than the CPU actually has.
+    let limit = cores.clamp(1, 12);
+    let mut candidates: Vec<usize> = [1, 2, 4, 6, 8, 12]
+        .into_iter()
+        .filter(|&threads| threads <= limit)
+        .collect();
+    if !candidates.contains(&limit) {
+        candidates.push(limit);
     }
     candidates.sort_unstable();
     candidates.dedup();
@@ -425,7 +450,8 @@ pub fn spawn_benchmark(
             p.done = 0;
         }
         let mut results: Vec<TunerResult> = Vec::new();
-        let runs = 3usize;
+        // At least five timed runs per config, median of the runs wins.
+        let runs = 5usize;
         let workload = match Workload::new() {
             Ok(w) => w,
             Err(error) => {
@@ -473,13 +499,32 @@ pub fn spawn_benchmark(
         let best_cpu = results.iter().filter(|r| r.ok).min_by(|a, b| a.ms_per_audio_second.total_cmp(&b.ms_per_audio_second)).cloned();
         let best_cpu_threads = best_cpu.as_ref().map_or(cores.clamp(1, 12), |r| r.threads);
         disk_cache::set_render_threads(best_cpu_threads);
-        // GPU tile/workgroup profiles.
+        // GPU tile/workgroup profiles. Software rasterizers (llvmpipe, WARP,
+        // SwiftShader) are never benchmarked or selected.
+        let hardware_gpu = gpu::hardware_adapter_available();
         for profile in GpuTileProfile::ALL {
             if stop.load(Ordering::Acquire) {
                 return;
             }
             if let Ok(mut p) = publish.lock() {
                 p.stage = format!("GPU · {}", profile.label());
+            }
+            if !hardware_gpu {
+                results.push(TunerResult {
+                    id: format!("gpu-{}", if profile.tiled() { "tiled32" } else { "basic16" }),
+                    label: format!("GPU · {}", profile.label()),
+                    backend: "gpu".into(),
+                    threads: best_cpu_threads,
+                    profile: profile.label().into(),
+                    ok: false,
+                    note: "skipped: no hardware GPU adapter (software Vulkan is not benchmarked)".into(),
+                    ..Default::default()
+                });
+                if let Ok(mut p) = publish.lock() {
+                    p.done = results.len();
+                    p.results = results.clone();
+                }
+                continue;
             }
             if !profile.tiled() {
                 let caps = gpu::capabilities();
@@ -620,10 +665,20 @@ mod tests {
     }
 
     #[test]
-    fn candidates_cover_one_to_twelve() {
+    fn candidates_never_exceed_cpu_threads() {
         let list = cpu_thread_candidates(4);
         assert!(list.contains(&1));
         assert!(list.contains(&4));
-        assert!(list.iter().all(|t| (1..=12).contains(t)));
+        assert!(list.iter().all(|&t| (1..=4).contains(&t)));
+        assert_eq!(cpu_thread_candidates(1), vec![1]);
+        assert!(cpu_thread_candidates(16).iter().all(|&t| t <= 12));
+    }
+
+    #[test]
+    fn median_ignores_a_single_outlier() {
+        let mut samples = [19.0, 5.0, 4.0, 32.0, 6.0];
+        assert_eq!(median(&mut samples), 6.0);
+        let mut even = [1.0, 3.0, 2.0, 4.0];
+        assert_eq!(median(&mut even), 2.5);
     }
 }

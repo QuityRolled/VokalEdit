@@ -7,7 +7,10 @@ pub(super) fn auto_threads() -> Result<usize, String> {
     static PHYSICAL: OnceLock<usize> = OnceLock::new();
     let physical = *PHYSICAL.get_or_init(|| physical_cores().unwrap_or(available));
     let limit = if intel() { 8 } else { 32 };
-    Ok(physical.min(available).clamp(1, limit))
+    // Leave one logical CPU for the realtime audio callback on multicore
+    // machines so background rendering does not starve playback.
+    let budget = if available > 2 { available - 1 } else { available };
+    Ok(physical.min(budget).clamp(1, limit))
 }
 
 fn intel() -> bool {

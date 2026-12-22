@@ -10,6 +10,7 @@ pub(crate) mod duration_preview;
 
 use cursor::SingleCursor;
 pub use dispatch::{Cursor, PreparedRender};
+pub use pipeline::VocoderTemplate;
 pub use network::Network;
 pub use prepare::prepare;
 

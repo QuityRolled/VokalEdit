@@ -1,7 +1,8 @@
 use super::{
-    Network, SingleCursor, SingleRender,
+    Network, SingleCursor, SingleRender, VocoderTemplate,
     ensemble::{EnsembleCursor, EnsembleRender},
 };
+use std::sync::Arc;
 use crate::synthesis::{
     audio::RenderedAudio,
     engine::{RenderResult, RenderStage},
@@ -90,14 +91,15 @@ impl PreparedRender {
         &self,
         network: &'network Network<'tree>,
         voice: &'tree PreparedVoice,
+        vocoder: &Arc<VocoderTemplate>,
         seconds: f64,
     ) -> Result<Option<Cursor<'network, 'tree>>> {
         match self {
             Self::Single(r) => r
-                .start(network, voice, seconds)
+                .start(network, voice, vocoder, seconds)
                 .map(|c| c.map(|cursor| Cursor::Single(Box::new(cursor)))),
             Self::Ensemble(r) => r
-                .start(network, voice, seconds)
+                .start(network, voice, vocoder, seconds)
                 .map(|c| c.map(Cursor::Ensemble)),
         }
     }

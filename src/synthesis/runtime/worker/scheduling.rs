@@ -6,10 +6,16 @@ use crate::synthesis::plan::OwnerId;
 impl WorkState<'_, '_> {
 
     pub fn next_work(&self) -> Option<(OwnerId, f64)> {
-        self.next_work_with_preparation(self.preparation_limit == 0 || self.preparing.len() < self.preparation_limit)
+        self.next_work_detail().map(|(owner, target, _)| (owner, target))
     }
 
-    pub fn next_work_with_preparation(&self, allow_preparation: bool) -> Option<(OwnerId, f64)> {
+    /// Next work item with a flag that is true when the target is playback
+    /// lookahead rather than background rendering.
+    pub fn next_work_detail(&self) -> Option<(OwnerId, f64, bool)> {
+        self.next_work_detail_with_preparation(self.preparation_limit == 0 || self.preparing.len() < self.preparation_limit)
+    }
+
+    pub fn next_work_detail_with_preparation(&self, allow_preparation: bool) -> Option<(OwnerId, f64, bool)> {
         let mut owners = if allow_preparation { self.cache.queued_owners() } else { Vec::new() };
         if self.pitch_preview {
             owners.retain(|owner| self.plan.changes.iter()
@@ -31,13 +37,9 @@ impl WorkState<'_, '_> {
         for seconds in targets {
             for &owner in &owners {
                 if let Some(target) = self.needed_at(owner, seconds) {
-                    return Some((owner, target));
+                    let playback = self.playing && seconds <= self.demand_seconds + 2.0;
+                    return Some((owner, target, playback));
                 }
-            }
-            if self.preparation_pending_at(seconds) {
-                // Protect both the playhead and the nearest upcoming PCM when
-                // the playhead is in silence. Distant preparation must wait.
-                return None;
             }
         }
 
@@ -49,17 +51,16 @@ impl WorkState<'_, '_> {
                 (owner, seconds, audible.is_none())
             })
             .min_by(|(a, ta, silent_a), (b, tb, silent_b)| {
+                let last = |owner: &OwnerId| self.last_advanced.get(owner).copied().unwrap_or(0);
                 silent_a.cmp(silent_b)
-                    .then_with(||(ta < &self.demand_seconds).cmp(&(tb < &self.demand_seconds)))
+                    // Least recently advanced owner first so independent note
+                    // groups run side by side instead of one starving the rest.
+                    .then_with(|| last(a).cmp(&last(b)))
                     .then_with(|| ta.total_cmp(tb))
                     .then_with(|| (!self.sessions.contains_key(a)).cmp(&!self.sessions.contains_key(b)))
                     .then_with(|| a.cmp(b))
             })
-            .map(|(owner,seconds,_)|(owner,seconds))
-    }
-
-    fn preparation_pending_at(&self, seconds: f64) -> bool {
-        self.preparing.iter().any(|&owner| self.needed_at(owner, seconds).is_some())
+            .map(|(owner,seconds,_)|(owner,seconds,false))
     }
 }
 
