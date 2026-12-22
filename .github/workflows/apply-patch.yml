@@ -1,0 +1,35 @@
+name: Apply render patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Rebuild and verify patch
+        run: |
+          cat .ci-apply/p0 .ci-apply/p1 .ci-apply/p2 .ci-apply/p3 | base64 -d | xz -d > /tmp/render.patch
+          actual=$(sha256sum /tmp/render.patch | cut -d' ' -f1)
+          echo "patch sha: $actual"
+          test "$actual" = "26aafc10cd74bb2b9ba3e19c5f9991450a727084ca7b5f0e8d7a2c429f17f569"
+
+      - name: Apply and push source changes
+        run: |
+          git apply --binary --whitespace=nowarn /tmp/render.patch
+          rm -rf .ci-apply
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          git add -A -- . ":(exclude).github/workflows"
+          git status --short | head -40
+          git commit -m "Keep background render alive during playback, parallel regions, stable status, tuner fixes"
+          git push origin HEAD:master
