@@ -1,0 +1,167 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact: VokalEdit-win-x64.zip
+          - name: Linux x64
+            os: ubuntu-latest
+            artifact: VokalEdit-linux-x64.tar.gz
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libasound2-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
+
+      - name: Package Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = "dist/VokalEdit-win-x64"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "target/release/vokaledit.exe" $dir
+          Copy-Item -Recurse "target/release/std-resources" "$dir/std-resources"
+          Copy-Item "LICENSE", "NOTICE", "README.md" $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
+
+      - name: Package Linux tar.gz
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/VokalEdit-linux-x64
+          cp target/release/vokaledit dist/VokalEdit-linux-x64/
+          cp -r target/release/std-resources dist/VokalEdit-linux-x64/std-resources
+          cp LICENSE NOTICE README.md dist/VokalEdit-linux-x64/
+          tar -C dist -czf dist/VokalEdit-linux-x64.tar.gz VokalEdit-linux-x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Download Android APK for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -u
+          run_id=""
+          status=""
+          conclusion=""
+          for _ in $(seq 1 90); do
+            line=$(gh run list --repo "$REPO" --workflow android.yml --commit "$SHA" --json databaseId,status,conclusion --limit 1 --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"' 2>/dev/null || true)
+            if [ -n "$line" ]; then
+              run_id=$(printf '%s' "$line" | awk '{print $1}')
+              status=$(printf '%s' "$line" | awk '{print $2}')
+              conclusion=$(printf '%s' "$line" | awk '{print $3}')
+              if [ "$status" = "completed" ]; then break; fi
+            fi
+            sleep 10
+          done
+          if [ -n "$run_id" ] && [ "$conclusion" = "success" ]; then
+            mkdir -p dist/android
+            if gh run download "$run_id" --repo "$REPO" --name VokalEdit-android-debug --dir dist/android; then
+              cp dist/android/VokalEdit-android-debug.apk dist/VokalEdit-android.apk
+            fi
+          fi
+          if [ ! -f dist/VokalEdit-android.apk ]; then
+            echo "Android APK was not available for this run."
+          fi
+
+      - name: Prepare release notes
+        run: |
+          {
+            echo "VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }})."
+            echo
+            echo "## Changelog"
+            echo
+            cat RELEASE_NOTES.md
+            echo
+            echo "- Windows x64: `VokalEdit-win-x64.zip`. Unpack and run `vokaledit.exe`."
+            echo "- Linux x64: `VokalEdit-linux-x64.tar.gz`. Unpack and run `./vokaledit`."
+            if [ -f dist/VokalEdit-android.apk ]; then
+              echo "- Android: `VokalEdit-android.apk` (debug-signed, install directly on the phone)."
+            fi
+            echo
+            echo "Keep the `std-resources` folder next to the desktop app. No voice banks, models or phoneme data are included. You supply your own resources."
+            echo
+            echo "VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package."
+          } > release-body.md
+          cat release-body.md
+
+      - name: List packages
+        run: ls -la dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: v0.1.${{ github.run_number }}
+          body_path: release-body.md
+          fail_on_unmatched_files: false
+          files: |
+            dist/VokalEdit-win-x64.zip
+            dist/VokalEdit-linux-x64.tar.gz
+            dist/VokalEdit-android.apk
