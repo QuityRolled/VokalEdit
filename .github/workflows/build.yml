@@ -2,10 +2,6 @@ name: Build
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - master
-  pull_request:
 
 permissions:
   contents: write
@@ -90,7 +86,7 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message, '[no-release]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
