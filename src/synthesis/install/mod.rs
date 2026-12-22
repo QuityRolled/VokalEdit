@@ -1,7 +1,7 @@
 //! Installs dropped voice and instrument banks into RynthVX's library folders.
 //!
-//! Voicebanks install without Dreamtonics Studio: `.svpk`, `.sfpk`, `.sfpks`
-//! packages and extracted voicebank folders are detected by their contents.
+//! Voicebanks install without Dreamtonics Studio: `.svpk`, `.sfpk`, `.zip` packages,
+//! `.sfpks` bundles and extracted voicebank folders are detected by their contents.
 //! Voice-local duration DNNI files are retained. A compatible shared duration model
 //! is copied into DNNI banks that need one. Bundled v2 neural models can optionally
 //! be extracted into the single common models folder.
@@ -90,7 +90,7 @@ pub fn install_many(
             installed.messages = Vec::new();
             installed
         })],
-        Some("sfpk" | "svpk" | "sfpks") => vec![Err(crate::lformat!(
+        Some("sfpk" | "svpk" | "sfpks" | "zip") => vec![Err(crate::lformat!(
             "Unsupported package {}: expected a ZIP-based voicebank package, but the file is damaged or uses an unknown container (checked {}).",
             file_name(path),
             path.display()

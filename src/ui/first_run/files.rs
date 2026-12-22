@@ -41,7 +41,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) -> Option<Action> {
         Row {
             name: "Voicebank",
             found: None,
-            note: "Optional: install a .svpk, .sfpk, .sfpks or extracted voicebank folder without Dreamtonics Studio.",
+            note: "Optional: install a .svpk, .sfpk, .sfpks, .zip or extracted voicebank folder without Dreamtonics Studio.",
             place: folder(install::voices_root()),
             button: "Install Voicebank…",
             add: Action::InstallVoicebank,

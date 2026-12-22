@@ -42,7 +42,33 @@ impl Kind {
 }
 
 pub fn root() -> Result<PathBuf, String> {
+    #[cfg(test)]
+    if let Some(root) = TEST_ROOT.with(|slot| slot.borrow().clone()) {
+        return Ok(root);
+    }
     crate::platform::config_directory().map(|directory| directory.join("Library"))
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static TEST_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) struct TestRootGuard(Option<PathBuf>);
+
+#[cfg(test)]
+impl Drop for TestRootGuard {
+    fn drop(&mut self) {
+        TEST_ROOT.with(|slot| *slot.borrow_mut() = self.0.take());
+    }
+}
+
+/// Redirects the library root for the current test thread until the guard is dropped.
+#[cfg(test)]
+pub(super) fn test_root(root: &std::path::Path) -> TestRootGuard {
+    let previous = TEST_ROOT.with(|slot| slot.replace(Some(root.to_owned())));
+    TestRootGuard(previous)
 }
 
 /// The common shared-models folder (`Library/models`), created on demand.

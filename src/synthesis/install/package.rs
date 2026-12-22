@@ -1,5 +1,5 @@
-//! Voice packages: `.svpk` and `.sfpk` archives, `.sfpks` bundles, and unpacked voicebank folders.
-//! The input type is detected by content (ZIP structure and voice markers), not by extension.
+//! Voice packages: `.svpk`, `.sfpk` and `.zip` archives, `.sfpks` bundles, and unpacked voicebank
+//! folders. The input type is detected by content (ZIP signature and voice markers), not by extension.
 //! Built-in Synthesizer V and Synthesizer V Flat banks are installed directly into the
 //! voicebank library. Optional v2 bundled neural models can be copied into the common models
 //! folder without ever overwriting an existing model.
@@ -139,10 +139,8 @@ pub(super) fn install_many_archive(
     let prefixes = archive_voice_prefixes(&mut archive);
     let layout = find_archive_layout(&mut archive);
     if let Some(ref layout) = layout {
-        let bundle = prefixes.len() > 1
-            && path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("sfpks"));
+        // Any archive with several voice roots is a bundle, even when its extension is not `.sfpks`.
+        let bundle = prefixes.len() > 1;
         if !bundle {
             return vec![install_archive_layout(path, &mut archive, layout, options, progress)];
         }
@@ -152,20 +150,13 @@ pub(super) fn install_many_archive(
         .entries
         .iter()
         .any(|entry| matches!(base_name(&entry.name), "package-config" | "config.json"));
-    if nested.is_empty() && !(prefixes.len() > 1 && layout.is_some()) {
-        let message = if has_config {
-            crate::lformat!(
-                "Missing required file in {}: voice.nofs or info.nofs (or a Flat manifest.json). Checked archive entries.",
-                path.display()
-            )
-        } else {
-            crate::lformat!(
-                "Unsupported package {}: no Synthesizer V voicebank was found (checked archive entries for info.nofs, voice.nofs, manifest.json and nested .sfpk/.svpk packages at {}).",
-                file_name(path),
-                path.display()
-            )
-        };
-        return vec![Err(message)];
+    // An archive with package config but no voice marker or nested package is incomplete.
+    // Other archives are unpacked and scanned for nested packages by ZIP signature as well.
+    if nested.is_empty() && prefixes.len() <= 1 && has_config {
+        return vec![Err(crate::lformat!(
+            "Missing required file in {}: voice.nofs or info.nofs (or a Flat manifest.json). Checked archive entries.",
+            path.display()
+        ))];
     }
     // A bundle: `.sfpks` can hold several `.sfpk` archives or several extracted voice folders.
     let temp = match folders::staging() {
@@ -177,7 +168,7 @@ pub(super) fn install_many_archive(
             crate::lformat!("Cannot unpack bundle {}: {} (checked {})", file_name(path), error, path.display())
         })?;
         let mut nested: Vec<PathBuf> = Vec::new();
-        collect_files_with_extensions(&temp, &["sfpk", "svpk"], &mut nested);
+        collect_nested_archives(&temp, &mut nested);
         nested.sort();
         let mut outcomes = Vec::new();
         if !nested.is_empty() {
@@ -731,6 +722,27 @@ fn collect_voice_roots(folder: &Path, depth: usize, roots: &mut Vec<PathBuf>) {
     dirs.sort();
     for dir in dirs {
         collect_voice_roots(&dir, depth + 1, roots);
+    }
+}
+
+/// Nested packages are recognized by `.sfpk`/`.svpk` names or by their ZIP signature.
+fn collect_nested_archives(folder: &Path, output: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_nested_archives(&path, output);
+        } else {
+            let named_package = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("sfpk") || ext.eq_ignore_ascii_case("svpk"));
+            if named_package || looks_like_archive(&path) {
+                output.push(path);
+            }
+        }
     }
 }
 

@@ -25,7 +25,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
                 ui.add_space(4.0);
                 ui.add(Label::new(RichText::new(t("Choose a Synthesizer V or Synthesizer V Flat package, or an already extracted voicebank folder. No Dreamtonics installer is needed.")).color(MUTED())).wrap());
                 ui.add_space(12.0);
-                if ui.button(t("Package File (.svpk, .sfpk, .sfpks)…")).clicked() {
+                if ui.button(t("Package File (.svpk, .sfpk, .sfpks, .zip)…")).clicked() {
                     action = Some(0);
                 }
                 if ui.button(t("Extracted Voicebank Folder…")).clicked() {
@@ -46,7 +46,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
                 app.library_install.choose = false;
                 let picked = crate::platform::dialogs::FileDialog::new()
                     .set_title(t("Install Voicebank"))
-                    .add_filter(t("Synthesizer V voicebank"), &["svpk", "sfpk", "sfpks"])
+                    .add_filter(t("Synthesizer V voicebank"), &["svpk", "sfpk", "sfpks", "zip"])
                     .pick_file();
                 if let Some(path) = picked {
                     app.begin_voicebank_install(path, ctx);
