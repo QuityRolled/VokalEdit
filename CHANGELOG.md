@@ -1,0 +1,329 @@
+# Değişiklik Kaydı
+
+Bu dosya VokalEdit sürümlerindeki değişiklikleri listeler. Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) temel alır.
+Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden bazı numaralar atlanır; o çalıştırmalarda release yayınlanmadı.
+
+## [Unreleased]
+
+## [v0.1.68] - 2026-12-23
+
+Release: [v0.1.68](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.68)
+
+### Eklendi
+
+- "Load voicebank" paket seçicisi `.zip` dosyalarını da kabul eder.
+- ZIP imzasıyla arşiv tanıma, tek `.sfpk` bankası, `.zip` arşivi ve çoklu bankalı `.sfpks` paketi için testler (küçük üretilmiş fixture arşivleriyle).
+- `.svpk`, `.sfpk`, `.sfpks`, `.zip` ve hazır ses bankası klasörü kurulumu; ses listesi yeniden başlatmadan yenilenir.
+
+### Değişti
+
+- Paket tanıma uzantıya değil ZIP imzasına bakar; farklı uzantılı arşivler de açılır.
+- Birden fazla ses bankası kökü olan ve `.sfpk`/`.svpk` ya da ZIP imzası içeren arşivler uzantıdan bağımsız olarak çoklu banka paketi sayılır; paketteki tüm bankalar kurulur.
+- Build workflow: `[no-release]` etiketli commit'ler artık release oluşturmaz.
+
+### Düzeltildi
+
+- Paket seçici filtresi ve etiketi `.zip` dosyalarını göstermiyordu.
+
+## [v0.1.67] - 2026-12-22
+
+Release: [v0.1.67](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.67)
+
+### Değişti
+
+- Arka plan render oynatma sırasında sürer; oynatma istekleri öncelik alır, render kaldığı yerden devam eder ve biten bölgeler önbellekte kalır.
+- Bağımsız nota grupları birden fazla işçiyle paralel render edilir.
+- Render sırasında tek ve kararlı bir durum satırı gösterilir.
+- Modeller iş boyunca yüklü kalır; ses oluşturucu modeli yüklenen ses başına bir kez hazırlanır.
+- Oynatma tamponu 8 bloğa çıkarıldı; sentez iş parçacıkları bir CPU çekirdeğini boş bırakır; eksik oynatma blokları atlanır.
+- Neural Engine Tuner kararlı hale geldi; yazılım Vulkan adaptörleri hiç ölçülmez ve seçilmez.
+
+## [v0.1.66] - 2026-12-21
+
+Release: [v0.1.66](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.66)
+
+### Eklendi
+
+- "Extract Notes from Audio" sırasında notalar piyano rulosuna canlı akar; ilerleme çubuğu, aşama, nota sayısı, kalan süre ve İptal düğmesi vardır.
+- Fast / Balanced / Accurate doğruluk ön ayarları.
+- `VOKALEDIT_AUDIO2SCORE_DIR` ile model klasörü ayarlanabilir.
+
+### Değişti
+
+- Nota çıkarma hızlandı: pYIN perde takibi, FFT/mel girişi, akustik geçiş ve perde iyileştirme tüm CPU çekirdeklerini kullanır; GRU katmanları GPU'da çalışır.
+- Doğruluk son işlemleri eklendi: vibrato/portamento aykırılarını yok sayan perde tahmini, yarım ton yuvarlama, küçük parça birleştirme ve hafif titreme yumuşatma.
+- Loglama: her satır stderr'e ve `<config>/RynthV/logs/vokaledit.log` dosyasına yazılır; nota çıkarma aşamaları ve süreler kaydedilir.
+
+## [v0.1.65] - 2026-12-20
+
+Release: [v0.1.65](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.65)
+
+### Eklendi
+
+- Ses bankası paket ayrıştırma, kurulum altyapısı ve "Install Voicebank" akışı (`.svpk`, `.sfpk`, `.sfpks`).
+- 66,634 iş grubundan oluşan uzun not regresyon testi ve tüm GPU kernel'leri için dağıtım planı testleri.
+
+### Düzeltildi
+
+- Uzun notlarda GPU sentez paniği giderildi: kernel'ler adaptörün iş grubu sınırına göre döşenir; hiçbir gönderim 65535 iş grubunu geçmez.
+- Sınırlı 1D/2D/3D ızgara tüm GPU kernel'lerine uygulandı; sınır yetmediğinde CPU yedeği korunur.
+
+## [v0.1.56] - 2026-12-20
+
+Release: [v0.1.56](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.56)
+
+### Eklendi
+
+- Yuvarlak ve keskin nota şekilleri; köşe değerleri ayarlanabilir.
+
+## [v0.1.54] - 2026-12-20
+
+Release: [v0.1.54](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.54)
+
+### Eklendi
+
+- Yardım menüsünde Neural Engine Tuner ve motor ayar kontrolleri.
+- GPU yetenekleri, birleşik unary zincir ve ayarlanmış kernel profilleri.
+- Benchmark'ta önce/sonra sentez ve render süreleri ile aşama zamanlamaları.
+- GPU arka uç testleri.
+
+### Değişti
+
+- Arka plan render planları ses hazır olunca dağıtılır; render sırasında "Rendering" durumu görünür ve Power Save modunda hız sınırlanır.
+
+## [v0.1.40] - 2026-12-19
+
+Release: [v0.1.40](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.40)
+
+### Değişti
+
+- Proje dönüştürücüleri yerel Rust'a taşındı; içe ve dışa aktarma yerel dönüştürücülere bağlandı.
+- Desteklenen biçimler: VSQX, VSQ, CCS, S5P, VPR, MusicXML, UST, USTX, PPSF, DV ve TSSLN.
+
+### Düzeltildi
+
+- Yerel ZIP yazıcısının başlıkları düzeltildi.
+
+## [v0.1.38] - 2026-12-18
+
+Release: [v0.1.38](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.38)
+
+### Düzeltildi
+
+- Growl ayarı render edilen sesi duyulur şekilde bozar.
+
+### Değişti
+
+- Artımlı sentez modülü dışa aktarılır.
+
+## [v0.1.36] - 2026-12-18
+
+Release: [v0.1.36](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.36)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android başlangıç düzeltmesi.
+
+## [v0.1.35] - 2026-12-18
+
+Release: [v0.1.35](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.35)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android test iş akışı düzeltmesi.
+
+## [v0.1.34] - 2026-12-18
+
+Release: [v0.1.34](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.34)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android GLES varsayılanı ve emülatör testi.
+
+## [v0.1.33] - 2026-12-18
+
+Release: [v0.1.33](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.33)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android emülatör testi.
+
+## [v0.1.32] - 2026-12-18
+
+Release: [v0.1.32](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.32)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android CI kurulumu.
+
+## [v0.1.31] - 2026-12-18
+
+Release: [v0.1.31](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.31)
+
+- Doğrulanabilir masaüstü değişikliği yok; yalnızca Android portu ve CI.
+
+## [v0.1.29] - 2026-12-17
+
+Release: [v0.1.29](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.29)
+
+### Eklendi
+
+- Toplu timbre/vokoder işlem hattı, ortak model klasörü, nota şekilleri ve temalar.
+
+### Düzeltildi
+
+- Yeni yerleşik tema renklerine `#` ön eki eklendi.
+
+## [v0.1.28] - 2026-12-17
+
+Release: [v0.1.28](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.28)
+
+### Düzeltildi
+
+- Benchmark'ta istatistik toplama açıkken işlem süreleri her zaman kaydedilir.
+
+## [v0.1.27] - 2026-12-17
+
+Release: [v0.1.27](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.27)
+
+### Düzeltildi
+
+- Her GPU işlem hattı kendi WGSL giriş noktasına bağlanır.
+
+## [v0.1.26] - 2026-12-17
+
+Release: [v0.1.26](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.26)
+
+### Değişti
+
+- GPU test ve benchmark raporu commit yorumu olarak da paylaşılır.
+
+## [v0.1.25] - 2026-12-17
+
+Release: [v0.1.25](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.25)
+
+### Değişti
+
+- GPU test özeti ve benchmark JSON raporu inceleme için bir paste'e yayınlanır.
+
+## [v0.1.24] - 2026-12-17
+
+Release: [v0.1.24](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.24)
+
+### Eklendi
+
+- Cihazda kalan GPU zincirleri, activation/norm/pool/embedding/attention kernel'leri ve yerleşik sentez benchmark'ı.
+- Linux CI derlemelerinde sentez benchmark'ı çalışır.
+
+## [v0.1.23] - 2026-12-17
+
+Release: [v0.1.23](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.23)
+
+### Düzeltildi
+
+- GRU gizli durumu workgroup belleğinde tutulur; DX12 bariyerleri doğru sırayı verir.
+
+## [v0.1.19] - 2026-12-16
+
+Release: [v0.1.19](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.19)
+
+- Doğrulanabilir kullanıcı değişikliği yok; Build akışı düzenlemesi.
+
+## [v0.1.18] - 2026-12-16
+
+Release: [v0.1.18](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.18)
+
+### Düzeltildi
+
+- GRU gölgelendiricisindeki ayrılmış WGSL adı yeniden adlandırıldı.
+
+## [v0.1.17] - 2026-12-16
+
+Release: [v0.1.17](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.17)
+
+- Doğrulanabilir yeni değişiklik yok; GPU motoru v2 yama parçaları.
+
+## [v0.1.16] - 2026-12-16
+
+Release: [v0.1.16](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.16)
+
+### Değişti
+
+- GPU motoru v2: döşenmiş GEMM, GPU conv/transposed conv/GRU, tampon yeniden kullanımı ve zamanlama günlüğü.
+- Linux CI'da yazılım Vulkan kurulur.
+
+## [v0.1.15] - 2026-12-15
+
+Release: [v0.1.15](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.15)
+
+### Değişti
+
+- README, sentez motorunun GPU hesaplama yolunu anlatır.
+
+## [v0.1.14] - 2026-12-15
+
+Release: [v0.1.14](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.14)
+
+### Değişti
+
+- GPU affine gönderimi motora bağlandı ve Compute Device tercihiyle sürülür.
+
+## [v0.1.12] - 2026-12-15
+
+Release: [v0.1.12](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.12)
+
+- Doğrulanabilir kullanıcı değişikliği yok; GPU motoru yama iş akışı.
+
+## [v0.1.11] - 2026-12-15
+
+Release: [v0.1.11](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.11)
+
+### Eklendi
+
+- GPU motoru modülü: wgpu compute affine gönderimi ve CPU yedeği.
+
+## [v0.1.10] - 2026-12-15
+
+Release: [v0.1.10](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.10)
+
+### Eklendi
+
+- wgpu compute arka uç modülü ve motor affine katmanları için GEMM gölgelendiricisi.
+
+## [v0.1.9] - 2026-12-16
+
+Release: [v0.1.9](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.9)
+
+### Eklendi
+
+- Hesaplama aygıtı seçimi, render hızı ön ayarı, otomatik kayıt kurtarma akışı, son dosya sınırı 10 ve pencere durumu kaydı.
+
+## [v0.1.8] - 2026-12-15
+
+Release: [v0.1.8](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.8)
+
+- Doğrulanabilir yeni değişiklik yok; QoL yama işi çalıştı.
+
+## [v0.1.7] - 2026-12-15
+
+Release: [v0.1.7](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.7)
+
+- Doğrulanabilir yeni değişiklik yok; QoL kurtarma modülü hazırlandı.
+
+## [v0.1.6] - 2026-12-15
+
+Release: [v0.1.6](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.6)
+
+### Eklendi
+
+- Hesaplama aygıtı seçimi, render hızı ön ayarı ve pencere durumu tercihi tipleri.
+
+## [v0.1.5] - 2026-12-15
+
+Release: [v0.1.5](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.5)
+
+### Değişti
+
+- README ortalanmış başlık, rozetler, hızlı bağlantılar ve bölüm düzeniyle yenilendi.
+
+## [v0.1.4] - 2026-12-15
+
+Release: [v0.1.4](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.4)
+
+### Eklendi
+
+- İlk Windows x64 ve Linux x64 bulut derlemesi; Windows zip ve Linux tar.gz yayınlandı.
+
+### Değişti
+
+- Model gerektiren audio2score testleri model yoksa atlanır; paket adı `vokaledit` olarak yenilendi.

@@ -10,7 +10,7 @@ Cross-platform singing-voice editor — SynthV-like workflow, built in Rust with
 [![Rust](https://img.shields.io/badge/rust-1.99.0-orange.svg)](rust-toolchain.toml)
 [![Build](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml/badge.svg)](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml)
 
-[Download](https://github.com/QuityRolled/VokalEdit/releases) · [Build from source](#build-from-source) · [Based on RynthVX](https://github.com/ItsPoofy/rynthvx)
+[Download](https://github.com/QuityRolled/VokalEdit/releases) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source) · [Based on RynthVX](https://github.com/ItsPoofy/rynthvx)
 
 </div>
 
@@ -20,7 +20,7 @@ VokalEdit is a singing-voice editor. It edits the notes, lyrics and pitch of voc
 
 ## Download
 
-The app comes from GitHub Releases only: [github.com/QuityRolled/VokalEdit/releases](https://github.com/QuityRolled/VokalEdit/releases).
+The app comes from GitHub Releases only: [github.com/QuityRolled/VokalEdit/releases](https://github.com/QuityRolled/VokalEdit/releases). Changes for each version are in [CHANGELOG.md](CHANGELOG.md).
 
 Each release is tagged `v0.1.<run_number>` and is built by CI on every green `master`. A release has two files:
 

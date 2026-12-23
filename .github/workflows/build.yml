@@ -92,6 +92,9 @@ jobs:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message, '[no-release]')
     runs-on: ubuntu-latest
+    env:
+      # Bump this one line for a new release; it sets the release tag and the CHANGELOG.md section.
+      RELEASE_TAG: v0.1.68
     steps:
       - uses: actions/checkout@v4
 
@@ -157,11 +160,54 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.68
-          name: v0.1.68
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TAG }}
           body_path: release-body.md
           fail_on_unmatched_files: false
           files: |
             dist/VokalEdit-win-x64.zip
             dist/VokalEdit-linux-x64.tar.gz
             dist/VokalEdit-android.apk
+
+      - name: Update CHANGELOG.md
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime, os, re
+          tag = os.environ['RELEASE_TAG']
+          date = datetime.date.today().isoformat()
+          notes = open('RELEASE_NOTES.md', encoding='utf-8').read()
+          body = '\n'.join(line for line in notes.splitlines() if not line.strip().startswith('#')).strip()
+          section = (
+              f"## [{tag}] - {date}\n\n"
+              f"Release: [{tag}](https://github.com/QuityRolled/VokalEdit/releases/tag/{tag})\n\n"
+              f"{body}\n"
+          )
+          path = 'CHANGELOG.md'
+          text = open(path, encoding='utf-8').read() if os.path.exists(path) else '# Değişiklik Kaydı\n'
+          # Skip if this version is already listed, so a rerun does not duplicate it.
+          if re.search(rf'^## \[{re.escape(tag)}\]', text, flags=re.M):
+              print(f'CHANGELOG.md already has {tag}')
+              raise SystemExit(0)
+          match = re.search(r'^## \[v', text, flags=re.M)
+          if match:
+              text = text[:match.start()] + section + '\n' + text[match.start():]
+          else:
+              text = text.rstrip() + '\n\n' + section
+          open(path, 'w', encoding='utf-8').write(text)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "CHANGELOG.md is already up to date"
+            exit 0
+          fi
+          git commit -m "Update CHANGELOG for ${RELEASE_TAG} [no-release]"
+          git fetch origin master
+          if git rebase FETCH_HEAD; then
+            git push origin HEAD:master
+          else
+            git rebase --abort || true
+            echo "CHANGELOG push skipped: master moved while the release ran"
+          fi
