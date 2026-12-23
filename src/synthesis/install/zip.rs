@@ -9,6 +9,8 @@ use std::{
 };
 
 const END_SIGNATURE: u32 = 0x0605_4b50;
+const ZIP64_EOCD_SIGNATURE: u32 = 0x0606_4b50;
+const ZIP64_LOCATOR_SIGNATURE: u32 = 0x0706_4b50;
 const CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
 const LOCAL_SIGNATURE: u32 = 0x0403_4b50;
 
@@ -34,11 +36,64 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
+fn read_at(file: &mut File, position: u64, length: usize) -> Option<Vec<u8>> {
+    let mut bytes = vec![0; length];
+    file.seek(SeekFrom::Start(position)).ok()?;
+    file.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+fn add_candidate(candidates: &mut Vec<(u64, u64)>, position: u64, prefix: u64, length: u64) {
+    if position < length && !candidates.contains(&(position, prefix)) {
+        candidates.push((position, prefix));
+    }
+}
+
+fn parse_directory(directory: &[u8], count: usize, prefix: u64, path: &Path) -> Result<Vec<Entry>, String> {
+    let invalid = || format!("{} is not a valid package archive", path.display());
+    let mut entries = Vec::with_capacity(count);
+    let mut at = 0;
+    for _ in 0..count {
+        if at + 46 > directory.len() || u32_at(directory, at) != CENTRAL_SIGNATURE {
+            return Err(invalid());
+        }
+        let flags = u16_at(directory, at + 8);
+        let compressed = u32_at(directory, at + 20);
+        let size = u32_at(directory, at + 24);
+        let offset = u32_at(directory, at + 42);
+        if compressed == u32::MAX || size == u32::MAX || offset == u32::MAX {
+            return Err(format!("{} uses ZIP64, which is not supported", path.display()));
+        }
+        let name_length = usize::from(u16_at(directory, at + 28));
+        let extra_length = usize::from(u16_at(directory, at + 30));
+        let comment_length = usize::from(u16_at(directory, at + 32));
+        let name = directory
+            .get(at + 46..at + 46 + name_length)
+            .ok_or_else(invalid)?;
+        if flags & 1 != 0 {
+            return Err(format!("{} contains encrypted entries", path.display()));
+        }
+        entries.push(Entry {
+            name: String::from_utf8_lossy(name).into_owned().replace('\\', "/"),
+            method: u16_at(directory, at + 10),
+            crc: u32_at(directory, at + 16),
+            compressed: compressed.into(),
+            size: size.into(),
+            local_offset: prefix + u64::from(offset),
+        });
+        at += 46 + name_length + extra_length + comment_length;
+    }
+    Ok(entries)
+}
+
 impl Archive {
     pub fn open(path: &Path) -> Result<Self, String> {
         let invalid = || format!("{} is not a valid package archive", path.display());
         let mut file = File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
         let length = file.metadata().map_err(|e| e.to_string())?.len();
+        if length < 22 {
+            return Err(invalid());
+        }
         let tail_length = length.min(22 + 65_535);
         let mut tail = vec![0; tail_length as usize];
         file.seek(SeekFrom::Start(length - tail_length)).map_err(|e| e.to_string())?;
@@ -53,40 +108,68 @@ impl Archive {
         if count == u16::MAX || directory_size == u32::MAX || directory_offset == u32::MAX {
             return Err(format!("{} uses ZIP64, which is not supported", path.display()));
         }
-        // SVPK prepends an envelope to a regular ZIP; its ZIP offsets omit that prefix.
         let end_offset = length - tail_length + end as u64;
-        let prefix = end_offset.checked_sub(u64::from(directory_size))
-            .and_then(|start| start.checked_sub(u64::from(directory_offset))).ok_or_else(invalid)?;
-        let mut directory = vec![0; directory_size as usize];
-        file.seek(SeekFrom::Start(prefix + u64::from(directory_offset))).map_err(|e| e.to_string())?;
-        file.read_exact(&mut directory).map_err(|_| invalid())?;
-        let mut entries = Vec::with_capacity(count.into());
-        let mut at = 0;
-        for _ in 0..count {
-            if at + 46 > directory.len() || u32_at(&directory, at) != CENTRAL_SIGNATURE {
-                return Err(invalid());
+        let mut candidates: Vec<(u64, u64)> = Vec::new();
+        // Some writers add a ZIP64 EOCD record and locator before a regular EOCD even when all
+        // EOCD fields are 32-bit (SynthV Flat packages do this). The central directory ends
+        // before that ZIP64 block, not at the EOCD.
+        if end >= 20 && u32_at(&tail, end - 20) == ZIP64_LOCATOR_SIGNATURE {
+            if let Some(zip64) = (0..end - 20)
+                .rev()
+                .find(|&at| u32_at(&tail, at) == ZIP64_EOCD_SIGNATURE)
+            {
+                let after_zip64 = length - tail_length + zip64 as u64;
+                if let Some(position) = after_zip64.checked_sub(u64::from(directory_size)) {
+                    add_candidate(&mut candidates, position, position.saturating_sub(u64::from(directory_offset)), length);
+                }
             }
-            let flags = u16_at(&directory, at + 8);
-            let name_length = usize::from(u16_at(&directory, at + 28));
-            let extra_length = usize::from(u16_at(&directory, at + 30));
-            let comment_length = usize::from(u16_at(&directory, at + 32));
-            let name = directory
-                .get(at + 46..at + 46 + name_length)
-                .ok_or_else(invalid)?;
-            if flags & 1 != 0 {
-                return Err(format!("{} contains encrypted entries", path.display()));
-            }
-            entries.push(Entry {
-                name: String::from_utf8_lossy(name).into_owned().replace('\\', "/"),
-                method: u16_at(&directory, at + 10),
-                crc: u32_at(&directory, at + 16),
-                compressed: u32_at(&directory, at + 20).into(),
-                size: u32_at(&directory, at + 24).into(),
-                local_offset: prefix + u64::from(u32_at(&directory, at + 42)),
-            });
-            at += 46 + name_length + extra_length + comment_length;
         }
-        Ok(Self { path: path.to_owned(), file, entries })
+        // SVPK prepends an envelope to a regular ZIP; its ZIP offsets omit that prefix.
+        if let Some(position) = end_offset.checked_sub(u64::from(directory_size)) {
+            if let Some(prefix) = position.checked_sub(u64::from(directory_offset)) {
+                add_candidate(&mut candidates, position, prefix, length);
+            }
+        }
+        // Always try a ZIP without an envelope as a fallback.
+        add_candidate(&mut candidates, u64::from(directory_offset), 0, length);
+        // Last resort: scan back from the EOCD for the central directory signature.
+        let window_start = end_offset
+            .saturating_sub(u64::from(directory_size).saturating_add(65_535).max(65_535));
+        if let Some(window) = read_at(&mut file, window_start, (end_offset - window_start) as usize) {
+            let mut at = window.len().saturating_sub(4);
+            loop {
+                if u32_at(&window, at) == CENTRAL_SIGNATURE {
+                    let position = window_start + at as u64;
+                    if position.saturating_add(u64::from(directory_size)) <= end_offset {
+                        add_candidate(&mut candidates, position, position.saturating_sub(u64::from(directory_offset)), length);
+                    }
+                }
+                if at == 0 {
+                    break;
+                }
+                at -= 1;
+            }
+        }
+        if count == 0 {
+            return Ok(Self { path: path.to_owned(), file, entries: Vec::new() });
+        }
+        if u64::from(directory_size) > length {
+            return Err(invalid());
+        }
+        let mut last_error = invalid();
+        for (position, prefix) in candidates {
+            let Some(directory) = read_at(&mut file, position, directory_size as usize) else {
+                continue;
+            };
+            if directory.len() < 46 || u32_at(&directory, 0) != CENTRAL_SIGNATURE {
+                continue;
+            }
+            match parse_directory(&directory, usize::from(count), prefix, path) {
+                Ok(entries) => return Ok(Self { path: path.to_owned(), file, entries }),
+                Err(error) => last_error = error,
+            }
+        }
+        Err(last_error)
     }
 
     pub fn total_size(&self) -> u64 {

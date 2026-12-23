@@ -29,6 +29,12 @@ pub fn banner(app: &mut App, ui: &mut Ui) {
     }
     let results = std::mem::take(&mut app.library_install.results);
     let mut open_folder = false;
+    let mut clear = false;
+    if !results.is_empty() && ui.button(crate::i18n::t("Clear")).clicked() {
+        clear = true;
+    }
+    let failures: Vec<&String> = results.iter().filter_map(|result| result.as_ref().err()).collect();
+    let collapsed = failures.len() > 2;
     for result in &results {
         match result {
             Ok(outcome) => {
@@ -42,12 +48,26 @@ pub fn banner(app: &mut App, ui: &mut Ui) {
                     ui.label(RichText::new(crate::i18n::message(message)).small().color(MUTED()));
                 }
             }
-            Err(error) => {
+            Err(error) if !collapsed => {
                 ui.add(Label::new(RichText::new(crate::i18n::message(error)).color(ERROR)).wrap());
             }
+            Err(_) => {}
         }
     }
-    app.library_install.results = results;
+    if collapsed {
+        CollapsingHeader::new(RichText::new(crate::lformat!("{} packages failed", failures.len())).color(ERROR))
+            .default_open(false)
+            .show(ui, |ui| {
+                for error in failures {
+                    ui.add(Label::new(RichText::new(crate::i18n::message(error)).color(ERROR)).wrap());
+                }
+            });
+    }
+    if clear {
+        app.library_install.results.clear();
+    } else {
+        app.library_install.results = results;
+    }
     if open_folder {
         match crate::synthesis::install::voices_root() {
             Ok(root) => {

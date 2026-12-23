@@ -81,13 +81,16 @@ use super::*;
     }
 
     #[test]
-    fn package_config_accepts_v2_and_rejects_wrong_version() {
+    fn package_config_accepts_v2_and_warns_on_wrong_version() {
         let source = Path::new("pkg.svpk");
         let config = parse_config(br#"{"name":"Voice","version":"101","formatVersion":2}"#, source).unwrap();
         assert_eq!(config.version.as_deref(), Some("101"));
-        let error = parse_config(br#"{"name":"Voice","formatVersion":99}"#, source).unwrap_err();
-        assert!(error.contains("Wrong voicebank package version 99"), "{error}");
-        assert!(error.contains("pkg.svpk"), "{error}");
+        assert!(config.warnings.is_empty());
+        let config = parse_config(br#"{"name":"Voice","formatVersion":99}"#, source).unwrap();
+        assert_eq!(config.name.as_deref(), Some("Voice"));
+        assert_eq!(config.warnings.len(), 1);
+        assert!(config.warnings[0].contains("Wrong voicebank package version 99"), "{:?}", config.warnings);
+        assert!(config.warnings[0].contains("pkg.svpk"), "{:?}", config.warnings);
     }
 
     #[test]
@@ -306,5 +309,166 @@ use super::*;
         let mut listed: Vec<String> = catalog.entries.iter().map(|entry| entry.display_name.clone()).collect();
         listed.sort();
         assert_eq!(listed, ["Alpha Singer", "Beta Singer"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Builds a ZIP with data descriptors (flag 0x0808), a ZIP64 EOCD record and locator,
+    /// and a normal 32-bit EOCD, like the real SynthV Flat `.sfpk` packages.
+    fn zip64_descriptor_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut output = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in entries {
+            let offset = output.len() as u32;
+            let mut crc = Crc::new();
+            crc.update(data);
+            let sum = crc.sum();
+            output.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            output.extend_from_slice(&20u16.to_le_bytes());
+            output.extend_from_slice(&0x0808u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u32.to_le_bytes());
+            output.extend_from_slice(&0u32.to_le_bytes());
+            output.extend_from_slice(&0u32.to_le_bytes());
+            output.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(name.as_bytes());
+            output.extend_from_slice(data);
+            output.extend_from_slice(&0x0807_4b50u32.to_le_bytes());
+            output.extend_from_slice(&sum.to_le_bytes());
+            output.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            output.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&45u16.to_le_bytes());
+            central.extend_from_slice(&45u16.to_le_bytes());
+            central.extend_from_slice(&0x0808u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&sum.to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let central_offset = output.len() as u64;
+        let central_size = central.len() as u64;
+        output.extend_from_slice(&central);
+        let zip64_offset = output.len() as u64;
+        output.extend_from_slice(&0x0606_4b50u32.to_le_bytes());
+        output.extend_from_slice(&44u64.to_le_bytes());
+        output.extend_from_slice(&45u16.to_le_bytes());
+        output.extend_from_slice(&45u16.to_le_bytes());
+        output.extend_from_slice(&0u32.to_le_bytes());
+        output.extend_from_slice(&0u32.to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u64).to_le_bytes());
+        output.extend_from_slice(&central_size.to_le_bytes());
+        output.extend_from_slice(&central_offset.to_le_bytes());
+        output.extend_from_slice(&0x0706_4b50u32.to_le_bytes());
+        output.extend_from_slice(&0u32.to_le_bytes());
+        output.extend_from_slice(&zip64_offset.to_le_bytes());
+        output.extend_from_slice(&1u32.to_le_bytes());
+        output.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        output.extend_from_slice(&(central_size as u32).to_le_bytes());
+        output.extend_from_slice(&(central_offset as u32).to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output
+    }
+
+    fn zip64_package_bytes(name: &str, version: &str) -> Vec<u8> {
+        let info = format!(r#"{{"name":"{name}","version":"{version}","language":"english"}}"#);
+        let config = format!(r#"{{"name":"{name}","version":"{version}","formatVersion":2}}"#);
+        let manifest = format!(r#"{{"name":"{name}","version":"{version}"}}"#);
+        zip64_descriptor_bytes(&[
+            ("config.json", config.as_bytes()),
+            ("info.nofs", info.as_bytes()),
+            ("manifest.json", manifest.as_bytes()),
+            ("profile.png", b"\x89PNG\r\n\x1a\n"),
+        ])
+    }
+
+    #[test]
+    fn opens_zip_with_data_descriptors_and_trailing_zip64_block() {
+        let bytes = zip64_package_bytes("Zip64 Singer", "100");
+        let path = temp_file("flat-zip64.sfpk", &bytes);
+        let mut archive = super::super::zip::Archive::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        let mut names: Vec<String> = archive.entries.iter().map(|entry| entry.name.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["config.json", "info.nofs", "manifest.json", "profile.png"]);
+        assert_eq!(
+            archive.read("info.nofs").unwrap(),
+            br#"{"name":"Zip64 Singer","version":"100","language":"english"}"#
+        );
+        assert!(archive.read("profile.png").unwrap().starts_with(b"\x89PNG"));
+        let out = temp_dir("zip64-extract");
+        archive.extract_all(&out).unwrap();
+        assert!(out.join("config.json").is_file());
+        assert!(out.join("manifest.json").is_file());
+        assert!(out.join("profile.png").is_file());
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn opens_prefixed_svpk_with_trailing_zip64_block() {
+        let bank = zip64_package_bytes("Envelope Singer", "100");
+        let mut bytes = b"SVPK-ENVELOPE".to_vec();
+        bytes.extend_from_slice(&bank);
+        let path = temp_file("envelope-zip64.svpk", &bytes);
+        let mut archive = super::super::zip::Archive::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(archive.entries.len(), 4);
+        assert!(archive.read("config.json").unwrap().starts_with(b"{"));
+        let out = temp_dir("zip64-envelope-extract");
+        archive.extract_all(&out).unwrap();
+        assert!(out.join("info.nofs").is_file());
+        assert!(out.join("profile.png").is_file());
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn installs_standalone_sfpk_with_zip64_tail() {
+        let root = temp_dir("zip64-install-root");
+        let _guard = super::super::folders::test_root(&root);
+        let path = temp_file("ANRI-style.sfpk", &zip64_package_bytes("Zip64 Singer", "100"));
+        let outcomes = crate::synthesis::install::install_many(&path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&path);
+        assert_eq!(outcomes.len(), 1);
+        let installed = outcomes[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(installed.name, "Zip64 Singer");
+        let target = root.join("Voices").join("R2 AI Flat").join("Zip64 Singer").join("profile.png");
+        assert!(target.is_file(), "missing {}", target.display());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn installs_reupload_with_version_warnings() {
+        let root = temp_dir("reupload-root");
+        let _guard = super::super::folders::test_root(&root);
+        let bytes = zip_bytes(&[
+            ("info.nofs", br#"{"name":"Reupload Singer","version":"0","language":"english"}"#),
+            ("package-config", br#"{"name":"Reupload Singer","version":"100","formatVersion":99}"#),
+        ]);
+        let path = temp_file("reupload.sfpk", &bytes);
+        let outcomes = crate::synthesis::install::install_many(&path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&path);
+        assert_eq!(outcomes.len(), 1);
+        let installed = outcomes[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(installed.name, "Reupload Singer");
+        assert!(installed.messages.iter().any(|message| message.contains("Wrong voicebank package version 99")), "{:?}", installed.messages);
+        assert!(installed.messages.iter().any(|message| message.contains("package config says 100")), "{:?}", installed.messages);
+        assert!(root.join("Voices").join("R2 AI Flat").join("Reupload Singer").join("info.nofs").is_file());
         let _ = fs::remove_dir_all(&root);
     }

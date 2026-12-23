@@ -79,6 +79,7 @@ struct PackageConfig {
     characters: Vec<String>,
     checksums: Vec<Checksum>,
     models: Vec<BundledModel>,
+    warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -420,8 +421,8 @@ fn parse_config(bytes: &[u8], source: &Path) -> Result<PackageConfig, String> {
     for key in ["formatVersion", "packageVersion", "schemaVersion"] {
         if let Some(version) = json_u64(value.get(key)) {
             if !(1..=2).contains(&version) {
-                return Err(crate::lformat!(
-                    "Wrong voicebank package version {} in {} (checked {}): VokalEdit supports package versions 1 and 2.",
+                config.warnings.push(crate::lformat!(
+                    "Wrong voicebank package version {} in {} (checked {}): VokalEdit supports package versions 1 and 2. Installing anyway.",
                     version,
                     file_name(source),
                     source.display()
@@ -613,11 +614,12 @@ fn settle(
         ));
     }
     let entry = &catalog.entries[0];
+    let mut warnings = config.warnings.clone();
     if let Some(expected) = config.version.as_deref() {
         if let Ok(expected) = expected.parse::<VoiceRevision>() {
             if expected != entry.revision {
-                return Err(crate::lformat!(
-                    "Wrong voicebank version in {}: package config says {} but the voice metadata says {} (checked {}).",
+                warnings.push(crate::lformat!(
+                    "Wrong voicebank version in {}: package config says {} but the voice metadata says {} (checked {}). Installing anyway.",
                     source.display(),
                     expected,
                     entry.revision,
@@ -627,8 +629,8 @@ fn settle(
         }
     }
     if let VoiceAvailability::Unsupported(reason) = &entry.availability {
-        return Err(crate::lformat!(
-            "Voicebank {} is missing required files or is incompatible: {} (checked {}).",
+        warnings.push(crate::lformat!(
+            "Voicebank {} is reported as missing required files or incompatible: {} (checked {}). Installing anyway.",
             name,
             reason,
             voice.display()
@@ -641,7 +643,7 @@ fn settle(
     };
     let target = folders::folder(kind)?.join(name);
     place(voice, &target, name)?;
-    let mut messages = Vec::new();
+    let mut messages = warnings;
     if options.extract_models {
         if let Err(error) = extract_bundled_models(&target, &mut messages) {
             return Err(crate::lformat!(
