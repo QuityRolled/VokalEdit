@@ -18,12 +18,11 @@ jobs:
       - name: Apply patch
         run: |
           set -euo pipefail
-          cat .ci-fix94/p00 .ci-fix94/p01 > /tmp/fix.xz
-          xz -d -c /tmp/fix.xz > /tmp/fix.patch
+          xz -d -c .ci-fix94/p00 > /tmp/fix.patch
           git apply --whitespace=nowarn /tmp/fix.patch
           git rm -r -q .ci-fix94
           git config user.name "Quity"
           git config user.email "151085431+QuityRolled@users.noreply.github.com"
           git add -A
-          git commit -m "Fix voicebank package reads with ZIP64 tail, relax version checks, add Clear/collapse UI; release v0.1.69"
+          git commit -m "Fix voicebank ZIP64-tail package reads, relax version checks, add Clear/collapse UI [no-release]"
           git push origin HEAD:master
