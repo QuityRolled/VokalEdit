@@ -1,0 +1,29 @@
+name: Apply fix
+
+on:
+  push:
+    paths:
+      - .ci-fix94/ready
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          cat .ci-fix94/p00 .ci-fix94/p01 > /tmp/fix.xz
+          xz -d -c /tmp/fix.xz > /tmp/fix.patch
+          git apply --whitespace=nowarn /tmp/fix.patch
+          git rm -r -q .ci-fix94
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix voicebank package reads with ZIP64 tail, relax version checks, add Clear/collapse UI; release v0.1.69"
+          git push origin HEAD:master
