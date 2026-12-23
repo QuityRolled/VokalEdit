@@ -157,8 +157,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.67
-          name: v0.1.67
+          tag_name: v0.1.68
+          name: v0.1.68
           body_path: release-body.md
           fail_on_unmatched_files: false
           files: |

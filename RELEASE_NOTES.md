@@ -1,6 +1,8 @@
-- Background project render now continues during playback. Playback requests get priority for the audio near the playhead, but they never cancel or restart the background render; it resumes where it stopped and finished regions stay cached so nothing is rendered twice.
-- Independent note groups render in parallel with more than one worker: queued groups prepare together and active groups share the worker in round-robin order, each with its own vocoder pipeline.
-- One stable status line while rendering. The status no longer flips between "Rendering" and "Rendering audio for playback", and Timbre/Vocoder stages no longer alternate in the status text.
-- Models stay loaded while a job runs: the vocoder model is prepared once per loaded voice and reused for every cursor and block; growl and timbre reuse their prepared networks instead of reloading models per block.
-- Smoother playback: default playback buffer raised to 8 blocks (4096 frames) and synthesis threads leave one CPU core free for the realtime audio callback. Missing playback blocks are skipped instead of stalling the whole mix.
-- Neural Engine Tuner is stable and llvmpipe-free: each config warms up, repeats at least 5 timed runs and reports the median; configs with more threads than the CPU has are skipped; software Vulkan adapters (llvmpipe, WARP, SwiftShader) are never benchmarked or selected, only real hardware adapters.
+## Değişiklikler
+
+- Ses bankası yükleme: "Load voicebank" düğmesi ve paket seçici artık `.zip` dosyalarını da kabul eder.
+- Paket tanıma artık uzantıya değil ZIP imzasına bakar; farklı uzantılı arşivler de açılır.
+- Birden fazla ses bankası kökü olan ve içinde `.sfpk`/`.svpk` ya da ZIP imzası taşıyan arşivler uzantıdan bağımsız olarak çoklu banka paketi sayılır. Paketteki tüm bankalar kurulur ve ses listesinde görünür.
+- Desteklenen biçimler: hazır ses bankası klasörü, `.svpk`, tek bankalı `.sfpk`, çok bankalı `.sfpks` ve `.zip`. Kurulumdan sonra ses listesi yeniden başlatmadan yenilenir.
+- Yeni testler: ZIP imzasıyla tanıma, tek `.sfpk` bankası, `.zip` arşivi ve çoklu banka içeren `.sfpks` paketi. Testler küçük üretilmiş fixture arşivleri kullanır.
+- Build workflow: `[no-release]` etiketli commit'ler artık release oluşturmaz.
