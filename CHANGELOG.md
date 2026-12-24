@@ -5,6 +5,17 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.72] - 2026-12-24
+
+Release: [v0.1.72](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.72)
+
+- Turkish vocals: "-" and "+" continuation notes inherit the target language of the contiguous note before them, so "-" sustains the previous syllable and "+" receives the next syllables of the Turkish word without the red "!" or missing sound. A disconnected continuation note still reports a clear error.
+- English and other languages: a "+" note with no syllable left after a single-syllable word (directly or through "-" notes) now sustains the previous syllable like "-" instead of failing with "The preceding lyrics have no syllable left to distribute". A "+" with no connected preceding word still errors; syllable splitting for words with syllables is unchanged.
+- Regression tests cover the Turkish sequence `unutma`, `-`, `+`, `küçüğüm`, `-` and the English sequence `always`, `-`, `+`, `meant`, plus the disconnected "+" error case.
+- Türkçe vokaller: "-" ve "+" devam notaları, bitişik önceki notanın hedef dilini devralır; "-" önceki heceyi uzatır, "+" Türkçe kelimenin sonraki hecelerini kırmızı "!" ve sessizlik olmadan alır. Bağlantısız bir devam notası yine açık hata verir.
+- İngilizce ve diğer diller: tek heceli bir kelimeden sonra (doğrudan ya da "-" notalarından sonra) hecesi kalmayan "+" notası artık "The preceding lyrics have no syllable left to distribute" hatası vermek yerine "-" gibi önceki heceyi uzatır. Öncesinde bağlı kelime yoksa "+" yine hata verir; hecesi olan kelimelerin bölünmesi değişmez.
+- Regresyon testleri Türkçe `unutma`, `-`, `+`, `küçüğüm`, `-` ve İngilizce `always`, `-`, `+`, `meant` dizilerini, ayrıca bağlantısız "+" hata durumunu kapsar.
+
 ## [v0.1.71] - 2026-12-24
 
 Release: [v0.1.71](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.71)

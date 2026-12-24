@@ -81,6 +81,17 @@ impl<T> ResolvedNote<T> {
             kind:self.kind,xsampa:self.xsampa,dictionary_alphabet:self.dictionary_alphabet,dictionary_fallback:self.dictionary_fallback,error:self.error}
     }
 }
+/// Target language for a Turkish marker note: a contiguous marker inherits
+/// the preceding row's target language; otherwise use the fallback target.
+pub(in crate::synthesis::score) fn turkish_marker_target<T>(notes: &[&NoteInput], output: &[ResolvedNote<T>], index: usize, fallback: Language) -> Language {
+    let contiguous = index > 0
+        && notes[index-1].onset.0.checked_add(notes[index-1].duration) == Some(notes[index].onset.0);
+    if contiguous && let Some(row) = output.get(index - 1) {
+        return row.language;
+    }
+    fallback
+}
+
 fn finish<T>(note: &NoteInput, syllables: Vec<Vec<T>>) -> Vec<Vec<T>> {
     if note
         .attributes
@@ -196,9 +207,11 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
                 output.push(ResolvedNote::new(language, syllables));
             }
         } else if language == Language::Turkish {
-            for note in block {
+            for (offset, note) in block.iter().enumerate() {
+                let index = start + offset;
                 if special::marker(&note.lyrics).is_some() {
-                    output.push(ResolvedNote::new(frontend.turkish_target(&note.lyrics), Ok(vec![vec!["sil".into()]])));
+                    let target = turkish_marker_target(&notes, &output, index, frontend.turkish_target(&note.lyrics));
+                    output.push(ResolvedNote::new(target, Ok(vec![vec!["sil".into()]])));
                 } else if let Some(phones) = special::direct(&note.lyrics) {
                     let target = frontend.turkish_target(&note.lyrics);
                     let result = split_syllables(phones, target, tree, frontend,

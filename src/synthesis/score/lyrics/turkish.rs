@@ -522,4 +522,92 @@ mod tests {
         // Syllables are found at the start even when the rest is unknown.
         assert_eq!(flattened("merhaba."), "m. e. r. h. a. b. a.");
     }
+
+    #[test]
+    fn continuation_notes_follow_the_turkish_word_target() {
+        use crate::model::Extra;
+        use crate::synthesis::plan::{LocalBlick, NoteInput};
+        use crate::synthesis::score::pronunciation::{Phone, ResolvedNote, special, turkish_marker_target};
+
+        fn note(id: u64, onset: i64, duration: i64, lyrics: &str) -> NoteInput {
+            NoteInput {
+                id,
+                onset: LocalBlick(onset),
+                duration,
+                pitch: 60,
+                lyrics: lyrics.into(),
+                phonemes: String::new(),
+                musical_type: "singing".into(),
+                attributes: Extra::new(),
+                extensions: Extra::new(),
+            }
+        }
+        let target = |lyrics: &str| override_language(lyrics).expect("Turkish letter rule selects a target");
+        let mapped = |lyrics: &str| -> Vec<Vec<Phone>> {
+            let language = target(lyrics);
+            phones(lyrics).into_iter()
+                .map(|syllable| syllable.into_iter()
+                    .map(|token| Phone::Stock(target_candidates(&token, language).remove(0)))
+                    .collect())
+                .collect()
+        };
+        let word = |lyrics: &str| ResolvedNote::<Phone> {
+            language: target(lyrics),
+            placeholder_language: None,
+            syllables: mapped(lyrics),
+            vietnamese: Vec::new(),
+            kind: 0,
+            xsampa: false,
+            dictionary_alphabet: None,
+            dictionary_fallback: false,
+            error: None,
+        };
+        let marker = |language: Language| ResolvedNote::<Phone> {
+            language,
+            placeholder_language: None,
+            syllables: vec![vec![Phone::Stock("sil".into())]],
+            vietnamese: Vec::new(),
+            kind: 0,
+            xsampa: false,
+            dictionary_alphabet: None,
+            dictionary_fallback: false,
+            error: None,
+        };
+        let notes = vec![
+            note(1, 0, 480, "unutma"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+            note(4, 960, 960, "küçüğüm"),
+            note(5, 1920, 240, "-"),
+        ];
+        let refs: Vec<&NoteInput> = notes.iter().collect();
+        let fallback = Language::Japanese;
+        assert_ne!(target("unutma"), target("küçüğüm"));
+        assert_ne!(target("unutma"), fallback);
+        let mut rows: Vec<ResolvedNote<Phone>> = Vec::new();
+        rows.push(word("unutma"));
+        let language = turkish_marker_target(&refs, &rows, 1, fallback);
+        rows.push(marker(language));
+        let language = turkish_marker_target(&refs, &rows, 2, fallback);
+        rows.push(marker(language));
+        rows.push(word("küçüğüm"));
+        let language = turkish_marker_target(&refs, &rows, 4, fallback);
+        rows.push(marker(language));
+
+        special::distribute_with(&refs, &mut rows, Language::Turkish, &mut |_| Ok(()), &|_, _| Ok(false)).unwrap();
+
+        assert_eq!(rows[1].language, target("unutma"));
+        assert_eq!(rows[2].language, target("unutma"));
+        assert_eq!(rows[4].language, target("küçüğüm"));
+        for row in &rows {
+            assert!(row.error.is_none(), "unexpected row error: {:?}", row.error);
+        }
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[4].kind, 2);
+        assert_ne!(rows[2].kind, 1);
+        let raw = mapped("unutma");
+        assert!(raw.len() >= 2);
+        assert_eq!(rows[2].syllables, raw[1..].to_vec());
+    }
+
 }
