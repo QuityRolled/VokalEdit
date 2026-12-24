@@ -46,6 +46,8 @@ cpal = "=0.18.2"
 symphonia = { version = "=0.6.1", default-features = false, features = ["pcm", "wav", "mp3", "flac", "ogg", "vorbis", "aiff"] }
 rayon = "=1.12.0"
 blowfish = { version = "=0.10.0", features = ["zeroize"] }
+aes = "=0.9.4"
+cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }
 zeroize = { version = "=1.9.1", features = ["alloc"] }
 midly = { version = "=0.5.3", default-features = false, features = ["std", "strict"] }
 # Desktop-only integrations. Android uses app storage and has no MIDI input.

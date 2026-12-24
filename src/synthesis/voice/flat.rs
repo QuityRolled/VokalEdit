@@ -350,6 +350,35 @@ mod tests {
     }
 
     #[test]
+    fn encrypted_flat_profile_loads_like_a_plaintext_profile() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("rynthvx-flat-encrypted-{unique}"));
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = dir.join("info.nofs");
+        let hex = |text: &str| {
+            (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect::<Vec<u8>>()
+        };
+        let mut bytes = vec![0u8; 192];
+        bytes.extend_from_slice(b"SVDB");
+        bytes.extend_from_slice(&hex("00112233445566778899aabbccddeeff"));
+        bytes.extend_from_slice(&hex("9073d316d2e93bf39b6db1588f1e20be4d446c813cd5e6fd3013651047564c20a511778c55f9a0445eeb2dfb3355a58b173898d6d042dfad8c173c2b8e01dc4d4cf24cfd6339280bb1f1d13932b771e04c96d3b6a40045e3c5a104fb0280d7d7"));
+        bytes.extend_from_slice(&[0u8; 4]);
+        fs::write(&manifest, bytes).unwrap();
+
+        let profile = Profile::open(&manifest).unwrap();
+        assert_eq!(profile.json["name"], "Teto Fixture");
+        assert_eq!(profile.configuration.version, "200");
+        assert_eq!(profile.configuration.default_language, "japanese");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn optional_fixture_loads_flat_manifest_and_lyrics() {
         let (Some(sv_flat), Some(manifest)) = (
             std::env::var_os("RYNTHV_SV_FLAT_DIR").map(PathBuf::from),

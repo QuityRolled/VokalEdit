@@ -5,6 +5,15 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.74] - 2026-12-24
+
+Release: [v0.1.74](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.74)
+
+- Encrypted Flat voicebanks (`.sfpk`, `.sfpks` and Flat bank folders) now decrypt and load on Linux and macOS, like on Windows, so an encrypted Kasane Teto AI 2 bank is loadable and Load Voice is enabled. Decryption uses pure-Rust AES-256-CBC with PKCS#7 padding and the same key and IV rules as the Windows bcrypt path. The "Convert encrypted Flat archives to the plaintext format before loading on this platform" error is removed; corrupt archives give a clear decryption error instead.
+- Tests decode known AES-256-CBC ciphertext on every platform, including a full PKCS#7 padding block, malformed input and bad padding, and load an encrypted `.nofs` profile.
+- Şifreli Flat ses bankaları (`.sfpk`, `.sfpks` ve Flat banka klasörleri) artık Windows'taki gibi Linux ve macOS'ta da şifresi çözülüp yükleniyor; şifreli Kasane Teto AI 2 bankası yüklenebilir oluyor ve Ses Yükle düğmesi etkinleşiyor. Şifre çözme, Windows bcrypt yoluyla aynı anahtar ve IV kurallarıyla saf Rust AES-256-CBC ve PKCS#7 dolgusu kullanıyor. "Convert encrypted Flat archives to the plaintext format before loading on this platform" hatası kaldırıldı; bozuk arşivler artık açık bir şifre çözme hatası veriyor.
+- Testler bilinen AES-256-CBC şifreli metnini her platformda çözüyor; tam PKCS#7 dolgu bloğu, hatalı girdi ve bozuk dolgu ile şifreli bir `.nofs` profilinin yüklenmesini kapsıyor.
+
 ## [v0.1.73] - 2026-12-24
 
 Release: [v0.1.73](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.73)
