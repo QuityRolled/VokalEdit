@@ -1,0 +1,46 @@
+name: Apply Turkish support
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - .ci-turkish/trigger
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    name: Apply Turkish changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply payload
+        run: |
+          set -euo pipefail
+          cat .ci-turkish/payload.* | base64 -d | xz -d | tar -xf -
+          python3 assets/turkish/generate_dictionary.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('assets/locales/catalogue.json')
+          t = p.read_text(encoding='utf-8')
+          old = '    "Vietnamese": "Vietnamese",\n    "Sing tone inflections": "Sing tone inflections",'
+          new = '    "Vietnamese": "Vietnamese",\n    "Türkçe": "Türkçe",\n    "Sing tone inflections": "Sing tone inflections",'
+          if '"Türkçe": "Türkçe"' not in t:
+              assert old in t
+              p.write_text(t.replace(old, new, 1), encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets src RELEASE_NOTES.md CHANGELOG.md
+          if git diff --cached --name-only | grep -q '^\.github/'; then
+            echo "Refusing to push workflow files with the Actions token"
+            exit 1
+          fi
+          git commit -m "Add Turkish vocal support with automatic syllable phonemes and language override"
+          git fetch origin master
+          git rebase FETCH_HEAD
+          git push origin HEAD:master
