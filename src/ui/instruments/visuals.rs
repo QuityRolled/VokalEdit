@@ -16,7 +16,7 @@ pub fn waveform_lane(app: &App, ui: &Ui) {
         canvas,
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     let p = ui
         .painter()

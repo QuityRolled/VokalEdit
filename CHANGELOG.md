@@ -5,6 +5,17 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.73] - 2026-12-24
+
+Release: [v0.1.73](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.73)
+
+- Piano roll and arrangement snapping now have separate on/off toggles and separate grids. Piano roll offers 1/4 to 1/128 notes and 1/4 to 1/64 triplets (default 1/16). Arrangement offers Bar, 1/2 to 1/16 notes and triplets (default 1/4 note = one beat).
+- Each pane uses its own grid for editing, paste, seeking, grid lines and rulers. The arrangement snap candidate order stays grid step, bar start, next bar. `Ctrl+G` uses the piano roll grid. Graph point snapping still uses its own preference.
+- Old saved view states load with serde defaults; regression tests cover independent toggles/grids, custom-step candidate order, `Ctrl+G` grid and old saves.
+- Piano roll ve aranjman snap ayarları artık ayrı açma/kapama düğmelerine ve ayrı grid'lere sahip. Piano roll 1/4-1/128 nota ve 1/4-1/64 üçleme sunar (varsayılan 1/16). Aranjman Bar, 1/2-1/16 nota ve üçleme sunar (varsayılan 1/4 nota = bir vuruş).
+- Her panel düzenleme, yapıştırma, arama, grid çizgileri ve cetvel için kendi grid'ini kullanır. Aranjman snap aday sırası grid adımı, bar başı, sonraki bar olarak kalır. `Ctrl+G` piano roll grid'ini kullanır. Grafik noktası snap'i kendi tercihini kullanmaya devam eder.
+- Eski kayıtlı görünüm durumları serde varsayılanlarıyla yüklenir; regresyon testleri bağımsız düğme/grid'leri, özel adımla aday sırasını, `Ctrl+G` grid'ini ve eski kayıtları kapsar.
+
 ## [v0.1.72] - 2026-12-24
 
 Release: [v0.1.72](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.72)

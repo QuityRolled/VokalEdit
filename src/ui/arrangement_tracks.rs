@@ -44,7 +44,7 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
         let at = pointer.map(|p| {
             ticks(
                 app.view
-                    .snap_beat(beat_at(body, &app.view.arrangement, p.x)),
+                    .arrangement_snap_beat(&app.editor.project.time, beat_at(body, &app.view.arrangement, p.x)),
             )
             .max(0)
         });
@@ -237,7 +237,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
         {
             let beat = beat_at(body, &app.view.arrangement, pointer.x);
             let split_at = if !ui.input(|i| i.modifiers.alt) {
-                ticks(app.view.snap_beat(beat))
+                ticks(app.view.arrangement_snap_beat(&app.editor.project.time, beat))
             } else {
                 ticks(beat)
             };

@@ -19,8 +19,8 @@ pub fn parameter_keyboard(app: &mut App, ctx: &Context) -> bool {
     let target = &app.parameter_lane.owner.as_ref().unwrap().target;
     let (low, high) = super::accepted_parameter_range(app,target);
     for (key, time, value) in [
-        (Key::ArrowLeft, -crate::model::ticks(app.view.step()), 0.0),
-        (Key::ArrowRight, crate::model::ticks(app.view.step()), 0.0),
+        (Key::ArrowLeft, -crate::model::ticks(app.view.piano_step()), 0.0),
+        (Key::ArrowRight, crate::model::ticks(app.view.piano_step()), 0.0),
         (Key::ArrowDown, 0, -(high - low) * 0.01),
         (Key::ArrowUp, 0, (high - low) * 0.01),
     ] {

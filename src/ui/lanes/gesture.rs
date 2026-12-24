@@ -68,7 +68,7 @@ pub(super) fn interaction(
             first,
             last: first,
             guard: if app.preferences.snap_graph_points {
-                ticks(app.view.step())
+                ticks(app.view.piano_step())
             } else if lane.tool == CurveTool::Line {
                 QUARTER / 40
             } else {

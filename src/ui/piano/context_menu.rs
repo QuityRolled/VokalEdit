@@ -25,7 +25,7 @@ pub(super) fn prepare(
     crate::ui::lanes::parameter_deactivate(app);
     crate::ui::phonemes::phoneme_deactivate(app);
     let beat = crate::ui::timeline::beat_at(canvas, &app.view.piano, pointer.x);
-    let at = crate::model::ticks(app.view.snap_beat(beat)).max(0);
+    let at = crate::model::ticks(app.view.piano_snap_beat(beat)).max(0);
     let target =
         if let Some((reference, note)) = super::scene::hit_note(app, groups, canvas, pointer) {
             app.editor.select_reference(app.editor.track, reference.id);

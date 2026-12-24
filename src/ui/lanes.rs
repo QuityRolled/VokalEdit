@@ -97,7 +97,7 @@ pub fn show(app: &mut App, ui: &mut Ui, id: u64) {
         canvas,
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     let (min, max) = geometry::lane_range(app,&lane);
     let y_for =

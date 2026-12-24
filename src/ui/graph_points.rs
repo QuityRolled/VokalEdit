@@ -5,7 +5,7 @@ use eframe::egui::{
 };
 
 pub(super) fn time(app: &App, beat: f64) -> i64 {
-    snap_beat(beat, app.view.step(), app.preferences.snap_graph_points)
+    snap_beat(beat, app.view.piano_step(), app.preferences.snap_graph_points)
 }
 
 fn snap_beat(beat: f64, step: f64, snap: bool) -> i64 {

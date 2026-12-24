@@ -91,7 +91,7 @@ fn contents(app: &mut App, ui: &mut Ui) {
                         app.view.triplet = false;
                     }
                 }
-                for value in [8, 16, 32, 64] {
+                for value in [4, 8, 16, 32, 64] {
                     if ui
                         .selectable_label(
                             app.view.grid == value && app.view.triplet,

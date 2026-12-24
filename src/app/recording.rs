@@ -182,7 +182,7 @@ impl App {
         }
         if let Err(error) = self.editor.quantize_recording(
             quantization,
-            crate::model::ticks(self.view.step()),
+            crate::model::ticks(self.view.piano_step()),
             self.preferences.smart_quantization_simplicity,
         ) {
             self.error = Some(error);

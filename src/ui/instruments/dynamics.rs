@@ -31,7 +31,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         canvas,
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     let p = ui
         .painter()

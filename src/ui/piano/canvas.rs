@@ -101,7 +101,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Rect::from_min_max(pos2(ruler.left(), ruler.bottom()), canvas.max),
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     super::portrait::paint(app, ui, canvas);
     let hover_position = loop_region::show(
@@ -111,8 +111,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.view.piano,
         &mut app.editor.transport,
         loop_region::RulerOptions {
-            marker_step: app.view.snap.then_some(app.view.step()),
-            seek_step: app.preferences.editor.snap_playhead.then_some(app.view.step()),
+            marker_step: app.view.snap.then_some(app.view.piano_step()),
+            seek_step: app.preferences.editor.snap_playhead.then_some(app.view.piano_step()),
             enabled: !app.view_pan.is_active()
                 && app.gesture.is_none()
                 && app.group_gesture.is_none()
@@ -124,7 +124,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ruler,
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     crate::ui::render_progress::paint_ruler(app, ui, ruler, &app.view.piano);
     let mut groups = scene::snapshot(app, ui.ctx());
@@ -309,7 +309,7 @@ fn interaction(
             }
         } else {
             app.editor.begin(crate::i18n::t("Create Notes"));
-            let at = ticks(app.view.snap_beat(beat_at(canvas, &app.view.piano, p.x))).max(0);
+            let at = ticks(app.view.piano_snap_beat(beat_at(canvas, &app.view.piano, p.x))).max(0);
             if app.create_editor_note(at, QUARTER, pitch_at(app, canvas, p.y))
                 .is_none()
             {

@@ -40,7 +40,7 @@ pub fn update_drag(app: &mut App, ctx: &Context) {
         let beat = if ctx.input(|input| input.modifiers.alt) {
             beat
         } else {
-            app.view.snap_beat(beat)
+            app.view.arrangement_snap_beat(&app.editor.project.time, beat)
         };
         let seconds = app.editor.project.time.seconds_at(ticks(beat));
         match drag.kind {

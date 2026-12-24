@@ -13,7 +13,7 @@ use eframe::egui::*;
 pub fn show(app: &mut App, ui: &mut Ui) {
     let rect = ui.max_rect();
     ui.painter().rect_filled(rect, 4, CANVAS());
-    let gutter = 250.0_f32.min(rect.width() * 0.36);
+    let gutter = 320.0_f32.min(rect.width() * 0.40);
     let header = Rect::from_min_size(rect.min, vec2(rect.width(), 42.0));
     ui.painter().rect_filled(
         header,
@@ -81,6 +81,64 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             {
                 app.show_time_tracks = !app.show_time_tracks;
             }
+            if ui
+                .add(
+                    IconButton::new(Icon::Magnet, crate::i18n::t("Snap to Grid"))
+                        .control_hint(hint(
+                            "Snap Mode",
+                            "Snap arrangement edits to the arrangement grid.",
+                        ))
+                        .size(vec2(24.0, 24.0))
+                        .icon_size(17.0)
+                        .framed()
+                        .selected(app.view.arrangement_snap),
+                )
+                .clicked()
+            {
+                app.view.arrangement_snap = !app.view.arrangement_snap;
+            }
+            crate::ui::theme::dropdown("arrangement-grid")
+                .width(88.0)
+                .selected_text(if app.view.arrangement_grid == 0 {
+                    "Bar".into()
+                } else if app.view.arrangement_triplet {
+                    crate::lformat!("1/{} triplet", app.view.arrangement_grid)
+                } else {
+                    crate::lformat!("1/{} note", app.view.arrangement_grid)
+                })
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(app.view.arrangement_grid == 0, "Bar")
+                        .clicked()
+                    {
+                        app.view.arrangement_grid = 0;
+                        app.view.arrangement_triplet = false;
+                    }
+                    for value in [2, 4, 8, 16, 32] {
+                        if ui
+                            .selectable_label(
+                                app.view.arrangement_grid == value && !app.view.arrangement_triplet,
+                                crate::lformat!("1/{value} note"),
+                            )
+                            .clicked()
+                        {
+                            app.view.arrangement_grid = value;
+                            app.view.arrangement_triplet = false;
+                        }
+                    }
+                    for value in [4, 8, 16, 32] {
+                        if ui
+                            .selectable_label(
+                                app.view.arrangement_grid == value && app.view.arrangement_triplet,
+                                crate::lformat!("1/{value} triplet"),
+                            )
+                            .clicked()
+                        {
+                            app.view.arrangement_grid = value;
+                            app.view.arrangement_triplet = true;
+                        }
+                    }
+                });
         });
     });
     if app.view.arrangement_collapsed {
@@ -147,6 +205,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             && !app.view_pan.is_active(),
         app.preferences.follow_playhead_continuous,
     );
+    let arrangement_step = app.view.arrangement_step(&app.editor.project.time);
     let hover_position = loop_region::show(
         ui,
         Id::new("arrangement-ruler"),
@@ -154,8 +213,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         &app.view.arrangement,
         &mut app.editor.transport,
         loop_region::RulerOptions {
-            marker_step: app.view.snap.then_some(ARRANGEMENT_GRID),
-            seek_step: app.preferences.editor.snap_playhead.then_some(ARRANGEMENT_GRID),
+            marker_step: app.view.arrangement_snap.then_some(arrangement_step),
+            seek_step: app.preferences.editor.snap_playhead.then_some(arrangement_step),
             enabled: !app.view_pan.is_active()
                 && app.gesture.is_none()
                 && app.group_gesture.is_none()
@@ -167,7 +226,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ruler,
         &app.view.arrangement,
         &app.editor.project.time,
-        ARRANGEMENT_GRID,
+        arrangement_step,
     );
     super::render_progress::paint_ruler(app, ui, ruler, &app.view.arrangement);
     let grid_bottom = (body.top() + time_height + tracks_height - scroll)
@@ -178,7 +237,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         Rect::from_min_max(body.min, pos2(body.right(), grid_bottom)),
         &app.view.arrangement,
         &app.editor.project.time,
-        ARRANGEMENT_GRID,
+        arrangement_step,
     );
     if app.show_time_tracks {
         let time_rect = Rect::from_min_size(body.min, vec2(body.width(), time_height)).intersect(body);

@@ -67,8 +67,16 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
         GroupEdit::Right => drag.end,
         _ => drag.original.blick_absolute_begin,
     };
-    let delta = if app.view.snap && !ctx.input(|i| i.modifiers.alt) {
-        ticks(app.view.snap_beat(beats(anchor.saturating_add(raw)))) - anchor
+    let target_beat = beats(anchor.saturating_add(raw));
+    let snapped = if drag.arrangement {
+        app.view.arrangement_snap.then(|| {
+            app.view.arrangement_snap_beat(&app.editor.project.time, target_beat)
+        })
+    } else {
+        app.view.snap.then(|| app.view.piano_snap_beat(target_beat))
+    };
+    let delta = if !ctx.input(|i| i.modifiers.alt) && let Some(beat) = snapped {
+        ticks(beat) - anchor
     } else {
         raw
     };
@@ -77,8 +85,10 @@ pub fn update(app: &mut App, ctx: &Context, target_track: Option<EntityId>) {
     } else {
         drag.source_track
     };
-    let minimum = if app.view.snap {
-        ticks(app.view.step())
+    let minimum = if drag.arrangement && app.view.arrangement_snap {
+        ticks(app.view.arrangement_step_at(&app.editor.project.time, beats(anchor).max(0.0)))
+    } else if !drag.arrangement && app.view.snap {
+        ticks(app.view.piano_step())
     } else {
         ticks(0.01)
     };

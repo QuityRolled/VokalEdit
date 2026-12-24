@@ -43,7 +43,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         canvas,
         &app.view.piano,
         &app.editor.project.time,
-        app.view.step(),
+        app.view.piano_step(),
     );
     let labels = Rect::from_min_size(canvas.min, vec2(canvas.width(), 32.0));
     ui.painter()

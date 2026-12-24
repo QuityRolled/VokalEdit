@@ -10,15 +10,15 @@ pub use follow::follow_playhead;
 
 /// Keyboard and lane-icon column width (50 px).
 pub const GUTTER: f32 = 50.0;
-pub const ARRANGEMENT_GRID: f64 = 1.0;
 
 fn grid_step(view: &Viewport, step: f64) -> f64 {
     step.max(5.0 / view.beat_width as f64)
 }
 
-pub fn snap_arrangement_position(view: &Viewport, time: &TimeAxis, beat: f64) -> i64 {
+/// Picks the nearest of the grid step, the bar start and the next bar, in that order.
+pub fn snap_arrangement_position(view: &Viewport, time: &TimeAxis, beat: f64, step: f64) -> i64 {
     let beat = beat.max(0.0);
-    let step = grid_step(view, ARRANGEMENT_GRID);
+    let step = grid_step(view, step);
     let position = ticks(beat);
     let (bar, start) = time.bar_at(position);
 
@@ -85,4 +85,27 @@ pub fn wheel_delta(ui: &Ui, page_height: f32) -> Vec2 {
                 }
                 _ => sum,
             }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::TimeAxis;
+
+    fn viewport() -> Viewport {
+        Viewport { start: 0.0, beat_width: 160.0, min_start: 0.0 }
+    }
+
+    #[test]
+    fn snap_arrangement_position_uses_custom_step_and_keeps_candidate_order() {
+        let view = viewport();
+        let time = TimeAxis::default();
+        // 0.75-beat grid point 1.5 is nearest.
+        assert_eq!(snap_arrangement_position(&view, &time, 1.4, 0.75), ticks(1.5));
+        // A 3-beat step puts the grid candidate at 3.0; the next bar at 4.0 is nearer and wins.
+        assert_eq!(snap_arrangement_position(&view, &time, 3.8, 3.0), ticks(4.0));
+        // At a tie the grid candidate comes first, then the bar start, then the next bar.
+        assert_eq!(snap_arrangement_position(&view, &time, 1.25, 2.5), ticks(2.5));
+        assert_eq!(snap_arrangement_position(&view, &time, 0.0, 3.0), ticks(0.0));
+    }
 }

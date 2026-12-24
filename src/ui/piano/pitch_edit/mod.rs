@@ -220,7 +220,7 @@ fn apply(app: &mut App) {
     if !gesture.owns_transaction(app) {
         return;
     }
-    let step = ticks(app.view.step());
+    let step = ticks(app.view.piano_step());
     if let Some(group) = app.editor.group_mut() {
         group.pitch_controls.clone_from(&gesture.original);
         if gesture.button == PointerButton::Primary {

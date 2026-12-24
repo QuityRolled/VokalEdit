@@ -55,7 +55,15 @@ pub(super) fn queue(
     };
     let screen = copied
         .filter(|(source, _)| source == text)
-        .map(|(_, offset)| crate::model::ticks((start + offset).max(0.0)));
+        .map(|(_, offset)| {
+            let beat = (start + offset).max(0.0);
+            let snapped = if app.editor.group_focus {
+                app.view.arrangement_snap_beat(&app.editor.project.time, beat)
+            } else {
+                app.view.piano_snap_beat(beat)
+            };
+            crate::model::ticks(snapped)
+        });
     let pending = Pending {
         text: text.into(),
         ask_position,

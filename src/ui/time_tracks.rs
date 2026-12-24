@@ -8,6 +8,15 @@ use eframe::egui::*;
 
 pub const ROW_HEIGHT: f32 = 28.0;
 
+fn tempo_position(app: &App, beat: f64) -> i64 {
+    if !app.view.arrangement_snap {
+        return ticks(beat.max(0.0));
+    }
+    let time = &app.editor.project.time;
+    let step = app.view.arrangement_step_at(time, beat);
+    snap_arrangement_position(&app.view.arrangement, time, beat, step)
+}
+
 pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
     for row_index in 0..2 {
         let row_band = Rect::from_min_size(
@@ -85,7 +94,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
                     if row_index == 0 {
                         Target::Meter(time.bar_at(ticks(beat)).0)
                     } else {
-                        Target::Tempo(snap_arrangement_position(&app.view.arrangement, time, beat))
+                        Target::Tempo(tempo_position(app, beat))
                     }
                 });
             time_edit::open(app, target);
@@ -143,7 +152,7 @@ fn ghost(app: &App, painter: &Painter, rect: Rect, row_index: usize, pointer: Po
         let meter = time.meter_at(bar);
         (start, format!("{}/{}", meter.numerator, meter.denominator), true)
     } else {
-        let position = snap_arrangement_position(&app.view.arrangement, time, beat);
+        let position = tempo_position(app, beat);
         (position, format!("{:.2}", time.bpm_at(position)), false)
     };
     let x = x_at(rect, &app.view.arrangement, beats(position));

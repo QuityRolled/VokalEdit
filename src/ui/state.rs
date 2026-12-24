@@ -120,6 +120,14 @@ pub struct ViewState {
     pub grid: i32,
     pub triplet: bool,
     pub snap: bool,
+    /// Arrangement snapping is independent from the piano roll snap toggle.
+    #[serde(default = "enabled")]
+    pub arrangement_snap: bool,
+    /// Arrangement grid: 0 = Bar, otherwise the note denominator (4 = 1/4 note = 1 beat).
+    #[serde(default = "arrangement_grid_default")]
+    pub arrangement_grid: i32,
+    #[serde(default)]
+    pub arrangement_triplet: bool,
     pub scale: ScaleDisplay,
     pub lanes: Vec<Lane>,
     pub phonemes: bool,
@@ -183,6 +191,9 @@ impl Default for ViewState {
             grid: 16,
             triplet: false,
             snap: true,
+            arrangement_snap: true,
+            arrangement_grid: 4,
+            arrangement_triplet: false,
             scale: ScaleDisplay::default(),
             lanes: vec![Lane {
                 visible: false,
@@ -226,15 +237,42 @@ impl ViewState {
             self.open(column);
         }
     }
-    pub fn step(&self) -> f64 {
-        4.0 / self.grid as f64 * if self.triplet { 2.0 / 3.0 } else { 1.0 }
+    /// Piano roll grid step in beats.
+    pub fn piano_step(&self) -> f64 {
+        grid_division(self.grid, self.triplet)
     }
-    pub fn snap_beat(&self, beat: f64) -> f64 {
+    /// Arrangement grid step in beats at the current view start. Bar (0) uses the bar length there.
+    pub fn arrangement_step(&self, time: &crate::model::TimeAxis) -> f64 {
+        self.arrangement_step_at(time, self.arrangement.start.max(0.0))
+    }
+    /// Arrangement grid step in beats at `beat`. Bar (0) uses the bar length there.
+    pub fn arrangement_step_at(&self, time: &crate::model::TimeAxis, beat: f64) -> f64 {
+        if self.arrangement_grid == 0 {
+            let position = crate::model::ticks(beat.max(0.0));
+            let (bar, start) = time.bar_at(position);
+            let next = time.bar_position(bar.saturating_add(1));
+            crate::model::beats(next.saturating_sub(start)).max(0.25)
+        } else {
+            grid_division(self.arrangement_grid, self.arrangement_triplet)
+        }
+    }
+    pub fn piano_snap_beat(&self, beat: f64) -> f64 {
         if self.snap {
-            (beat / self.step()).round() * self.step()
+            snap_to_step(beat, self.piano_step())
         } else {
             beat
         }
+    }
+    pub fn arrangement_snap_beat(&self, time: &crate::model::TimeAxis, beat: f64) -> f64 {
+        if self.arrangement_snap {
+            snap_to_step(beat, self.arrangement_step_at(time, beat))
+        } else {
+            beat
+        }
+    }
+    /// Grid step used by Ctrl+G (quantize). It always follows the piano roll grid.
+    pub fn quantize_step(&self) -> f64 {
+        self.piano_step()
     }
     pub fn valid(&self) -> bool {
         self.panel_order.contains(&Column::Editor)
@@ -269,6 +307,7 @@ impl ViewState {
             && self.row_height.is_finite()
             && (8.0..=super::piano::zoom::MAX_ROW_HEIGHT).contains(&self.row_height)
             && [4, 8, 16, 32, 64, 128].contains(&self.grid)
+            && [0, 2, 4, 8, 16, 32].contains(&self.arrangement_grid)
             && self.lanes.len() <= 16
             && self.instrument_lanes.valid()
             && self.instrument_dock.iter().all(|v|v.is_finite() && (0.0..=1.0).contains(v))
@@ -279,6 +318,15 @@ impl ViewState {
                     && (50.0..=200.0).contains(&l.zoom)
             })
     }
+}
+fn enabled() -> bool { true }
+fn arrangement_grid_default() -> i32 { 4 }
+fn grid_division(grid: i32, triplet: bool) -> f64 {
+    let base = if grid <= 0 { 4.0 } else { 4.0 / grid as f64 };
+    base * if triplet && grid > 0 { 2.0 / 3.0 } else { 1.0 }
+}
+fn snap_to_step(beat: f64, step: f64) -> f64 {
+    (beat / step).round() * step
 }
 fn panel_order()->Vec<Column> {
     vec![Column::Editor,Column::Voice,Column::Note,Column::Dictionary,Column::Effects,Column::Render,Column::Script]
@@ -291,4 +339,79 @@ pub enum DragPayload {
     Arrangement,
     Piano,
     Lane(u64),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::TimeAxis;
+
+    #[test]
+    fn piano_and_arrangement_snap_settings_are_independent() {
+        let mut view = ViewState::default();
+        let time = TimeAxis::default();
+        assert!(view.snap && view.arrangement_snap);
+        assert_eq!(view.grid, 16);
+        assert_eq!(view.arrangement_grid, 4);
+
+        view.snap = false;
+        assert!(!view.snap && view.arrangement_snap);
+        assert_eq!(view.piano_snap_beat(0.6), 0.6);
+        assert_eq!(view.arrangement_snap_beat(&time, 0.6), 1.0);
+
+        view.snap = true;
+        view.arrangement_snap = false;
+        assert_eq!(view.piano_snap_beat(0.6), 0.5);
+        assert_eq!(view.arrangement_snap_beat(&time, 0.6), 0.6);
+
+        view.grid = 8;
+        assert_eq!(view.piano_step(), 0.5);
+        assert_eq!(view.arrangement_step_at(&time, 0.0), 1.0);
+        view.arrangement_grid = 16;
+        assert_eq!(view.piano_step(), 0.5);
+        assert_eq!(view.arrangement_step_at(&time, 0.0), 0.25);
+        view.arrangement_triplet = true;
+        assert!(!view.triplet);
+        assert_eq!(view.arrangement_step_at(&time, 0.0), 0.25 * 2.0 / 3.0);
+        view.triplet = true;
+        view.grid = 4;
+        assert_eq!(view.piano_step(), 2.0 / 3.0);
+        assert_eq!(view.arrangement_step_at(&time, 0.0), 0.25 * 2.0 / 3.0);
+    }
+
+    #[test]
+    fn arrangement_bar_grid_uses_the_bar_length() {
+        let mut view = ViewState::default();
+        view.arrangement_grid = 0;
+        let time = TimeAxis::default();
+        assert_eq!(view.arrangement_step_at(&time, 0.0), 4.0);
+        assert_eq!(view.arrangement_snap_beat(&time, 2.4), 4.0);
+        assert_eq!(view.arrangement_snap_beat(&time, 1.4), 0.0);
+    }
+
+    #[test]
+    fn old_saved_view_state_loads_with_arrangement_defaults() {
+        let mut value = serde_json::to_value(ViewState::default()).unwrap();
+        let object = value.as_object_mut().unwrap();
+        object.remove("arrangement_snap");
+        object.remove("arrangement_grid");
+        object.remove("arrangement_triplet");
+        let loaded: ViewState = serde_json::from_value(value).unwrap();
+        assert!(loaded.arrangement_snap);
+        assert_eq!(loaded.arrangement_grid, 4);
+        assert!(!loaded.arrangement_triplet);
+        assert!(loaded.valid());
+    }
+
+    #[test]
+    fn quantize_uses_the_piano_grid_not_the_arrangement_grid() {
+        let mut view = ViewState::default();
+        view.grid = 16;
+        view.arrangement_grid = 4;
+        view.arrangement_triplet = true;
+        let piano = crate::editor::grid_step_blicks(view.quantize_step());
+        assert_eq!(view.quantize_step(), view.piano_step());
+        assert_eq!(piano, crate::editor::grid_step_blicks(4.0 / 16.0));
+        assert_ne!(piano, crate::editor::grid_step_blicks(view.arrangement_step_at(&TimeAxis::default(), 0.0)));
+    }
 }

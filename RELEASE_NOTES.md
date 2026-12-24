@@ -1,21 +1,35 @@
 ## English
 
-### Fixed
+### Added
 
-- Turkish vocals: "-" and "+" continuation notes work again. A continuation note now inherits the target language of the note before it when it is placed directly after that note. Because the note language now matches, "-" holds the previous syllable and "+" receives the next syllables of the Turkish word instead of showing a red "!" with no sound. A note that is not placed directly after a note still shows a clear error.
-- English (and other languages): a "+" note after a single-syllable word, directly or after "-" notes, no longer shows a red "!" with "The preceding lyrics have no syllable left to distribute". When the word has no syllable left for "+", the note now continues the previous syllable like "-", so it renders and sounds the way SynthV Flat does. A "+" with no connected word before it still shows an error. Words that still have syllables keep splitting the same way as before.
+- Independent snapping for the piano roll and the arrangement, like SynthV Studio 2. Each pane has its own snap on/off toggle and its own grid.
+- **Piano Roll:** the magnet button in the piano roll toolbar turns piano roll snapping on or off. The **Grid** picker next to it selects 1/4, 1/8, 1/16, 1/32, 1/64 or 1/128 notes, or 1/4, 1/8, 1/16, 1/32 or 1/64 triplets. Default: on, 1/16 notes.
+- **Arrangement:** the arrangement header now has a magnet button and a grid picker. The grid offers Bar, 1/2, 1/4, 1/8 and 1/16 notes, plus 1/4, 1/8, 1/16 and 1/32 triplets. Default: on, 1/4 note (one beat), like before.
+- The piano roll uses its own grid for note create, move, resize, paste and ruler marker seeking. The arrangement uses its own grid for clip create, move, trim, audio clip drag, tempo marker placement, ruler seeking and marker placement. Alt still bypasses snapping while dragging.
+- The arrangement snap candidate order is unchanged: grid step, bar start and next bar, nearest wins. Only the grid step is now configurable.
+- Grid lines and ruler marks in both panes follow the pane's own grid.
+- Snap to Grid (`Ctrl+G`) quantizes selected notes with the piano roll grid.
+- Graph and lane point snapping still use the "Snap new graph points to the grid" preference and the piano roll grid.
+- Old saved workspace states load with the new arrangement defaults (snap on, 1/4 note grid).
 
 ### Tests
 
-- New regression tests cover the Turkish sequence `unutma`, `-`, `+`, `küçüğüm`, `-` (no row errors, `-` rows sustain, `+` gets the next syllables) and the English sequence `always`, `-`, `+`, `meant` (`+` has no error and continues the word). A separate test checks that a disconnected `+` still errors.
+- New tests check that the piano roll and arrangement snap toggles and grids are independent, that `snap_arrangement_position` keeps its candidate order with a custom step, that `Ctrl+G` uses the piano roll grid, and that old saved view states load with defaults.
 
 ## Türkçe
 
-### Düzeltildi
+### Eklendi
 
-- Türkçe vokaller: "-" ve "+" devam notaları yeniden çalışıyor. Bir devam notası, hemen önceki notanın hedef dilini artık devralıyor. Nota dilleri eşleştiği için "-" önceki heceyi tutuyor ve "+" Türkçe kelimenin sonraki hecelerini alıyor; kırmızı "!" ve sessizlik olmuyor. Hemen önceki notaya bitişik olmayan bir devam notası yine açık bir hata gösteriyor.
-- İngilizce (ve diğer diller): tek heceli bir kelimeden sonra, doğrudan ya da "-" notalarından sonra gelen "+" notası artık "The preceding lyrics have no syllable left to distribute" hatasıyla kırmızı "!" göstermiyor. Kelimede "+" için hece kalmadığında nota, SynthV Flat'te olduğu gibi önceki heceyi "-" gibi uzatıyor; böylece çalışıyor ve ses çıkarıyor. Öncesinde bağlı bir kelime yoksa "+" yine hata gösteriyor. Hâlâ hecesi olan kelimeler eskisi gibi bölünmeye devam ediyor.
+- SynthV Studio 2'deki gibi piano roll ve aranjman için birbirinden bağımsız snap ayarları. Her panelin kendi açma/kapama düğmesi ve kendi grid ayarı var.
+- **Piano Roll:** piano roll araç çubuğundaki mıknatıs düğmesi piano roll snap'ini açar veya kapatır. Yanındaki **Grid** seçicisi 1/4, 1/8, 1/16, 1/32, 1/64 veya 1/128 notayı ya da 1/4, 1/8, 1/16, 1/32 veya 1/64 üçlemeyi seçer. Varsayılan: açık, 1/16 nota.
+- **Aranjman:** aranjman başlığında artık bir mıknatıs düğmesi ve grid seçicisi var. Grid seçenekleri: Bar, 1/2, 1/4, 1/8 ve 1/16 nota, ayrıca 1/4, 1/8, 1/16 ve 1/32 üçleme. Varsayılan: açık, 1/4 nota (bir vuruş), eskisi gibi.
+- Piano roll nota oluşturma, taşıma, boyutlandırma, yapıştırma ve cetvel işaretçi aramasında kendi grid'ini kullanır. Aranjman klip oluşturma, taşıma, kırpma, ses klibi sürükleme, tempo işareti yerleştirme, cetvel araması ve işaretçi yerleştirmede kendi grid'ini kullanır. Sürüklerken Alt tuşu snap'i yine devre dışı bırakır.
+- Aranjman snap aday sırası değişmedi: grid adımı, bar başı ve sonraki bar; en yakın olan kazanır. Artık yalnızca grid adımı ayarlanabilir.
+- Her iki panelde grid çizgileri ve cetvel çizgileri o panelin kendi grid'ini izler.
+- Grid'e Yapıştır (`Ctrl+G`) seçili notaları piano roll grid'iyle nicemler.
+- Grafik ve şerit noktası snap'i "Yeni grafik noktalarını grid'e yapıştır" tercihini ve piano roll grid'ini kullanmaya devam eder.
+- Eski kayıtlı çalışma alanları yeni aranjman varsayılanlarıyla yüklenir (snap açık, 1/4 nota grid'i).
 
 ### Testler
 
-- Yeni regresyon testleri Türkçe `unutma`, `-`, `+`, `küçüğüm`, `-` dizisini (satır hatası yok, `-` satırları uzatma, `+` sonraki heceleri alıyor) ve İngilizce `always`, `-`, `+`, `meant` dizisini (`+` hatasız ve kelimeyi sürdürüyor) kapsıyor. Ayrı bir test, bağlantısız bir "+" notanın hâlâ hata verdiğini denetliyor.
+- Yeni testler piano roll ve aranjman snap düğmeleri ile grid'lerinin bağımsız olduğunu, `snap_arrangement_position` fonksiyonunun özel adımla aday sırasını koruduğunu, `Ctrl+G` komutunun piano roll grid'ini kullandığını ve eski kayıtlı görünüm durumlarının varsayılanlarla yüklendiğini denetler.

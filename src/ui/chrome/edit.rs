@@ -319,7 +319,7 @@ pub(super) fn snap_to_grid(app: &mut App) {
     if !can_snap_to_grid(app) {
         return;
     }
-    let grid = crate::editor::grid_step_blicks(app.view.step());
+    let grid = crate::editor::grid_step_blicks(app.view.quantize_step());
     if anchors(app) {
         piano::anchor_snap_to_grid(app, grid);
     } else {
@@ -342,7 +342,13 @@ fn paste_position(app: &App, ctx: &Context, text: &str) -> i64 {
         let copied = ctx.data(|data| data.get_temp::<(String, f64)>(Id::new("clipboard-screen-position")));
         if let Some((_, offset)) = copied.filter(|(source, _)| source == text) {
             let start = if app.editor.group_focus { app.view.arrangement.start } else { app.view.piano.start };
-            return crate::model::ticks((start + offset).max(0.0));
+            let beat = (start + offset).max(0.0);
+            let snapped = if app.editor.group_focus {
+                app.view.arrangement_snap_beat(&app.editor.project.time, beat)
+            } else {
+                app.view.piano_snap_beat(beat)
+            };
+            return crate::model::ticks(snapped);
         }
     }
     app.editor.transport.position

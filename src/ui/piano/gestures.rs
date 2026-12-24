@@ -176,12 +176,12 @@ pub(super) fn start_gesture(
         app.editor.begin(crate::i18n::t("Create Notes"));
         let beat = beat_at(rect, &app.view.piano, origin.x);
         let at = ticks(if app.view.snap && !(modifiers.ctrl && modifiers.alt) {
-            app.view.snap_beat(beat)
+            app.view.piano_snap_beat(beat)
         } else {
             beat
         })
         .max(0);
-        let default_dur = ticks(app.view.step());
+        let default_dur = ticks(app.view.piano_step());
         if let Some(id) =
             app.create_editor_note(at, default_dur, pitch_at(app, rect, origin.y))
         {
@@ -194,7 +194,7 @@ pub(super) fn start_gesture(
             if app.preferences.prevent_note_overlap_drag {
                 let polyphonic = app.editor.current_track().is_instrument();
                 let min_len = ticks(if app.view.snap && !(modifiers.ctrl && modifiers.alt) {
-                    app.view.step()
+                    app.view.piano_step()
                 } else {
                     0.01
                 });
@@ -244,7 +244,7 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
     };
     let modifiers = ui.input(|i| i.modifiers);
     let snapping = app.view.snap && !(modifiers.ctrl && modifiers.alt);
-    let minimum = ticks(if snapping { app.view.step() } else { 0.01 });
+    let minimum = ticks(if snapping { app.view.piano_step() } else { 0.01 });
     let Some(reference) = app.editor.active_ref().cloned() else {
         app.gesture = Some(gesture);
         return;
@@ -264,7 +264,7 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
             let mut delta = if snapping {
                 ticks(
                     app.view
-                        .snap_beat(beats(anchor + reference.blick_offset + raw)),
+                        .piano_snap_beat(beats(anchor + reference.blick_offset + raw)),
                 ) - reference.blick_offset
                     - anchor
             } else {
@@ -352,7 +352,7 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
             let origin_x = x_at(rect, &app.view.piano, *origin_beat);
             let beat = beat_at(rect, &app.view.piano, p.x);
             let end = ticks(if snapping {
-                app.view.snap_beat(beat)
+                app.view.piano_snap_beat(beat)
             } else {
                 beat
             })
