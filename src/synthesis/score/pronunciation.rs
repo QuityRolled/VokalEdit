@@ -123,7 +123,12 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
         }
     }
     let notes = normalized.iter().collect::<Vec<_>>();
-    if frontend.incremental && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
+    let has_turkish = notes.iter().any(|note| {
+        note.phonemes.trim().is_empty()
+            && input.voice.advanced_language(&note.attributes).is_none()
+            && frontend.note_language(note, inherited).is_ok_and(|language| language == Language::Turkish)
+    });
+    if frontend.incremental && !has_turkish && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
         && notes.iter().all(|n| input.voice.advanced_language(&n.attributes).is_none()) {
         incremental::resolve(&notes,inherited,input,frontend,tree,family)
     } else {resolve_uncached(&notes,inherited,input,frontend,tree,family)}
@@ -189,6 +194,27 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             for ((_note, word), original) in block.iter().zip(words).zip(automatic) {
                 let syllables = original.map(|_| word.syllables);
                 output.push(ResolvedNote::new(language, syllables));
+            }
+        } else if language == Language::Turkish {
+            for note in block {
+                if special::marker(&note.lyrics).is_some() {
+                    output.push(ResolvedNote::new(frontend.turkish_target(&note.lyrics), Ok(vec![vec!["sil".into()]])));
+                } else if let Some(phones) = special::direct(&note.lyrics) {
+                    let target = frontend.turkish_target(&note.lyrics);
+                    let result = split_syllables(phones, target, tree, frontend,
+                        note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
+                    output.push(ResolvedNote::new(target, result));
+                } else {
+                    match frontend.resolve_turkish_for_model(&note.lyrics, tree) {
+                        Ok((target, syllables)) => output.push(ResolvedNote::new(target, Ok(syllables))),
+                        Err(error) => {
+                            let target = frontend.turkish_target(&note.lyrics);
+                            output.push(ResolvedNote::new(target, Err(VoiceError::new(format!(
+                                "Note {} · Turkish: {error}", note.id
+                            )))));
+                        }
+                    }
+                }
             }
         } else {
             for note in block {

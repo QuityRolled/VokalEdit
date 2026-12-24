@@ -26,11 +26,14 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         );
         return;
     };
-    let languages: Vec<_> = config
+    let mut languages: Vec<_> = config
         .singing_languages()
         .iter()
         .filter_map(|id| Language::parse(id))
         .collect();
+    if !languages.contains(&Language::Turkish) {
+        languages.push(Language::Turkish);
+    }
     let family = config.family;
     let pronunciation_supported = matches!(
         family,

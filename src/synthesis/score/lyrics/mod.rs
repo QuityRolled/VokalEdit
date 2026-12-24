@@ -7,6 +7,7 @@ pub(in crate::synthesis) mod spanish;
 pub(in crate::synthesis) use spanish::{dictionary_syllables,spanish_spelling};
 mod standard;
 pub(crate) use standard::StandardLexicon;
+pub(super) mod turkish;
 mod alphabet;
 mod cache;
 mod conversion;
@@ -52,6 +53,7 @@ enum Lexicon {
     Spanish(spanish::Spanish),
     European(european::European),
     Vietnamese,
+    Turkish,
 }
 
 impl LyricFrontend {
@@ -213,12 +215,11 @@ impl LyricFrontend {
         };
         let default_language_key=default_language.to_owned();
         let default_language = parse(default_language)?;
-        let dictionaries = supported
+        let mut dictionaries = supported
             .iter()
-
-
             .map(|id| Ok((parse(id)?, OnceLock::new())))
             .collect::<Result<HashMap<_, _>>>()?;
+        dictionaries.entry(Language::Turkish).or_insert_with(OnceLock::new);
         if !dictionaries.contains_key(&default_language) {
             return Err(VoiceError::new("The voice does not declare support for its default language"));
         }
@@ -280,6 +281,7 @@ impl LyricFrontend {
                 Language::French | Language::German | Language::Portuguese | Language::Italian =>
                     european::European::load(&self.directory,language,&self.catalog,legacy).map(Lexicon::European),
                 Language::Vietnamese => Ok(Lexicon::Vietnamese),
+                Language::Turkish => Ok(Lexicon::Turkish),
                 _ => Dictionary::load(&self.directory, language,&self.catalog,legacy).map(Lexicon::Dictionary),
             }})
             .as_ref()
@@ -326,6 +328,7 @@ impl LyricFrontend {
             } else {
                 crate::model::VietnameseDialect::Northern
             }),
+            Lexicon::Turkish => turkish::resolve(lyrics).map_err(VoiceError::new),
         }?;
         if result.is_empty() || result.iter().any(Vec::is_empty) {
             return Err(VoiceError::new(format!(
@@ -334,6 +337,73 @@ impl LyricFrontend {
             )));
         }
         Ok(result)
+    }
+
+    /// Target language for a Turkish note when no phoneme mapping is tried yet.
+    pub(super) fn turkish_target(&self, lyrics: &str) -> Language {
+        if let Some(language) = turkish::override_language(lyrics)
+            && language != Language::Turkish
+            && self.supports_language(language)
+        {
+            return language;
+        }
+        if self.default_language != Language::Turkish && self.supports_language(self.default_language) {
+            return self.default_language;
+        }
+        let mut languages: Vec<_> = self.dictionaries.keys().copied()
+            .filter(|language| *language != Language::Turkish).collect();
+        languages.sort_by_key(|language| language.id());
+        languages.into_iter().next().unwrap_or(Language::English)
+    }
+
+    fn turkish_tokens(&self, raw: &[Vec<String>], target: Language,
+        tree: &crate::synthesis::voice::PreparedTree) -> Result<Vec<Vec<String>>> {
+        raw.iter().map(|syllable| syllable.iter().map(|token| {
+            let mut last_error = None;
+            for candidate in turkish::target_candidates(token, target) {
+                match self.model_token(target, &candidate, tree) {
+                    Ok(mapped) => return Ok(mapped),
+                    Err(error) => last_error = Some(error),
+                }
+            }
+            Err(last_error.unwrap_or_else(|| VoiceError::new(format!(
+                "{} has no equivalent for Turkish phoneme {token}", target.label()
+            ))))
+        }).collect()).collect()
+    }
+
+    /// Resolve Turkish lyrics and map them onto the best supported bank language.
+    pub(super) fn resolve_turkish_for_model(&self, lyrics: &str,
+        tree: &crate::synthesis::voice::PreparedTree) -> Result<(Language, Vec<Vec<String>>)> {
+        let raw = self.resolve(Language::Turkish, lyrics, false)?;
+        let mut targets = Vec::new();
+        if let Some(language) = turkish::override_language(lyrics)
+            && language != Language::Turkish
+            && self.supports_language(language)
+        {
+            targets.push(language);
+        }
+        if self.default_language != Language::Turkish && self.supports_language(self.default_language) {
+            targets.push(self.default_language);
+        }
+        let mut rest: Vec<_> = self.dictionaries.keys().copied()
+            .filter(|language| *language != Language::Turkish).collect();
+        rest.sort_by_key(|language| language.id());
+        targets.extend(rest);
+        let mut last_error = None;
+        for target in targets {
+            if !self.supports_language(target) {
+                continue;
+            }
+            match self.turkish_tokens(&raw, target, tree) {
+                Ok(syllables) => return Ok((target, syllables)),
+                Err(error) => last_error = Some(error),
+            }
+        }
+        Err(last_error.unwrap_or_else(|| VoiceError::new(format!(
+            "The current voice does not support a target language for Turkish ({})",
+            self.turkish_target(lyrics).label()
+        ))))
     }
 
     pub(super) fn link_european_words(&self,language:Language,lyrics:&[&str],words:&mut [Vec<Vec<String>>])->Result<()> {
@@ -351,6 +421,10 @@ impl LyricFrontend {
 
     pub fn lexical_model_group(&self,tree:&crate::synthesis::voice::PreparedTree,language:Language,
         lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
+        if language == Language::Turkish {
+            return lyrics.iter().map(|text| self.resolve_turkish_for_model(text, tree)
+                .map(|(_, syllables)| syllables)).collect();
+        }
         let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,regional,tree)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;
         let mut words=words.into_iter().map(|word|word.into_iter().map(|syllable|syllable.iter()

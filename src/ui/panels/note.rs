@@ -57,7 +57,7 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
     let config = app
         .voice_inventory()
         .and_then(|voice| voice.configuration.as_ref());
-    let languages: Vec<_> = config
+    let mut languages: Vec<_> = config
         .map(|config| {
             config
                 .singing_languages()
@@ -66,6 +66,9 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
                 .collect()
         })
         .unwrap_or_default();
+    if !languages.contains(&Language::Turkish) {
+        languages.push(Language::Turkish);
+    }
     let native = config.and_then(|c| Language::parse(&c.default_language));
     let inherited = native.and_then(|native| {
         let track = &app.editor.current_track().main_ref;
