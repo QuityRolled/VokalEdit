@@ -7,7 +7,8 @@ use crate::synthesis::audio::RenderedAudio;
 
 pub use note_extract::{
     ExtractAccuracy, ExtractLanguage, ExtractNotesOptions, ExtractUpdate, ExtractedNote,
-    ExtractedScore, extract_notes_from_audio, extract_notes_from_audio_with_progress,
+    ExtractedScore, estimate_remaining, extract_notes_from_audio,
+    extract_notes_from_audio_with_progress,
 };
 pub use tempo::{TempoAnalysis, detect_tempo, track_beats_for_bpm};
 

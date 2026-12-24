@@ -5,6 +5,17 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.71] - 2026-12-24
+
+Release: [v0.1.71](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.71)
+
+- "Extract Notes from Audio" no longer hangs at "Detecting lyrics" at 90%. The phoneme decoder beam search now forces the end of note after 8 phones for one note and has a hard step limit. Pitch refinement, pitch quantization, post-processing and lyric detection log their start and end, and each acoustic chunk logs its time.
+- The remaining time is recomputed from the real elapsed time and progress, so it no longer freezes at 0:02. The dialog shows the running stage name, plus **Running time** (mm:ss) next to **Remaining**, and the **Notes** counter updates live while notes are found.
+- A regression test runs synthetic audio through the Accuracy preset with lyrics and checks that the run completes and reports live note counts.
+- "Sesden Nota Çıkar" artık %90'da "Şarkı sözleri algılanıyor" aşamasında takılmıyor. Fonem çözücü ışın araması bir nota için 8 fonemden sonra nota sonunu zorlar ve kesin bir adım sınırı vardır. Perde iyileştirme, perde nicemleme, son işleme ve şarkı sözü algılama başlangıç ve bitişi günlüğe yazar; her akustik parça süresini günlüğe yazar.
+- Kalan süre gerçek geçen süre ve ilerlemeden yeniden hesaplanır, artık 0:02'de donmaz. Pencere çalışan aşamanın adını, **Kalan** yanında **Geçen süre** (dd:ss) değerini gösterir; **Nota** sayacı notalar bulundukça canlı güncellenir.
+- Bir regresyon testi sentetik sesi Doğruluk ön ayarı ve şarkı sözleriyle çalıştırır; çalışmanın bitmesini ve canlı nota sayılarını denetler.
+
 ## [v0.1.70] - 2026-12-23
 
 Release: [v0.1.70](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.70)

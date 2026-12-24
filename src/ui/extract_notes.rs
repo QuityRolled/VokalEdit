@@ -6,13 +6,20 @@ use eframe::egui::*;
 use rynthvx::audio_analysis::{ExtractAccuracy, ExtractLanguage};
 use std::sync::atomic::Ordering;
 
-fn format_remaining(seconds: f64) -> String {
-    let secs = seconds.max(0.0).ceil() as u64;
+fn format_clock(secs: u64) -> String {
     if secs >= 3600 {
         format!("{}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
     } else {
         format!("{}:{:02}", secs / 60, secs % 60)
     }
+}
+
+fn format_remaining(seconds: f64) -> String {
+    format_clock(seconds.max(0.0).ceil() as u64)
+}
+
+fn format_elapsed(seconds: f64) -> String {
+    format_clock(seconds.max(0.0).floor() as u64)
 }
 
 pub fn show(app: &mut App, ctx: &Context) {
@@ -24,6 +31,10 @@ pub fn show(app: &mut App, ctx: &Context) {
     let mut start_extraction = false;
     let mut needs_language = false;
     let is_running = matches!(state.phase, ExtractNotesPhase::Running(_));
+    if is_running {
+        // Keep the elapsed and remaining timers ticking between worker updates.
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
     let can_submit = !is_running && !app.editor.is_editing();
     let width = (ctx.content_rect().width() - 96.0).clamp(280.0, 460.0);
 
@@ -52,19 +63,37 @@ pub fn show(app: &mut App, ctx: &Context) {
             match &state.phase {
                 ExtractNotesPhase::Running(_) => {
                     let progress = &state.progress;
+                    let elapsed = if is_running {
+                        state
+                            .started
+                            .map(|started| started.elapsed().as_secs_f64())
+                            .unwrap_or(progress.elapsed_seconds)
+                    } else {
+                        progress.elapsed_seconds
+                    };
+                    // Recompute from the live elapsed time, so the estimate never freezes
+                    // at the value of an earlier worker update.
+                    let remaining =
+                        rynthvx::audio_analysis::estimate_remaining(progress.percent, elapsed);
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(crate::i18n::t(progress.stage));
-                        if let Some(eta) = progress.eta_seconds {
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if let Some(eta) = remaining {
                                 ui.label(format!(
                                     "{}: {}",
                                     crate::i18n::t("Remaining"),
                                     format_remaining(eta)
                                 ));
-                            });
-                        }
+                                ui.add_space(10.0);
+                            }
+                            ui.label(format!(
+                                "{}: {}",
+                                crate::i18n::t("Running time"),
+                                format_elapsed(elapsed)
+                            ));
+                        });
                     });
                     ui.add(
                         ProgressBar::new((progress.percent / 100.0).clamp(0.0, 1.0))

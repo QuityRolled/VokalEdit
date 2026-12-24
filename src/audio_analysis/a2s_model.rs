@@ -530,6 +530,7 @@ impl Audio2ScoreModel {
         segments: &[(usize, usize, bool)],
         lang_index: usize,
         cancel: Option<&std::sync::atomic::AtomicBool>,
+        progress: Option<&(dyn Fn(f32) + Sync)>,
     ) -> Result<Vec<Vec<String>>, String> {
         if segments.is_empty() || total_5ms_frames == 0 {
             return Ok(Vec::new());
@@ -567,11 +568,30 @@ impl Audio2ScoreModel {
         const PRUNE_MARGIN: f32 = 4.0;
         let mut beams = vec![PhonemeBeam::initial(gru.new_state())];
         let mut rt = ModelRuntime::new(&self.tree);
+        // Hard safety limits: the search must always end, even if the phone head
+        // never gives the blank token enough probability to win by itself.
+        let max_steps = segments
+            .len()
+            .saturating_mul(MAX_PHONES_PER_INTERVAL + 3)
+            .saturating_add(64);
+        let mut steps = 0usize;
+        let mut capped_intervals: Vec<usize> = Vec::new();
 
         loop {
             if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
                 return Err("Note extraction cancelled".into());
             }
+            if steps >= max_steps {
+                crate::logging::log(
+                    "audio2score",
+                    &format!(
+                        "lyrics: decode step limit {max_steps} reached | intervals={} phones_per_interval_limit={MAX_PHONES_PER_INTERVAL}",
+                        segments.len()
+                    ),
+                );
+                break;
+            }
+            steps += 1;
             let mut next_beams = Vec::new();
             let mut still_active = false;
 
@@ -580,7 +600,11 @@ impl Audio2ScoreModel {
                     next_beams.push(beam.clone());
                     continue;
                 }
-                let candidates = collect_beam_candidates(beam, PRUNE_MARGIN);
+                let candidates = limit_beam_candidates(
+                    &beam.history,
+                    collect_beam_candidates(beam, PRUNE_MARGIN),
+                    &mut capped_intervals,
+                );
                 for chosen_id in candidates {
                     let mut branched = beam.clone();
                     let active = step_phoneme_beam(
@@ -601,9 +625,38 @@ impl Audio2ScoreModel {
             next_beams.sort_by(|a, b| b.max_total.total_cmp(&a.max_total));
             next_beams.truncate(BEAM_WIDTH);
             beams = next_beams;
+            if let Some(callback) = progress {
+                let reached = beams
+                    .iter()
+                    .map(|beam| {
+                        if beam.done {
+                            return segments.len();
+                        }
+                        match beam.history.last() {
+                            None => 0,
+                            Some(&(iv, id)) => {
+                                if id == PHONEME_BLANK_ID { iv + 1 } else { iv }
+                            }
+                        }
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    .min(segments.len());
+                callback(reached as f32 / segments.len() as f32);
+            }
             if !still_active {
                 break;
             }
+        }
+        if !capped_intervals.is_empty() {
+            crate::logging::log(
+                "audio2score",
+                &format!(
+                    "lyrics: blank forced after {MAX_PHONES_PER_INTERVAL} phones | intervals={} capped={}",
+                    segments.len(),
+                    capped_intervals.len()
+                ),
+            );
         }
 
         let mut results = vec![Vec::new(); segments.len()];
@@ -637,6 +690,36 @@ impl Audio2ScoreModel {
 }
 
 const PHONEME_BLANK_ID: usize = 0x6b;
+/// Maximum phones a beam may emit for one note interval before it must end the note.
+const MAX_PHONES_PER_INTERVAL: usize = 8;
+
+/// Number of consecutive decoder history entries that belong to the newest interval.
+fn phones_in_current_interval(history: &[(usize, usize)]) -> usize {
+    let Some(&(last_iv, _)) = history.last() else {
+        return 0;
+    };
+    history.iter().rev().take_while(|&&(iv, _)| iv == last_iv).count()
+}
+
+/// Forces the blank (end of note) token once a beam used its phone budget for the
+/// current interval. Without this, a beam whose blank probability is below the pruning
+/// margin could emit phones forever and the whole run would never finish.
+fn limit_beam_candidates(
+    history: &[(usize, usize)],
+    mut candidates: Vec<usize>,
+    capped_intervals: &mut Vec<usize>,
+) -> Vec<usize> {
+    if phones_in_current_interval(history) >= MAX_PHONES_PER_INTERVAL {
+        if let Some(&(iv, _)) = history.last() {
+            if !capped_intervals.contains(&iv) {
+                capped_intervals.push(iv);
+            }
+        }
+        candidates.clear();
+        candidates.push(PHONEME_BLANK_ID);
+    }
+    candidates
+}
 
 struct PhoneMasks {
     lang_mask: Vec<f32>,
@@ -914,6 +997,32 @@ fn asset_candidates() -> Vec<(String, PathBuf)> {
         push("Synthesizer V Studio", PathBuf::from(dir));
     }
     dirs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phone_limit_forces_blank_after_budget() {
+        let mut capped = Vec::new();
+        let mut history: Vec<(usize, usize)> = Vec::new();
+        for phone in 0..MAX_PHONES_PER_INTERVAL - 1 {
+            history.push((3, phone + 1));
+            let candidates = limit_beam_candidates(&history, vec![PHONEME_BLANK_ID, 5, 7], &mut capped);
+            assert_eq!(candidates, vec![PHONEME_BLANK_ID, 5, 7]);
+            assert!(capped.is_empty());
+        }
+        history.push((3, 9));
+        let candidates = limit_beam_candidates(&history, vec![5, 7], &mut capped);
+        assert_eq!(candidates, vec![PHONEME_BLANK_ID]);
+        assert_eq!(capped, vec![3]);
+        // A new interval starts with a fresh budget.
+        history.push((4, 1));
+        let candidates = limit_beam_candidates(&history, vec![5, 7], &mut capped);
+        assert_eq!(candidates, vec![5, 7]);
+        assert_eq!(phones_in_current_interval(&history), 1);
+    }
 }
 
 fn locate_assets() -> Result<(PathBuf, PathBuf), String> {

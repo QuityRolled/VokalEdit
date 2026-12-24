@@ -132,6 +132,7 @@ pub struct ExtractUpdate {
     pub stage: &'static str,
     pub note_count: usize,
     pub eta_seconds: Option<f64>,
+    pub elapsed_seconds: f64,
     pub detected_language: ExtractLanguage,
     /// Complete snapshot of the notes detected so far, when it changed.
     pub notes: Option<Vec<ExtractedNote>>,
@@ -144,6 +145,7 @@ impl Default for ExtractUpdate {
             stage: "Starting",
             note_count: 0,
             eta_seconds: None,
+            elapsed_seconds: 0.0,
             detected_language: ExtractLanguage::Auto,
             notes: None,
         }
@@ -246,11 +248,8 @@ impl<'a> ExtractRun<'a> {
                 .state
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let due = if notes.is_some() {
-                now.duration_since(state.last_emit).as_millis() >= 120
-            } else {
-                percent - state.last_percent >= 0.5
-            };
+            let due = percent - state.last_percent >= 0.5
+                || (notes.is_some() && now.duration_since(state.last_emit).as_millis() >= 120);
             if force || due {
                 state.last_percent = percent;
                 state.last_emit = now;
@@ -263,20 +262,27 @@ impl<'a> ExtractRun<'a> {
             return;
         }
         let elapsed = self.elapsed_seconds();
-        let eta_seconds = if percent >= 1.0 && percent < 100.0 {
-            Some(elapsed * f64::from(100.0 - percent) / f64::from(percent))
-        } else {
-            None
-        };
+        let eta_seconds = estimate_remaining(percent, elapsed);
         callback(ExtractUpdate {
             percent,
             stage,
             note_count,
             eta_seconds,
+            elapsed_seconds: elapsed,
             detected_language: self.detect_language(),
             notes,
         });
     }
+}
+
+/// Estimates the remaining seconds from the current progress percent and the real elapsed time.
+/// The caller must pass the live elapsed time, so the estimate keeps moving while a stage runs
+/// and is never frozen at the value of an earlier update.
+pub fn estimate_remaining(percent: f32, elapsed_seconds: f64) -> Option<f64> {
+    if !percent.is_finite() || !elapsed_seconds.is_finite() || !(1.0..100.0).contains(&percent) {
+        return None;
+    }
+    Some((elapsed_seconds * f64::from(100.0 - percent) / f64::from(percent)).max(0.0))
 }
 
 /// Runs `audio2score` transcription on `audio`, returning extracted notes, optional pitch curve,
@@ -332,6 +338,20 @@ struct ChunkAcoustic {
     slur: Vec<f32>,
     voicing: Vec<f32>,
     lang: Vec<f32>,
+}
+
+fn log_stage_start(stage: &str, detail: &str) {
+    crate::logging::log(
+        "audio2score",
+        &format!(
+            "stage {stage}: start{}",
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!(" | {detail}")
+            }
+        ),
+    );
 }
 
 fn log_stage(stage: &str, started: Instant, detail: &str) {
@@ -447,6 +467,7 @@ fn extract_inner(
     }
 
     run.report(40.0, "Transcribing audio", 0, None, true);
+    log_stage_start("acoustic_model", &format!("chunks={} frames_5ms={total_5ms} backend={gpu_backend} threads={threads}", specs.len()));
     let acoustic_start = Instant::now();
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(model.stft_fft_size);
@@ -459,6 +480,7 @@ fn extract_inner(
             if run.cancelled() {
                 return None;
             }
+            let chunk_started = Instant::now();
             let result = compute_chunk_acoustic(
                 model,
                 &fft,
@@ -470,6 +492,15 @@ fn extract_inner(
             match result {
                 Ok(chunk) => {
                     let done = completed_chunks.fetch_add(1, Ordering::Relaxed) + 1;
+                    crate::logging::log(
+                        "audio2score",
+                        &format!(
+                            "stage acoustic_model: chunk {done}/{chunk_total} done in {:.0} ms | core_5ms={}..{}",
+                            chunk_started.elapsed().as_secs_f64() * 1000.0,
+                            spec.core_start,
+                            spec.core_end
+                        ),
+                    );
                     run.report(
                         40.0 + 30.0 * done as f32 / chunk_total as f32,
                         "Transcribing audio",
@@ -571,6 +602,7 @@ fn extract_inner(
     let start_offset = audio.start_seconds();
     let params = post_params(options.accuracy);
     let refine_start = Instant::now();
+    log_stage_start("pitch_refinement", &format!("segments={} preset={:?}", segments.len(), options.accuracy));
     refine_segment_pitches_streaming(
         model,
         &mut segments,
@@ -595,6 +627,7 @@ fn extract_inner(
 
     let cleanup_start = Instant::now();
     let before_cleanup = segments.iter().filter(|seg| seg.kind != 0).count();
+    log_stage_start("post_cleanup", &format!("segments={} preset={:?}", segments.len(), options.accuracy));
     post_process_segments(&mut segments, params, options.pitch_correction, dt_5ms);
     let after_cleanup = segments.iter().filter(|seg| seg.kind != 0).count();
     log_stage(
@@ -611,7 +644,17 @@ fn extract_inner(
 
     if options.pitch_correction {
         let smooth_start = Instant::now();
-        smooth_pitch_intervals(&model.trie, &mut segments, params.beam_width);
+        log_stage_start("pitch_quantize", &format!("segments={} beam_width={}", segments.len(), params.beam_width));
+        smooth_pitch_intervals(
+            &model.trie,
+            &mut segments,
+            params.beam_width,
+            run,
+            final_5ms,
+            dt_5ms,
+            start_offset,
+            options,
+        )?;
         log_stage(
             "pitch_quantize",
             smooth_start,
@@ -620,7 +663,16 @@ fn extract_inner(
     }
 
     let phone_lists = if options.enable_lyrics {
-        run.report(90.0, "Detecting lyrics", 0, None, true);
+        let (live_notes, _) = segments_to_notes(
+            &segments,
+            final_5ms,
+            dt_5ms,
+            start_offset,
+            options,
+            None,
+        );
+        let live_count = live_notes.len();
+        run.report(90.0, "Detecting lyrics", live_count, Some(live_notes.clone()), true);
         let lyrics_start = Instant::now();
         // Collapse consecutive slurs onto parent note interval before phoneme decoding.
         let mut collapsed_intervals: Vec<(usize, usize, bool)> = Vec::new();
@@ -633,12 +685,23 @@ fn extract_inner(
                 orig_indices.push(idx);
             }
         }
+        log_stage_start("lyrics", &format!("intervals={} notes={live_count}", collapsed_intervals.len()));
+        let lyric_progress = |fraction: f32| {
+            run.report(
+                90.0 + fraction.clamp(0.0, 1.0) * 5.0,
+                "Detecting lyrics",
+                live_count,
+                Some(live_notes.clone()),
+                false,
+            );
+        };
         let decoded = model.decode_phonemes(
             &full_hidden,
             final_5ms,
             &collapsed_intervals,
             detected_lang_idx,
             run.cancel,
+            Some(&lyric_progress),
         )?;
         let mut by_seg = vec![Vec::new(); segments.len()];
         for (iv_idx, phones) in decoded.into_iter().enumerate() {
@@ -650,7 +713,7 @@ fn extract_inner(
         log_stage(
             "lyrics",
             lyrics_start,
-            &format!("intervals={}", collapsed_intervals.len()),
+            &format!("intervals={} notes={live_count}", collapsed_intervals.len()),
         );
         Some(by_seg)
     } else {
@@ -669,6 +732,7 @@ fn extract_inner(
     if notes.is_empty() {
         return Err("No valid notes could be extracted from the audio".into());
     }
+    run.report(97.0, "Building output", notes.len(), Some(notes.clone()), true);
 
     let pitch_curve_cents = if options.transfer_pitch {
         build_pitch_curve_cents(
@@ -1782,7 +1846,16 @@ fn score_pitch_transition(trie: &IntervalTrie, history: &[u8]) -> f64 {
     }
 }
 
-fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment], beam_width: usize) {
+fn smooth_pitch_intervals(
+    trie: &IntervalTrie,
+    segments: &mut [RawSegment],
+    beam_width: usize,
+    run: &ExtractRun<'_>,
+    final_5ms: usize,
+    dt_5ms: f64,
+    start_offset: f64,
+    options: &ExtractNotesOptions,
+) -> Result<(), String> {
     #[derive(Clone)]
     struct PitchBeam {
         pitches: Vec<u8>,
@@ -1790,31 +1863,64 @@ fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment], beam
     }
 
     let beam_width = beam_width.max(1);
+    let total = segments.len().max(1);
     let mut beams = vec![PitchBeam {
         pitches: Vec::with_capacity(segments.len()),
         score: 0.0,
     }];
 
-    for seg in segments.iter() {
+    let mut quantized_pitches = vec![0u8; segments.len()];
+    for (idx, seg) in segments.iter().enumerate() {
+        if run.cancelled() {
+            return Err(CANCELLED_MESSAGE.into());
+        }
         if seg.kind == 0 {
             for b in &mut beams {
                 b.pitches.push(0);
             }
-            continue;
-        }
-        let cands = pitch_candidates_for_est(seg.midi_pitch);
-        let mut next_beams = Vec::with_capacity(beams.len() * cands.len());
-        for beam in &beams {
-            for &(cand_pitch, cand_lp) in &cands {
-                let mut next = beam.clone();
-                next.pitches.push(cand_pitch);
-                next.score += score_pitch_transition(trie, &next.pitches) + cand_lp;
-                next_beams.push(next);
+        } else {
+            let cands = pitch_candidates_for_est(seg.midi_pitch);
+            let mut next_beams = Vec::with_capacity(beams.len() * cands.len());
+            for beam in &beams {
+                for &(cand_pitch, cand_lp) in &cands {
+                    let mut next = beam.clone();
+                    next.pitches.push(cand_pitch);
+                    next.score += score_pitch_transition(trie, &next.pitches) + cand_lp;
+                    next_beams.push(next);
+                }
             }
+            next_beams.sort_by(|a, b| b.score.total_cmp(&a.score));
+            next_beams.truncate(beam_width);
+            beams = next_beams;
         }
-        next_beams.sort_by(|a, b| b.score.total_cmp(&a.score));
-        next_beams.truncate(beam_width);
-        beams = next_beams;
+        if let Some(best) = beams.first()
+            && let Some(&pitch) = best.pitches.last()
+        {
+            quantized_pitches[idx] = pitch;
+        }
+        if idx % 4 == 0 || idx + 1 == total {
+            let mut partial = segments.to_vec();
+            for (segment, &pitch) in partial.iter_mut().zip(&quantized_pitches) {
+                if segment.kind != 0 && pitch > 0 {
+                    segment.midi_pitch = f64::from(pitch);
+                }
+            }
+            let (notes, _) = segments_to_notes(
+                &partial,
+                final_5ms,
+                dt_5ms,
+                start_offset,
+                options,
+                None,
+            );
+            run.report(
+                87.0 + 3.0 * (idx + 1) as f32 / total as f32,
+                "Quantizing pitch",
+                notes.len(),
+                Some(notes),
+                false,
+            );
+        }
     }
 
     if let Some(best) = beams.first() {
@@ -1824,6 +1930,7 @@ fn smooth_pitch_intervals(trie: &IntervalTrie, segments: &mut [RawSegment], beam
             }
         }
     }
+    Ok(())
 }
 
 fn phone_class<'a>(
@@ -2060,6 +2167,64 @@ mod tests {
         assert!(params.beam_width > fast.beam_width);
         assert!(!fast.robust_pitch);
         assert!(params.robust_pitch);
+    }
+
+    #[test]
+    fn estimate_remaining_moves_with_real_elapsed_time() {
+        // Same percent, later real time: the estimate must grow, not stay frozen.
+        let early = estimate_remaining(40.0, 2.0).unwrap();
+        let late = estimate_remaining(40.0, 60.0).unwrap();
+        assert!((early - 3.0).abs() < 1e-9);
+        assert!((late - 90.0).abs() < 1e-9);
+        assert!(late > early);
+        assert!(estimate_remaining(0.0, 1.0).is_none());
+        assert!(estimate_remaining(100.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn accurate_preset_completes_and_reports_live_progress() {
+        // Needs the external audio2score.dnni / audio2score-b.bin model files.
+        if Audio2ScoreModel::global().is_err() {
+            return;
+        }
+        let sr = 48_000_u32;
+        let len = sr as usize * 3;
+        let mut samples = Vec::with_capacity(len);
+        for i in 0..len {
+            let t = i as f32 / sr as f32;
+            let s = if t > 0.3 && t < 1.3 {
+                let f = 261.63;
+                (1..=12).map(|k| (2.0 * std::f32::consts::PI * f * k as f32 * t).sin() / (k as f32).powf(1.2)).sum::<f32>() * 0.25
+            } else if t > 1.6 && t < 2.6 {
+                let f = 329.63;
+                (1..=12).map(|k| (2.0 * std::f32::consts::PI * f * k as f32 * t).sin() / (k as f32).powf(1.2)).sum::<f32>() * 0.25
+            } else {
+                0.0
+            };
+            samples.push(s);
+        }
+        let audio = RenderedAudio::new(sr, 0.0, ChannelLayout::Mono, samples).unwrap();
+        let opts = ExtractNotesOptions {
+            accuracy: ExtractAccuracy::Accurate,
+            enable_lyrics: true,
+            ..Default::default()
+        };
+        let updates = Mutex::new(Vec::<ExtractUpdate>::new());
+        let on_update = |update: ExtractUpdate| {
+            updates.lock().unwrap().push(update);
+        };
+        let score = extract_notes_from_audio_with_progress(&audio, &opts, None, Some(&on_update))
+            .expect("accuracy preset must finish on synthetic audio");
+        assert!(!score.notes.is_empty());
+        let updates = updates.into_inner().unwrap();
+        let last = updates.last().expect("progress updates must be sent");
+        assert_eq!(last.stage, "Finished");
+        assert!((last.percent - 100.0).abs() < 1e-6);
+        assert_eq!(last.note_count, score.notes.len());
+        // Notes appear live before the run ends, with a real snapshot for the preview.
+        assert!(updates.iter().any(|u| u.percent < 100.0 && u.note_count > 0 && u.notes.is_some()));
+        assert!(updates.iter().any(|u| u.stage == "Detecting lyrics" && u.note_count == score.notes.len()));
+        assert!(updates.windows(2).all(|w| w[1].percent >= w[0].percent));
     }
 
     #[test]

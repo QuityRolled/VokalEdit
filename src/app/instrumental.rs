@@ -306,6 +306,7 @@ impl App {
             snap: true,
             cancel: Arc::default(),
             progress: rynthvx::audio_analysis::ExtractUpdate::default(),
+            started: None,
             preview: None,
         });
     }
@@ -358,6 +359,7 @@ impl App {
         state.cancel = Arc::default();
         state.error = None;
         state.progress = rynthvx::audio_analysis::ExtractUpdate::default();
+        state.started = Some(std::time::Instant::now());
         let cancel = Arc::clone(&state.cancel);
         let wake = ctx.clone();
         let (tx, rx) = mpsc::channel::<ExtractJobEvent>();
@@ -506,6 +508,8 @@ pub struct ExtractNotesState {
     pub snap: bool,
     pub(crate) cancel: Arc<AtomicBool>,
     pub progress: rynthvx::audio_analysis::ExtractUpdate,
+    /// Start time of the running extraction, used for the live ticking timers.
+    pub started: Option<std::time::Instant>,
     /// Track and group id of the live preview track while notes stream in.
     pub(crate) preview: Option<(EntityId, String)>,
 }
