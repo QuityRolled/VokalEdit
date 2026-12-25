@@ -162,6 +162,7 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
         frontend, native_dictionary.filter(|_| route.is_none()))).collect();
     let mut languages:Vec<_>=resolved_languages.iter().map(|language|language.as_ref().copied().unwrap_or(inherited)).collect();
     let mut plan = advanced::plan(notes, &mut languages, &routes, input, frontend, tree, family, european);
+    link_marker_languages(notes, &mut languages);
     let mut joined = Vec::with_capacity(notes.len());
     let mut begin = 0;
     while begin < notes.len() {
@@ -350,9 +351,7 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             row
         })
     }).collect::<Vec<_>>();
-    special::distribute(&notes, &mut output, tree, frontend, frontend.default_language())?;
-    for (((note, row),language), route) in notes.iter().zip(&mut output).zip(resolved_languages).zip(routes) {
-
+    for (note, row) in notes.iter().zip(&mut output) {
         if !note.phonemes.trim().is_empty() {
             let metadata = std::mem::take(&mut row.vietnamese);
             let xsampa=frontend.xsampa(note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
@@ -365,6 +364,9 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             };
             special::validate(row,tree,frontend)?;
         }
+    }
+    special::distribute(&notes, &mut output, tree, frontend, frontend.default_language())?;
+    for (((note, row),language), route) in notes.iter().zip(&mut output).zip(resolved_languages).zip(routes) {
         if route.is_none() && row.dictionary_alphabet.is_none() && let Err(error)=language {*row=ResolvedNote::new(inherited,Err(error)).map(Phone::Stock);}
         row.syllables = finish(note, std::mem::take(&mut row.syllables));
         if row.vietnamese.len() != row.syllables.len() {
@@ -372,6 +374,18 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
         }
     }
     Ok(output)
+}
+
+/// A connected lyric marker belongs to the word before it: it uses that
+/// word's language even when the track default or a note language differs.
+pub(in crate::synthesis::score) fn link_marker_languages(notes: &[&NoteInput], languages: &mut [Language]) {
+    for index in 1..notes.len() {
+        if special::marker(&notes[index].lyrics).is_some()
+            && notes[index-1].onset.0.checked_add(notes[index-1].duration) == Some(notes[index].onset.0)
+        {
+            languages[index] = languages[index-1];
+        }
+    }
 }
 
 fn split_syllables(
@@ -408,4 +422,342 @@ fn split_syllables(
         parts.push(tokens[start..].to_vec());parts
     };
     parts.into_iter().map(|part|part.iter().map(|token|normalize(token)).collect()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Extra;
+    use crate::synthesis::plan::{GlobalBlick, LocalBlick, NoteInput, OwnerInput, TempoMapping, TempoPoint, VoiceInput};
+    use crate::synthesis::score::ExplicitScore;
+    use crate::synthesis::voice::{PreparedTree, VoiceFamily};
+    use std::{fs, path::PathBuf, time::{SystemTime, UNIX_EPOCH}};
+
+    const PHONES: &[(&str, &str)] = &[
+        ("aa","vowel"),("ae","vowel"),("ah","vowel"),("ao","vowel"),("aw","diphthong"),("ax","vowel"),
+        ("ay","diphthong"),("b","stop"),("ch","affricate"),("d","stop"),("dh","fricative"),("eh","vowel"),
+        ("er","vowel"),("ey","diphthong"),("f","fricative"),("g","stop"),("hh","fricative"),("ih","vowel"),
+        ("iy","vowel"),("jh","affricate"),("k","stop"),("l","liquid"),("ll","coda"),("m","nasal"),
+        ("n","nasal"),("ng","nasal"),("ow","diphthong"),("oy","diphthong"),("p","stop"),("r","liquid"),
+        ("s","fricative"),("sh","fricative"),("t","stop"),("th","fricative"),("uh","vowel"),("uw","vowel"),
+        ("v","fricative"),("w","semivowel"),("y","semivowel"),("z","fricative"),("zh","fricative"),
+        ("sil","silence"),
+    ];
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+            let path = std::env::temp_dir().join(format!("rynthvx-pron-{tag}-{}-{unique}", std::process::id()));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    fn catalog(dir: &std::path::Path) {
+        let mut tsv = String::from("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\n");
+        for (symbol, category) in PHONES {
+            let xsampa = match *symbol { "aa" => "A:", "hh" => "h", _ => symbol };
+            tsv.push_str(&format!("Common\t{symbol}\t{xsampa}\t{category}\n"));
+        }
+        fs::write(dir.join("phoneme-table.tsv"), tsv).unwrap();
+        fs::write(dir.join("cmudict-07b.txt"), concat!(
+            "ALWAYS  AO1 L W EY2 Z\n",
+            "TODAY  T AH0 D EY1\n",
+            "WINDOW  W IH1 N D OW0\n",
+            "HEART  HH AA1 R T\n",
+            "WORLD  W ER1 L D\n",
+            "DO  D UW1\n",
+            "SEE  S IY1\n",
+            "MEANT  M EH1 N T\n",
+        )).unwrap();
+    }
+
+    fn frontend(dir: &std::path::Path, default: &str, supported: &[&str]) -> LyricFrontend {
+        let supported: Vec<String> = supported.iter().map(|value| (*value).to_owned()).collect();
+        let mut frontend = LyricFrontend::new(dir, default, &supported).unwrap();
+        frontend.incremental = true;
+        frontend
+    }
+
+    fn test_tree() -> PreparedTree {
+        let phones: Vec<(&str, &str)> = PHONES.iter().copied().filter(|(symbol, _)| *symbol != "ll").collect();
+        PreparedTree::test_phone_tree(&[("english-phones", &phones), ("japanese-phones", &phones)], &phones)
+    }
+
+    fn blick(t: i64) -> i64 { t.saturating_mul(crate::model::QUARTER / 480) }
+
+    fn note(id: u64, onset: i64, duration: i64, lyrics: &str) -> NoteInput {
+        NoteInput {
+            id, onset: LocalBlick(blick(onset)), duration: blick(duration), pitch: 60, lyrics: lyrics.into(),
+            phonemes: String::new(), musical_type: "singing".into(),
+            attributes: Extra::new(), extensions: Extra::new(),
+        }
+    }
+
+    fn english_note(note: NoteInput) -> NoteInput {
+        let mut note = note;
+        note.attributes.insert("languageOverride".into(), "english".into());
+        note
+    }
+
+    fn owner(notes: Vec<NoteInput>) -> OwnerInput {
+        OwnerInput {
+            experiments: Default::default(),
+            group_id: "test".into(),
+            content_offset: GlobalBlick(0),
+            visible_begin: GlobalBlick(0),
+            visible_end: None,
+            section_bounds: None,
+            pitch_offset: 0,
+            notes,
+            automation: Default::default(),
+            pitch_controls: Vec::new(),
+            system_pitch_delta: None,
+            group_options: Extra::new(),
+            voice: VoiceInput {
+                auto_pronunciation_adjustments: false,
+                track_default_is_self: true,
+                model_source_identity: None,
+                database: serde_json::json!({}),
+                instance_options: Extra::new(),
+                track_default_database: serde_json::json!({}),
+                track_default_options: Extra::new(),
+                track_options: Extra::new(),
+                dictionary: None,
+            },
+            tempo: TempoMapping {
+                origin_seconds: 0.0,
+                points: vec![TempoPoint { position: GlobalBlick(0), bpm: 120.0 }],
+                extensions: Extra::new(),
+                event_extensions: Vec::new(),
+            },
+            sample_rate: 44_100,
+            output_options: Extra::new(),
+            project_options: Extra::new(),
+        }
+    }
+
+    fn resolve(input: &OwnerInput, inherited: Language, frontend: &LyricFrontend, tree: &PreparedTree) -> Vec<ResolvedNote> {
+        let refs: Vec<&NoteInput> = input.notes.iter().collect();
+        resolve_owner(&refs, inherited, input, frontend, tree, VoiceFamily::Sv2).unwrap()
+    }
+
+    fn tokens(syllables: &[Vec<Phone>]) -> Vec<Vec<String>> {
+        syllables.iter().map(|syllable| syllable.iter().map(|phone| match phone {
+            Phone::Stock(token) => token.clone(),
+            Phone::Selected(phone) => phone.token.clone(),
+        }).collect()).collect()
+    }
+
+    fn assert_syllables(actual: &[Vec<Phone>], expected: &[&[&str]]) {
+        let actual = tokens(actual);
+        let expected: Vec<Vec<String>> = expected.iter()
+            .map(|syllable| syllable.iter().map(|token| (*token).to_owned()).collect())
+            .collect();
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn always_dash_plus_splits_after_vowel_through_real_path() {
+        let dir = TempDir::new("always");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "japanese", &["japanese", "english"]);
+        let tree = test_tree();
+        let input = owner(vec![
+            english_note(note(1, 0, 480, "always")),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+        ]);
+        let rows = resolve(&input, Language::Japanese, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_syllables(&rows[0].syllables, &[&["ao"]]);
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[1].error, None);
+        assert_eq!(rows[2].kind, 0);
+        assert_eq!(rows[2].error, None);
+        assert_syllables(&rows[2].syllables, &[&["l", "w", "ey", "z"]]);
+    }
+
+    #[test]
+    fn closed_last_syllables_split_at_their_own_vowel() {
+        let dir = TempDir::new("closed");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        for (lyric, word, tail) in [
+            ("heart", &["hh", "aa"][..], &["r", "t"][..]),
+            ("world", &["w", "er"][..], &["l", "d"][..]),
+        ] {
+            let input = owner(vec![note(1, 0, 480, lyric), note(2, 480, 480, "+")]);
+            let rows = resolve(&input, Language::English, &frontend, &tree);
+            assert_eq!(rows[0].kind, 0, "{lyric}");
+            assert_eq!(rows[0].error, None, "{lyric}");
+            assert_syllables(&rows[0].syllables, &[word]);
+            assert_eq!(rows[1].kind, 0, "{lyric}");
+            assert_eq!(rows[1].error, None, "{lyric}");
+            assert_syllables(&rows[1].syllables, &[tail]);
+        }
+        for (lyric, word, rest) in [
+            ("today", &["t", "ax"][..], &["d", "ey"][..]),
+            ("window", &["w", "ih", "n"][..], &["d", "ow"][..]),
+        ] {
+            let input = owner(vec![note(1, 0, 480, lyric), note(2, 480, 480, "+")]);
+            let rows = resolve(&input, Language::English, &frontend, &tree);
+            assert_eq!(rows[0].kind, 0, "{lyric}");
+            assert_eq!(rows[0].error, None, "{lyric}");
+            assert_syllables(&rows[0].syllables, &[word]);
+            assert_eq!(rows[1].kind, 0, "{lyric}");
+            assert_eq!(rows[1].error, None, "{lyric}");
+            assert_syllables(&rows[1].syllables, &[rest]);
+        }
+    }
+
+    #[test]
+    fn open_syllable_plus_sustains_without_error() {
+        let dir = TempDir::new("open");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        for (lyric, word) in [("see", &["s", "iy"][..]), ("do", &["d", "uw"][..])] {
+            let input = owner(vec![note(1, 0, 480, lyric), note(2, 480, 480, "+")]);
+            let rows = resolve(&input, Language::English, &frontend, &tree);
+            assert_eq!(rows[0].kind, 0, "{lyric}");
+            assert_eq!(rows[0].error, None, "{lyric}");
+            assert_syllables(&rows[0].syllables, &[word]);
+            assert_eq!(rows[1].kind, 2, "{lyric}");
+            assert_eq!(rows[1].error, None, "{lyric}");
+            assert!(rows[1].syllables.iter().all(Vec::is_empty), "{lyric}");
+        }
+        let input = owner(vec![note(1, 0, 480, "see"), note(2, 480, 480, "+"), note(3, 960, 480, "+")]);
+        let rows = resolve(&input, Language::English, &frontend, &tree);
+        assert_syllables(&rows[0].syllables, &[&["s", "iy"]]);
+        for row in &rows[1..] {
+            assert_eq!(row.kind, 2);
+            assert_eq!(row.error, None);
+            assert!(row.syllables.iter().all(Vec::is_empty));
+        }
+    }
+
+    #[test]
+    fn phoneme_override_and_xsampa_split_at_vowel() {
+        let dir = TempDir::new("override");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        let mut system = note(1, 0, 480, "heart");
+        system.phonemes = "hh aa r t".into();
+        let input = owner(vec![system, note(2, 480, 480, "+")]);
+        let rows = resolve(&input, Language::English, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_syllables(&rows[0].syllables, &[&["hh", "aa"]]);
+        assert_eq!(rows[1].kind, 0);
+        assert_eq!(rows[1].error, None);
+        assert_syllables(&rows[1].syllables, &[&["r", "t"]]);
+
+        let mut xsampa = note(1, 0, 480, "heart");
+        xsampa.phonemes = "h A: r t".into();
+        xsampa.attributes.insert("phoneset".into(), "xsampa".into());
+        let input = owner(vec![xsampa, note(2, 480, 480, "+")]);
+        let rows = resolve(&input, Language::English, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_syllables(&rows[0].syllables, &[&["hh", "aa"]]);
+        assert_eq!(rows[1].kind, 0);
+        assert_eq!(rows[1].error, None);
+        assert_syllables(&rows[1].syllables, &[&["r", "t"]]);
+
+        for (phones, xsampa) in [("hh aa r t", false), ("h A: r t", true)] {
+            let dictionary = crate::model::PronunciationDictionary {
+                language: Language::English,
+                model: None,
+                target_model: None,
+                apply_suggested_singing: false,
+                readings: Default::default(),
+                entries: std::sync::Arc::new(std::collections::BTreeMap::from([("heart".to_owned(), phones.to_owned())])),
+                xsampa_entries: std::sync::Arc::new(if xsampa {
+                    std::collections::BTreeSet::from(["heart".to_owned()])
+                } else {
+                    std::collections::BTreeSet::new()
+                }),
+                legacy_entries: Default::default(),
+            };
+            let mut input = owner(vec![note(1, 0, 480, "heart"), note(2, 480, 480, "+")]);
+            input.voice.dictionary = Some(dictionary);
+            let rows = resolve(&input, Language::English, &frontend, &tree);
+            assert_eq!(rows[0].kind, 0, "{phones}");
+            assert_eq!(rows[0].error, None, "{phones}");
+            assert_syllables(&rows[0].syllables, &[&["hh", "aa"]]);
+            assert_eq!(rows[1].kind, 0, "{phones}");
+            assert_eq!(rows[1].error, None, "{phones}");
+            assert_syllables(&rows[1].syllables, &[&["r", "t"]]);
+        }
+    }
+
+    #[test]
+    fn turkish_word_splits_after_turkish_vowel() {
+        let dir = TempDir::new("turkish");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        for (lyric, word, tail) in [
+            ("ev", &["eh"][..], &["v"][..]),
+            ("gel", &["jh", "eh"][..], &["l"][..]),
+        ] {
+            let input = owner(vec![note(1, 0, 480, lyric), note(2, 480, 480, "+")]);
+            let rows = resolve(&input, Language::Turkish, &frontend, &tree);
+            assert_eq!(rows[0].kind, 0, "{lyric}");
+            assert_eq!(rows[0].error, None, "{lyric}");
+            assert_syllables(&rows[0].syllables, &[word]);
+            assert_eq!(rows[1].kind, 0, "{lyric}");
+            assert_eq!(rows[1].error, None, "{lyric}");
+            assert_syllables(&rows[1].syllables, &[tail]);
+        }
+    }
+
+    #[test]
+    fn manual_phoneme_sustain_links_to_previous_note() {
+        let dir = TempDir::new("manual-sustain");
+        catalog(&dir.0);
+        let mut frontend = frontend(&dir.0, "japanese", &["japanese", "english"]);
+        frontend.incremental = false;
+        let tree = test_tree();
+        let mut word = english_note(note(1, 0, 480, "always"));
+        word.phonemes = "ao".into();
+        let sustain = note(2, 480, 480, "-");
+        let mut plus = english_note(note(3, 960, 240, "+"));
+        plus.phonemes = "l w ey z".into();
+        let input = owner(vec![word, sustain, plus]);
+        let rows = resolve(&input, Language::Japanese, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_syllables(&rows[0].syllables, &[&["ao"]]);
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[1].error, None);
+        assert!(rows[1].syllables.iter().all(Vec::is_empty));
+        assert_eq!(rows[2].kind, 0);
+        assert_eq!(rows[2].error, None);
+        assert_syllables(&rows[2].syllables, &[&["l", "w", "ey", "z"]]);
+
+        let score = ExplicitScore::from_owner(&input, &frontend, &tree, VoiceFamily::Sv2).unwrap();
+        assert_eq!(score.notes.iter().map(|note| note.kind).collect::<Vec<_>>(), vec![0, 2, 0]);
+        assert!(score.notes.iter().all(|note| note.note_error.is_none()));
+        let phrase = score.prepare(&tree, VoiceFamily::Sv2, frontend.default_language_key()).unwrap();
+        let sustain_index = phrase.notes.iter().position(|note| note.kind == 2)
+            .expect("the sustain note must not be dropped");
+        assert!(sustain_index > 0 && sustain_index + 1 < phrase.notes.len());
+        assert!(phrase.notes[sustain_index].phones.is_empty());
+        assert!(!phrase.notes[sustain_index - 1].phones.is_empty());
+        assert!(!phrase.notes[sustain_index + 1].phones.is_empty());
+        let owner = sustain_index - 1;
+        assert!(!phrase.records[owner].phones.is_empty());
+        assert_eq!(phrase.records[owner].linked_durations_seconds.len(), 1);
+        assert!(phrase.records[owner].linked_durations_seconds[0] > 0.0);
+        assert!(!phrase.records[sustain_index + 1].phones.is_empty());
+    }
 }

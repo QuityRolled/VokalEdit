@@ -94,6 +94,38 @@ pub enum PreparedModule {
 }
 
 impl PreparedTree {
+    #[cfg(test)]
+    pub(crate) fn test_phone_tree(languages: &[(&str, &[(&str, &str)])], unified: &[(&str, &str)]) -> Self {
+        let mut nodes = Vec::new();
+        for (name, entries) in languages {
+            nodes.push(PreparedNode {
+                resource_index: nodes.len(),
+                type_id: PHONE_SET_TYPE_ID,
+                children: Vec::new(),
+                payload_bytes: 0,
+                module: PreparedModule::PhoneSet(PhoneSet::test_set(name, entries)),
+            });
+        }
+        nodes.push(PreparedNode {
+            resource_index: nodes.len(),
+            type_id: PHONE_SET_TYPE_ID,
+            children: Vec::new(),
+            payload_bytes: 0,
+            module: PreparedModule::PhoneSet(PhoneSet::test_set("multiphone", unified)),
+        });
+        Self {
+            r3: Default::default(),
+            phone_tables: OnceLock::new(),
+            acoustic_signature: OnceLock::new(),
+            cache_fingerprint: OnceLock::new(),
+            legacy_numeric: false,
+            nodes,
+            root: 0,
+            duration_input: None,
+            source: source::ModelSource::Inline(Vec::new()),
+        }
+    }
+
     pub fn load_inline_model(path:&std::path::Path)->Result<Self> {
         let metadata=std::fs::metadata(path)?;
         if !metadata.is_file()||metadata.len()>64*1024*1024 {

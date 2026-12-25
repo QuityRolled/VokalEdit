@@ -20,7 +20,8 @@ pub(super) fn resolve(notes:&[&NoteInput],inherited:Language,input:&OwnerInput,f
     let settings=key::Settings::new(input,inherited,family);
     let dictionary=input.voice.native_dictionary(inherited);
     let languages=notes.iter().map(|note|super::native_note_language(note,inherited,frontend,dictionary)).collect::<Vec<_>>();
-    let local=languages.iter().map(|value|value.as_ref().copied().unwrap_or(inherited)).collect::<Vec<_>>();
+    let mut local=languages.iter().map(|value|value.as_ref().copied().unwrap_or(inherited)).collect::<Vec<_>>();
+    super::link_marker_languages(notes,&mut local);
     let joined=super::hyphens::join(notes,&local);
     let units=dependencies::units(notes,&joined,&local,frontend,tree,dictionary,settings.european)?;
     let eligible=units.iter().map(|unit|dependencies::contextual(unit,&joined,&local,frontend,tree,settings.european)).collect::<Vec<_>>();

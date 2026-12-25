@@ -5,6 +5,21 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.75] - 2026-12-25
+
+Release: [v0.1.75](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.75)
+
+- Help > About now shows the real release version (`v0.1.75` in the header pill, `0.1.75` in the Version row). The build workflow stamps `RELEASE_TAG` into `Cargo.toml` and `Cargo.lock` before building and fails if the version was not updated, so the About dialog stays in sync with releases.
+- A `+` note after a single-syllable word with no whole syllable left splits the last syllable at its vowel, like SynthV Flat: the word keeps the phones up to and including the vowel and `+` receives the rest as a normal kind-0 note with its own phonemes. Open syllables fall back to a sustain, following `+` notes sustain, disconnected `+` still errors, and whole-syllable distribution for multi-syllable words is unchanged. Works for English, Turkish and all supported languages, dictionary entries, manual phonemes and X-SAMPA.
+- Connected `-` and `+` markers inherit the language of the word before them, so a word with a note language override or dictionary language no longer leaves markers in the track language; fixes the red `!` on `+` and the silent/dropped manually typed `-` sustain.
+- Manual phonemes are applied before marker distribution, so a word with manual/X-SAMPA phonemes splits at its vowel and an empty `-` note between manually typed notes stays a linked sustain.
+- Regression tests through the real pronunciation path cover `always`, `-`, `+` (`ao` + `l w ey z`), closed last syllables (`heart`, `world`), whole-syllable words (`today`, `window`), open syllables (`see`, `do`), manual and X-SAMPA overrides, Turkish `ev`/`gel` with `+`, and a manually typed `always` (`ao`), `-`, `+` (`l w ey z`) score whose sustain is linked to the preceding note with audio records on all three notes.
+- Yardım > Hakkında artık gerçek sürümü gösteriyor (başlıkta `v0.1.75`, Sürüm satırında `0.1.75`). Derleme iş akışı `RELEASE_TAG` değerini derlemeden önce `Cargo.toml` ve `Cargo.lock` dosyalarına yazıyor ve güncellenmezse hata veriyor.
+- Tek heceli kelimeden sonra dağıtılacak bütün hece kalmadığında `+` notası son heceyi ünlüsünde bölüyor: kelime ünlüye kadar olan fonemleri tutuyor, `+` kalan kısmı kendi fonemleriyle normal tür 0 nota olarak alıyor. Açık heceler uzatmaya düşüyor, sonraki `+` notaları uzatıyor, bağlantısız `+` yine hata veriyor ve çok heceli kelimelerde bütün hece dağıtımı değişmiyor. İngilizce, Türkçe ve tüm desteklenen diller, sözlük girdileri, elle girilen fonemler ve X-SAMPA için çalışıyor.
+- Bağlantılı `-` ve `+` işaretleri önlerindeki kelimenin dilini devralıyor; not dil geçersiz kılma veya sözlük dili farklı olduğunda işaretler parça dilinde kalmıyor, `+` üzerindeki kırmızı `!` ve elle fonem girilen sessiz/düşen `-` uzatması düzeltiliyor.
+- Elle girilen fonemler işaret dağıtımından önce uygulanıyor; elle veya X-SAMPA fonemi girilen kelime ünlüsünde bölünüyor ve arada boş `-` notası bağlı uzatma olarak kalıyor.
+- Gerçek telaffuz yoluyla regresyon testleri `always`, `-`, `+` (`ao` + `l w ey z`), kapalı son heceler (`heart`, `world`), bütün heceli kelimeler (`today`, `window`), açık heceler (`see`, `do`), elle ve X-SAMPA geçersiz kılmaları, `+` ile Türkçe `ev`/`gel` ve elle `always` (`ao`), `-`, `+` (`l w ey z`) notalarının önceki notaya bağlı uzatma ve üç notada da ses kaydı üretmesini kapsıyor.
+
 ## [v0.1.74] - 2026-12-24
 
 Release: [v0.1.74](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.74)

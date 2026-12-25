@@ -156,6 +156,27 @@ impl PhoneSet {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_set(name: &str, entries: &[(&str, &str)]) -> Self {
+        let mut symbols = Vec::new();
+        let mut classes_by_symbol = Vec::new();
+        let mut classes = Vec::new();
+        for (symbol, class) in entries {
+            if symbols.iter().any(|entry| entry == symbol) {
+                continue;
+            }
+            symbols.push((*symbol).to_owned());
+            classes_by_symbol.push((*class).to_owned());
+            if !classes.iter().any(|entry| entry == class) {
+                classes.push((*class).to_owned());
+            }
+        }
+        let mapped_symbols = symbols.clone();
+        let indices = symbols.iter().cloned().enumerate().map(|(index, key)| (key, index)).collect();
+        let class_indices = classes.iter().cloned().enumerate().map(|(index, key)| (key, index)).collect();
+        Self { name: name.to_owned(), symbols, classes_by_symbol, mapped_symbols, classes, indices, class_indices }
+    }
+
     pub fn lookup(&self, token: &str) -> Option<PhoneLookup<'_>> {
         let index = *self.indices.get(token)?;
         let class = self.classes_by_symbol.get(index)?;

@@ -54,7 +54,7 @@ fn header(ui: &mut Ui) {
         ui.add(Label::new(wordmark).selectable(false));
         ui.add_space(4.0);
         let version = ui.painter().layout_no_wrap(
-            env!("CARGO_PKG_VERSION").to_owned(),
+            format!("v{}", env!("CARGO_PKG_VERSION")),
             FontId::proportional(12.0),
             MUTED(),
         );
