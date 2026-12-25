@@ -229,7 +229,13 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
                         note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
                     output.push(ResolvedNote::new(target, result));
                 } else {
-                    match frontend.resolve_turkish_for_model(&note.lyrics, tree) {
+                    let neighbor = |index: usize| block.get(index).and_then(|item| {
+                        let lyric = item.lyrics.as_str();
+                        (special::marker(lyric).is_none() && special::direct(lyric).is_none()).then_some(lyric)
+                    });
+                    let previous = offset.checked_sub(1).and_then(neighbor);
+                    let next = neighbor(offset + 1);
+                    match frontend.resolve_turkish_for_model_with_context(&note.lyrics, tree, previous, next) {
                         Ok((target, syllables)) => output.push(ResolvedNote::new(target, Ok(syllables))),
                         Err(error) => {
                             let target = frontend.turkish_target(&note.lyrics);
@@ -451,7 +457,7 @@ mod tests {
         ("n","nasal"),("ng","nasal"),("ow","diphthong"),("oy","diphthong"),("p","stop"),("r","liquid"),
         ("s","fricative"),("sh","fricative"),("t","stop"),("th","fricative"),("uh","vowel"),("uw","vowel"),
         ("v","fricative"),("w","semivowel"),("y","semivowel"),("z","fricative"),("zh","fricative"),
-        ("sil","silence"),
+        ("cl","stop"),("sil","silence"),
     ];
 
     struct TempDir(PathBuf);
@@ -728,6 +734,88 @@ mod tests {
             assert_eq!(rows[1].error, None, "{lyric}");
             assert_syllables(&rows[1].syllables, &[tail]);
         }
+    }
+
+    #[test]
+    fn turkish_rules_survive_dash_and_plus_continuations() {
+        let dir = TempDir::new("turkish-continuations");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "turkish", &["turkish", "english"]);
+        let tree = test_tree();
+        let score = |notes: Vec<NoteInput>| {
+            let input = owner(notes);
+            let rows = resolve(&input, Language::Turkish, &frontend, &tree);
+            for row in &rows {
+                assert_eq!(row.error, None, "row error: {:?}", row.error);
+            }
+            rows
+        };
+
+        // The v0.1.72/v0.1.75 sequence must keep resolving, now with the new
+        // Turkish phones in the word and on the "+" continuation.
+        let rows = score(vec![
+            note(1, 0, 480, "unutma"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+            note(4, 960, 480, "küçüğüm"),
+            note(5, 1440, 240, "-"),
+        ]);
+        assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0, 0, 2]);
+        assert!(rows[1].syllables.iter().all(Vec::is_empty));
+        assert!(rows[4].syllables.iter().all(Vec::is_empty));
+        assert_syllables(&rows[0].syllables, &[&["uh"]]);
+        assert_syllables(&rows[2].syllables, &[&["n", "uh", "t"], &["m", "aa"]]);
+        assert_syllables(&rows[3].syllables, &[&["k", "uw"], &["ch", "uw"], &["uw", "m", "eh"]]);
+
+        // Schwa after a sonorant stays on the word or moves to "+" once, never doubled.
+        let rows = score(vec![
+            note(1, 0, 480, "kalp"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+        ]);
+        assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0]);
+        assert_syllables(&rows[0].syllables, &[&["k", "aa"]]);
+        assert_syllables(&rows[2].syllables, &[&["l", "eh", "p"]]);
+
+        let rows = score(vec![
+            note(1, 0, 480, "metin"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+        ]);
+        assert_syllables(&rows[0].syllables, &[&["m", "eh"]]);
+        assert_syllables(&rows[2].syllables, &[&["t", "iy", "n", "eh"]]);
+
+        // Yumuşak ğ, n -> ng and æ rules on "+" continuations.
+        for (word, owner, tail) in [
+            ("değil", &["d", "eh"][..], &["y", "iy", "l", "eh"][..]),
+            ("denk", &["d", "eh"][..], &["ng", "k"][..]),
+            ("ben", &["b", "ae"][..], &["n", "eh"][..]),
+        ] {
+            let rows = score(vec![note(1, 0, 480, word), note(2, 480, 240, "+")]);
+            assert_eq!(rows[0].kind, 0, "{word}");
+            assert_eq!(rows[1].kind, 0, "{word}");
+            assert_syllables(&rows[0].syllables, &[owner]);
+            assert_syllables(&rows[1].syllables, &[tail]);
+        }
+
+        // k next to g is a glottal closure on the word and on "+".
+        let rows = score(vec![note(1, 0, 480, "akga"), note(2, 480, 240, "+")]);
+        assert_syllables(&rows[0].syllables, &[&["aa", "cl"]]);
+        assert_syllables(&rows[1].syllables, &[&["g", "aa"]]);
+
+        // Ulama across notes voices a final p; "de" becomes "te" after a voiceless word.
+        let rows = score(vec![
+            note(1, 0, 480, "kitap"),
+            note(2, 480, 480, "aldım"),
+        ]);
+        assert_syllables(&rows[0].syllables, &[&["k", "iy"], &["t", "aa", "b"]]);
+        assert_syllables(&rows[1].syllables, &[&["aa", "l", "eh"], &["d", "ih", "m", "eh"]]);
+
+        let rows = score(vec![
+            note(1, 0, 480, "kitap"),
+            note(2, 480, 480, "de"),
+        ]);
+        assert_syllables(&rows[1].syllables, &[&["t", "eh"]]);
     }
 
     #[test]

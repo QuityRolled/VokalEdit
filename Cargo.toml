@@ -1,6 +1,6 @@
 [package]
 name = "vokaledit"
-version = "0.1.76"
+version = "0.1.77"
 description = "VokalEdit, a cross-platform singing-voice editor (fork of RynthVX)"
 edition = "2024"
 rust-version = "1.99"

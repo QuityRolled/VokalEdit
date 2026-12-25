@@ -375,7 +375,16 @@ impl LyricFrontend {
     /// Resolve Turkish lyrics and map them onto the best supported bank language.
     pub(super) fn resolve_turkish_for_model(&self, lyrics: &str,
         tree: &crate::synthesis::voice::PreparedTree) -> Result<(Language, Vec<Vec<String>>)> {
-        let raw = self.resolve(Language::Turkish, lyrics, false)?;
+        self.resolve_turkish_for_model_with_context(lyrics, tree, None, None)
+    }
+
+    /// Resolve Turkish lyrics with the adjacent words for ulama and the
+    /// d/t alternation of "de/da".
+    pub(super) fn resolve_turkish_for_model_with_context(&self, lyrics: &str,
+        tree: &crate::synthesis::voice::PreparedTree,
+        previous: Option<&str>, next: Option<&str>)
+        -> Result<(Language, Vec<Vec<String>>)> {
+        let raw = turkish::resolve_with_context(lyrics, previous, next).map_err(VoiceError::new)?;
         let mut targets = Vec::new();
         if let Some(language) = turkish::override_language(lyrics)
             && language != Language::Turkish
