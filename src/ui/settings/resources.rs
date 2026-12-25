@@ -35,11 +35,77 @@ pub(super) fn title_actions(app: &mut App, ui: &mut Ui, available: Rect) {
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
-    voices::show(app, ui);
-    phoneme::show(app, ui);
-    instruments::show(app, ui);
-    models::show(app, ui);
-    advanced::show(app, ui);
+    use super::search::{active, group};
+    use crate::i18n::t;
+    if active(ui) {
+        group(ui, &[t("Open Product Manager ↗")], |ui| {
+            if ui.button(t("Open Product Manager ↗")).clicked() {
+                app.voice_manager = true;
+                app.settings = false;
+            }
+        });
+    }
+    let add = t("+ Add Folder");
+    let rescan = t("Rescan");
+    group(ui, &[t("Voices"), add, rescan, "voicebank"], |ui| {
+        voices::show(app, ui)
+    });
+    group(ui, &[t("Phoneme Data"), add], |ui| phoneme::show(app, ui));
+    group(
+        ui,
+        &[
+            t("Instruments"),
+            add,
+            rescan,
+            t("Room Pack"),
+            t("Offline Performance (Experimental)"),
+        ],
+        |ui| instruments::show(app, ui),
+    );
+    group(
+        ui,
+        &[
+            t("Pronunciation Models"),
+            t("+ Add File"),
+            add,
+            rescan,
+            "f0.dnni",
+            "R2 STD",
+            "Synthesizer V Studio Flat",
+        ],
+        |ui| models::show(app, ui),
+    );
+    group(
+        ui,
+        &[
+            t("Advanced Overrides"),
+            t("Phoneme Data per Version"),
+            t("Conversion BIN"),
+            t("Force Unified Phoneme Data for Legacy Voices"),
+            t("DUR Key (R3)"),
+            t("Auxiliary Key"),
+        ],
+        |ui| advanced::show(app, ui),
+    );
+}
+
+fn default_folder(app: &mut App, ui: &mut Ui, root: Result<PathBuf, String>) -> Option<PathBuf> {
+    use layout::{FolderRow, RowAction, folder_row};
+    let path = match root {
+        Ok(path) => path,
+        Err(error) => {
+            crate::ui::resource_manager::error_label(ui, error);
+            return None;
+        }
+    };
+    let row = FolderRow {
+        is_default: true,
+        ..FolderRow::new(&path)
+    };
+    if let Some(RowAction::Show) = folder_row(ui, row) {
+        reveal(app, &path);
+    }
+    Some(path)
 }
 
 fn reveal(app: &mut App, path: &Path) {

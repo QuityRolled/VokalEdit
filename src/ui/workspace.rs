@@ -9,7 +9,7 @@ mod resize;
 
 pub fn show(app: &mut App, ui: &mut Ui, seeked: bool) {
     super::transport::follow_note_groups(app);
-    super::instruments::dynamics::finish_released(app, ui.ctx());
+
     let rect = ui.max_rect();
     if super::phone_mode(ui) {
         // Simplified phone layout: one full-width editor column, no side panels or tool rail.

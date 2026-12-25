@@ -670,9 +670,11 @@ pub(super) fn is_installed(path: &Path) -> bool {
     let Ok(name) = resolve_name(&PackageConfig::default(), folder_voice_json(path).as_ref(), path) else {
         return false;
     };
-    [Kind::R2Voice, Kind::R2FlatVoice]
-        .into_iter()
-        .any(|kind| folders::folder(kind).is_ok_and(|library| library.join(&name).exists()))
+    let Ok(catalog) = VoiceCatalog::scan(path) else { return false };
+    catalog.entries.first().is_some_and(|entry| {
+        let kind = if entry.database_id.starts_with("flat:") { Kind::R2FlatVoice } else { Kind::R2Voice };
+        folders::folder(kind).is_ok_and(|library| library.join(&name).exists())
+    })
 }
 
 /// The voice name made safe as a folder name.

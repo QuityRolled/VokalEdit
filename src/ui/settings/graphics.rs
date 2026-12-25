@@ -110,7 +110,7 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
                 }
             });
     });
-    if app.preferences.graphics_backend != app.graphics.preference_at_start {
+    if super::search::last_visible(ui) && app.preferences.graphics_backend != app.graphics.preference_at_start {
         super::widgets::commentary(
             ui,
             crate::i18n::t("Restart VokalEdit to apply the graphics backend change."),

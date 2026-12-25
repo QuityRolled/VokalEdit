@@ -57,6 +57,11 @@ pub fn available() -> bool {
     })
 }
 
+/// Whether the configured shared duration folder has any `.dnni` model.
+pub(crate) fn has_shared_files() -> bool {
+    directory().is_ok_and(|root| model_files(&root).is_ok_and(|files| !files.is_empty()))
+}
+
 /// Every `.dnni` file under `root`, searched recursively. A missing `root` has none.
 pub fn model_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();

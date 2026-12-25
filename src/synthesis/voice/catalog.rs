@@ -1,4 +1,6 @@
 mod dnni;
+mod identity;
+pub(crate) use identity::bank_id;
 mod artwork;
 pub(super) mod metadata;
 mod nofs;
@@ -114,14 +116,13 @@ impl VoiceCatalog {
         if let Some(parent) = root.parent()
             && let Some(version) = root.file_name().and_then(|name| name.to_str())
                 .and_then(|name| name.parse::<VoiceRevision>().ok())
-            && let Some(id) = parent.file_name().and_then(|name| name.to_str())
-                .and_then(|name| uuid::Uuid::parse_str(name).ok())
+            && let Some(id) = bank_id(parent)
         {
             let metadata = MetadataIndex::load(parent.parent().unwrap_or(parent));
             catalog.entries.extend(dnni::revision(root.to_owned(), id, version, &metadata));
             return Ok(catalog);
         }
-        if let Some(id) = root.file_name().and_then(|n| n.to_str()).and_then(|n| uuid::Uuid::parse_str(n).ok()) {
+        if let Some(id) = bank_id(root) {
             let metadata = MetadataIndex::load(root.parent().unwrap_or(root));
             dnni::scan(root, id, &mut catalog, &metadata)?;
             if !catalog.entries.is_empty() {
@@ -131,12 +132,26 @@ impl VoiceCatalog {
         for path in super::nofs::paths(root)? {
             bank_entry(&path, &mut catalog)?;
         }
+        nofs::group_numbered(&mut catalog.entries);
         let metadata = MetadataIndex::load(root);
         let subdirs = child_dirs(root)?;
+        const MAX_CONTAINER_DEPTH: usize = 4;
         let results: Vec<_> = subdirs
             .par_iter()
             .with_min_len(8)
-            .map(|path| scan_bank(path, &metadata, 0))
+            .map(|path| {
+                // A category is a container even if it contains a manifest or
+                // other bank files alongside the individual singer folders.
+                let category = path.file_name().is_some_and(|name| {
+                    crate::synthesis::install::Kind::VOICES.iter()
+                        .any(|kind| name.eq_ignore_ascii_case(kind.label()))
+                });
+                if category {
+                    scan_container(path, &metadata, MAX_CONTAINER_DEPTH + 1, VoiceCatalog::default())
+                } else {
+                    scan_bank(path, &metadata, MAX_CONTAINER_DEPTH)
+                }
+            })
             .collect();
         for found in results {
             catalog.entries.extend(found.entries);
@@ -195,8 +210,7 @@ fn child_dirs(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(dirs)
 }
 
-fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalog {
-    const MAX_CONTAINER_DEPTH: usize = 4;
+fn scan_bank(path: &Path, metadata: &MetadataIndex, remaining: usize) -> VoiceCatalog {
     let mut catalog = VoiceCatalog::default();
     if super::standard::is_profile(path) {
         match super::standard::StdVoice::load(path) {
@@ -225,20 +239,27 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
         }
         return catalog;
     }
-    if let Some(database_id) = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.parse::<uuid::Uuid>().ok())
+    if let Some(database_id) = bank_id(path)
     {
         if let Err(error) = dnni::scan(path, database_id, &mut catalog, metadata) {
             catalog.warnings.push(format!("{}: {error}", path.display()));
         }
-        return catalog;
+        if !catalog.entries.is_empty() {
+            return catalog;
+        }
     }
-    let mut found_nofs = false;
+    scan_container(path, metadata, remaining, catalog)
+}
+
+fn scan_container(
+    path: &Path,
+    metadata: &MetadataIndex,
+    remaining: usize,
+    mut catalog: VoiceCatalog,
+) -> VoiceCatalog {
+    // Loose NOFS files and singer subfolders can coexist in one library.
     match super::nofs::paths(path) {
         Ok(paths) => {
-            found_nofs = !paths.is_empty();
             for path in paths {
                 if let Err(error) = bank_entry(&path, &mut catalog) {
                     catalog.warnings.push(format!("{}: {error}", path.display()));
@@ -247,7 +268,8 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
         }
         Err(error) => catalog.warnings.push(format!("Cannot read directory {}: {error}", path.display())),
     }
-    if found_nofs || depth >= MAX_CONTAINER_DEPTH {
+    nofs::group_numbered(&mut catalog.entries);
+    if remaining == 0 {
         return catalog;
     }
     match child_dirs(path) {
@@ -258,7 +280,7 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
                 let nested: Vec<_> = subdirs
                     .par_iter()
                     .with_min_len(4)
-                    .map(|subdir| scan_bank(subdir, child_metadata, depth + 1))
+                    .map(|subdir| scan_bank(subdir, child_metadata, remaining - 1))
                     .collect();
                 for found in nested {
                     catalog.entries.extend(found.entries);
@@ -266,7 +288,7 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
                 }
             } else {
                 for subdir in subdirs {
-                    let found = scan_bank(&subdir, child_metadata, depth + 1);
+                    let found = scan_bank(&subdir, child_metadata, remaining - 1);
                     catalog.entries.extend(found.entries);
                     catalog.warnings.extend(found.warnings);
                 }
@@ -275,6 +297,30 @@ fn scan_bank(path: &Path, metadata: &MetadataIndex, depth: usize) -> VoiceCatalo
         Err(error) => catalog.warnings.push(format!("Cannot read directory {}: {error}", path.display())),
     }
     catalog
+}
+
+/// Direct folder loads have no requested revision. Only choose automatically
+/// when all files belong to one product and the latest usable revision is unique.
+pub(super) fn preferred_nofs(paths: &[PathBuf]) -> Result<PathBuf> {
+    let mut catalog = VoiceCatalog::default();
+    for path in paths {
+        bank_entry(path, &mut catalog)?;
+    }
+    nofs::group_numbered(&mut catalog.entries);
+    let entries = &catalog.entries;
+    let selected = entries.iter()
+        .filter(|entry| entry.availability.is_loadable())
+        .max_by_key(|entry| entry.revision)
+        .ok_or_else(|| super::VoiceError::new("No supported NOFS revision in this directory"))?;
+    let product = selected.product_key();
+    if entries.iter().any(|entry| entry.product_key() != product)
+        || entries.iter().filter(|entry| entry.revision == selected.revision).count() != 1
+    {
+        return Err(super::VoiceError::new(
+            "The SV1 directory contains multiple voices; select an exact revision from the voice list",
+        ));
+    }
+    Ok(selected.directory.clone())
 }
 
 fn bank_entry(path:&Path,catalog:&mut VoiceCatalog)->Result<()> {

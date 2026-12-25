@@ -36,6 +36,10 @@ fn native_note_language(note: &NoteInput, group: Language, frontend: &LyricFront
 
 fn automatic(note: &NoteInput, language: Language, frontend: &LyricFrontend, european: bool,tree:&PreparedTree)
     -> Result<Vec<Vec<String>>> {
+    // A blank note still contributes its pitch and written duration.
+    if note.lyrics.trim().is_empty() {
+        return Ok(vec![Vec::new()]);
+    }
     if special::marker(&note.lyrics).is_some() {
         return Ok(vec![vec!["sil".into()]]);
     }
@@ -124,6 +128,12 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
     let input = migrated_input.as_ref();
     let mut normalized = notes.iter().map(|note| (*note).clone()).collect::<Vec<_>>();
     for note in &mut normalized {
+        if family == crate::synthesis::voice::VoiceFamily::Sv1
+            && note.lyrics.trim().is_empty()
+            && note.phonemes.trim().is_empty()
+        {
+            note.lyrics = ".sil".into();
+        }
         if !note.phonemes.is_empty() && note.extensions.get("rynthvLegacyPhonemes")
             .and_then(serde_json::Value::as_str) == Some(note.phonemes.as_str())
             && frontend.supports_xsampa()

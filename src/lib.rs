@@ -71,3 +71,4 @@ pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
         logging::log("app", &format!("VokalEdit: failed to start: {error}"));
     }
 }
+

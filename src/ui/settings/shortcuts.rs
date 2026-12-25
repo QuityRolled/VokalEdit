@@ -13,8 +13,36 @@ struct State {
     last_frame: u64,
 }
 
+fn action_name(app: &App, shortcut: &shortcuts::Shortcut) -> &'static str {
+    let label = if app.editor.current_track().is_instrument() {
+        match shortcut.id {
+            "select-tool" => "Notes Mode",
+            "draw-tool" => "Pitch Mode",
+            "anchor-tool" => "Edit Tool",
+            "pitch-tool" => "Pencil Tool",
+            _ => shortcut.label,
+        }
+    } else {
+        shortcut.label
+    };
+    crate::i18n::t(label)
+}
+
+fn state_id(global: bool) -> Id {
+    Id::new(("shortcut-settings", global))
+}
+
+pub(super) fn capturing(ctx: &Context) -> bool {
+    let frame = ctx.cumulative_frame_nr();
+    [false, true].into_iter().any(|global| {
+        ctx.data(|data| data.get_temp::<State>(state_id(global)))
+            .is_some_and(|state| state.last_frame + 1 == frame && state.capture.is_some())
+    })
+}
+
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
-    let id = ui.make_persistent_id("shortcut-settings");
+    let global = super::search::active(ui);
+    let id = state_id(global);
     let mut state = ui
         .ctx()
         .data(|data| data.get_temp::<State>(id))
@@ -25,23 +53,30 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     }
     state.last_frame = frame;
     layout::style(ui);
-    if layout::header(ui, &mut state.search) {
+    if !global && layout::header(ui, &mut state.search) {
         app.preferences.shortcuts = Default::default();
         state.capture = None;
         state.error = None;
     }
-    capture(app, ui, &mut state);
+    if ui.input(|i| i.pointer.any_pressed()) {
+        state.capture = None;
+        state.error = None;
+    }
+    let mut actions = actions(app);
+    capture(app, ui, &mut state, &mut actions);
     if let Some(error) = &state.error {
         ui.colored_label(Color32::LIGHT_RED, error);
     }
     let query = state.search.to_lowercase();
     let mut category = "";
     let mut shown = false;
-    for shortcut in shortcuts::ALL {
-        let binding = app.preferences.shortcuts.binding(shortcut);
-        let label = binding.map_or_else(|| crate::i18n::t("Unassigned").into(), Binding::label);
-        let name = crate::i18n::t(shortcut.label);
-        let group = crate::i18n::t(shortcut.category);
+    for action in &actions {
+        let label = action.binding.map_or_else(|| crate::i18n::t("Unassigned").into(), Binding::label);
+        let name = action.name.as_str();
+        let group = crate::i18n::t(action.category);
+        if global && !super::search::include(ui, &[name, group, &label]) {
+            continue;
+        }
         if !query.is_empty()
             && !format!("{group} {name} {label}")
                 .to_lowercase()
@@ -50,11 +85,11 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             continue;
         }
         shown = true;
-        if category != shortcut.category {
+        if category != action.category {
             layout::section(ui, group, category.is_empty());
-            category = shortcut.category;
+            category = action.category;
         }
-        let capturing = state.capture.as_deref() == Some(shortcut.id);
+        let capturing = state.capture.as_deref() == Some(action.id.as_str());
         let held = ui.input(|input| input.modifiers);
         let button_label = if !capturing {
             label
@@ -63,13 +98,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         } else {
             crate::i18n::t("Press a Shortcut…").into()
         };
-        if layout::row(ui, name, &button_label, true)
-            .on_hover_text(crate::i18n::t(
-                "Click to record a shortcut. Press Backspace to clear it or Escape to cancel.",
-            ))
-            .clicked()
-        {
-            state.capture = Some(shortcut.id.into());
+        let row = layout::row(ui, name, &button_label, true);
+        let help = crate::i18n::t(
+            "Click to record a shortcut. Press Backspace to clear it or Escape to cancel.",
+        );
+        let row = if let Some(path) = action.id.strip_prefix("script:") {
+            row.on_hover_text(format!("{path}\n{help}"))
+        } else {
+            row.on_hover_text(help)
+        };
+        if row.clicked() {
+            state.capture = Some(action.id.clone());
             state.error = None;
         }
     }
@@ -83,28 +122,60 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     for (name, keys) in fixed {
         let name = crate::i18n::t(name);
         let keys = crate::ui::chrome::shortcut_text(keys);
+        if global
+            && !super::search::include(
+                ui,
+                &[name, &keys, crate::i18n::t("System Shortcuts and Gestures")],
+            )
+        {
+            continue;
+        }
         if !query.is_empty() && !format!("{name} {keys}").to_lowercase().contains(&query) {
             continue;
         }
         shown = true;
         if !heading {
-            layout::section(ui, crate::i18n::t("System Shortcuts and Gestures"), category.is_empty());
+            layout::section(
+                ui,
+                crate::i18n::t("System Shortcuts and Gestures"),
+                category.is_empty(),
+            );
             heading = true;
         }
         layout::row(ui, name, &keys, false);
     }
-    if !shown {
+    if !shown && !global {
         ui.weak(crate::i18n::t("No Matching Shortcuts"));
     }
     ui.ctx().data_mut(|data| data.insert_temp(id, state));
 }
 
-fn capture(app: &mut App, ui: &Ui, state: &mut State) {
-    let Some(shortcut) = state
-        .capture
-        .as_ref()
-        .and_then(|id| shortcuts::ALL.iter().find(|shortcut| shortcut.id == id))
-    else {
+struct Action {
+    id: String,
+    name: String,
+    category: &'static str,
+    binding: Option<Binding>,
+}
+
+fn actions(app: &App) -> Vec<Action> {
+    let bindings = &app.preferences.shortcuts;
+    let commands = shortcuts::ALL.iter().map(|shortcut| Action {
+        id: shortcut.id.into(),
+        name: action_name(app, shortcut).into(),
+        category: shortcut.category,
+        binding: bindings.binding(shortcut),
+    });
+    let scripts = app.scripts.shortcut_actions().map(|(id, name)| Action {
+        binding: bindings.script_binding(&id),
+        id,
+        name,
+        category: "Launch Scripts",
+    });
+    commands.chain(scripts).collect()
+}
+
+fn capture(app: &mut App, ui: &Ui, state: &mut State, actions: &mut [Action]) {
+    let Some(id) = state.capture.as_deref() else {
         return;
     };
     let pressed = ui.input_mut(|input| {
@@ -137,16 +208,19 @@ fn capture(app: &mut App, ui: &Ui, state: &mut State) {
             return;
         }
         let binding = (key != Key::Backspace).then(|| Binding::capture(key, modifiers));
-        if let Some(conflict) =
-            binding.and_then(|binding| app.preferences.shortcuts.conflict(shortcut.id, binding))
+        if binding.is_some()
+            && let Some(conflict) = actions.iter().find(|item| item.id != id && item.binding == binding)
         {
             state.error = Some(crate::lformat!(
                 "This shortcut is already assigned to {}.",
-                crate::i18n::t(conflict.label)
+                conflict.name
             ));
             return;
         }
-        app.preferences.shortcuts.set(shortcut, binding);
+        if let Some(action) = actions.iter_mut().find(|item| item.id == id) {
+            app.preferences.shortcuts.set(id, binding);
+            action.binding = binding;
+        }
         state.capture = None;
         state.error = None;
     }

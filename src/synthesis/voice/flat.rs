@@ -209,6 +209,11 @@ impl Profile {
         {
             searched.push(configured.clone());
         }
+        #[cfg(windows)]
+        if let Some(documents) = crate::platform::documents_directory() {
+            search_bases.push(documents.join("OPSV/Dreamtonics/Synthesizer V Studio"));
+        }
+        search_bases.extend(crate::synthesis::install::apps::flat_resource_folders());
         for (_, root) in settings.scan_roots() {
             search_bases.push(root);
         }

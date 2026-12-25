@@ -51,6 +51,8 @@ pub struct SynthesisSettings {
     /// Flat and non-Flat banks resolve missing models from here without copying.
     #[serde(default)]
     pub models_folder: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r2_std_pitch_model: Option<PathBuf>,
     pub selected_voice: Option<VoiceSelection>,
     #[serde(default)]
     pub duration_key_override_enabled: bool,
@@ -70,6 +72,7 @@ impl Default for SynthesisSettings {
             instruments: Default::default(),
             experiments: Default::default(),
             databases: None, sv1_databases: None, phoneme_data:Default::default(), phoneme_sources: Vec::new(), r2_ai_flat_databases:None, r2_ai_flat_models:None, models_folder: None, selected_voice: None,
+            r2_std_pitch_model: None,
             voice_sources: Vec::new(),
             audio_converter: None, phone_conversion: None, r2_vocoder: None, r2_vocoder_voice: None, vocoder_r3: false,
             duration_key_override_enabled: false, duration_key_override_value: default_duration_key(),

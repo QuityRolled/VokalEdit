@@ -396,6 +396,9 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     if ctx.egui_wants_keyboard_input() || app.lyric.is_some() {
         return;
     }
+    if super::scripts::handle_shortcut(app, ctx) {
+        return;
+    }
     let bindings = app.preferences.shortcuts.clone();
     let command = |key, modifiers| bindings.consume(ctx, key, modifiers);
     // COMMAND is ⌘ on macOS and Ctrl elsewhere; matching the platform's
@@ -512,26 +515,34 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     if command(Key::Escape, Modifiers::NONE) {
         edit::clear(app);
     }
-    if command(Key::Num1, Modifiers::ALT) {
-        app.piano_tool = super::piano::Tool::NoteSelect;
-        app.status.clear();
-    }
-    if command(Key::Num2, Modifiers::ALT) {
-        app.piano_tool = super::piano::Tool::NoteDraw;
-        app.status.clear();
-    }
-    if command(Key::Num3, Modifiers::ALT) {
-        app.commit_lyric();
-        app.editor.selected.clear();
-        app.piano_tool = super::piano::Tool::PitchAnchor;
-        app.show_pitch = true;
-        app.status.clear();
-    }
-    if command(Key::Num4, Modifiers::ALT) {
-        app.commit_lyric();
-        app.piano_tool = super::piano::Tool::PitchDraw;
-        app.show_pitch = true;
-        app.status.clear();
+    if app.editor.current_track().is_instrument() {
+        for (index, key) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5].into_iter().enumerate() {
+            if command(key, Modifiers::ALT) {
+                super::piano::instrument_command(app, index);
+            }
+        }
+    } else {
+        if command(Key::Num1, Modifiers::ALT) {
+            app.piano_tool = super::piano::Tool::NoteSelect;
+            app.status.clear();
+        }
+        if command(Key::Num2, Modifiers::ALT) {
+            app.piano_tool = super::piano::Tool::NoteDraw;
+            app.status.clear();
+        }
+        if command(Key::Num3, Modifiers::ALT) {
+            app.commit_lyric();
+            app.editor.selected.clear();
+            app.piano_tool = super::piano::Tool::PitchAnchor;
+            app.show_pitch = true;
+            app.status.clear();
+        }
+        if command(Key::Num4, Modifiers::ALT) {
+            app.commit_lyric();
+            app.piano_tool = super::piano::Tool::PitchDraw;
+            app.show_pitch = true;
+            app.status.clear();
+        }
     }
     if super::lanes::parameter_keyboard(app,ctx) {return;}
     if edit::notes_selected(app) {

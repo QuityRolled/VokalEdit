@@ -65,7 +65,8 @@ pub fn build() {
     let cc=|| {
         let mut command=Command::new(target_tool(&target, "cc"));
         if target.contains("apple") {
-            command.env("MACOSX_DEPLOYMENT_TARGET",
+            let arch = if target.starts_with("aarch64") { "arm64" } else { "x86_64" };
+            command.args(["-arch", arch]).env("MACOSX_DEPLOYMENT_TARGET",
                 env::var_os("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(||"11.0".into()));
         }
         command

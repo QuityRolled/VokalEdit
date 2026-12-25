@@ -85,6 +85,7 @@ pub struct App {
     pub voice_finetuning: ui::voice_finetuning::VoiceFinetuningState,
     pub about: bool,
     pub neural_tuner: ui::neural_tuner::State,
+    pub dynamics_selection: ui::instruments::dynamics::Selection,
     pub piano_tool: ui::piano::Tool,
     pub piano_anchor: ui::piano::AnchorSelection,
     pub parameter_lane: ui::lanes::ParameterSelection,
@@ -309,6 +310,7 @@ impl App {
             voice_finetuning: Default::default(),
             about: false,
             neural_tuner: Default::default(),
+            dynamics_selection: Default::default(),
             piano_tool: ui::piano::Tool::NoteSelect,
             piano_anchor: ui::piano::AnchorSelection::default(),
             parameter_lane: Default::default(),
@@ -787,6 +789,9 @@ impl App {
             && ctx.input(|i| i.pointer.button_released(PointerButton::Primary))
         {
             ui::group_edit::finish(self);
+        }
+        if self.host.is_plugin() {
+            self.plugin_resize_grip(&ctx);
         }
         self.dialogs(&ctx);
         ui::first_run::show(self, &ctx);

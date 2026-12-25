@@ -1,6 +1,6 @@
 [package]
 name = "vokaledit"
-version = "0.1.75"
+version = "0.1.76"
 description = "VokalEdit, a cross-platform singing-voice editor (fork of RynthVX)"
 edition = "2024"
 rust-version = "1.99"
@@ -21,6 +21,8 @@ name = "rynthvx-synth"
 path = "src/synthesis_cli.rs"
 
 [dependencies]
+semver = "1"
+tempfile = "3"
 whatlang = "=0.18.0"
 wasmi = { version = "=2.0.4", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
 librnni = { git = "https://github.com/aosumi-rena/librnni", rev = "50718ece39052f69d3fef268751ce5b41b2c8aaa" }
@@ -57,6 +59,11 @@ rfd = { version = "=0.17.2", default-features = false }
 midir = "=0.11.2"
 arboard = {version="3.6.1",default-features=false}
 trash = "=5.4.0"
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+encoding_rs = "0.8"
+anyhow = "1"
+serde-saphyr = { version = "3.1.0", default-features = false, features = ["serialize", "deserialize"] }
 
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "=30.0.1", default-features = false, features = ["dx12", "vulkan"] }
@@ -86,6 +93,7 @@ exclude = ["android"]
 members = [
     ".",
     "crates/ara2_sys",
+    "crates/rynthvx_phone_helper",
     "crates/rynthv_vst3_common",
     "crates/rynthv_plugin_vst3",
     "crates/rynthv_ara_vst3",
