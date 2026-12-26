@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use crate::model::{Extra, PublicModeMap};
 use crate::synthesis::{settings::VoiceSelection, voice::{Result,VoiceError}};
 
@@ -29,24 +29,82 @@ impl Default for ExperimentControls {
         aspiration_gain:0.0,ring_depth:0.0,ring_frequency:60.0,growl:None,dds:Default::default(),
         random_voice_enabled:false,random_voice_seed:0,random_voice_amount:1.0} }
 }
-#[derive(Clone,Copy,Debug,PartialEq,Serialize,Deserialize)]
-#[serde(default,deny_unknown_fields)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrowlPreset {
+    Light,
+    Medium,
+    Heavy,
+    FalseCord,
+}
+impl GrowlPreset {
+    pub const ALL: [Self; 4] = [Self::Light, Self::Medium, Self::Heavy, Self::FalseCord];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Light => "Light",
+            Self::Medium => "Medium",
+            Self::Heavy => "Heavy",
+            Self::FalseCord => "False-cord",
+        }
+    }
+    pub fn controls(self) -> GrowlControls {
+        match self {
+            Self::Light => GrowlControls { amount: 30.0, roughness: 25.0, pitch_depth: 30.0, mix: 40.0 },
+            Self::Medium => GrowlControls { amount: 55.0, roughness: 45.0, pitch_depth: 55.0, mix: 70.0 },
+            Self::Heavy => GrowlControls { amount: 80.0, roughness: 70.0, pitch_depth: 80.0, mix: 90.0 },
+            Self::FalseCord => GrowlControls { amount: 95.0, roughness: 95.0, pitch_depth: 75.0, mix: 100.0 },
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(default)]
 pub struct GrowlControls {
-    pub frequency:f32,
-    pub amplitude:f32,
+    pub amount: f32,
+    pub roughness: f32,
+    pub pitch_depth: f32,
+    pub mix: f32,
 }
 impl Default for GrowlControls {
-    fn default()->Self {Self {frequency:60.0,amplitude:0.0}}
+    fn default() -> Self {
+        Self { amount: 0.0, roughness: 50.0, pitch_depth: 50.0, mix: 100.0 }
+    }
+}
+impl<'de> Deserialize<'de> for GrowlControls {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Default, Deserialize)]
+        #[serde(default, deny_unknown_fields)]
+        struct Raw {
+            amount: Option<f32>,
+            roughness: Option<f32>,
+            pitch_depth: Option<f32>,
+            mix: Option<f32>,
+            amplitude: Option<f32>,
+            #[serde(rename = "frequency")]
+            _frequency: Option<f32>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        let default = GrowlControls::default();
+        Ok(Self {
+            amount: raw.amount.or(raw.amplitude.map(|value| value * 100.0)).unwrap_or(default.amount),
+            roughness: raw.roughness.unwrap_or(default.roughness),
+            pitch_depth: raw.pitch_depth.unwrap_or(default.pitch_depth),
+            mix: raw.mix.unwrap_or(default.mix),
+        })
+    }
 }
 impl GrowlControls {
-    pub fn valid(self)->bool {
-        self.frequency.is_finite() && (30.0..=90.0).contains(&self.frequency)
-            && self.amplitude.is_finite() && (0.0..=1.0).contains(&self.amplitude)
+    pub fn valid(self) -> bool {
+        [self.amount, self.roughness, self.pitch_depth, self.mix]
+            .into_iter()
+            .all(|value| value.is_finite() && (0.0..=100.0).contains(&value))
     }
-    pub fn from_voice(voice:&crate::synthesis::plan::VoiceInput)->Result<Self> {
-        let local=ExperimentControls::from_extra(&voice.instance_options)?;
-        let value=match local.growl {Some(value)=>value,None=>ExperimentControls::from_extra(&voice.track_default_options)?.growl.unwrap_or_default()};
-        if !value.valid() {return Err(VoiceError::new("Invalid growl controls"));}
+    pub fn from_voice(voice: &crate::synthesis::plan::VoiceInput) -> Result<Self> {
+        let local = ExperimentControls::from_extra(&voice.instance_options)?;
+        let value = match local.growl {
+            Some(value) => value,
+            None => ExperimentControls::from_extra(&voice.track_default_options)?.growl.unwrap_or_default(),
+        };
+        if !value.valid() { return Err(VoiceError::new("Invalid growl controls")); }
         Ok(value)
     }
 }
@@ -94,7 +152,7 @@ mod tests {
     #[test]
     fn growl_controls_roundtrip_in_project_extra() {
         let controls = ExperimentControls {
-            growl: Some(GrowlControls { frequency: 55.0, amplitude: 0.75 }),
+            growl: Some(GrowlControls { amount: 65.0, roughness: 42.0, pitch_depth: 58.0, mix: 77.0 }),
             ..Default::default()
         };
         controls.validate().unwrap();
@@ -103,7 +161,31 @@ mod tests {
         extra.insert("rynthvExperiments".into(), value);
         let parsed = ExperimentControls::from_extra(&extra).unwrap();
         assert_eq!(parsed, controls);
-        assert_eq!(parsed.growl.unwrap().amplitude, 0.75);
+        let growl = parsed.growl.unwrap();
+        assert_eq!((growl.amount, growl.roughness, growl.pitch_depth, growl.mix), (65.0, 42.0, 58.0, 77.0));
+    }
+    #[test]
+    fn legacy_growl_controls_load_into_v2_controls() {
+        let legacy: GrowlControls = serde_json::from_value(serde_json::json!({"frequency": 55.0, "amplitude": 0.75})).unwrap();
+        assert_eq!(legacy, GrowlControls { amount: 75.0, roughness: 50.0, pitch_depth: 50.0, mix: 100.0 });
+        assert!(legacy.valid());
+    }
+    #[test]
+    fn growl_presets_map_to_all_four_controls() {
+        assert_eq!(GrowlPreset::ALL.map(GrowlPreset::label), ["Light", "Medium", "Heavy", "False-cord"]);
+        let light = GrowlPreset::Light.controls();
+        let medium = GrowlPreset::Medium.controls();
+        let heavy = GrowlPreset::Heavy.controls();
+        let false_cord = GrowlPreset::FalseCord.controls();
+        assert_eq!(light, GrowlControls { amount: 30.0, roughness: 25.0, pitch_depth: 30.0, mix: 40.0 });
+        assert_eq!(medium, GrowlControls { amount: 55.0, roughness: 45.0, pitch_depth: 55.0, mix: 70.0 });
+        assert_eq!(heavy, GrowlControls { amount: 80.0, roughness: 70.0, pitch_depth: 80.0, mix: 90.0 });
+        assert_eq!(false_cord, GrowlControls { amount: 95.0, roughness: 95.0, pitch_depth: 75.0, mix: 100.0 });
+        for preset in GrowlPreset::ALL {
+            assert!(preset.controls().valid());
+        }
+        assert!(light.amount < medium.amount && medium.amount < heavy.amount && heavy.amount < false_cord.amount);
+        assert!(light.roughness < medium.roughness && medium.roughness < heavy.roughness && heavy.roughness < false_cord.roughness);
     }
 }
 

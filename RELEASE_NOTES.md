@@ -1,19 +1,33 @@
 ## English
 
-### Import SVP files with zero-duration notes and MIDI files with short time signatures
+### Growl v2: rebuilt synthesis-output growl engine with presets and new controls
 
-- SynthV can save zero-duration notes in `.svp` projects. VokalEdit now skips only those notes and opens the project instead of rejecting it. The number of skipped notes is written to the project log. Negative or overflowing durations and out-of-range pitches still fail validation.
-- Project JSON readers now accept trailing NUL bytes and whitespace after the JSON object.
-- MIDI files with a 2- or 3-byte time signature, such as ACID Music Studio exports, now import with the same signature. The missing clocks-per-click and 32nd-notes-per-quarter fields use the defaults 24 and 8.
-- Understandable short tempo events are accepted, and a missing end-of-track marker is accepted with a warning. Truly malformed tempo, end or time-signature events still return a clear error.
-- Added tests for the supplied `chrismas kids.svp` pattern (261 valid notes after one zero-duration note is skipped), trailing NUL handling, the ACID MIDI export (4/4, 152 BPM, all notes), short time signatures, short tempo and a missing end marker.
+- Replaced the old growl effect with a synthesis-output growl engine: period-doubling subharmonic drive locked to the sung pitch, controlled aperiodic noise gated by the voice envelope, and a pitch-preserving spectral-envelope formant shift. The result keeps the voice's vowels and pitch while adding a rough, distorted growl edge.
+- Growl stays inside the track/voice controls under Settings > Experiments. Nothing changes when experimental controls or Growl are off, and growl off or Amount 0 now produces bit-identical output to the previous render.
+- New per-track controls, all editable and available in piano-roll automation under the Growl parameter menu:
+  - **Growl Amount (0-100%)**: master growl strength; 0 bypasses the engine.
+  - **Growl Roughness**: amount of controlled aperiodic noise and irregular edge.
+  - **Growl Pitch Depth**: strength of the subharmonic period-doubling drive.
+  - **Growl Mix**: dry/wet blend between the original voice and the growl voice.
+- Added **Light**, **Medium**, **Heavy** and **False-cord** presets. Each preset sets all four controls, and every control remains editable after the preset is loaded.
+- The wet signal is matched to the dry voice with one static gain, and a soft-knee limiter keeps the published output at or below 0 dBFS. There is no amplitude pumping, added noise in silence, or hard clipping.
+- Playback, offline export, and the GPU and CPU synthesis paths use the same post-vocoder growl stage, so they produce the same growl result.
+- Existing projects keep working: old growl `amplitude`/`frequency` controls and `growl_amplitude` automation curves load into the new engine.
+- Added tests for bypass bit-identity, Amount 0 as a no-op, audible change, pitch-period preservation, 0 dBFS headroom, preset-to-control mapping, per-control automation reading, legacy automation mapping, and legacy project loading. Growl v2 is released as `v0.1.81`; Windows x64 zip is the main download.
 
 ## Türkçe
 
-### Sıfır süreli notalı SVP ve kısa zaman imli MIDI dosyaları içe aktarılır
+### Growl v2: preset'ler ve yeni kontrollerle yeniden yazılan sentez çıkışı growl motoru
 
-- SynthV `.svp` projelerinde sıfır süreli notalar kaydedebilir. VokalEdit artık projeyi reddetmek yerine yalnızca bu notaları atlar ve projeyi açar. Atlanan nota sayısı proje günlüğüne yazılır. Negatif veya taşan süreler ile aralık dışı perdeler yine doğrulama hatası verir.
-- Proje JSON okuyucuları artık JSON nesnesinden sonra gelen NUL baytlarını ve boşlukları kabul eder.
-- 2 veya 3 baytlık zaman imi içeren MIDI dosyaları, örneğin ACID Music Studio çıktıları, aynı zaman imiyle içe aktarılır. Eksik clocks-per-click ve 32nd-notes-per-quarter alanları için 24 ve 8 varsayılanları kullanılır.
-- Anlaşılabilen kısa tempo olayları kabul edilir; eksik parça sonu işareti uyarıyla birlikte kabul edilir. Gerçekten bozuk tempo, son veya zaman imi olayları yine açık bir hata döndürür.
-- Verilen `chrismas kids.svp` kalıbı (bir sıfır süreli nota atlandıktan sonra 261 geçerli nota), sondaki NUL işleme, ACID MIDI çıktısı (4/4, 152 BPM, tüm notalar), kısa zaman imleri, kısa tempo ve eksik parça sonu için testler eklendi.
+- Eski growl efekti, sentez çıkışında çalışan yeni bir growl motoruyla değiştirildi: söylenen perdeye kilitli period-doubling subharmonic sürüş, ses zarfıyla kapılan kontrollü aperiodik gürültü ve perdeyi koruyan spektral zarf formant kaydırması. Sonuç, vokalin ünlülerini ve perdesini korurken tırtıklı, distorsiyonlu bir growl kenarı ekler.
+- Growl, Ayarlar > Deneysel altında ses/track denetimlerinde kalır. Deneysel kontroller veya Growl kapalıyken hiçbir şey değişmez; Growl kapalıyken ya da Amount 0 iken çıktı önceki render ile bit düzeyinde aynıdır.
+- Piano-roll otomasyonunda Growl parametre menüsünde görünen ve düzenlenebilen yeni ses/track kontrolleri:
+  - **Growl Amount (%0-100)**: ana growl gücü; 0 motoru devre dışı bırakır.
+  - **Growl Roughness**: kontrollü aperiodik gürültünün ve düzensiz kenarın miktarı.
+  - **Growl Pitch Depth**: subharmonic period-doubling sürüşünün gücü.
+  - **Growl Mix**: özgün ses ile growl sesi arasındaki kuru/ıslak karışım.
+- **Light**, **Medium**, **Heavy** ve **False-cord** preset'leri eklendi. Her preset dört kontrolü birlikte ayarlar; preset seçildikten sonra tüm kontroller elle düzenlenebilir.
+- Islak sinyal, tek bir sabit kazançla kuru sese eşitlenir ve yumuşak dizli limiter yayınlanan çıktıyı 0 dBFS ve altında tutar. Pompalama, sessizliğe gürültü ekleme veya sert kırpma yoktur.
+- Oynatma, çevrimdışı dışa aktarma ile GPU ve CPU sentez yolları aynı vocoder sonrası growl aşamasını kullanır; böylece aynı growl sonucunu üretir.
+- Mevcut projeler çalışmaya devam eder: eski growl `amplitude`/`frequency` kontrolleri ve `growl_amplitude` otomasyon eğrileri yeni motora yüklenir.
+- Atlama bit eşitliği, Amount 0'ın etkisizliği, duyulur değişim, perde periyodunun korunması, 0 dBFS başlık payı, preset-kontrol eşlemesi, tüm kontrollerin otomasyonundan okunması, eski otomasyon eşlemesi ve eski proje yüklemesi için testler eklendi. Growl v2, `v0.1.81` olarak yayınlanır; Windows x64 zip ana indirmedir.

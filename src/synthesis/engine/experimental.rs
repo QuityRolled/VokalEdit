@@ -47,8 +47,9 @@ pub fn needs_complete(input:&OwnerInput,family:VoiceFamily)->Result<bool> {
         || dds.default_as_style || phone_mix || tone_shift);
     let growl = if s.growl {
         let controls=crate::synthesis::experiments::GrowlControls::from_voice(&input.voice)?;
-        controls.amplitude>0.0 || input.automation.get("growl_amplitude").is_some_and(|curve|
-            curve.points.iter().any(|(_,value)|*value>0.0))
+        controls.amount>0.0 || input.automation.iter().any(|(key,curve)|
+            (key=="growl_amount" || key=="growl_amplitude")
+                && curve.points.iter().any(|(_,value)|*value>0.0))
     } else {false};
     Ok(dds_active || growl || (s.voice_blending && active.into_iter().any(|v|v)) || (s.component_effects
         && (c.harmonic_gain!=0.0 || c.aspiration_gain!=0.0 || c.ring_depth!=0.0)))
@@ -149,7 +150,7 @@ pub fn synthesize(voice:&PreparedVoice,identity:Option<u64>,input:&OwnerInput,
         republish(&mut primary,phrase)?;
     }
     if input.experiments.settings.active(input.experiments.settings.growl)
-        && super::growl::apply(&mut primary.state.components,phrase)? {
+        && super::growl::apply(&mut primary.state.components, phrase, &primary.state.pitch)? {
         republish(&mut primary,phrase)?;
     }
     Ok(primary)

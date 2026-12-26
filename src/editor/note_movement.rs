@@ -62,7 +62,12 @@ impl NoteMovement {
                 let default = crate::model::Parameter::ALL
                     .iter()
                     .find(|p| p.key() == key)
-                    .map_or(if key == "growl_frequency" { 60.0 } else { 0.0 }, |p| {
+                    .map_or(match key.as_str() {
+                        "growl_frequency" => 60.0,
+                        "growl_roughness" | "growl_pitch_depth" => 0.5,
+                        "growl_mix" => 1.0,
+                        _ => 0.0,
+                    }, |p| {
                         p.default_value()
                     }) as f32;
                 move_curve(curve, &self.ranges, delta, self.copy, default);

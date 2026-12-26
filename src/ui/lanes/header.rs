@@ -109,8 +109,10 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, lane: &mut Lane) {
         categories.push(ExperimentalCategory {
             label: "Growl",
             entries: [
-                ("growl_amplitude", "Growl Amplitude"),
-                ("growl_frequency", "Growl Frequency"),
+                ("growl_amount", "Growl Amount"),
+                ("growl_roughness", "Growl Roughness"),
+                ("growl_pitch_depth", "Growl Pitch Depth"),
+                ("growl_mix", "Growl Mix"),
             ]
             .into_iter()
             .map(|(key, label)| Parameter::Experimental {

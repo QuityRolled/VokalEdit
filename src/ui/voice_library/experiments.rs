@@ -33,11 +33,26 @@ pub(super) fn show(app:&mut App,ui:&mut Ui) {
         let mut value=controls.growl.unwrap_or(global);
         let defaults=if is_track {crate::synthesis::experiments::GrowlControls::default()}else{global};
         ui.add_enabled_ui(is_track || controls.growl.is_some(),|ui| {
-            ui.label(crate::i18n::t("Growl Amplitude"));
-            let amplitude=slider::value(ui,"growl-amplitude",&mut value.amplitude,0.,1.,defaults.amplitude,0.01,"");
-            ui.label(crate::i18n::t("Growl Frequency"));
-            let frequency=slider::value(ui,"growl-frequency",&mut value.frequency,30.,90.,defaults.frequency,0.1," Hz");
-            if amplitude.changed() || frequency.changed() {controls.growl=Some(value);}
+            crate::ui::theme::dropdown(("growl-preset",reference))
+                .selected_text(crate::i18n::t("Growl Preset"))
+                .show_ui(ui,|ui| {
+                    for preset in crate::synthesis::experiments::GrowlPreset::ALL {
+                        if ui.button(crate::i18n::t(preset.label())).clicked() {
+                            value=preset.controls();
+                            controls.growl=Some(value);
+                            ui.close();
+                        }
+                    }
+                });
+            ui.label(crate::i18n::t("Growl Amount"));
+            let mut changed=slider::value(ui,"growl-amount",&mut value.amount,0.,100.,defaults.amount,1.,"%").changed();
+            ui.label(crate::i18n::t("Growl Roughness"));
+            changed|=slider::value(ui,"growl-roughness",&mut value.roughness,0.,100.,defaults.roughness,1.,"%").changed();
+            ui.label(crate::i18n::t("Growl Pitch Depth"));
+            changed|=slider::value(ui,"growl-pitch-depth",&mut value.pitch_depth,0.,100.,defaults.pitch_depth,1.,"%").changed();
+            ui.label(crate::i18n::t("Growl Mix"));
+            changed|=slider::value(ui,"growl-mix",&mut value.mix,0.,100.,defaults.mix,1.,"%").changed();
+            if changed {controls.growl=Some(value);}
         });
         ui.separator();
     }

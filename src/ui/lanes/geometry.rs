@@ -43,7 +43,7 @@ pub(super) fn labels(app: &App, parameter: &Parameter, low: f64, high: f64) -> (
         Parameter::Mouth => (crate::i18n::t("Closed").into(), crate::i18n::t("Open").into()),
         Parameter::VocalMode(_) => (format!("{low:.0}%"), format!("{high:.0}%")),
         Parameter::Experimental {key,..} if key=="growl_frequency" => (format!("{low:.0} Hz"),format!("{high:.0} Hz")),
-        Parameter::Experimental {key,..} if key=="growl_amplitude" || key=="ddsDefaultStyle" || key.starts_with("ddsPhoneMix_") || key.starts_with("voiceBlend_") => (format!("{:.0}%",low*100.0),format!("{:.0}%",high*100.0)),
+        Parameter::Experimental {key,..} if key.starts_with("growl_") || key=="ddsDefaultStyle" || key.starts_with("ddsPhoneMix_") || key.starts_with("voiceBlend_") => (format!("{:.0}%",low*100.0),format!("{:.0}%",high*100.0)),
         Parameter::Experimental {..} => (format!("{low:.0}%"),format!("{high:.0}%")),
         Parameter::Rap => (String::new(), String::new()),
     }

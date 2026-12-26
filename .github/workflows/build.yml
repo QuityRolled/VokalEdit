@@ -2,7 +2,7 @@ name: Build
 
 env:
   # Bump this one line for a new release; it sets the release tag, package version and CHANGELOG section.
-  RELEASE_TAG: v0.1.80
+  RELEASE_TAG: v0.1.81
 
 on:
   workflow_dispatch:
