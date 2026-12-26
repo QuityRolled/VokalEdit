@@ -5,6 +5,80 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.78] - 2026-12-26
+
+Release: [v0.1.78](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.78)
+
+### English
+
+#### Added
+
+- Replace old marks with approved VE logo and banner [no-release]
+- Add bilingual changelog generator [no-release]
+- Add Return to Start on Stop toggle and Turkish lines [no-release]
+- Fix same-pitch syllable segmentation and add Detail ratio [no-release]
+- Add Split Note action and shortcut [no-release]
+
+#### Changed
+
+- V0.1.78 with new VE logo and banner branding
+- Document commit trailers and changelog generator [no-release]
+- Run changelog generator in release job [no-release]
+- Restore .gitignore and trigger CI build for transport toggle [no-release]
+- Remove auto-tuning patch helpers [no-release]
+- Remove Split Note patch helpers [no-release]
+
+#### Fixed
+
+- Stabilise extracted tuning curve [no-release]
+
+#### Other
+
+- Delete README.zh-CN.md
+- Stage auto-tuning stabilisation patch [no-release]
+- Stage Split Note patch [no-release]
+- R2 STD test: default baseline holds note frequencies [no-release]
+- R2 STD test: default baseline holds note frequencies [no-release]
+- R1 STD test: generated pitch holds note frequencies [no-release]
+- Piano tests: verify equal-tempered pitch in cents [no-release]
+- Piano playback: follow tuning, detune and pitch edits [no-release]
+- Piano score: accept fractional MIDI pitch [no-release]
+
+### Türkçe
+
+#### Eklenen
+
+- Eski R+V logoları onaylı VE logosuyla ve banner ile değiştirildi
+- Commit geçmişinden İngilizce ve Türkçe sürüm değişiklik kaydı üreten oluşturucu eklendi
+- Add Return to Start on Stop toggle and Turkish lines [no-release]
+- Fix same-pitch syllable segmentation and add Detail ratio [no-release]
+- Add Split Note action and shortcut [no-release]
+
+#### Değişenler
+
+- V0.1.78 with new VE logo and banner branding
+- Commit mesajı kuralları ve değişiklik kaydı oluşturucu README'ye eklendi
+- Değişiklik kaydı oluşturucu release işine eklendi
+- Restore .gitignore and trigger CI build for transport toggle [no-release]
+- Remove auto-tuning patch helpers [no-release]
+- Remove Split Note patch helpers [no-release]
+
+#### Düzeltmeler
+
+- Stabilise extracted tuning curve [no-release]
+
+#### Diğer
+
+- Delete README.zh-CN.md
+- Stage auto-tuning stabilisation patch [no-release]
+- Stage Split Note patch [no-release]
+- R2 STD test: default baseline holds note frequencies [no-release]
+- R2 STD test: default baseline holds note frequencies [no-release]
+- R1 STD test: generated pitch holds note frequencies [no-release]
+- Piano tests: verify equal-tempered pitch in cents [no-release]
+- Piano playback: follow tuning, detune and pitch edits [no-release]
+- Piano score: accept fractional MIDI pitch [no-release]
+
 ## [v0.1.77] - 2026-12-26
 
 Release: [v0.1.77](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.77)
