@@ -1,11 +1,6 @@
-use crate::{
-    app::App,
-    ui::{icons::Icon, theme::*},
-};
-use eframe::egui::{text::LayoutJob, *};
+use crate::{app::App, ui::theme::*};
+use eframe::egui::*;
 use std::sync::OnceLock;
-
-const WORDMARK_ACCENT: Color32 = Color32::from_rgb(255, 141, 134);
 
 struct SystemInfo {
     os: String,
@@ -43,16 +38,11 @@ pub fn dialog(app: &mut App, ctx: &Context) {
 
 fn header(ui: &mut Ui) {
     ui.horizontal(|ui| {
-        let (mark, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-        Icon::Brand.paint(ui, mark, Color32::WHITE);
-        ui.add_space(4.0);
-        let font = section_title_font();
-        let font = FontId::new(26.0, font.family);
-        let mut wordmark = LayoutJob::default();
-        wordmark.append("Vokal", 0.0, TextFormat::simple(font.clone(), TEXT()));
-        wordmark.append("Edit", 0.0, TextFormat::simple(font, WORDMARK_ACCENT));
-        ui.add(Label::new(wordmark).selectable(false));
-        ui.add_space(4.0);
+        ui.add(
+            Image::new(include_image!("../../assets/branding/vokaledit-banner.svg"))
+                .fit_to_exact_size(vec2(40.0 * 513.0 / 136.0, 40.0)),
+        );
+        ui.add_space(8.0);
         let version = ui.painter().layout_no_wrap(
             format!("v{}", env!("CARGO_PKG_VERSION")),
             FontId::proportional(12.0),
