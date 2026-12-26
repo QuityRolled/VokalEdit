@@ -5,6 +5,38 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.79] - 2026-12-26
+
+Release: [v0.1.79](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.79)
+
+### English
+
+#### Changed
+
+- Normalize Windows path separators in merge conflict test [no-release]
+- Unify README language badge style [no-release]
+- Use badges for README language switch [no-release]
+
+#### Fixed
+
+- Merge sfpks updates and surface stalled renders
+- Merge sfpks updates and surface stalled renders
+- Merge sfpks updates and surface stalled renders [no-release]
+
+### Türkçe
+
+#### Değişenler
+
+- Normalize Windows path separators in merge conflict test [no-release]
+- README dil rozeti diğer rozetlerle aynı biçime getirildi
+- README dil geçişi için rozet kullanıldı
+
+#### Düzeltmeler
+
+- Flat .sfpks güncellemeleri mevcut bankalarla birleştirilir, model çakışmaları tam yolları gösterir, render hazırlığı vocoder'a CPU bırakır ve takılan render açık bir zaman aşımı hatası verir.
+- Flat .sfpks güncellemeleri mevcut bankalarla birleştirilir, model çakışmaları tam yolları gösterir, render hazırlığı vocoder'a CPU bırakır ve takılan render açık bir zaman aşımı hatası verir.
+- Merge sfpks updates and surface stalled renders [no-release]
+
 ## [v0.1.78] - 2026-12-26
 
 Release: [v0.1.78](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.78)
