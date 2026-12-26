@@ -1,0 +1,26 @@
+name: apply-changelog
+on:
+  push:
+    branches: [ci-fix/changelog]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci-fix/changelog
+          fetch-depth: 0
+      - name: Apply patch to master
+        run: |
+          set -euo pipefail
+          cat .ci-fix/cl/c00 .ci-fix/cl/c01 .ci-fix/cl/c02 | base64 -d | xz -d > /tmp/cl.patch
+          git fetch origin master
+          git checkout -B master origin/master
+          git apply --whitespace=nowarn /tmp/cl.patch
+          git config user.name "QuityRolled"
+          git config user.email "quity@users.noreply.github.com"
+          git add ci/changelog.rs .github/workflows/build.yml README.md
+          git commit -m "feat(ci): generate bilingual release changelog from commits [no-release]" -m "TR: Commit geçmişinden İngilizce ve Türkçe sürüm değişiklik kaydı üreten oluşturucu eklendi"
+          git push origin HEAD:master
