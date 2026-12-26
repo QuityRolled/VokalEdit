@@ -19,6 +19,7 @@ pub struct LoadedProject {
     pub project: Project,
     pub format: ProjectFormat,
     pub source_version: i32,
+    pub warnings: Vec<String>,
 }
 
 impl LoadedProject {
@@ -118,10 +119,7 @@ pub fn load_svp_bytes_with_meta(bytes: &[u8], path: &Path) -> Result<LoadedProje
 }
 
 fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<LoadedProject, String> {
-    let bytes = if format==ProjectFormat::Tlpx {bytes} else {
-        let bytes=bytes.strip_prefix(&[0xef,0xbb,0xbf]).unwrap_or(bytes);
-        bytes.trim_ascii_end().strip_suffix(&[0]).unwrap_or(bytes).trim_ascii_end()
-    };
+    let bytes = if format==ProjectFormat::Tlpx {bytes} else { trim_json_trailer(bytes) };
     let mut project: Project = if matches!(format,ProjectFormat::Tlp|ProjectFormat::Tlpx) {tunelab::decode(bytes,format==ProjectFormat::Tlpx)?}
     else if format==ProjectFormat::Ixp {instrument::decode(bytes)?}else{
         serde_json::from_slice(bytes).map_err(|e| format!("Project parsing failed: {e}"))?
@@ -142,6 +140,13 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
         ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
     }
     normalize_pitch_curves(&mut project);
+    let mut warnings = Vec::new();
+    let skipped = skip_zero_duration_notes(&mut project);
+    if skipped > 0 {
+        let warning = format!("{skipped} zero-duration note(s) skipped while opening");
+        crate::logging::log("project", &format!("{}: {warning}", path.display()));
+        warnings.push(warning);
+    }
     let source_version = project.version;
     if matches!(format, ProjectFormat::Svp | ProjectFormat::Rvp) {
         sv1_import::prepare(&mut project);
@@ -169,7 +174,34 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
         project,
         format,
         source_version,
+        warnings,
     })
+}
+
+fn trim_json_trailer(mut bytes: &[u8]) -> &[u8] {
+    bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
+    while let Some((last, rest)) = bytes.split_last() {
+        if *last == 0 || last.is_ascii_whitespace() {
+            bytes = rest;
+        } else {
+            break;
+        }
+    }
+    bytes
+}
+
+fn skip_zero_duration_notes(project: &mut Project) -> usize {
+    let mut skipped = 0;
+    for group in project
+        .library
+        .iter_mut()
+        .chain(project.tracks.iter_mut().map(|track| &mut track.main_group))
+    {
+        let before = group.notes.len();
+        group.notes.retain(|note| note.duration != 0);
+        skipped += before - group.notes.len();
+    }
+    skipped
 }
 
 pub fn save(path: &Path, project: &Project) -> Result<(), String> {
@@ -388,4 +420,87 @@ pub(crate) fn validate(p: &Project) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn svp_fixture() -> Vec<u8> {
+        let uuid = "acb128e0-5903-4f8a-ae24-10eadc14a7c1";
+        let mut notes: Vec<serde_json::Value> = (0..261)
+            .map(|i| {
+                json!({
+                    "onset": 1_940_400_000_i64 + i * 705_600_000,
+                    "duration": 352_800_000,
+                    "lyrics": "la",
+                    "pitch": 54 + (i % 14),
+                })
+            })
+            .collect();
+        notes.insert(
+            200,
+            json!({
+                "onset": 195_274_800_000_i64,
+                "duration": 0,
+                "lyrics": "la",
+                "pitch": 64,
+            }),
+        );
+        let value = json!({
+            "version": 119,
+            "time": {
+                "meter": [{"index": 0, "numerator": 4, "denominator": 4}],
+                "tempo": [{"position": 0, "bpm": 152.0}],
+            },
+            "library": [],
+            "tracks": [{
+                "name": "Track 2",
+                "dispColor": "ff7db235",
+                "dispOrder": 0,
+                "mainGroup": {"name": "main", "uuid": uuid, "parameters": {}, "notes": notes},
+                "mainRef": {
+                    "groupID": uuid,
+                    "isInstrumental": false,
+                    "database": {
+                        "name": "ANRI (Lite)",
+                        "language": "english",
+                        "phoneset": "arpabet",
+                        "backendType": "SVR2AI",
+                    },
+                    "dictionary": "",
+                    "voice": {},
+                },
+                "groups": [],
+                "mixer": {},
+            }],
+            "renderConfig": {"destination": ".", "filename": "untitled"},
+        });
+        let mut bytes = serde_json::to_vec(&value).unwrap();
+        bytes.push(0);
+        bytes
+    }
+
+    #[test]
+    fn svp_zero_duration_note_is_skipped_and_reported() {
+        let mut bytes = svp_fixture();
+        bytes.extend_from_slice(b"\n \t\r\n\0\0");
+        let loaded = load_svp_bytes_with_meta(&bytes, Path::new("chrismas kids.svp")).unwrap();
+        let notes = &loaded.project.tracks[0].main_group.notes;
+        assert_eq!(notes.len(), 261);
+        assert!(notes.iter().all(|note| note.duration > 0));
+        assert_eq!(loaded.warnings.len(), 1);
+        assert!(loaded.warnings[0].contains("1 zero-duration note"), "{:?}", loaded.warnings);
+    }
+
+    #[test]
+    fn svp_negative_duration_is_still_rejected() {
+        let fixture = svp_fixture();
+        let mut value: serde_json::Value = serde_json::from_slice(trim_json_trailer(&fixture)).unwrap();
+        value["tracks"][0]["mainGroup"]["notes"][0]["duration"] = json!(-1);
+        let bytes = serde_json::to_vec(&value).unwrap();
+        let error = load_svp_bytes_with_meta(&bytes, Path::new("broken.svp")).unwrap_err();
+        assert_eq!(error, "Project validation failed: Invalid note timing or MIDI pitch");
+    }
 }

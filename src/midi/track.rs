@@ -99,18 +99,44 @@ pub(super) fn parse(
                     time.meter(position, numerator, denominator)?;
                 }
                 MetaMessage::SmpteOffset(_) => track.diagnostics.smpte_offset = true,
-                MetaMessage::Unknown(0x2f | 0x51 | 0x58, _) => {
-                    return Err(format!(
-                        "Invalid end, tempo, or time-signature event in MIDI track {}",
-                        index + 1
-                    ));
+                MetaMessage::Unknown(0x58, data) => {
+                    if !matches!(data.len(), 2 | 3) {
+                        return Err(invalid_meta_event(index));
+                    }
+                    // Some exporters omit clocks_per_click and/or 32nds_per_quarter.
+                    // The first two bytes still give the same signature as the full event.
+                    time.meter(position, data[0], data[1])?;
                 }
+                MetaMessage::Unknown(0x51, data) => {
+                    let Some(micros) = decode_short_tempo(data) else {
+                        return Err(invalid_meta_event(index));
+                    };
+                    time.tempo(position, micros)?;
+                }
+                MetaMessage::Unknown(0x2f, _) => ended = true,
                 _ => {}
             },
             TrackEventKind::SysEx(_) | TrackEventKind::Escape(_) => {}
         }
     }
     track.finish(index, position, ended, ppqn, warnings)
+}
+
+fn invalid_meta_event(index: usize) -> String {
+    format!(
+        "Invalid end, tempo, or time-signature event in MIDI track {}",
+        index + 1
+    )
+}
+
+fn decode_short_tempo(data: &[u8]) -> Option<u32> {
+    if data.is_empty() || data.len() > 3 {
+        return None;
+    }
+    Some(
+        data.iter()
+            .fold(0_u32, |value, byte| (value << 8) | u32::from(*byte)),
+    )
 }
 
 impl Track {

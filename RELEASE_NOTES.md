@@ -1,19 +1,19 @@
 ## English
 
-### Fix Flat voicebank updates and stuck renders
+### Import SVP files with zero-duration notes and MIDI files with short time signatures
 
-- `.sfpks` bundles now merge into an existing voicebank folder file by file: missing files are added, package files replace older copies, and other files are kept. A partial update such as a history bundle no longer removes models that only exist in the latest bundle.
-- Installing the same folder name with a different voicebank is refused. The error lists the conflicting files with full paths and the bank names. Shared model extraction now updates compatible models from the package instead of keeping an older copy.
-- "Selected Flat model has conflicting source files" now lists every conflicting model path with full paths and every searched folder.
-- Render preparation no longer fills the whole compute pool for every voice, so vocoder batches get CPU time and the first audio can appear. Preparation, vocoder startup and worker failures now show the voice name, version and model path in the UI and diagnostics log. A stalled render now fails with a clear timeout error instead of staying on "Rendering" forever.
-- Added tests for two `.sfpks` bundles installed in sequence (latest then history), conflicting voicebank installs, verbose Flat model conflicts and non-silent rendered PCM output. All fixes are covered by tests on Linux and Windows.
+- SynthV can save zero-duration notes in `.svp` projects. VokalEdit now skips only those notes and opens the project instead of rejecting it. The number of skipped notes is written to the project log. Negative or overflowing durations and out-of-range pitches still fail validation.
+- Project JSON readers now accept trailing NUL bytes and whitespace after the JSON object.
+- MIDI files with a 2- or 3-byte time signature, such as ACID Music Studio exports, now import with the same signature. The missing clocks-per-click and 32nd-notes-per-quarter fields use the defaults 24 and 8.
+- Understandable short tempo events are accepted, and a missing end-of-track marker is accepted with a warning. Truly malformed tempo, end or time-signature events still return a clear error.
+- Added tests for the supplied `chrismas kids.svp` pattern (261 valid notes after one zero-duration note is skipped), trailing NUL handling, the ACID MIDI export (4/4, 152 BPM, all notes), short time signatures, short tempo and a missing end marker.
 
 ## Türkçe
 
-### Flat ses bankası güncellemeleri ve takılan render düzeltildi
+### Sıfır süreli notalı SVP ve kısa zaman imli MIDI dosyaları içe aktarılır
 
-- `.sfpks` paketleri artık mevcut ses bankası klasörüne dosya bazlı birleştirilir: eksik dosyalar eklenir, paket dosyaları eski kopyaların üzerine yazılır, diğer dosyalar korunur. History paketi gibi kısmi bir güncelleme, yalnız latest pakette bulunan modelleri artık silmez.
-- Aynı klasör adına farklı bir ses bankası kurulması reddedilir. Hata, çakışan dosyaların tam yollarını ve banka adlarını yazar. Paylaşılan model çıkarma işlemi uyumlu modelleri eski kopyayı tutmak yerine paketten günceller.
-- "Selected Flat model has conflicting source files" hatası artık çakışan tüm model dosyalarının tam yollarını ve taranan tüm klasörleri listeler.
-- Render hazırlığı artık her ses için tüm hesaplama havuzunu doldurmaz; vocoder partileri CPU zamanı alır ve ilk ses daha erken çıkabilir. Hazırlık, vocoder başlatma ve worker hataları artık ses adını, sürümünü ve model yolunu UI'da ve tanılama günlüğünde gösterir. İlerlemeyen render "Rendering" yazısında sonsuza kadar kalmak yerine açık bir zaman aşımı hatası verir.
-- Arka arkaya iki `.sfpks` paketi (latest ve history), çakışan ses bankası kurulumu, ayrıntılı Flat model çakışma hatası ve sessiz olmayan render PCM çıktısı için testler eklendi. Tüm düzeltmeler Linux ve Windows'ta testlerle doğrulanır.
+- SynthV `.svp` projelerinde sıfır süreli notalar kaydedebilir. VokalEdit artık projeyi reddetmek yerine yalnızca bu notaları atlar ve projeyi açar. Atlanan nota sayısı proje günlüğüne yazılır. Negatif veya taşan süreler ile aralık dışı perdeler yine doğrulama hatası verir.
+- Proje JSON okuyucuları artık JSON nesnesinden sonra gelen NUL baytlarını ve boşlukları kabul eder.
+- 2 veya 3 baytlık zaman imi içeren MIDI dosyaları, örneğin ACID Music Studio çıktıları, aynı zaman imiyle içe aktarılır. Eksik clocks-per-click ve 32nd-notes-per-quarter alanları için 24 ve 8 varsayılanları kullanılır.
+- Anlaşılabilen kısa tempo olayları kabul edilir; eksik parça sonu işareti uyarıyla birlikte kabul edilir. Gerçekten bozuk tempo, son veya zaman imi olayları yine açık bir hata döndürür.
+- Verilen `chrismas kids.svp` kalıbı (bir sıfır süreli nota atlandıktan sonra 261 geçerli nota), sondaki NUL işleme, ACID MIDI çıktısı (4/4, 152 BPM, tüm notalar), kısa zaman imleri, kısa tempo ve eksik parça sonu için testler eklendi.
