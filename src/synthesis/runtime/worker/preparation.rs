@@ -124,6 +124,18 @@ impl Queue {
         }
         results
     }
+
+    /// Cancels and forgets preparation work for one note group after a timeout.
+    pub fn cancel(&mut self, owner: crate::synthesis::plan::OwnerId) {
+        self.pending.retain(|_, job| {
+            if job.request.owner == owner {
+                job.cancellation().cancel();
+                false
+            } else {
+                true
+            }
+        });
+    }
 }
 
 impl Drop for Queue {

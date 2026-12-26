@@ -8,6 +8,7 @@ use crate::synthesis::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, mpsc::Receiver},
+    time::Instant,
 };
 
 pub(super) struct Session<'network, 'tree> {
@@ -57,6 +58,8 @@ pub(super) struct WorkState<'network, 'tree> {
     /// Round-robin order for background rendering: each advanced owner gets
     /// the next tick so independent note groups share the workers.
     pub last_advanced: BTreeMap<OwnerId, u64>,
+    /// Last visible progress time and stage for each running note group.
+    pub progress_at: BTreeMap<OwnerId, (Instant, String)>,
     pub tick: u64,
     pub seek_generation: u64,
     pub reset_generation: u64,
@@ -82,6 +85,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
             playing: false,
             pitch_preview: false,
             last_advanced: BTreeMap::new(),
+            progress_at: BTreeMap::new(),
             tick: 0,
             seek_generation: 0,
             reset_generation: 0,
@@ -131,6 +135,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                 self.cache.reset();
                 self.sessions.clear();
                 self.last_advanced.clear();
+                self.progress_at.clear();
                 self.plan = RenderPlan::default();
                 self.solo_tracks.clear();
                 self.rebuild_source = true;
@@ -151,6 +156,14 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
         while let Ok(command) = commands.try_recv() {
             self.apply(command);
         }
+    }
+
+    pub fn touch_progress(&mut self, owner: OwnerId, stage: &str) {
+        self.progress_at.insert(owner, (Instant::now(), stage.to_owned()));
+    }
+
+    pub fn clear_progress(&mut self, owner: OwnerId) {
+        self.progress_at.remove(&owner);
     }
 }
 

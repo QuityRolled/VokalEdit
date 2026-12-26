@@ -2,10 +2,10 @@
 //! folders. The input type is detected by content (ZIP signature and voice markers), not by extension.
 //! Built-in Synthesizer V and Synthesizer V Flat banks are installed directly into the
 //! voicebank library. Optional v2 bundled neural models can be copied into the common models
-//! folder without ever overwriting an existing model.
+//! folder; the package copy replaces an older model with the same file name.
 
 use super::{
-    Installed, InstallOptions, Kind, copy_dir_progress, file_name, folders, place, staged,
+    Installed, InstallOptions, Kind, copy_dir, copy_dir_progress, file_name, folders, place, staged,
     zip::Archive,
 };
 use crate::synthesis::{
@@ -44,7 +44,7 @@ pub struct VoicebankInspection {
     pub models: Vec<BundledModel>,
     /// The single common shared-models folder used by Settings.
     pub models_folder: PathBuf,
-    /// Existing model files that will be kept unchanged.
+    /// Existing shared model files that the package will replace.
     pub existing_models: Vec<String>,
 }
 
@@ -63,11 +63,13 @@ pub(super) fn plan_extraction(found: &[String], existing: &[String]) -> Extracti
         if !seen.insert(name.clone()) {
             continue;
         }
+        // The packaged model is newer than a leftover copy in the shared
+        // models folder. Keep nothing stale; copy every bundled model over
+        // any existing file with the same name.
         if existing.iter().any(|path| path == name) {
             keep.push(name.clone());
-        } else {
-            copy.push(name.clone());
         }
+        copy.push(name.clone());
     }
     ExtractionPlan { copy, keep }
 }
@@ -642,8 +644,12 @@ fn settle(
         Kind::R2Voice
     };
     let target = folders::folder(kind)?.join(name);
-    place(voice, &target, name)?;
     let mut messages = warnings;
+    if target.exists() {
+        messages.extend(merge_voicebank(voice, &target, name, entry)?);
+    } else {
+        place(voice, &target, name)?;
+    }
     if options.extract_models {
         if let Err(error) = extract_bundled_models(&target, &mut messages) {
             return Err(crate::lformat!(
@@ -912,7 +918,7 @@ fn shared_models_folder() -> Result<PathBuf, String> {
 }
 
 /// Copies bundled voicebank `.dnni` models into the common models folder.
-/// Existing files are never overwritten.
+/// A package model replaces an older shared file with the same name.
 fn extract_bundled_models(voice: &Path, messages: &mut Vec<String>) -> Result<(), String> {
     let files = find_dnni_files(voice);
     if files.is_empty() {
@@ -939,31 +945,171 @@ fn extract_bundled_models(voice: &Path, messages: &mut Vec<String>) -> Result<()
         .cloned()
         .collect();
     let plan = plan_extraction(&found, &existing);
-    for name in &plan.keep {
-        messages.push(crate::lformat!(
-            "Kept existing model {} (not overwritten).",
-            destination.join(name).display()
-        ));
-    }
     for name in &plan.copy {
         let Some((source, role)) = unique.get(name) else {
             continue;
         };
         let target = destination.join(name);
-        if target.exists() {
-            messages.push(crate::lformat!("Kept existing model {} (not overwritten).", target.display()));
-            continue;
-        }
+        let replaced = target.exists();
         fs::copy(source, &target)
             .map_err(|error| format!("Cannot copy {} to {}: {error}", source.display(), target.display()))?;
-        messages.push(crate::lformat!(
-            "Extracted {} model {} to {}.",
-            role,
-            name,
-            target.display()
-        ));
+        if replaced {
+            messages.push(crate::lformat!(
+                "Updated existing {} model {} from package at {}.",
+                role,
+                name,
+                target.display()
+            ));
+        } else {
+            messages.push(crate::lformat!(
+                "Extracted {} model {} to {}.",
+                role,
+                name,
+                target.display()
+            ));
+        }
     }
     Ok(())
+}
+
+/// Returns the identifying file of a voicebank folder, if one is present.
+fn voice_marker(folder: &Path) -> Option<PathBuf> {
+    ["info.nofs", "voice.nofs", "manifest.json"]
+        .into_iter()
+        .map(|name| folder.join(name))
+        .find(|path| path.is_file())
+}
+
+/// Merges a package into an existing voicebank folder without deleting files
+/// that the package does not contain. Package files are added or replace
+/// older copies, so partial update packages such as a history bundle can be
+/// installed after the latest bundle without breaking the bank.
+fn merge_voicebank(
+    voice: &Path,
+    target: &Path,
+    name: &str,
+    incoming: &crate::synthesis::voice::VoiceCatalogEntry,
+) -> Result<Vec<String>, String> {
+    let existing_entry = VoiceCatalog::scan(target).ok().and_then(|catalog| catalog.entries.into_iter().next());
+    let Some(existing) = existing_entry else {
+        let marker = voice_marker(target).unwrap_or_else(|| target.to_owned());
+        let incoming_marker = voice_marker(voice).unwrap_or_else(|| voice.to_owned());
+        return Err(crate::lformat!(
+            "Cannot merge voicebank {} into {}: conflicting files {} and {} (the existing folder is not a readable voicebank). Remove the existing folder or install the matching package.",
+            name,
+            target.display(),
+            marker.display(),
+            incoming_marker.display()
+        ));
+    };
+    if existing.database_id != incoming.database_id
+        || !existing.display_name.eq_ignore_ascii_case(&incoming.display_name)
+    {
+        let existing_marker = voice_marker(target).unwrap_or_else(|| target.to_owned());
+        let incoming_marker = voice_marker(voice).unwrap_or_else(|| voice.to_owned());
+        return Err(crate::lformat!(
+            "Cannot install voicebank {} into {}: conflicting source files {} (existing bank: {} / {}) and {} (package bank: {} / {}). These are different voicebanks. Remove the existing folder first.",
+            name,
+            target.display(),
+            existing_marker.display(),
+            existing.display_name,
+            existing.database_id,
+            incoming_marker.display(),
+            incoming.display_name,
+            incoming.database_id
+        ));
+    }
+
+    let scratch = folders::staging()?;
+    let merged = scratch.join("merged");
+    let backup = scratch.join("previous");
+    let result = (|| -> Result<Vec<String>, String> {
+        copy_dir(target, &merged).map_err(|error| {
+            crate::lformat!("Cannot read existing voicebank {} while updating {}: {error}", target.display(), name)
+        })?;
+        let incoming_files = relative_files(voice)?;
+        let mut added = 0usize;
+        let mut updated = 0usize;
+        for relative in &incoming_files {
+            let source = voice.join(relative);
+            let destination = merged.join(relative);
+            let existed = destination.exists();
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent).map_err(|error| {
+                    crate::lformat!("Cannot create {}: {error}", parent.display())
+                })?;
+            }
+            let changed = !existed || files_differ(&source, &destination)?;
+            if changed {
+                fs::copy(&source, &destination).map_err(|error| {
+                    crate::lformat!("Cannot copy {} to {}: {error}", source.display(), destination.display())
+                })?;
+            }
+            if existed {
+                if changed { updated += 1; }
+            } else {
+                added += 1;
+            }
+        }
+        fs::rename(target, &backup).map_err(|error| {
+            crate::lformat!("Cannot move {} aside for update: {error}", target.display())
+        })?;
+        if let Err(error) = fs::rename(&merged, target) {
+            let _ = fs::rename(&backup, target);
+            return Err(crate::lformat!("Cannot replace {} with the merged voicebank: {error}", target.display()));
+        }
+        let _ = fs::remove_dir_all(&backup);
+        Ok(vec![crate::lformat!(
+            "Merged update into existing voicebank at {} ({} added, {} updated, other files kept).",
+            target.display(),
+            added,
+            updated
+        )])
+    })();
+    let _ = fs::remove_dir_all(&scratch);
+    result
+}
+
+fn relative_files(root: &Path) -> Result<Vec<PathBuf>, String> {
+    fn walk(root: &Path, current: &Path, output: &mut Vec<PathBuf>) -> Result<(), String> {
+        for entry in fs::read_dir(current).map_err(|error| format!("Cannot read {}: {error}", current.display()))? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+            if entry.file_type().map_err(|error| error.to_string())?.is_dir() {
+                walk(root, &path, output)?;
+            } else {
+                output.push(path.strip_prefix(root).unwrap_or(&path).to_owned());
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(root, root, &mut files)?;
+    files.sort();
+    Ok(files)
+}
+
+fn files_differ(left: &Path, right: &Path) -> Result<bool, String> {
+    use std::io::Read as _;
+    let mut left_file = fs::File::open(left).map_err(|error| format!("Cannot read {}: {error}", left.display()))?;
+    let mut right_file = fs::File::open(right).map_err(|error| format!("Cannot read {}: {error}", right.display()))?;
+    if left_file.metadata().ok().map(|metadata| metadata.len())
+        != right_file.metadata().ok().map(|metadata| metadata.len())
+    {
+        return Ok(true);
+    }
+    let mut left_buffer = [0u8; 64 * 1024];
+    let mut right_buffer = [0u8; 64 * 1024];
+    loop {
+        let left_read = left_file.read(&mut left_buffer).map_err(|error| format!("Cannot read {}: {error}", left.display()))?;
+        let right_read = right_file.read(&mut right_buffer).map_err(|error| format!("Cannot read {}: {error}", right.display()))?;
+        if left_read != right_read || left_buffer[..left_read] != right_buffer[..right_read] {
+            return Ok(true);
+        }
+        if left_read == 0 {
+            return Ok(false);
+        }
+    }
 }
 
 fn flat_role_map(voice: &Path) -> BTreeMap<String, String> {

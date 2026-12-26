@@ -188,8 +188,18 @@ impl Profile {
             local.push(voice_dir.join(file));
             searched.push(voice_dir.to_path_buf());
             searched.push(bundled);
+            for directory in folders {
+                searched.push(
+                    self.path
+                        .parent()
+                        .unwrap_or(voice_dir)
+                        .join("models")
+                        .join(directory),
+                );
+                searched.push(voice_dir.join(directory));
+            }
         }
-        if let Some(found) = pick_consistent_model(local)? {
+        if let Some(found) = pick_consistent_model(role, &reference, local, &searched)? {
             return Ok(found);
         }
 
@@ -244,7 +254,7 @@ impl Profile {
                 shared.push(root.join(file));
             }
         }
-        pick_consistent_model(shared)?.ok_or_else(|| {
+        pick_consistent_model(role, &reference, shared, &searched)?.ok_or_else(|| {
             let searched = searched
                 .iter()
                 .map(|path| path.display().to_string())
@@ -256,7 +266,12 @@ impl Profile {
         })
     }
 }
-fn pick_consistent_model(mut choices: Vec<PathBuf>) -> Result<Option<PathBuf>> {
+fn pick_consistent_model(
+    role: &str,
+    reference: &str,
+    mut choices: Vec<PathBuf>,
+    searched: &[PathBuf],
+) -> Result<Option<PathBuf>> {
     choices.retain(|p| p.is_file());
     choices.sort();
     choices.dedup();
@@ -267,9 +282,23 @@ fn pick_consistent_model(mut choices: Vec<PathBuf>) -> Result<Option<PathBuf>> {
         let expected = read(first, 128 * 1024 * 1024)?;
         for candidate in &choices[1..] {
             if read(candidate, 128 * 1024 * 1024)? != expected {
-                return Err(VoiceError::new(
-                    "Selected Flat model has conflicting source files",
-                ));
+                let files = choices
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                let folders = if searched.is_empty() {
+                    "none".to_owned()
+                } else {
+                    searched
+                        .iter()
+                        .map(|path| path.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                };
+                return Err(VoiceError::new(format!(
+                    "Selected Flat {role} model has conflicting source files (wanted {reference}). Conflicting files: {files}. Searched folders: {folders}"
+                )));
             }
         }
     }
@@ -351,6 +380,36 @@ mod tests {
         let error = profile.model("timbre").unwrap_err().to_string();
         assert!(error.contains("wanted deadbeef.dnni"), "{error}");
         assert!(error.contains(&dir.display().to_string()), "{error}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn conflicting_flat_model_error_lists_full_paths_and_searched_folders() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("rynthvx-flat-conflict-{unique}"));
+        let models = dir.join("models");
+        fs::create_dir_all(&models).unwrap();
+        let manifest = dir.join("info.nofs");
+        fs::write(
+            &manifest,
+            br#"{"name":"Conflict","version":"100","language":"japanese","acoustic":"deadbeef"}"#,
+        )
+        .unwrap();
+        let packaged = models.join("deadbeef.dnni");
+        let legacy = dir.join("deadbeef.dnni");
+        fs::write(&packaged, b"packaged model").unwrap();
+        fs::write(&legacy, b"stale legacy model").unwrap();
+
+        let profile = Profile::open(&manifest).unwrap();
+        let error = profile.model("timbre").unwrap_err().to_string();
+        assert!(error.contains("Selected Flat timbre model has conflicting source files"), "{error}");
+        assert!(error.contains(&packaged.display().to_string()), "{error}");
+        assert!(error.contains(&legacy.display().to_string()), "{error}");
+        assert!(error.contains(&dir.display().to_string()), "{error}");
+        assert!(error.contains(&models.display().to_string()), "{error}");
         let _ = fs::remove_dir_all(&dir);
     }
 

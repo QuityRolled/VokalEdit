@@ -221,3 +221,40 @@ impl PcmStore {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::synthesis::engine::PcmComponents;
+    use crate::synthesis::audio::ChannelLayout;
+
+    #[test]
+    fn render_pipeline_publishes_non_silent_audio() {
+        let frames = 4096usize;
+        let samples: Vec<f32> = (0..frames)
+            .map(|index| {
+                let t = index as f32 / PREVIEW_SAMPLE_RATE as f32;
+                0.25 * (std::f32::consts::TAU * 220.0 * t).sin()
+            })
+            .collect();
+        let fresh = PcmComponents {
+            start_seconds: 0.0,
+            layout: ChannelLayout::Mono,
+            primary: samples.clone().into(),
+            secondary: vec![0.0; frames].into(),
+        };
+        let mut store = PcmStore::new(0.0, frames).unwrap();
+        let plan = store.start_plan(0.0).unwrap();
+        let mut segment = store.segment(plan);
+        let published = store.push(&mut segment, &fresh, true).unwrap();
+        let audio: Vec<f32> = published
+            .iter()
+            .flat_map(|chunk| chunk.samples().iter().copied())
+            .collect();
+        assert!(!audio.is_empty(), "render produced no samples");
+        let peak = audio.iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        assert!(peak > 0.1, "render produced silent audio (peak={peak})");
+        assert!(audio.iter().all(|sample| sample.is_finite()));
+        assert!(segment.is_finished(), "render segment did not finish");
+    }
+}

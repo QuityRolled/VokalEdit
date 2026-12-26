@@ -116,7 +116,7 @@ use super::*;
     }
 
     #[test]
-    fn extraction_plan_never_overwrites_existing_models() {
+    fn extraction_plan_uses_package_models_over_existing_copies() {
         let found = vec![
             "acoustic.dnni".to_owned(),
             "duration.dnni".to_owned(),
@@ -126,7 +126,7 @@ use super::*;
         let existing = vec!["f0.dnni".to_owned()];
         let plan = plan_extraction(&found, &existing);
         assert!(plan.keep.contains(&"f0.dnni".to_owned()));
-        assert!(!plan.copy.contains(&"f0.dnni".to_owned()));
+        assert!(plan.copy.contains(&"f0.dnni".to_owned()));
         assert!(plan.copy.contains(&"acoustic.dnni".to_owned()));
         assert!(plan.copy.contains(&"duration.dnni".to_owned()));
         assert!(plan.copy.contains(&"vocoder.dnni".to_owned()));
@@ -450,6 +450,116 @@ use super::*;
         assert_eq!(installed.name, "Zip64 Singer");
         let target = root.join("Voices").join("R2 AI Flat").join("Zip64 Singer").join("profile.png");
         assert!(target.is_file(), "missing {}", target.display());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn flat_bank_zip_with_files(name: &str, version: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+        let info = format!(
+            r#"{{"name":"{name}","version":"{version}","vendor":"Test","language":"english"}}"#
+        );
+        let config = format!(
+            r#"{{"name":"{name}","version":"{version}","formatVersion":2}}"#
+        );
+        let mut entries: Vec<(&str, &[u8])> = vec![
+            ("info.nofs", info.as_bytes()),
+            ("package-config", config.as_bytes()),
+        ];
+        entries.extend_from_slice(files);
+        zip_bytes(&entries)
+    }
+
+    #[test]
+    fn installs_and_merges_latest_then_history_sfpks_bundles() {
+        let root = temp_dir("merge-root");
+        let _guard = super::super::folders::test_root(&root);
+        let kasane_v1 = flat_bank_zip_with_files("Merge Singer", "101", &[
+            ("models/acoustic.dnni", b"old acoustic"),
+            ("models/old-only.dnni", b"stale model"),
+            ("profile.png", b"old art"),
+            ("notes.txt", b"old notes"),
+        ]);
+        let rose_v1 = flat_bank_zip_with_files("Second Singer", "100", &[("models/keep.dnni", b"first")]);
+        let latest = zip_bytes(&[
+            ("banks/kasane.sfpk", &kasane_v1),
+            ("banks/rose.sfpk", &rose_v1),
+        ]);
+        let latest_path = temp_file("latest.sfpks", &latest);
+        let first = crate::synthesis::install::install_many(&latest_path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&latest_path);
+        assert_eq!(first.len(), 2, "latest bundle outcomes");
+        for outcome in &first {
+            outcome.as_ref().unwrap_or_else(|error| panic!("latest install failed: {error}"));
+        }
+
+        let kasane_v2 = flat_bank_zip_with_files("Merge Singer", "102", &[
+            ("models/acoustic.dnni", b"new acoustic"),
+            ("models/new-only.dnni", b"added model"),
+            ("profile.png", b"new art"),
+            ("added.txt", b"added text"),
+        ]);
+        let rose_v2 = flat_bank_zip_with_files("Second Singer", "101", &[("models/new.dnni", b"second")]);
+        let history = zip_bytes(&[
+            ("banks/kasane.sfpk", &kasane_v2),
+            ("banks/rose.sfpk", &rose_v2),
+        ]);
+        let history_path = temp_file("history.sfpks", &history);
+        let second = crate::synthesis::install::install_many(&history_path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&history_path);
+        assert_eq!(second.len(), 2, "history bundle outcomes");
+        for outcome in &second {
+            outcome.as_ref().unwrap_or_else(|error| panic!("history merge failed: {error}"));
+        }
+
+        let bank = root.join("Voices").join("R2 AI Flat").join("Merge Singer");
+        let info = fs::read_to_string(bank.join("info.nofs")).unwrap();
+        assert!(info.contains("\"version\":\"102\""), "{info}");
+        assert_eq!(fs::read(bank.join("models/acoustic.dnni")).unwrap(), b"new acoustic");
+        assert_eq!(fs::read(bank.join("models/new-only.dnni")).unwrap(), b"added model");
+        assert_eq!(fs::read(bank.join("profile.png")).unwrap(), b"new art");
+        assert_eq!(fs::read(bank.join("notes.txt")).unwrap(), b"old notes");
+        assert!(bank.join("added.txt").is_file());
+        assert_eq!(fs::read(bank.join("models/old-only.dnni")).unwrap(), b"stale model", "files missing from a partial update must be kept");
+        let merged_messages = second[0].as_ref().unwrap().messages.join("\n");
+        assert!(merged_messages.contains("Merged update"), "{merged_messages}");
+
+        let other = root.join("Voices").join("R2 AI Flat").join("Second Singer");
+        assert_eq!(fs::read(other.join("models/keep.dnni")).unwrap(), b"first");
+        assert_eq!(fs::read(other.join("models/new.dnni")).unwrap(), b"second");
+        let catalog = crate::synthesis::voice::VoiceCatalog::scan(&root.join("Voices")).unwrap();
+        assert_eq!(catalog.entries.len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn refuses_merge_when_same_folder_holds_a_different_voicebank() {
+        let root = temp_dir("merge-conflict-root");
+        let _guard = super::super::folders::test_root(&root);
+        let first_bytes = zip_bytes(&[
+            ("info.nofs", br#"{"name":"First Bank","version":"100","language":"english"}"#),
+            ("package-config", br#"{"name":"Shared Folder","version":"100","formatVersion":2}"#),
+            ("models/first.dnni", b"first"),
+        ]);
+        let first_path = temp_file("first-conflict.sfpk", &first_bytes);
+        let first = crate::synthesis::install::install_many(&first_path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&first_path);
+        first[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+
+        let second_bytes = zip_bytes(&[
+            ("info.nofs", br#"{"name":"Other Bank","version":"100","language":"english"}"#),
+            ("package-config", br#"{"name":"Shared Folder","version":"100","formatVersion":2}"#),
+            ("models/other.dnni", b"other"),
+        ]);
+        let second_path = temp_file("second-conflict.sfpk", &second_bytes);
+        let second = crate::synthesis::install::install_many(&second_path, InstallOptions::default(), &mut |_| {});
+        let _ = fs::remove_file(&second_path);
+        let error = second[0].as_ref().unwrap_err();
+        assert!(error.contains("conflicting source files"), "{error}");
+        assert!(error.contains("First Bank") && error.contains("Other Bank"), "{error}");
+        assert!(error.contains(&root.join("Voices").join("R2 AI Flat").join("Shared Folder").join("info.nofs").display().to_string()), "{error}");
+
+        let bank = root.join("Voices").join("R2 AI Flat").join("Shared Folder");
+        assert_eq!(fs::read(bank.join("models/first.dnni")).unwrap(), b"first");
+        assert!(!bank.join("models/other.dnni").exists());
         let _ = fs::remove_dir_all(&root);
     }
 

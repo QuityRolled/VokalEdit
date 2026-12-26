@@ -23,6 +23,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+const DEFAULT_STALL_TIMEOUT_SECS: u64 = 180;
+
+fn stall_timeout() -> Duration {
+    std::env::var("VOKALEDIT_RENDER_STALL_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
+        .unwrap_or(Duration::from_secs(DEFAULT_STALL_TIMEOUT_SECS))
+}
+
+/// Leaves compute-pool capacity for the vocoder and live audio. Starting one
+/// preparation job per render thread for every voice starved vocoder batches
+/// behind long acoustic preparations, so the first audio never appeared.
+fn preparation_concurrency(threads: usize) -> usize {
+    (threads / 3).clamp(1, 4)
+}
+
 #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
 pub(super) fn run(
     path: PathBuf,
@@ -40,6 +58,7 @@ pub(super) fn run(
     if !alive.load(Ordering::Acquire) {
         return;
     }
+    let model_path = path.clone();
     let loading_checkpoint = || {
         if alive.load(Ordering::Acquire) {
             Ok(())
@@ -51,7 +70,12 @@ pub(super) fn run(
     let inventory=match VoiceInventory::load_with_vocoder(&path, r2_vocoder_required, r2_vocoder_source.as_ref()) {
         Ok(inventory)=>inventory,
         Err(error)=>{
-            let _=events.send(Event::Voice {state:VoiceState::Failed(error.to_string()),elapsed:started.elapsed()});
+            let message = format!(
+                "{} (voice model: {})",
+                error,
+                model_path.display()
+            );
+            let _=events.send(Event::Voice {state:VoiceState::Failed(message),elapsed:started.elapsed()});
             return;
         },
     };
@@ -78,7 +102,11 @@ pub(super) fn run(
         Ok(loaded) => loaded,
         Err(error) => {
             let _ = events.send(Event::Voice {
-                state: VoiceState::Failed(error.to_string()),
+                state: VoiceState::Failed(format!(
+                    "{} (voice model: {})",
+                    error,
+                    model_path.display()
+                )),
                 elapsed: started.elapsed(),
             });
             return;
@@ -136,12 +164,13 @@ pub(super) fn run(
     let (lexicon, identity, network, vocoder) = match context {
         Ok(context) => context,
         Err(error) => {
-            let error = format!("Failed to prepare synthesis: {error}");
-            let event = Event::Error {
-                    revision: None,
-                    error,
-            };
-            let _ = events.send(event);
+            let error = format!(
+                "Failed to prepare synthesis for voice {} version {} (model {}): {error}",
+                name,
+                version,
+                model_path.display()
+            );
+            let _ = events.send(Event::Error { revision: None, error });
             return;
         }
     };
@@ -164,15 +193,37 @@ pub(super) fn run(
     };
     let mut pending = preparation::Queue::new();
     let mut state = WorkState::new();
+    let timeout = stall_timeout();
+    let voice_context = format!(
+        "voice {name} version {version} (model {})",
+        model_path.display()
+    );
     while alive.load(Ordering::Acquire) {
         state.drain(&commands);
         for (job, result) in pending.poll() {
-            accept_preparation(&mut state, &events, job, result);
+            accept_preparation(
+                &mut state,
+                &events,
+                job,
+                result,
+                &name,
+                &version,
+                &model_path,
+            );
         }
         state.cache.reuse_queued();
         state.publish(&events);
+        expire_stalled(
+            &mut state,
+            &mut pending,
+            &events,
+            &name,
+            &version,
+            &model_path,
+            timeout,
+        );
         let limit = match pending.limit() {
-            Ok(limit) => limit,
+            Ok(threads) => preparation_concurrency(threads),
             Err(error) => {
                 let _ = events.send(Event::Error { revision: Some(state.revision), error: error.to_string() });
                 break;
@@ -199,6 +250,7 @@ pub(super) fn run(
                     &name,
                     &version,
                     &database_id,
+                    &model_path,
                     voice_tag.as_deref(),
                     owner,
                 );
@@ -224,6 +276,7 @@ pub(super) fn run(
             &vocoder,
             &voice,
             voice_tag.as_deref(),
+            &voice_context,
             &commands,
             &events,
             &control,
@@ -254,12 +307,14 @@ fn start_preparation(
     name: &str,
     version: &str,
     database_id: &str,
+    model_path: &std::path::Path,
     voice_tag: Option<&str>,
     owner: OwnerId,
 ) {
     let Some(job) = state.cache.take_owner(owner) else {
         return;
     };
+    state.touch_progress(owner, "preparing score");
     events.diagnostics.begin(owner, &job.request.input);
     let disk_lookup = {
         let _active = context.control.register(&job, state.reset_generation);
@@ -279,16 +334,30 @@ fn start_preparation(
             super::state::equivalent_owners(&state.cache, owner),
         ));
     if let Err(error) = result {
-        finish_error(state, events, &job, error.to_string());
+        finish_error(
+            state,
+            events,
+            &job,
+            format!(
+                "{error} (voice {name} version {version}, model {})",
+                model_path.display()
+            ),
+        );
     }
 }
 
 fn accept_preparation(
-    state: &mut WorkState<'_, '_>, events: &Events, job: RenderJob,
+    state: &mut WorkState<'_, '_>,
+    events: &Events,
+    job: RenderJob,
     result: voice::Result<progressive::PreparedRender>,
+    name: &str,
+    version: &str,
+    model_path: &std::path::Path,
 ) {
     let owner = job.request.owner;
     if job.is_cancelled() {
+        state.clear_progress(owner);
         events.diagnostics.cancelled(owner);
         return;
     }
@@ -297,12 +366,69 @@ fn accept_preparation(
         Ok(mut session) => {
             events.diagnostics.observe(&mut session, state.demand_seconds, true);
             state.sessions.insert(owner, session);
+            state.touch_progress(owner, "rendering audio");
             if let Err(error) = state.publish_prepared(owner, events) {
                 state.sessions.remove(&owner);
-                finish_error(state, events, &job, error);
+                state.clear_progress(owner);
+                finish_error(
+                    state,
+                    events,
+                    &job,
+                    format!(
+                        "{error} (voice {name} version {version}, model {})",
+                        model_path.display()
+                    ),
+                );
             }
         }
-        Err(error) => finish_error(state, events, &job, error.to_string()),
+        Err(error) => {
+            state.clear_progress(owner);
+            finish_error(
+                state,
+                events,
+                &job,
+                format!(
+                    "{error} (voice {name} version {version}, model {})",
+                    model_path.display()
+                ),
+            );
+        }
+    }
+}
+
+fn expire_stalled(
+    state: &mut WorkState<'_, '_>,
+    pending: &mut preparation::Queue,
+    events: &Events,
+    name: &str,
+    version: &str,
+    model_path: &std::path::Path,
+    timeout: Duration,
+) {
+    let now = Instant::now();
+    for job in state.cache.running_jobs() {
+        let owner = job.request.owner;
+        let Some((last, stage)) = state.progress_at.get(&owner) else {
+            state.touch_progress(owner, "starting");
+            continue;
+        };
+        if now.duration_since(*last) < timeout {
+            continue;
+        }
+        let stage = stage.clone();
+        let error = format!(
+            "Rendering timed out after {:.0}s without progress for note group {} on voice {} version {} (model {}). Last stage: {}. A model file may be incompatible or conflicting, or the vocoder thread may have stopped.",
+            timeout.as_secs_f64(),
+            owner.0,
+            name,
+            version,
+            model_path.display(),
+            stage
+        );
+        finish_error(state, events, &job, error);
+        pending.cancel(owner);
+        state.sessions.remove(&owner);
+        state.clear_progress(owner);
     }
 }
 
@@ -313,6 +439,7 @@ fn advance<'network, 'tree>(
     vocoder: &Arc<progressive::VocoderTemplate>,
     voice: &'tree PreparedVoice,
     voice_tag: Option<&str>,
+    voice_context: &str,
     commands: &Receiver<Command>,
     events: &Events,
     control: &Control,
@@ -409,18 +536,35 @@ fn advance<'network, 'tree>(
         Ok(chunks) => {
             session.diagnostics.audio(&chunks);
             events.diagnostics.observe(&mut session, target, false);
+            let produced = !chunks.is_empty();
             if let Err(error) = state.publish_chunks(&mut session, chunks, events) {
-                finish_error(state, events, &session.job, error);
+                state.clear_progress(owner);
+                finish_error(
+                    state,
+                    events,
+                    &session.job,
+                    format!("{error} ({voice_context}, note group {})", owner.0),
+                );
             } else if session.prepared.is_complete() {
+                state.clear_progress(owner);
                 events.diagnostics.observe(&mut session, target, true);
                 finish(state, events, &session.job, voice_tag, session.prepared.finish());
             } else {
+                if produced {
+                    state.touch_progress(owner, "rendering audio");
+                }
                 state.sessions.insert(owner, session);
             }
         }
         Err(error) => {
+            state.clear_progress(owner);
             events.diagnostics.observe(&mut session, target, true);
-            finish_error(state, events, &session.job, error.to_string());
+            finish_error(
+                state,
+                events,
+                &session.job,
+                format!("{error} ({voice_context}, note group {})", owner.0),
+            );
         }
     }
 }
@@ -478,5 +622,19 @@ fn finish_error(state: &mut WorkState<'_, '_>, events: &Events, job: &RenderJob,
             revision: Some(state.revision),
             error: format!("Note group synthesis failed: {error}"),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preparation_keeps_compute_headroom_for_vocoder_batches() {
+        assert_eq!(preparation_concurrency(1), 1);
+        assert_eq!(preparation_concurrency(2), 1);
+        assert_eq!(preparation_concurrency(8), 2);
+        assert_eq!(preparation_concurrency(16), 4);
+        assert!(preparation_concurrency(64) < 64);
     }
 }

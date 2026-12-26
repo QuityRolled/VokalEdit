@@ -93,7 +93,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
             ui.label(RichText::new(crate::lformat!("Destination: {}", inspection.models_folder.display())).small().color(MUTED()));
             if !inspection.existing_models.is_empty() {
                 ui.add_space(4.0);
-                ui.add(Label::new(RichText::new(crate::lformat!("Existing models will be kept unchanged: {}", inspection.existing_models.join(", "))).small().color(WARNING)).wrap());
+                ui.add(Label::new(RichText::new(crate::lformat!("Existing models will be updated from the package: {}", inspection.existing_models.join(", "))).small().color(WARNING)).wrap());
             }
             ui.add_space(12.0);
             ui.horizontal(|ui| {

@@ -131,6 +131,16 @@ impl RenderCache {
         update
     }
 
+    pub fn running_jobs(&self) -> Vec<RenderJob> {
+        self.owners
+            .values()
+            .filter_map(|owner| match &owner.state {
+                State::Running(job) => Some(job.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn reset(&mut self) {
         for owner in self.owners.values() {
             owner.cancel();

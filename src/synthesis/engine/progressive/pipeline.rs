@@ -91,24 +91,39 @@ impl Pipeline {
         let worker = thread::Builder::new()
             .name("rynthvx-vocoder".into())
             .spawn(move || {
-                execution::render_scope(worker_cancellation, zero, || {
-                    let result = run(
-                        &template,
-                        &inputs,
-                        &outputs,
-                        effects,
-                        compatible_dispatch,
-                        native_dds,
-                        seeds,
-                        &worker_progress,
-                        #[cfg(feature = "synth-profile")]
-                        profile,
-                    );
-                    if let Err(error) = result {
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    execution::render_scope(worker_cancellation, zero, || {
+                        run(
+                            &template,
+                            &inputs,
+                            &outputs,
+                            effects,
+                            compatible_dispatch,
+                            native_dds,
+                            seeds,
+                            &worker_progress,
+                            #[cfg(feature = "synth-profile")]
+                            profile,
+                        )
+                    })
+                }));
+                match outcome {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => {
                         worker_progress.failed(&error.to_string());
                         let _ = outputs.send(Err(error));
                     }
-                });
+                    Err(panic) => {
+                        let detail = panic
+                            .downcast_ref::<String>()
+                            .map(String::as_str)
+                            .or_else(|| panic.downcast_ref::<&str>().copied())
+                            .unwrap_or("unknown panic");
+                        let message = format!("Progressive vocoder worker panicked: {detail}");
+                        worker_progress.failed(&message);
+                        let _ = outputs.send(Err(VoiceError::new(message)));
+                    }
+                }
             })?;
         Ok(Self {
             input: Some(input),
