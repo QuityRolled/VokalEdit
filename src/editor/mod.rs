@@ -24,6 +24,7 @@ mod navigation;
 mod project_cleanup;
 mod project_import;
 mod note_cleanup;
+mod note_split;
 mod note_extraction;
 pub use note_extraction::build_extracted_vocal_track;
 mod note_properties;

@@ -2,7 +2,7 @@ mod edit;
 mod point;
 mod serialization;
 
-pub use edit::{erase_curves, replace_curve};
+pub use edit::{erase_curves, replace_curve, split_curves};
 pub use point::PitchPoint;
 
 use super::Extra;

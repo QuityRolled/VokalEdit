@@ -270,6 +270,15 @@ fn copy_notes(app: &mut App, ctx: &Context) -> bool {
     }
 }
 
+pub(crate) fn split_notes(app: &mut App, at: i64) -> usize {
+    app.commit_lyric();
+    let count = app.editor.split_notes_at(at);
+    if count > 0 {
+        app.status = crate::i18n::t("Split Note").into();
+    }
+    count
+}
+
 pub(super) fn duplicate(app: &mut App) {
     if app.editor.track_focus {app.editor.duplicate_tracks(false);return;}
     if !app.editor.group_focus && phonemes::phoneme_active(app) {

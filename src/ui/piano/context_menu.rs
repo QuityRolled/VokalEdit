@@ -4,6 +4,7 @@ use eframe::egui::*;
 #[derive(Clone, Copy)]
 pub(super) struct Context {
     pub at: i64,
+    pub split_at: i64,
     pub target: NotePasteTarget,
 }
 
@@ -26,6 +27,7 @@ pub(super) fn prepare(
     crate::ui::phonemes::phoneme_deactivate(app);
     let beat = crate::ui::timeline::beat_at(canvas, &app.view.piano, pointer.x);
     let at = crate::model::ticks(app.view.piano_snap_beat(beat)).max(0);
+    let split_at = crate::model::ticks(beat).max(0);
     let target =
         if let Some((reference, note)) = super::scene::hit_note(app, groups, canvas, pointer) {
             app.editor.select_reference(app.editor.track, reference.id);
@@ -40,8 +42,16 @@ pub(super) fn prepare(
             app.editor.select_track(app.editor.track);
             NotePasteTarget::NewGroup
         };
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(Id::new("piano-paste-context"), Context { at, target }));
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            Id::new("piano-paste-context"),
+            Context {
+                at,
+                split_at,
+                target,
+            },
+        )
+    });
 }
 
 pub(super) fn is_empty(ui: &Ui) -> bool {
@@ -56,6 +66,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .data(|data| data.get_temp::<Context>(Id::new("piano-paste-context")))
         .unwrap_or(Context {
             at: app.editor.transport.position,
+            split_at: app.editor.transport.position,
             target: app.editor.note_paste_target(),
         });
     if context.target == NotePasteTarget::NewGroup {
@@ -106,6 +117,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     if ui.add_enabled(selected, Button::new(mute_text)).clicked() {
         app.commit_lyric();
         app.editor.mute_selected();
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            selected && app.editor.can_split_notes_at(context.split_at),
+            Button::new(crate::i18n::t("Split Note"))
+                .shortcut_text(crate::ui::shortcuts::menu_label(ui.ctx(), "Ctrl+E")),
+        )
+        .clicked()
+    {
+        crate::ui::chrome::edit::split_notes(app, context.split_at);
         ui.close();
     }
     ui.separator();

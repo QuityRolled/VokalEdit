@@ -477,6 +477,13 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     {
         edit::toggle_mute(app);
     }
+    if edit::notes_selected(app)
+        && app.editor.can_split_notes_at(app.editor.transport.position)
+        && command(Key::E, ctrl)
+    {
+        edit::split_notes(app, app.editor.transport.position);
+        return;
+    }
     if command(Key::B, ctrl) {
         app.view.toggle(Column::Note);
     }

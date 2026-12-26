@@ -13,6 +13,35 @@ pub fn replace_curve(controls: &mut Vec<PitchControl>, points: &[(i64, f64)]) ->
     true
 }
 
+/// Cuts every pitch curve that crosses `at` into two independent curves.
+/// Pitch points and automation are not changed. Returns `true` if a curve was cut.
+pub fn split_curves(controls: &mut Vec<PitchControl>, at: i64) -> bool {
+    let mut changed = false;
+    let mut right_parts = Vec::new();
+    for control in controls.iter_mut() {
+        let PitchControl::Curve(curve) = control else {
+            continue;
+        };
+        let Some((first, last)) = curve.range() else {
+            continue;
+        };
+        if first >= at || last <= at {
+            continue;
+        }
+        let (Some(left), Some(mut right)) = (clipped(curve, first, at), clipped(curve, at, last)) else {
+            continue;
+        };
+        let mut left = left;
+        left.id = std::mem::take(&mut curve.id);
+        right.id = fresh_id();
+        *curve = left;
+        right_parts.push(PitchControl::Curve(right));
+        changed = true;
+    }
+    controls.extend(right_parts);
+    changed
+}
+
 pub fn erase_curves(controls: &mut Vec<PitchControl>, start: i64, end: i64) -> bool {
     let (start, end) = (start.min(end), start.max(end));
     if start == end {
