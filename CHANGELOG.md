@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.81] - 2026-12-26
+
+Release: [v0.1.81](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.81)
+
+### English
+
+#### Added
+
+- Replace growl with synthesis-output Growl v2 engine
+
+### Türkçe
+
+#### Eklenen
+
+- Growl v2 sentez çıkışı motoru ve Amount, Roughness, Pitch depth, Mix kontrolleri ile Light, Medium, Heavy, False-cord preset'leri eklendi.
+
 ## [v0.1.80] - 2026-12-26
 
 Release: [v0.1.80](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.80)
