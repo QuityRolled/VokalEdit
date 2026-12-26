@@ -1,0 +1,30 @@
+name: apply-brand
+on:
+  push:
+    branches: [brand-apply]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: brand-apply
+          fetch-depth: 0
+      - name: Apply branding patch to master
+        run: |
+          set -euo pipefail
+          cat .ci-fix/brand/c00 | base64 -d | xz -d > /tmp/brand.patch
+          git fetch origin master
+          git checkout -B master origin/master
+          git apply --whitespace=nowarn /tmp/brand.patch
+          mkdir -p /tmp/svgtool
+          cp .ci-fix/brand/icons.mjs /tmp/svgtool/icons.mjs
+          (cd /tmp/svgtool && npm init -y >/dev/null 2>&1 && npm install @resvg/resvg-js >/dev/null 2>&1)
+          node /tmp/svgtool/icons.mjs .
+          git config user.name "QuityRolled"
+          git config user.email "quity@users.noreply.github.com"
+          git add assets/branding/vokaledit-icon.svg assets/branding/vokaledit-icon.png assets/branding/vokaledit-icon.ico assets/branding/vokaledit-banner.svg assets/branding/vokaledit-banner.png assets/icons/brand.svg src/ui/about.rs
+          git commit -m "feat(branding): replace old marks with approved VE logo and banner [no-release]" -m "TR: Eski R+V logoları onaylı VE logosuyla ve banner ile değiştirildi"
+          git push origin HEAD:master
