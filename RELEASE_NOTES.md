@@ -1,29 +1,29 @@
 ## English
 
-### Windows installer, Linux install script, and silent updater
+### Growl rework: a real pitch-locked growl voice, not added static
 
-- Added a Rust-built Windows installer, `vokaledit-setup.exe`. It installs for the current user under `%LOCALAPPDATA%\VokalEdit` without an administrator prompt, creates a Start menu shortcut and an optional desktop shortcut, and adds a VokalEdit entry to Add/Remove Programs.
-- The installer embeds the application and `std-resources` payload, so installation needs no internet connection. Use `vokaledit-setup.exe /S` for silent installation and `/D=Folder` to choose the folder (for example `vokaledit-setup.exe /S /D=D:\Apps\VokalEdit`). Silent mode does not launch the app.
-- Added `vokaledit-uninstall.exe` to the install folder. It removes app files, shortcuts, and the registry entry, and leaves user data (`%APPDATA%\RynthV*`, voicebanks, logs, settings, projects) untouched. Use `/purge` only if you also want to remove the RynthV application-data folders; it asks before doing so unless `/S` is also given.
-- The Linux `VokalEdit-linux-x64.tar.gz` now contains `install.sh`. It installs to `~/.local/share/VokalEdit`, links `~/.local/bin/vokaledit`, and adds `~/.local/share/applications/vokaledit.desktop`. Run `bash install.sh --uninstall` to remove it without touching user data.
-- Added a silent updater. A few seconds after startup, VokalEdit checks the latest GitHub release in the background, skips draft and prerelease versions, never downgrades, and selects the correct asset for Windows or Linux.
-- The updater downloads into a temporary folder, verifies the file with `SHA256SUMS` (or the release digest when available), and rejects a mismatch. A `--apply-update` helper waits for VokalEdit to close, replaces only app files and `std-resources` with backup and rollback, then relaunches the app. User data is never touched.
-- If the install folder is read-only, only the "update available" state is shown. Offline errors, API rate limits, and interrupted downloads stop silently, write to the log, and retry on a later launch.
-- Settings > Updates has an "Automatically install updates" switch (on by default) and a "Check for Updates" button with the current version, latest version, download progress, and the last check result. When automatic install is off, updates are checked but not downloaded.
-- Added Turkish translations for the new update texts. Existing "Split Note" = "Notayı Böl" and "Detail" = "Detay oranı" translations are kept.
-- `VokalEdit-win-x64.zip` remains the main Windows download. `vokaledit-setup.exe` and `SHA256SUMS` are additional release assets. Added network-free tests for version comparison, asset selection, SHA256 rejection, up-to-date no-op, argument parsing, copy and rollback, installer arguments, and preference persistence.
+- Reworked Growl so it builds a second rough voice from the sung note instead of adding broadband noise. The old v2 added hiss and a free-running sub tone, which sounded like TV static.
+- The growl layer is now a periodic source at f0/2 with a controlled f0/f0/3 mix. Its phase is locked to the base voice period, and it follows the note's full pitch contour (vibrato, pitch curves and bends), so it stays in tune with the project.
+- Roughness now drives smoothed period-length jitter and shimmer on the growl layer. There are no clicks and no noise generator.
+- The periodic layer runs through a soft nonlinearity before formant shaping. Pitch depth lowers the vowel formants by a matching amount, giving a tighter growl voice. No oscillator or nonlinearity is applied to the full-band signal.
+- A gentle low-pass at the top of the growl layer keeps the old fizz out. High-frequency broadband energy does not rise with growl.
+- Controls: Amount mixes the growl layer (0 is bit-identical to growl off); Roughness sets jitter, shimmer and f0/3 body; Pitch depth sets the f0 versus f0/2 balance and formant lowering; Mix sets the wet/dry balance of the growl voice.
+- Presets: Light (vocal fry, mostly dry voice with a soft subharmonic), Medium (clear growl), Heavy (strong death-growl layer with lowered formants), and False-cord (dense, rough layer with the most jitter and subharmonic weight). Each preset produces a clearly different output.
+- Old project mapping is unchanged: `amplitude` maps to Amount and the `growl_amplitude` automation curve maps to `growl_amount`. Existing project controls still load.
+- Growl is applied after synthesis in shared Rust code, so CPU and GPU backends get the same growl result for the same synthesized PCM, with no playback latency change.
+- Added tests for bit-identical Amount 0, pitch lock at f0/2 on a steady note and with vibrato, no rise in high-frequency energy, preset differentiation, and automation timing. The existing legacy project mapping tests still pass.
 
 ## Türkçe
 
-### Windows kurucu, Linux kurulum betiği ve sessiz güncelleyici
+### Growl rework: eklenen cızırtı yerine perdeye kilitli gerçek growl sesi
 
-- Rust ile yazılmış Windows kurucusu `vokaledit-setup.exe` eklendi. Yönetici izni istemeden mevcut kullanıcı için `%LOCALAPPDATA%\VokalEdit` altına kurar, Başlat menüsü kısayolu ve isteğe bağlı masaüstü kısayolu oluşturur, Add/Remove Programs listesine VokalEdit girdisi ekler.
-- Kurucu uygulamayı ve `std-resources` klasörünü içine gömdüğü için kurulum internet gerektirmez. Sessiz kurulum için `vokaledit-setup.exe /S`, klasör seçmek için `/D=Klasör` kullanın (örnek: `vokaledit-setup.exe /S /D=D:\Apps\VokalEdit`). Sessiz mod uygulamayı başlatmaz.
-- Kurulum klasörüne `vokaledit-uninstall.exe` konur. Uygulama dosyalarını, kısayolları ve kayıt girdisini siler; kullanıcı verisine (`%APPDATA%\RynthV*`, ses bankaları, loglar, ayarlar, projeler) dokunmaz. RynthV uygulama veri klasörlerini de silmek isterseniz yalnızca o zaman `/purge` ekleyin; `/S` de verilmedikçe önce sorar.
-- Linux `VokalEdit-linux-x64.tar.gz` arşivine `install.sh` eklendi. `~/.local/share/VokalEdit` altına kurar, `~/.local/bin/vokaledit` sembolik linkini ve `~/.local/share/applications/vokaledit.desktop` dosyasını oluşturur. Kullanıcı verisine dokunmadan kaldırmak için `bash install.sh --uninstall` çalıştırın.
-- Sessiz güncelleyici eklendi. VokalEdit açılıştan birkaç saniye sonra en son GitHub sürümünü arka planda kontrol eder, taslak ve ön sürümleri atlar, asla geri sürüme inmez ve Windows veya Linux için doğru dosyayı seçer.
-- Güncelleyici geçici klasöre indirir, dosyayı `SHA256SUMS` (varsa sürümün digest alanı) ile doğrular ve eşleşmezse reddeder. `--apply-update` yardımcısı VokalEdit kapanana kadar bekler, yalnızca uygulama dosyalarını ve `std-resources` klasörünü yedek alıp geri alma desteğiyle değiştirir, sonra uygulamayı yeniden açar. Kullanıcı verisine dokunulmaz.
-- Kurulum klasörü salt okunursa yalnızca "güncelleme var" durumu gösterilir. İnternet yokluğu, API hız sınırı veya yarım indirmede sessizce vazgeçilir, loga yazılır ve sonraki açılışta tekrar denenir.
-- Ayarlar > Güncellemeler bölümünde "Güncellemeleri otomatik olarak yükle" anahtarı (varsayılan açık) ve mevcut sürüm, en son sürüm, indirme ilerlemesi ve son kontrol sonucunu gösteren "Güncellemeleri Kontrol Et" düğmesi vardır. Otomatik yükleme kapalıyken güncelleme kontrol edilir ama indirilmez.
-- Yeni güncelleme metinleri için Türkçe çeviriler eklendi. Mevcut "Split Note" = "Notayı Böl" ve "Detail" = "Detay oranı" çevirileri korundu.
-- `VokalEdit-win-x64.zip` ana Windows indirmesi olarak kaldı. `vokaledit-setup.exe` ve `SHA256SUMS` ek sürüm dosyalarıdır. Sürüm karşılaştırma, dosya seçimi, SHA256 reddi, güncelken indirmeme, argüman çözümleme, kopyalama ve geri alma, kurucu argümanları ve ayar kalıcılığı için ağsız testler eklendi.
+- Growl yeniden yazıldı. Artık geniş bant gürültü eklemek yerine söylenen notadan ikinci, pürüzlü bir ses kuruyor. Eski v2 his ve serbest salınan bir alt ton ekliyordu; bu yüzden TV statiği gibi duyuluyordu.
+- Growl katmanı artık f0/2'de periyodik bir kaynak ve kontrollü f0/f0/3 karışımı. Fazı temel sesin periyot sınırlarına kilitli ve notanın tüm perde eğrisini (vibrato, pitch curve, bend) izliyor; böylece projeyle akorda kalıyor.
+- Roughness artık growl katmanında yumuşatılmış periyot jitter'ı ve shimmer'ı sürüyor. Tık yok, gürültü üreteci yok.
+- Periyodik katman formant şekillendirmeden önce yumuşak bir nonlinearity'den geçiyor. Pitch depth formantları aynı oranda aşağı indirip daha sıkı bir growl sesi veriyor. Tam bant sinyale osilatör veya nonlinearity uygulanmıyor.
+- Growl katmanının tepesindeki yumuşak low-pass eski fizz'i kesiyor. Growl ile yüksek frekans geniş bant enerjisi artmıyor.
+- Kontroller: Amount growl katmanını karıştırır (0 ise growl kapalıyla bit-bit aynı); Roughness jitter, shimmer ve f0/3 gövdesini belirler; Pitch depth f0 ile f0/2 dengesini ve formant düşürmeyi belirler; Mix growl sesinin kuru/ıslak dengesini belirler.
+- Presetler: Light (vokal fry, yumuşak alt harmonikli, çoğu kuru ses), Medium (belirgin growl), Heavy (güçlü death-growl katmanı ve düşük formantlar), False-cord (en çok jitter ve alt harmonik ağırlığı olan yoğun, pürüzlü katman). Her preset belirgin biçimde farklı çıkıyor.
+- Eski proje eşlemesi değişmedi: `amplitude` Amount'a, `growl_amplitude` otomasyon eğrisi `growl_amount` eğrisine eşleniyor. Eski proje kontrolleri yüklenmeye devam ediyor.
+- Growl sentezden sonra ortak Rust kodda uygulanıyor; bu yüzden CPU ve GPU arka uçları aynı sentez PCM'i için aynı growl sonucunu veriyor. Çalma gecikmesi değişmiyor.
+- Amount 0'ın bit-bit aynı kalması, sabit notada ve vibratoda f0/2'ye perde kilidi, yüksek frekans enerjisinin artmaması, preset farklılaşması ve otomasyon zamanlaması için testler eklendi. Eski proje eşleme testleri geçmeye devam ediyor.
