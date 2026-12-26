@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.83] - 2026-12-26
+
+Release: [v0.1.83](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.83)
+
+### English
+
+#### Added
+
+- Rework growl into a real pitch-locked subharmonic voice
+
+### Türkçe
+
+#### Eklenen
+
+- Growl artık geniş bant gürültü eklemiyor; f0/2 ve f0/3'e kilitli, vibrato ve pitch curve izleyen, Roughness ile jitter/shimmer alan ve Pitch depth ile formantları düşüren gerçek bir growl katmanı üretiyor. Eski proje eşlemesi ve Amount 0 davranışı korundu; sürüm v0.1.83.
+
 ## [v0.1.82] - 2026-12-26
 
 Release: [v0.1.82](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.82)
