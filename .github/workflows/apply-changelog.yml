@@ -19,8 +19,9 @@ jobs:
           git fetch origin master
           git checkout -B master origin/master
           git apply --whitespace=nowarn /tmp/cl.patch
+          git checkout -- .github/workflows/build.yml
           git config user.name "QuityRolled"
           git config user.email "quity@users.noreply.github.com"
-          git add ci/changelog.rs .github/workflows/build.yml README.md
-          git commit -m "feat(ci): generate bilingual release changelog from commits [no-release]" -m "TR: Commit geçmişinden İngilizce ve Türkçe sürüm değişiklik kaydı üreten oluşturucu eklendi"
+          git add ci/changelog.rs README.md
+          git commit -m "feat(ci): add bilingual changelog generator [no-release]" -m "TR: Commit geçmişinden İngilizce ve Türkçe sürüm değişiklik kaydı üreten oluşturucu eklendi"
           git push origin HEAD:master
