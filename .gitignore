@@ -10,13 +10,13 @@ MEMORY.md
 __pycache__/
 *.pyc
 *.dnni
-*.nofs
-*.rvwg
+*.nofc
+*.rv2w
 *.npz
 *.npy
 *.safetensors
 
-/dev/
+/Dev/
 
 /AGENTS.md
 *.wasm
@@ -24,3 +24,4 @@ __pycache__/
 *.exe
 
 /android/libs/
+
