@@ -95,6 +95,13 @@ jobs:
           set -o pipefail
           cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
 
+      - name: Test changelog generator
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          rustc --edition 2021 --test ci/changelog.rs -o /tmp/vokaledit-changelog-tests
+          /tmp/vokaledit-changelog-tests
+
       - name: Package Windows zip
         if: runner.os == 'Windows'
         shell: pwsh
@@ -128,6 +135,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Generate release changelog
+        run: |
+          set -euo pipefail
+          rustc --edition 2021 -O ci/changelog.rs -o /tmp/vokaledit-changelog
+          /tmp/vokaledit-changelog --tag "$RELEASE_TAG" --date "$(date -u +%F)" --changelog CHANGELOG.md --notes release-notes-section.md --repo .
+          test -s release-notes-section.md
+
+      - name: Commit CHANGELOG.md before publishing
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "CHANGELOG.md is already up to date"
+            exit 0
+          fi
+          git commit -m "Update CHANGELOG for ${RELEASE_TAG} [no-release]" -m "TR: ${RELEASE_TAG} için değişiklik kaydı güncellendi"
+          git fetch origin master
+          if ! git push origin HEAD:master; then
+            git rebase FETCH_HEAD
+            git push origin HEAD:master
+          fi
 
       - uses: actions/download-artifact@v4
         with:
@@ -169,9 +203,7 @@ jobs:
           {
             echo "VokalEdit cloud build from run ${{ github.run_number }} (commit ${{ github.sha }})."
             echo
-            echo "## Changelog"
-            echo
-            cat RELEASE_NOTES.md
+            cat release-notes-section.md
             echo
             echo '- Windows x64: VokalEdit-win-x64.zip. Unpack and run vokaledit.exe.'
             echo '- Linux x64: VokalEdit-linux-x64.tar.gz. Unpack and run ./vokaledit.'
@@ -199,46 +231,3 @@ jobs:
             dist/VokalEdit-win-x64.zip
             dist/VokalEdit-linux-x64.tar.gz
             dist/VokalEdit-android.apk
-
-      - name: Update CHANGELOG.md
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import datetime, os, re
-          tag = os.environ['RELEASE_TAG']
-          date = datetime.date.today().isoformat()
-          notes = open('RELEASE_NOTES.md', encoding='utf-8').read()
-          body = '\n'.join(line for line in notes.splitlines() if not line.strip().startswith('#')).strip()
-          section = (
-              f"## [{tag}] - {date}\n\n"
-              f"Release: [{tag}](https://github.com/QuityRolled/VokalEdit/releases/tag/{tag})\n\n"
-              f"{body}\n"
-          )
-          path = 'CHANGELOG.md'
-          text = open(path, encoding='utf-8').read() if os.path.exists(path) else '# Değişiklik Kaydı\n'
-          # Skip if this version is already listed, so a rerun does not duplicate it.
-          if re.search(rf'^## \[{re.escape(tag)}\]', text, flags=re.M):
-              print(f'CHANGELOG.md already has {tag}')
-              raise SystemExit(0)
-          match = re.search(r'^## \[v', text, flags=re.M)
-          if match:
-              text = text[:match.start()] + section + '\n' + text[match.start():]
-          else:
-              text = text.rstrip() + '\n\n' + section
-          open(path, 'w', encoding='utf-8').write(text)
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md
-          if git diff --cached --quiet; then
-            echo "CHANGELOG.md is already up to date"
-            exit 0
-          fi
-          git commit -m "Update CHANGELOG for ${RELEASE_TAG} [no-release]"
-          git fetch origin master
-          if git rebase FETCH_HEAD; then
-            git push origin HEAD:master
-          else
-            git rebase --abort || true
-            echo "CHANGELOG push skipped: master moved while the release ran"
-          fi
