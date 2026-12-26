@@ -3,7 +3,9 @@ use crate::synthesis::audio::{ChannelLayout, TrackGains};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(crate) struct PianoNote {
-    pub pitch: u8,
+    /// Target pitch in MIDI semitones. Fractional values cover tuning and
+    /// pitch offsets in cents from the score and note settings.
+    pub pitch: f64,
     pub start: usize,
     pub end: usize,
     pub gains: Arc<TrackGains>,
@@ -17,7 +19,7 @@ pub(crate) struct PianoScore {
 
 impl PianoScore {
     pub fn new(notes: Vec<PianoNote>) -> Result<Self, String> {
-        cache::warm(notes.iter().map(|note| note.pitch))?;
+        cache::warm(notes.iter().map(|note| note.pitch.round().clamp(0.0, 127.0) as u8))?;
         let mut score = Self {
             notes,
             blocks: BTreeMap::new(),
@@ -50,16 +52,19 @@ impl PianoScore {
                 if gains == [0.0; 2] {
                     continue;
                 }
+                let base = note.pitch.round().clamp(0.0, 127.0) as u8;
+                let ratio = 2.0_f64.powf((note.pitch - f64::from(base)) / 12.0);
                 let local = position - note.start as f64;
-                let samples = cache::get(note.pitch)?;
-                let first = local as usize;
+                let source = local * ratio;
+                let samples = cache::get(base)?;
+                let first = source as usize;
                 let Some(&a) = samples.get(first) else {
                     continue;
                 };
                 let b = samples.get(first + 1).copied().unwrap_or(0.0);
                 let release = (position - note.end as f64).max(0.0) as f32;
                 let envelope = (-6.907_755 * release / RELEASE as f32).exp();
-                let sample = (a + (b - a) * local.fract() as f32) * envelope;
+                let sample = (a + (b - a) * source.fract() as f32) * envelope;
                 output[0] += sample * gains[0];
                 output[1] += sample * gains[1];
             }
