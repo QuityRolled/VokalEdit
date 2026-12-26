@@ -555,7 +555,8 @@ use super::*;
         let error = second[0].as_ref().unwrap_err();
         assert!(error.contains("conflicting source files"), "{error}");
         assert!(error.contains("First Bank") && error.contains("Other Bank"), "{error}");
-        assert!(error.contains(&root.join("Voices").join("R2 AI Flat").join("Shared Folder").join("info.nofs").display().to_string()), "{error}");
+        let expected_marker = root.join("Voices").join("R2 AI Flat").join("Shared Folder").join("info.nofs").display().to_string().replace('\\', "/");
+        assert!(error.replace('\\', "/").contains(&expected_marker), "{error}");
 
         let bank = root.join("Voices").join("R2 AI Flat").join("Shared Folder");
         assert_eq!(fs::read(bank.join("models/first.dnni")).unwrap(), b"first");
