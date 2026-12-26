@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.82] - 2026-12-26
+
+Release: [v0.1.82](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.82)
+
+### English
+
+#### Added
+
+- Add Windows installer, Linux install script and silent updater
+
+### Türkçe
+
+#### Eklenen
+
+- Rust Windows kurucu, Linux install.sh, sessiz güncelleyici, Ayarlar güncelleme bölümü ve Türkçe çeviriler eklendi; v0.1.82 hazırlandı.
+
 ## [v0.1.81] - 2026-12-26
 
 Release: [v0.1.81](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.81)
