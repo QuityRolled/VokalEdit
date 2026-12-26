@@ -21,6 +21,7 @@ pub mod storage;
 pub mod style_presets;
 pub mod synthesis;
 pub mod ui;
+pub mod updater;
 
 #[cfg(target_os = "android")]
 pub use winit;

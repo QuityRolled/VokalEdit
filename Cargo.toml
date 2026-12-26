@@ -20,6 +20,10 @@ acoustic-diagnostic = []
 name = "rynthvx-synth"
 path = "src/synthesis_cli.rs"
 
+[[bin]]
+name = "vokaledit-setup"
+path = "src/bin/vokaledit-setup.rs"
+
 [dependencies]
 semver = "1"
 tempfile = "3"

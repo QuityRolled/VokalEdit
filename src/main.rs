@@ -3,6 +3,18 @@
 use rynthvx::{app, crash_log, synthesis, ui};
 
 fn main() -> eframe::Result {
+    let cli: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if cli.first().and_then(|arg| arg.to_str()) == Some("--apply-update") {
+        rynthvx::logging::init();
+        let result = rynthvx::updater::parse_apply_update_args(cli)
+            .and_then(|parsed| parsed.ok_or_else(|| "missing update arguments".to_string()))
+            .and_then(|parsed| rynthvx::updater::run_apply_update(&parsed));
+        if let Err(error) = result {
+            rynthvx::logging::log("updater", &format!("apply update failed: {error}"));
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if synthesis::phone_conversion::run_extraction_helper() { return Ok(()); }
     rynthvx::logging::init();
     crash_log::install();
@@ -16,6 +28,7 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     rynthvx::platform::file_association::register_in_background();
+    rynthvx::updater::start_auto_check();
     let (preferences, preferences_error) = match rynthvx::settings_store::path("preferences.json")
         .and_then(|path| ui::settings::Preferences::load(&path))
     {

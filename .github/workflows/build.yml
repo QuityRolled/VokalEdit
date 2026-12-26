@@ -2,7 +2,7 @@ name: Build
 
 env:
   # Bump this one line for a new release; it sets the release tag, package version and CHANGELOG section.
-  RELEASE_TAG: v0.1.81
+  RELEASE_TAG: v0.1.82
 
 on:
   workflow_dispatch:
@@ -113,6 +113,28 @@ jobs:
           Copy-Item "LICENSE", "NOTICE", "README.md" $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
 
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = "target/release/vokaledit-setup.exe"
+          if (!(Test-Path $setup)) { throw "vokaledit-setup.exe was not built" }
+          Compress-Archive -Path "dist/VokalEdit-win-x64/*" -DestinationPath "dist/installer-payload.zip" -Force
+          $payload = [IO.File]::ReadAllBytes((Resolve-Path "dist/installer-payload.zip"))
+          $magic = [Text.Encoding]::ASCII.GetBytes("VKSETUP1")
+          $length = [BitConverter]::GetBytes([UInt64]$payload.Length)
+          $footer = New-Object byte[] 16
+          [Array]::Copy($magic, 0, $footer, 0, 8)
+          [Array]::Copy($length, 0, $footer, 8, 8)
+          $setupBytes = [IO.File]::ReadAllBytes((Resolve-Path $setup))
+          $out = [IO.File]::Create((Join-Path (Get-Location) "dist/vokaledit-setup.exe"))
+          $out.Write($setupBytes, 0, $setupBytes.Length)
+          $out.Write($payload, 0, $payload.Length)
+          $out.Write($footer, 0, $footer.Length)
+          $out.Close()
+          Remove-Item "dist/installer-payload.zip"
+          Get-Item "dist/vokaledit-setup.exe" | Select-Object Name, Length
+
       - name: Package Linux tar.gz
         if: runner.os == 'Linux'
         run: |
@@ -120,7 +142,18 @@ jobs:
           cp target/release/vokaledit dist/VokalEdit-linux-x64/
           cp -r target/release/std-resources dist/VokalEdit-linux-x64/std-resources
           cp LICENSE NOTICE README.md dist/VokalEdit-linux-x64/
+          cp installers/vokaledit-install.sh dist/VokalEdit-linux-x64/install.sh
+          chmod +x dist/VokalEdit-linux-x64/install.sh
+          cp assets/branding/vokaledit-icon.png dist/VokalEdit-linux-x64/vokaledit-icon.png
           tar -C dist -czf dist/VokalEdit-linux-x64.tar.gz VokalEdit-linux-x64
+
+      - name: Upload Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vokaledit-setup.exe
+          path: dist/vokaledit-setup.exe
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
@@ -168,6 +201,15 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          ls -la dist
+          test -f dist/VokalEdit-win-x64.zip
+          test -f dist/vokaledit-setup.exe
+          test -f dist/VokalEdit-linux-x64.tar.gz
+          (cd dist && sha256sum VokalEdit-win-x64.zip vokaledit-setup.exe VokalEdit-linux-x64.tar.gz > SHA256SUMS && cat SHA256SUMS)
+
       - name: Download Android APK for this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -205,8 +247,13 @@ jobs:
             echo
             cat release-notes-section.md
             echo
-            echo '- Windows x64: VokalEdit-win-x64.zip. Unpack and run vokaledit.exe.'
-            echo '- Linux x64: VokalEdit-linux-x64.tar.gz. Unpack and run ./vokaledit.'
+            echo '- Windows x64: VokalEdit-win-x64.zip is the main download. Unpack and run vokaledit.exe.'
+            echo '- Windows installer: vokaledit-setup.exe installs for the current user. Silent mode: vokaledit-setup.exe /S (optional /D=Folder).'
+            echo '- Linux x64: VokalEdit-linux-x64.tar.gz. Unpack and run ./install.sh, or run ./vokaledit directly.'
+            echo '- Checksums: SHA256SUMS (used by the built-in updater).'
+            echo '- Windows x64 (Türkçe): VokalEdit-win-x64.zip ana indirmedir. Arşivi açıp vokaledit.exe dosyasını çalıştırın.'
+            echo '- Windows kurucu (Türkçe): vokaledit-setup.exe yalnızca mevcut kullanıcı için kurar. Sessiz mod: vokaledit-setup.exe /S (isteğe bağlı /D=Klasör).'
+            echo '- Linux x64 (Türkçe): VokalEdit-linux-x64.tar.gz arşivini açıp ./install.sh betiğini çalıştırın ya da doğrudan ./vokaledit dosyasını açın.'
             if [ -f dist/VokalEdit-android.apk ]; then
               echo '- Android: VokalEdit-android.apk (debug-signed, install directly on the phone).'
             fi
@@ -229,5 +276,7 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             dist/VokalEdit-win-x64.zip
+            dist/vokaledit-setup.exe
             dist/VokalEdit-linux-x64.tar.gz
+            dist/SHA256SUMS
             dist/VokalEdit-android.apk
