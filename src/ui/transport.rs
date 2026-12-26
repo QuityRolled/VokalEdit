@@ -101,8 +101,27 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             app.preferences.looping = app.editor.transport.looping;
             app.plugin_set_loop(app.editor.transport.looping);
         }
+        group_gap(ui);
+        if toggle::show(
+            ui,
+            Icon::Rewind,
+            crate::i18n::t("Return to Start on Stop"),
+            app.editor.transport.return_on_stop,
+            34.0,
+            20.0,
+            true,
+            Some(hint(
+                "Return to Start on Stop",
+                "Turn this on to send the playhead back to the start when stopping playback. When off, playback resumes from where it stopped.",
+            )),
+        )
+        .clicked()
+        {
+            app.editor.transport.return_on_stop = !app.editor.transport.return_on_stop;
+            app.preferences.return_on_stop = app.editor.transport.return_on_stop;
+        }
         let transport = &mut app.editor.transport;
-        ui.add_space(22.0);
+        ui.add_space(16.0);
         let position = transport.position;
         let time = &app.editor.project.time;
         let meter = time.meter_at(time.bar_at(position).0);
@@ -297,7 +316,7 @@ fn show_phone(app: &mut App, ui: &mut Ui) {
 }
 
 fn transport_width() -> f32 {
-    let playback_buttons = 6.0 * 32.0;
+    let playback_buttons = 6.0 * 32.0 + GROUP_GAP + 34.0;
     let meter_and_tempo = 46.0 + GROUP_GAP + super::tempo_input::WIDTH + GROUP_GAP + 38.0;
     let clock_and_follow = 92.0 + GROUP_GAP + 34.0 + GROUP_GAP + 34.0;
     playback_buttons + 22.0 + meter_and_tempo + 16.0 + clock_and_follow

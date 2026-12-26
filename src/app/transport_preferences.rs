@@ -6,6 +6,7 @@ impl App {
     pub(super) fn restore_transport_choices(&mut self) {
         let extra=&self.editor.project.extra;
         self.editor.transport.return_on_pause=self.preferences.return_on_pause;
+        self.editor.transport.return_on_stop=self.preferences.return_on_stop;
         self.editor.transport.looping=extra.get("loopEnabled").and_then(serde_json::Value::as_bool)
             .unwrap_or(self.preferences.looping);
         if let Some(region)=extra.get("loopBegin").and_then(serde_json::Value::as_i64)

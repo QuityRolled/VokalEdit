@@ -1,0 +1,4 @@
+language: Türkçe
+"Split Note" = "Notayı Böl"
+"Detail" = "Detay oranı"
+"Return to Start on Stop" = "Durdururken başa dön"

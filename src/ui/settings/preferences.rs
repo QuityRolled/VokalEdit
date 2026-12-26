@@ -72,6 +72,8 @@ pub struct Preferences {
     pub background_transparency: f32,
     pub metronome: bool,
     pub return_on_pause: bool,
+    /// Stop rewinds to the start when true; stays at the stop position when false.
+    pub return_on_stop: bool,
     pub looping: bool,
     pub follow_playhead: bool,
     pub follow_playhead_continuous: bool,
@@ -160,6 +162,7 @@ impl Default for Preferences {
             background_transparency: 0.5,
             metronome: false,
             return_on_pause: true,
+            return_on_stop: false,
             looping: false,
             follow_playhead: true,
             follow_playhead_continuous: false,

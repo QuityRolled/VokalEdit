@@ -8,6 +8,9 @@ pub struct Transport {
     pub looping: bool,
     pub loop_region: LoopRegion,
     pub return_on_pause: bool,
+    /// When true, Stop rewinds the playhead to the start. When false (default),
+    /// Stop leaves the playhead where playback stopped and Play resumes from there.
+    pub return_on_stop: bool,
     start_position: i64,
     last: Option<Instant>,
 }
@@ -19,6 +22,7 @@ impl Default for Transport {
             looping: false,
             loop_region: LoopRegion::default(),
             return_on_pause: true,
+            return_on_stop: false,
             start_position: 0,
             last: None,
         }
@@ -51,8 +55,12 @@ impl Transport {
     }
     pub fn stop(&mut self) {
         self.playing = false;
-        self.position = 0;
-        self.start_position = 0;
+        if self.return_on_stop {
+            self.position = 0;
+            self.start_position = 0;
+        } else {
+            self.start_position = self.position;
+        }
         self.last = None;
     }
 
@@ -115,5 +123,39 @@ impl Transport {
         }
         self.last = Some(now);
         looped
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_keeps_playhead_unless_return_on_stop_is_enabled() {
+        let mut transport = Transport::default();
+        assert!(!transport.return_on_stop);
+
+        transport.position = 480;
+        transport.playing = true;
+        transport.stop();
+        assert!(!transport.playing);
+        assert_eq!(transport.position, 480, "stop must leave the playhead in place");
+
+        transport.play();
+        assert!(transport.playing);
+        assert_eq!(transport.position, 480, "play must resume from the stop position");
+
+        transport.position = 240;
+        transport.stop();
+        assert_eq!(transport.position, 240);
+
+        transport.return_on_stop = true;
+        transport.position = 720;
+        transport.playing = true;
+        transport.stop();
+        assert!(!transport.playing);
+        assert_eq!(transport.position, 0, "return-on-stop must rewind to the start");
+        transport.play();
+        assert_eq!(transport.position, 0, "play after return-on-stop starts at zero");
     }
 }
