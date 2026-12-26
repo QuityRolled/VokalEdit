@@ -44,3 +44,29 @@ impl Pitch {
  if i==self.rows.len(){return self.rows[i-1].1;}
   let(a,x)=self.rows[i-1];let(b,y)=self.rows[i];x+(time-a)*(y-x)/(b-a)}
 }
+
+#[cfg(test)]
+mod pitch_tests {
+ use super::*;
+ use super::super::score::Input;
+ #[test]
+ fn r1_generated_pitch_holds_note_frequencies() {
+  let pitches = [60,62,64,65,67,69,71,72];
+  let mut inputs = vec![
+   Input{duration:0.5,pitch:60,text:"!sil".into(),owner:None,silence:true},
+   Input{duration:0.5,pitch:60,text:"!sil".into(),owner:None,silence:true},
+  ];
+  for &midi in &pitches {
+   inputs.push(Input{duration:0.5,pitch:midi,text:"a".into(),owner:None,silence:false});
+  }
+  let score = Score { inputs, records: vec![], phones: vec![], phone_controls: vec![], origin: 1.0, note_start: 1.0, note_failures: vec![] };
+  let pitch = Pitch::create(&score).unwrap();
+  for (i, &midi) in pitches.iter().enumerate() {
+   let t = i as f32 * 0.5 + 0.15;
+   let got = pitch.at(t);
+   let expected = (440.0 * 2_f64.powf((midi as f64 - 69.0) / 12.0)) as f32;
+   let cents = 1200.0 * (got / expected).log2();
+   assert!(cents.abs() < 5.0, "R1 note {midi} is {cents:.2} cents off");
+  }
+ }
+}
