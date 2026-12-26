@@ -738,6 +738,7 @@ fn extract_inner(
         build_pitch_curve_cents(
             &note_segments,
             &full_f0_midi[..final_5ms],
+            &full_voiced_flag[..final_5ms],
             dt_5ms,
             start_offset,
         )
@@ -2037,9 +2038,34 @@ fn reassign_boundary_phonemes(
     }
 }
 
+/// Maximum pitch bend stored in the extracted automation, in cents per second.
+/// It is above normal vibrato (about 1700 cents/s at 5.5 Hz, +/-50 cents) so
+/// vibrato is kept, but stops single-frame octave or glitch jumps.
+const MAX_PITCH_BEND_CENTS_PER_SECOND: f64 = 2400.0;
+/// Frames further than this from the note pitch are treated as octave or
+/// tracking errors, not as part of the note.
+const MAX_NOTE_DEVIATION_SEMITONES: f64 = 2.0;
+/// Zero-phase smoothing width in 5 ms frames. Keeps 5-7 Hz vibrato and
+/// removes frame-to-frame pYIN jitter.
+const PITCH_SMOOTH_SIGMA_FRAMES: f64 = 1.5;
+/// Anchor tolerance for the stored curve, in cents.
+const PITCH_ANCHOR_TOLERANCE_CENTS: f64 = 4.0;
+
+/// Stabilised pitch automation for extracted notes.
+///
+/// The raw pYIN trace is a frame-by-frame estimate at 5 ms hops. It contains
+/// short jitter spikes, octave errors at note edges and steep bends. Feeding it
+/// straight into the renderer as `pitchDelta` automation produces audible
+/// crackle, so each note contour is cleaned first:
+/// 1. drop unvoiced frames and fold octave errors back toward the note pitch;
+/// 2. interpolate over gaps and median-filter remaining spikes/outliers;
+/// 3. zero-phase Gaussian low-pass that keeps vibrato but removes frame jitter;
+/// 4. limit the pitch bend rate;
+/// 5. store a compact set of smooth anchors (4 cent tolerance).
 fn build_pitch_curve_cents(
     note_segments: &[(usize, usize, f64)],
     f0_midi_5ms: &[f32],
+    voiced: &[bool],
     dt_5ms: f64,
     start_offset: f64,
 ) -> Vec<(f64, f64)> {
@@ -2049,40 +2075,167 @@ fn build_pitch_curve_cents(
         if e5 <= s5 || s5 >= n5 {
             continue;
         }
-        let lo_f = s5;
         let hi_f = e5.min(n5);
-        let mut pts = Vec::new();
-        for f in lo_f..hi_f {
-            // Three-frame median removes 5 ms jitter spikes but keeps vibrato.
-            let v = median3_f0(f0_midi_5ms, f);
-            let is_end = f == lo_f || f + 1 == hi_f;
-            let keep = if is_end {
-                true
-            } else if f >= 2 && f + 2 < n5 {
-                let wlo = f - 2;
-                let whi = f + 2;
-                (wlo..=whi).all(|j| f0_midi_5ms[j] <= v) || (wlo..=whi).all(|j| f0_midi_5ms[j] >= v)
-            } else {
-                false
-            };
-            if keep {
-                let cents = (v as f64 - base_midi) * 100.0;
-                if cents.abs() <= 1200.0 {
-                    pts.push((start_offset + f as f64 * dt_5ms, cents));
-                }
-            }
-        }
-        simplify_vertical_rdp(&pts, 20.0, &mut curve);
+        let Some(cents) = stabilize_note_pitch(f0_midi_5ms, voiced, s5, hi_f, base_midi, dt_5ms)
+        else {
+            continue;
+        };
+        let pts: Vec<(f64, f64)> = cents
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (start_offset + (s5 + i) as f64 * dt_5ms, c))
+            .collect();
+        simplify_vertical_rdp(&pts, PITCH_ANCHOR_TOLERANCE_CENTS, &mut curve);
     }
     curve
 }
 
-fn median3_f0(f0: &[f32], f: usize) -> f32 {
-    if f == 0 || f + 1 >= f0.len() {
-        return f0[f];
+fn fold_octave_to_base(mut midi: f64, base: f64) -> f64 {
+    while midi - base > 6.0 {
+        midi -= 12.0;
     }
-    let (a, b, c) = (f0[f - 1], f0[f], f0[f + 1]);
-    a + b + c - a.min(b).min(c) - a.max(b).max(c)
+    while base - midi > 6.0 {
+        midi += 12.0;
+    }
+    midi
+}
+
+/// Returns one smoothed pitch value in cents (relative to `base_midi`) for
+/// every 5 ms frame in `lo_f..hi_f`, or `None` when the note has no voiced f0.
+fn stabilize_note_pitch(
+    f0_midi: &[f32],
+    voiced: &[bool],
+    lo_f: usize,
+    hi_f: usize,
+    base_midi: f64,
+    dt_5ms: f64,
+) -> Option<Vec<f64>> {
+    let n = hi_f.saturating_sub(lo_f);
+    if n == 0 {
+        return None;
+    }
+    let limit = MAX_NOTE_DEVIATION_SEMITONES * 100.0;
+    // 1. Keep only voiced, finite frames near the note pitch. Octave errors
+    //    are folded back first, other outliers are left as gaps.
+    let mut values: Vec<Option<f64>> = Vec::with_capacity(n);
+    for f in lo_f..hi_f {
+        let value = if voiced.get(f).copied().unwrap_or(true) {
+            let raw = f0_midi[f] as f64;
+            if raw.is_finite() {
+                let cents = (fold_octave_to_base(raw, base_midi) - base_midi) * 100.0;
+                (cents.abs() <= limit).then_some(cents)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        values.push(value);
+    }
+    if values.iter().all(Option::is_none) {
+        return None;
+    }
+    // 2. Interpolate over unvoiced gaps; hold the first/last valid value at edges.
+    let first = values.iter().position(Option::is_some)?;
+    let last = values.iter().rposition(Option::is_some)?;
+    let first_value = values[first];
+    let last_value = values[last];
+    for slot in &mut values[..first] {
+        *slot = first_value;
+    }
+    for slot in &mut values[last + 1..] {
+        *slot = last_value;
+    }
+    let mut idx = first;
+    while idx < last {
+        if values[idx].is_none() {
+            let next = (idx + 1..=last)
+                .find(|&j| values[j].is_some())
+                .unwrap_or(last);
+            let a = values[idx - 1].unwrap();
+            let b = values[next].unwrap();
+            let span = (next - idx + 1) as f64;
+            for (k, slot) in values[idx..next].iter_mut().enumerate() {
+                *slot = Some(a + (b - a) * (k + 1) as f64 / span);
+            }
+            idx = next;
+        } else {
+            idx += 1;
+        }
+    }
+    let mut cents: Vec<f64> = values.into_iter().map(|v| v.unwrap_or(0.0)).collect();
+
+    // 3. Five-frame median removes remaining single-frame spikes and glitches.
+    let median_src = cents.clone();
+    let mut window = Vec::with_capacity(5);
+    for i in 0..n {
+        window.clear();
+        for k in i.saturating_sub(2)..=(i + 2).min(n - 1) {
+            window.push(median_src[k]);
+        }
+        window.sort_by(f64::total_cmp);
+        cents[i] = window[window.len() / 2];
+    }
+
+    // 3b. Remove the note's average tracking bias so the quantised note pitch
+    // stays in tune. Symmetric vibrato has a zero mean and is kept.
+    let mean = cents.iter().sum::<f64>() / n as f64;
+    for c in &mut cents {
+        *c -= mean;
+    }
+
+    // 3c. Compensate the fixed analysis delay. The YIN window reports pitch
+    // about 10 ms after its hop stamp; when the analysis has a lead-in before
+    // the note, advance two frames so the contour stays in time with the audio.
+    let delay = (0.010 / dt_5ms.max(1.0e-6)).round() as usize;
+    if delay > 0 && lo_f >= delay && n > delay + 1 {
+        let analysis = cents.clone();
+        for i in 0..n - delay {
+            cents[i] = analysis[i + delay];
+        }
+        let tail = cents[n - delay - 1];
+        for c in &mut cents[n - delay..] {
+            *c = tail;
+        }
+    }
+
+
+    // 4. Zero-phase Gaussian low-pass: symmetric kernel, no time shift.
+    let radius = (PITCH_SMOOTH_SIGMA_FRAMES * 2.5).ceil() as usize;
+    let denom = 2.0 * PITCH_SMOOTH_SIGMA_FRAMES * PITCH_SMOOTH_SIGMA_FRAMES;
+    let kernel: Vec<f64> = (0..=2 * radius)
+        .map(|k| {
+            let d = k as f64 - radius as f64;
+            (-(d * d) / denom).exp()
+        })
+        .collect();
+    let smooth_src = cents.clone();
+    for i in 0..n {
+        let mut sum = 0.0_f64;
+        let mut weight_sum = 0.0_f64;
+        for (k, &w) in kernel.iter().enumerate() {
+            let j = (i as isize + k as isize - radius as isize).clamp(0, n as isize - 1) as usize;
+            sum += smooth_src[j] * w;
+            weight_sum += w;
+        }
+        cents[i] = sum / weight_sum;
+    }
+    for c in &mut cents {
+        *c = c.clamp(-300.0, 300.0);
+    }
+
+    // 5. Limit the bend rate with symmetric forward/backward passes so the
+    //    contour cannot jump and keeps its timing.
+    let max_step = MAX_PITCH_BEND_CENTS_PER_SECOND * dt_5ms.max(1.0e-6);
+    for _ in 0..3 {
+        for i in 1..n {
+            cents[i] = cents[i].clamp(cents[i - 1] - max_step, cents[i - 1] + max_step);
+        }
+        for i in (0..n.saturating_sub(1)).rev() {
+            cents[i] = cents[i].clamp(cents[i + 1] - max_step, cents[i + 1] + max_step);
+        }
+    }
+    Some(cents)
 }
 
 fn simplify_vertical_rdp(pts: &[(f64, f64)], tol_cents: f64, out: &mut Vec<(f64, f64)>) {
@@ -2317,6 +2470,129 @@ mod tests {
         for note in &score.notes {
             assert!(!note.lyric.contains("ARP_") && !note.lyric.contains("ROM_"));
         }
+    }
+
+    fn sample_extracted_curve(points: &[(f64, f64)], seconds: f64) -> Option<f64> {
+        let first = points.first()?;
+        let last = points.last()?;
+        if seconds < first.0 || seconds > last.0 {
+            return None;
+        }
+        let idx = points.partition_point(|p| p.0 < seconds);
+        if idx == 0 {
+            return Some(first.1);
+        }
+        let right = points.get(idx).unwrap_or(last);
+        let left = points[idx - 1];
+        let width = right.0 - left.0;
+        if width <= 0.0 {
+            return Some(right.1);
+        }
+        let frac = ((seconds - left.0) / width).clamp(0.0, 1.0);
+        Some(left.1 + (right.1 - left.1) * frac)
+    }
+
+    /// Synthetic harmonic sung tone with sinusoid vibrato in cents.
+    fn synthetic_vibrato_tone(
+        base_midi: f64,
+        depth_cents: f64,
+        rate_hz: f64,
+        seconds: f64,
+    ) -> Vec<f32> {
+        let sr = 48_000.0_f64;
+        let len = (sr * seconds) as usize;
+        let f0 = 440.0 * 2.0_f64.powf((base_midi - 69.0) / 12.0);
+        let mut phase = 0.0_f64;
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let t = i as f64 / sr;
+            let cents = depth_cents * (2.0 * std::f64::consts::PI * rate_hz * t).sin();
+            let freq = f0 * 2.0_f64.powf(cents / 1200.0);
+            phase += 2.0 * std::f64::consts::PI * freq / sr;
+            let mut sample = 0.0_f64;
+            for k in 1..=10 {
+                sample += (k as f64 * phase).sin() / (k as f64).powf(1.2);
+            }
+            let fade = (t / 0.03).min((seconds - t) / 0.03).clamp(0.0, 1.0);
+            out.push((sample * 0.2 * fade) as f32);
+        }
+        out
+    }
+
+    #[test]
+    fn extracted_pitch_curve_follows_vibrato_without_jumps() {
+        let mut mono = synthetic_vibrato_tone(60.0, 40.0, 5.5, 2.0);
+        normalize_full_audio(&mut mono);
+        let frames = mono.len() / 240;
+        let (f0, voiced) = estimate_f0_pyin_5ms(&mono, frames);
+        let note_segments = [(40usize, 360usize, 60.0_f64)];
+        let curve = build_pitch_curve_cents(&note_segments, &f0, &voiced, 0.005, 0.0);
+        assert!(curve.len() >= 3, "expected a stored pitch curve, got {}", curve.len());
+        assert!(
+            curve.len() < 200,
+            "smooth anchors expected, got {} points",
+            curve.len()
+        );
+        let mut max_err = 0.0_f64;
+        let mut max_step = 0.0_f64;
+        let mut prev: Option<f64> = None;
+        for f in 60..340 {
+            let t = f as f64 * 0.005;
+            let target = 40.0 * (2.0 * std::f64::consts::PI * 5.5 * t).sin();
+            let got = sample_extracted_curve(&curve, t).expect("curve must cover the note interior");
+            max_err = max_err.max((got - target).abs());
+            if let Some(p) = prev {
+                max_step = max_step.max((got - p).abs());
+            }
+            prev = Some(got);
+        }
+        assert!(
+            max_err <= 8.0,
+            "smoothed pitch curve must stay near the vibrato target, max error {max_err:.2} cents"
+        );
+        assert!(
+            max_step <= 12.5,
+            "pitch curve must not jump, max step {max_step:.2} cents per 5 ms"
+        );
+    }
+
+    #[test]
+    fn stabilized_pitch_curve_removes_octave_errors_and_gaps() {
+        let n = 240usize;
+        let target = |i: usize| 35.0 * (2.0 * std::f64::consts::PI * 5.0 * i as f64 * 0.005).sin();
+        let mut f0 = vec![0.0_f32; n];
+        let mut voiced = vec![true; n];
+        for (i, slot) in f0.iter_mut().enumerate() {
+            *slot = (62.0 + target(i) / 100.0) as f32;
+        }
+        // An octave-error block, a single spike and an unvoiced gap with garbage f0.
+        for i in 80..84 {
+            f0[i] = (74.0 + target(i) / 100.0) as f32;
+        }
+        f0[140] = 74.5;
+        for i in 160..166 {
+            voiced[i] = false;
+            f0[i] = 41.0;
+        }
+        let curve = stabilize_note_pitch(&f0, &voiced, 0, n, 62.0, 0.005).unwrap();
+        assert_eq!(curve.len(), n);
+        let mut max_err = 0.0_f64;
+        let mut max_step = 0.0_f64;
+        for i in 0..n {
+            let expected = target(i);
+            max_err = max_err.max((curve[i] - expected).abs());
+            if i > 0 {
+                max_step = max_step.max((curve[i] - curve[i - 1]).abs());
+            }
+        }
+        assert!(
+            max_err <= 10.0,
+            "octave errors, spikes and gaps must not move the curve: max error {max_err:.2} cents"
+        );
+        assert!(
+            max_step <= 12.1,
+            "bend-rate limit must stop jumps: max step {max_step:.2} cents per 5 ms"
+        );
     }
 
     fn load_test_wav_mono(path: &std::path::Path) -> Option<RenderedAudio> {
