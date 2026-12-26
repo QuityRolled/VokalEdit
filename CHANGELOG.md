@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.80] - 2026-12-26
+
+Release: [v0.1.80](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.80)
+
+### English
+
+#### Changed
+
+- Rewrite README files from scratch [no-release]
+
+#### Fixed
+
+- Open SVP files with zero-duration notes and short MIDI time signatures
+
+### Türkçe
+
+#### Değişenler
+
+- README dosyaları sıfırdan özgün metinle yeniden yazıldı
+
+#### Düzeltmeler
+
+- Open SVP files with zero-duration notes and short MIDI time signatures
+
 ## [v0.1.79] - 2026-12-26
 
 Release: [v0.1.79](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.79)
