@@ -11,8 +11,9 @@
 [![Derleme](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml/badge.svg)](https://github.com/QuityRolled/VokalEdit/actions/workflows/build.yml)
 [![Platformlar](https://img.shields.io/badge/platformlar-Windows%20x64%20%7C%20Linux%20x64-FF9F5A?style=flat-square)](#indirme)
 [![Rust](https://img.shields.io/badge/rust-1.99.0-orange?style=flat-square)](rust-toolchain.toml)
+[![English](https://img.shields.io/badge/README-English-FF7AB6?style=flat-square)](README.md)
 
-[![English](https://img.shields.io/badge/English-read-1A2033?style=flat-square)](README.md) · [İndirme](#indirme) · [Özellikler](#özellikler) · [Değişiklik kaydı](CHANGELOG.md)
+[İndirme](#indirme) · [Özellikler](#özellikler) · [Değişiklik kaydı](CHANGELOG.md)
 
 </div>
 
