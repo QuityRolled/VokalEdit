@@ -102,9 +102,16 @@ impl ExtractAccuracy {
     }
 }
 
+/// Default Detail ratio (0..=100). At 50 the note length and merge thresholds
+/// are the same as before the Detail control existed.
+pub const DEFAULT_DETAIL: i32 = 50;
+
 #[derive(Clone, Debug)]
 pub struct ExtractNotesOptions {
     pub onset_sensitivity: i32,
+    /// Detail ratio 0..=100: 100 splits as much as the model and audio allow,
+    /// lower values merge more, 50 is the balanced default.
+    pub detail: i32,
     pub transfer_pitch: bool,
     pub pitch_correction: bool,
     pub enable_lyrics: bool,
@@ -116,6 +123,7 @@ impl Default for ExtractNotesOptions {
     fn default() -> Self {
         Self {
             onset_sensitivity: 80,
+            detail: DEFAULT_DETAIL,
             transfer_pitch: false,
             pitch_correction: true,
             enable_lyrics: false,
@@ -171,7 +179,7 @@ pub struct ExtractedScore {
 
 #[derive(Clone, Copy, Debug)]
 struct RawSegment {
-    kind: u8, // 0 = rest, 1 = note onset, 2 = slur/continuation
+    kind: u8, // 0 = rest, 1 = note onset, 2 = slur/continuation, 3 = acoustic syllable onset
     start_5ms: usize,
     end_5ms: usize,
     midi_pitch: f64,
@@ -574,6 +582,8 @@ fn extract_inner(
 
     run.report(71.0, "Segmenting notes", 0, None, true);
     let segment_start = Instant::now();
+    let dt_5ms = model.frame_step_seconds;
+    let params = post_params(options.accuracy, options.detail);
     let sensitivity = (options.onset_sensitivity as f64).clamp(0.0, 100.0);
     let onset_thresh = (1.0 - sensitivity / 100.0).clamp(0.01, 0.99);
     let voicing_thresh = 0.6;
@@ -587,20 +597,31 @@ fn extract_inner(
     if segments.is_empty() {
         return Err("No vocal notes were detected in the audio".into());
     }
+    // Model onset heads can miss repeated-pitch syllables and leave one long
+    // note. Split those using acoustic cues (energy dip, spectral change,
+    // consonant burst) according to the Detail ratio.
+    let syllable_scores = compute_syllable_split_scores(&mono_48k, total_5ms, hop);
+    let min_split_frames =
+        ((params.min_note_ms / (dt_5ms * 1000.0)).ceil() as usize).max(1);
+    let syllable_splits = apply_syllable_splits(
+        &mut segments,
+        &syllable_scores,
+        options.detail,
+        min_split_frames,
+    );
     let voiced_segments = segments.iter().filter(|seg| seg.kind != 0).count();
+    let start_offset = audio.start_seconds();
     log_stage(
         "segmentation",
         segment_start,
         &format!(
-            "segments={} voiced={voiced_segments} onset_thresh={:.2}",
+            "segments={} voiced={voiced_segments} onset_thresh={:.2} detail={} syllable_splits={syllable_splits} min_note_ms={}",
             segments.len(),
-            onset_thresh
+            onset_thresh,
+            options.detail,
+            params.min_note_ms
         ),
     );
-
-    let dt_5ms = model.frame_step_seconds;
-    let start_offset = audio.start_seconds();
-    let params = post_params(options.accuracy);
     let refine_start = Instant::now();
     log_stage_start("pitch_refinement", &format!("segments={} preset={:?}", segments.len(), options.accuracy));
     refine_segment_pitches_streaming(
@@ -1379,6 +1400,309 @@ fn segment_notes(
     out
 }
 
+fn is_onset_kind(kind: u8) -> bool {
+    matches!(kind, 1 | 3)
+}
+
+/// Detail ratio 0..=100 to the acoustic syllable-split threshold. Values at or
+/// below 20 never split on acoustic cues; 100 uses the smallest evidence.
+fn syllable_split_threshold(detail: i32) -> f32 {
+    let d = detail.clamp(0, 100) as f32 / 100.0;
+    if d <= 0.20 {
+        return 2.0;
+    }
+    let t = (d - 0.20) / 0.80;
+    0.95 - 0.70 * t
+}
+
+/// Per-5ms-frame syllable boundary evidence from the audio itself, in `0..=1`.
+/// Combines an energy dip (closure/breath between syllables), a spectral shape
+/// change (vowel-to-vowel or vowel-to-consonant transition) and a high-band
+/// consonant burst. This catches repeated-pitch syllables that the model onset
+/// head misses.
+fn compute_syllable_split_scores(pcm: &[f32], frames: usize, hop: usize) -> Vec<f32> {
+    if frames == 0 || hop == 0 {
+        return Vec::new();
+    }
+    const WIN: usize = 512;
+    const BANDS: usize = 16;
+    let hop = hop.max(1);
+    let mut planner = FftPlanner::<f32>::new();
+    let fft = planner.plan_fft_forward(WIN);
+    let mut hann = vec![0.0_f32; WIN];
+    for (i, w) in hann.iter_mut().enumerate() {
+        *w = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (WIN - 1) as f32).cos();
+    }
+    // 16 log-spaced bands from 100 Hz to 6 kHz.
+    let mut bin_band = vec![usize::MAX; WIN / 2];
+    for b in 0..BANDS {
+        let lo_hz = 100.0 * 60.0_f32.powf(b as f32 / BANDS as f32);
+        let hi_hz = 100.0 * 60.0_f32.powf((b + 1) as f32 / BANDS as f32);
+        let lo = ((lo_hz * WIN as f32 / 48_000.0).ceil() as usize).max(1);
+        let hi = ((hi_hz * WIN as f32 / 48_000.0).ceil() as usize).min(WIN / 2);
+        for slot in &mut bin_band[lo..hi] {
+            *slot = b;
+        }
+    }
+    let mut energy = vec![0.0_f32; frames];
+    let mut hf_ratio = vec![0.0_f32; frames];
+    let mut shapes = vec![[0.0_f32; BANDS]; frames];
+    let mut buf = vec![Complex::new(0.0_f32, 0.0); WIN];
+    let n_in = pcm.len() as isize;
+    for f in 0..frames {
+        buf.fill(Complex::new(0.0, 0.0));
+        let center = (f * hop + hop / 2) as isize;
+        let start = center - (WIN / 2) as isize;
+        let mut frame_energy = 0.0_f32;
+        for i in 0..WIN {
+            let idx = start + i as isize;
+            let s = if idx >= 0 && idx < n_in {
+                pcm[idx as usize]
+            } else {
+                0.0
+            };
+            // Hann-weighted energy: taper makes the level independent of
+            // where the window cuts the pitch period (no ~50 ms ripple).
+            let w = hann[i];
+            frame_energy += s * s * w * w;
+            buf[i] = Complex::new(s * w, 0.0);
+        }
+        energy[f] = (frame_energy / WIN as f32 + 1.0e-9).ln();
+        fft.process(&mut buf);
+        let mut band_power = [0.0_f32; BANDS];
+        let mut total = 0.0_f32;
+        let mut high = 0.0_f32;
+        for k in 1..WIN / 2 {
+            let p = buf[k].re * buf[k].re + buf[k].im * buf[k].im;
+            let hz = k as f32 * 48_000.0 / WIN as f32;
+            if hz < 80.0 {
+                continue;
+            }
+            total += p;
+            if hz >= 2500.0 {
+                high += p;
+            }
+            let b = bin_band[k];
+            if b < BANDS {
+                band_power[b] += p;
+            }
+        }
+        hf_ratio[f] = high / (total + 1.0e-9);
+        let inv = 1.0 / (total + 1.0e-9);
+        for b in 0..BANDS {
+            shapes[f][b] = band_power[b] * inv;
+        }
+    }
+    // Smooth spectral shape across adjacent bands to reject FFT scalloping.
+    let raw_shapes = shapes;
+    let mut shapes = vec![[0.0_f32; BANDS]; frames];
+    for f in 0..frames {
+        for b in 0..BANDS {
+            let lo = b.saturating_sub(1);
+            let hi = (b + 1).min(BANDS - 1);
+            let mut sum = 0.0_f32;
+            for v in &raw_shapes[f][lo..=hi] {
+                sum += *v;
+            }
+            shapes[f][b] = sum / (hi - lo + 1) as f32;
+        }
+    }
+    let raw_hf = hf_ratio;
+    let mut hf_ratio = vec![0.0_f32; frames];
+    for f in 0..frames {
+        let lo = f.saturating_sub(1);
+        let hi = (f + 1).min(frames - 1);
+        hf_ratio[f] = raw_hf[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32;
+    }
+    // Smooth energy over 45 ms: removes the residual ~50 ms window-alignment
+    // ripple of steady tones while keeping real closures (>= 40 ms) deep.
+    let raw_energy = energy;
+    let mut energy = vec![0.0_f32; frames];
+    for f in 0..frames {
+        let lo = f.saturating_sub(4);
+        let hi = (f + 4).min(frames - 1);
+        energy[f] = raw_energy[lo..=hi].iter().sum::<f32>() / (hi - lo + 1) as f32;
+    }
+    let mut scores = vec![0.0_f32; frames];
+    let energy_radius = 10usize; // 50 ms each side
+    // 50 ms each side averages out periodic window-alignment wobble (~1 pitch period group).
+    let shape_radius = 10usize;
+    let hf_radius = 12usize;
+    for t in 0..frames {
+        // 1. Energy dip: frame energy below the local peaks on both sides.
+        let lo_l = t.saturating_sub(energy_radius);
+        let hi_l = t.saturating_sub(1);
+        let lo_r = (t + 1).min(frames - 1);
+        let hi_r = (t + energy_radius).min(frames - 1);
+        let left_max = if t > 0 {
+            energy[lo_l..=hi_l].iter().copied().fold(f32::NEG_INFINITY, f32::max)
+        } else {
+            energy[t]
+        };
+        let right_max = if t + 1 < frames {
+            energy[lo_r..=hi_r].iter().copied().fold(f32::NEG_INFINITY, f32::max)
+        } else {
+            energy[t]
+        };
+        let valley = left_max.min(right_max) - energy[t];
+        let dip = (valley / 0.8).clamp(0.0, 1.0);
+
+        // 2. Spectral shape change across the boundary (0..1 L1 distance),
+        // used only when both sides are audible (vowel-to-vowel / consonant).
+        let mut flux = 0.0_f32;
+        if t >= shape_radius && t + shape_radius < frames {
+            let mut left = [0.0_f32; BANDS];
+            let mut right = [0.0_f32; BANDS];
+            let mut left_e = 0.0_f32;
+            let mut right_e = 0.0_f32;
+            for j in (t - shape_radius)..t {
+                left_e += energy[j];
+                for b in 0..BANDS {
+                    left[b] += shapes[j][b];
+                }
+            }
+            for j in (t + 1)..=(t + shape_radius) {
+                right_e += energy[j];
+                for b in 0..BANDS {
+                    right[b] += shapes[j][b];
+                }
+            }
+            let inv = 1.0 / shape_radius as f32;
+            let level_diff = ((left_e - right_e) * inv).abs();
+            if level_diff < 1.5 {
+                let mut l1 = 0.0_f32;
+                for b in 0..BANDS {
+                    l1 += (left[b] * inv - right[b] * inv).abs();
+                }
+                flux = (0.5 * l1).clamp(0.0, 1.0);
+            }
+        }
+        let flux_score = (flux / 0.75).clamp(0.0, 1.0);
+
+        // 3. High-band consonant burst around the boundary: a short peak
+        // relative to both surrounding 60 ms edges.
+        let mut burst = 0.0_f32;
+        let center_lo = t.saturating_sub(2);
+        let center_hi = (t + 2).min(frames - 1);
+        let local_hf = hf_ratio[center_lo..=center_hi]
+            .iter()
+            .copied()
+            .fold(0.0_f32, f32::max);
+        let edge_lo = t.saturating_sub(hf_radius);
+        let left_end = t.saturating_sub(3).min(frames - 1);
+        let right_start = (t + 3).min(frames - 1);
+        let edge_hi = (t + hf_radius).min(frames - 1);
+        let left_avg = if left_end >= edge_lo && t >= 3 {
+            Some(hf_ratio[edge_lo..=left_end].iter().sum::<f32>() / (left_end - edge_lo + 1) as f32)
+        } else {
+            None
+        };
+        let right_avg = if right_start <= edge_hi && t + 3 < frames {
+            Some(hf_ratio[right_start..=edge_hi].iter().sum::<f32>() / (edge_hi - right_start + 1) as f32)
+        } else {
+            None
+        };
+        let baseline = match (left_avg, right_avg) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
+        if let Some(base) = baseline {
+            burst = ((local_hf - base) / 0.25).clamp(0.0, 1.0);
+        }
+
+        scores[t] = dip.max(flux_score).max(burst * 0.8);
+    }
+    scores
+}
+
+/// Splits voiced segments at acoustic syllable boundaries allowed by `detail`.
+/// Each new right-hand piece gets kind 3 so later cleanup cannot merge it back.
+/// Returns the number of added notes.
+fn apply_syllable_splits(
+    segments: &mut Vec<RawSegment>,
+    scores: &[f32],
+    detail: i32,
+    min_note_frames: usize,
+) -> usize {
+    let threshold = syllable_split_threshold(detail);
+    if threshold > 1.0 || scores.len() < 3 {
+        return 0;
+    }
+    let min_note_frames = min_note_frames.max(1);
+    let min_sep = min_note_frames.max(6);
+    let right_limit = scores.len();
+    let mut out = Vec::with_capacity(segments.len());
+    let mut added = 0usize;
+    for seg in segments.iter().copied() {
+        if seg.kind == 0 || seg.end_5ms <= seg.start_5ms {
+            out.push(seg);
+            continue;
+        }
+        let s = seg.start_5ms;
+        let e = seg.end_5ms.min(right_limit);
+        if e <= s + 2 * min_note_frames {
+            out.push(seg);
+            continue;
+        }
+        let lo = s + min_note_frames;
+        let hi = e.saturating_sub(min_note_frames);
+        let mut cuts: Vec<(usize, f32)> = Vec::new();
+        let mut t = lo;
+        while t < hi {
+            let v = scores[t];
+            if v < threshold {
+                t += 1;
+                continue;
+            }
+            // Find the top of the plateau/peak and keep a strict local maximum.
+            let mut end = t;
+            while end + 1 < hi && scores[end + 1] == v {
+                end += 1;
+            }
+            let left_ok = t > 0 && scores[t - 1] < v;
+            let right_ok = end + 1 < right_limit && scores[end + 1] < v;
+            if left_ok && right_ok {
+                cuts.push(((t + end) / 2, v));
+            }
+            t = end + 1;
+        }
+        if cuts.is_empty() {
+            out.push(seg);
+            continue;
+        }
+        cuts.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut chosen: Vec<usize> = Vec::new();
+        for (cut, _) in cuts {
+            if chosen.iter().all(|&c| c.abs_diff(cut) >= min_sep) {
+                chosen.push(cut);
+            }
+        }
+        chosen.sort_unstable();
+        if chosen.is_empty() {
+            out.push(seg);
+            continue;
+        }
+        let mut bounds = Vec::with_capacity(chosen.len() + 2);
+        bounds.push(s);
+        bounds.extend(chosen);
+        bounds.push(e);
+        for (i, pair) in bounds.windows(2).enumerate() {
+            let mut piece = seg;
+            piece.start_5ms = pair[0];
+            piece.end_5ms = pair[1];
+            if i > 0 {
+                piece.kind = 3;
+                added += 1;
+            }
+            out.push(piece);
+        }
+    }
+    *segments = out;
+    added
+}
+
 fn refine_segment_pitches_streaming(
     model: &Audio2ScoreModel,
     segments: &mut [RawSegment],
@@ -1588,31 +1912,34 @@ struct PostProcessParams {
     min_strength: f32,
     robust_pitch: bool,
     beam_width: usize,
+    /// At high Detail, keep same-pitch model onset splits instead of merging them.
+    keep_onset_splits: bool,
 }
 
-fn post_params(accuracy: ExtractAccuracy) -> PostProcessParams {
-    match accuracy {
-        ExtractAccuracy::Fast => PostProcessParams {
-            min_note_ms: 30.0,
-            merge_gap_ms: 20.0,
-            min_strength: 0.0,
-            robust_pitch: false,
-            beam_width: 10,
-        },
-        ExtractAccuracy::Balanced => PostProcessParams {
-            min_note_ms: 45.0,
-            merge_gap_ms: 40.0,
-            min_strength: 0.30,
-            robust_pitch: true,
-            beam_width: 20,
-        },
-        ExtractAccuracy::Accurate => PostProcessParams {
-            min_note_ms: 60.0,
-            merge_gap_ms: 60.0,
-            min_strength: 0.40,
-            robust_pitch: true,
-            beam_width: 40,
-        },
+/// Scales a base threshold by Detail: `low` at 0, `mid` at 50 (old behaviour),
+/// `high` at 100.
+fn detail_scale(detail: i32, low: f64, mid: f64, high: f64) -> f64 {
+    let d = detail.clamp(0, 100) as f64 / 100.0;
+    if d <= 0.5 {
+        low + (mid - low) * (d / 0.5)
+    } else {
+        mid + (high - mid) * ((d - 0.5) / 0.5)
+    }
+}
+
+fn post_params(accuracy: ExtractAccuracy, detail: i32) -> PostProcessParams {
+    let (min_note, merge_gap, strength, robust_pitch, beam_width) = match accuracy {
+        ExtractAccuracy::Fast => (30.0, 20.0, 0.0, false, 10),
+        ExtractAccuracy::Balanced => (45.0, 40.0, 0.30, true, 20),
+        ExtractAccuracy::Accurate => (60.0, 60.0, 0.40, true, 40),
+    };
+    PostProcessParams {
+        min_note_ms: min_note * detail_scale(detail, 2.0, 1.0, 0.4),
+        merge_gap_ms: merge_gap * detail_scale(detail, 2.5, 1.0, 0.3),
+        min_strength: (strength * detail_scale(detail, 1.3, 1.0, 0.5)) as f32,
+        robust_pitch,
+        beam_width,
+        keep_onset_splits: detail >= 60,
     }
 }
 
@@ -1692,10 +2019,17 @@ fn post_process_segments(
     }
 
     // Pass 2: join same-pitch notes across short pitch dips, breaths and slur splits.
+    // Never join across a detected syllable split (kind 3). At high Detail, keep
+    // same-pitch model onset notes apart as well; lower Detail merges them.
     let mut i = 1usize;
     while i < units.len() {
-        if same_pitch(units[i - 1].midi_pitch, units[i].midi_pitch)
-            && gap_ms(&units[i - 1], &units[i]) <= params.merge_gap_ms
+        let prev = &units[i - 1];
+        let next = &units[i];
+        let protected = next.kind == 3
+            || (params.keep_onset_splits && prev.kind == 1 && next.kind == 1);
+        if !protected
+            && same_pitch(prev.midi_pitch, next.midi_pitch)
+            && gap_ms(prev, next) <= params.merge_gap_ms
         {
             let end = units[i].end_5ms;
             let strength = units[i - 1].strength.max(units[i].strength);
@@ -1958,7 +2292,7 @@ fn is_vowel_or_diphthong(
 fn find_next_voiced_segment(segments: &[RawSegment], start: usize) -> Option<usize> {
     let mut idx = start;
     while idx < segments.len() {
-        if segments[idx].kind == 1 {
+        if is_onset_kind(segments[idx].kind) {
             return Some(idx);
         }
         if segments.get(idx + 1).is_some_and(|s| s.kind == 0) {
@@ -1982,7 +2316,7 @@ fn reassign_boundary_phonemes(
 
     // Pass A: voiced segments whose decoded phones contain "sil" or "br" become rests.
     for i in 0..segments.len() {
-        if segments[i].kind == 1
+        if is_onset_kind(segments[i].kind)
             && seg_phones[i]
                 .iter()
                 .any(|p| p == "sil" || p == "br")
@@ -1998,7 +2332,7 @@ fn reassign_boundary_phonemes(
             let mut j = i;
             while j > 0 {
                 j -= 1;
-                if segments[j].kind == 1 {
+                if is_onset_kind(segments[j].kind) {
                     prev_voiced = Some(j);
                     break;
                 }
@@ -2021,7 +2355,7 @@ fn reassign_boundary_phonemes(
                     seg_phones[next_idx].insert(0, moved);
                 }
             }
-        } else if segments[i].kind == 1
+        } else if is_onset_kind(segments[i].kind)
             && !seg_phones[i].is_empty()
             && !matches!(seg_phones[i][0].as_str(), "silence" | "sil")
             && seg_phones[i]
@@ -2290,7 +2624,7 @@ mod tests {
 
     #[test]
     fn post_process_merges_fragments_and_drops_blips() {
-        let params = post_params(ExtractAccuracy::Balanced);
+        let params = post_params(ExtractAccuracy::Balanced, DEFAULT_DETAIL);
         let mut segments = vec![
             RawSegment { kind: 1, start_5ms: 100, end_5ms: 160, midi_pitch: 60.1, strength: 0.9 },
             RawSegment { kind: 2, start_5ms: 160, end_5ms: 190, midi_pitch: 60.0, strength: 0.8 },
@@ -2312,8 +2646,8 @@ mod tests {
         assert_eq!(voiced[1].start_5ms, 300);
         assert_eq!(voiced[1].midi_pitch.round() as i32, 64);
         assert_eq!(voiced[1].end_5ms, 400);
-        let accurate = post_params(ExtractAccuracy::Accurate);
-        let fast = post_params(ExtractAccuracy::Fast);
+        let accurate = post_params(ExtractAccuracy::Accurate, DEFAULT_DETAIL);
+        let fast = post_params(ExtractAccuracy::Fast, DEFAULT_DETAIL);
         assert!(accurate.merge_gap_ms > params.merge_gap_ms);
         assert!(params.merge_gap_ms > fast.merge_gap_ms);
         assert!(accurate.beam_width > params.beam_width);
@@ -2404,7 +2738,7 @@ mod tests {
 
     #[test]
     fn post_process_drops_isolated_weak_notes() {
-        let params = post_params(ExtractAccuracy::Accurate);
+        let params = post_params(ExtractAccuracy::Accurate, DEFAULT_DETAIL);
         let mut segments = vec![
             RawSegment { kind: 1, start_5ms: 10, end_5ms: 90, midi_pitch: 62.0, strength: 0.8 },
             RawSegment { kind: 1, start_5ms: 100, end_5ms: 122, midi_pitch: 65.0, strength: 0.1 },
@@ -2595,6 +2929,98 @@ mod tests {
         );
     }
 
+    /// Four sung syllables at the same pitch with short closures between them
+    /// and different vowel formants.
+    fn synthetic_same_pitch_syllables() -> (Vec<f32>, Vec<(usize, usize)>) {
+        let sr = 48_000.0_f64;
+        let f0 = 220.0_f64;
+        let syll_sec = 0.32_f64;
+        let gap_sec = 0.05_f64;
+        let lead_sec = 0.15_f64;
+        let count = 4usize;
+        let total_sec = lead_sec + count as f64 * syll_sec + (count - 1) as f64 * gap_sec + 0.20;
+        let mut out = vec![0.0_f32; (sr * total_sec) as usize];
+        let formants = [(800.0, 1200.0), (500.0, 1800.0), (300.0, 2300.0), (500.0, 900.0)];
+        let mut ranges = Vec::new();
+        for (idx, &(f1, f2)) in formants.iter().enumerate() {
+            let start_sec = lead_sec + idx as f64 * (syll_sec + gap_sec);
+            let start = (start_sec * sr) as usize;
+            let n = (syll_sec * sr) as usize;
+            ranges.push((start / 240, (start + n) / 240));
+            let mut phase = 0.0_f64;
+            for i in 0..n {
+                let t = i as f64 / sr;
+                let fade = (t / 0.012).min((syll_sec - t) / 0.012).clamp(0.0, 1.0);
+                phase += 2.0 * std::f64::consts::PI * f0 / sr;
+                let mut s = 0.0_f64;
+                for k in 1..=24 {
+                    let fk = f0 * k as f64;
+                    if fk > 5000.0 {
+                        break;
+                    }
+                    let a = 1.0 / (1.0 + ((fk - f1) / 170.0).powi(2))
+                        + 0.55 / (1.0 + ((fk - f2) / 240.0).powi(2))
+                        + 0.15 / k as f64;
+                    s += a * (k as f64 * phase).sin();
+                }
+                if start + i < out.len() {
+                    out[start + i] = (s * 0.15 * fade) as f32;
+                }
+            }
+        }
+        normalize_full_audio(&mut out);
+        (out, ranges)
+    }
+
+    #[test]
+    fn detail_splits_same_pitch_syllables_and_low_detail_merges_them() {
+        let (mono, ranges) = synthetic_same_pitch_syllables();
+        let hop = 240usize; // 5 ms at 48 kHz
+        let frames = mono.len() / hop;
+        let scores = compute_syllable_split_scores(&mono, frames, hop);
+        let mut voicing = vec![0.0_f32; frames];
+        for &(s, e) in &ranges {
+            for v in &mut voicing[s..e.min(frames)] {
+                *v = 1.0;
+            }
+        }
+        let onset = vec![0.0_f32; frames];
+        let slur = vec![0.0_f32; frames];
+        let run = |detail: i32| -> Vec<RawSegment> {
+            let params = post_params(ExtractAccuracy::Balanced, detail);
+            let min_frames = ((params.min_note_ms / 5.0).ceil() as usize).max(1);
+            let mut segs = segment_notes(&onset, &slur, &voicing, 0.2, 0.6);
+            let voiced_before = segs.iter().filter(|s| s.kind != 0).count();
+            assert_eq!(voiced_before, 1, "model pass starts with one long note");
+            apply_syllable_splits(&mut segs, &scores, detail, min_frames);
+            post_process_segments(&mut segs, params, true, 0.005);
+            segs.into_iter().filter(|s| s.kind != 0).collect()
+        };
+        let high = run(100);
+        assert_eq!(
+            high.len(),
+            4,
+            "100% Detail must give one note per syllable, got {high:?}"
+        );
+        for (note, &(s, _e)) in high.iter().zip(&ranges) {
+            assert!(
+                note.start_5ms >= s.saturating_sub(15) && note.start_5ms <= s + 38,
+                "note should start near its syllable, got {note:?} for syllable start {s}"
+            );
+            assert!(note.end_5ms - note.start_5ms >= 40);
+        }
+        let low = run(20);
+        assert_eq!(
+            low.len(),
+            1,
+            "20% Detail must merge the same-pitch syllables into one note, got {low:?}"
+        );
+        let params_low = post_params(ExtractAccuracy::Balanced, 20);
+        let params_high = post_params(ExtractAccuracy::Balanced, 100);
+        assert!(params_low.min_note_ms > params_high.min_note_ms);
+        assert!(params_low.merge_gap_ms > params_high.merge_gap_ms);
+    }
+
     fn load_test_wav_mono(path: &std::path::Path) -> Option<RenderedAudio> {
         if !path.is_file() {
             return None;
@@ -2656,6 +3082,7 @@ mod tests {
 
         let opts = ExtractNotesOptions {
             onset_sensitivity: 80,
+            detail: DEFAULT_DETAIL,
             transfer_pitch: true,
             pitch_correction: true,
             enable_lyrics: true,

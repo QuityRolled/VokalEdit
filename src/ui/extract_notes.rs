@@ -132,6 +132,17 @@ pub fn show(app: &mut App, ctx: &Context) {
                         });
 
                         ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("Detail"));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.add(
+                                    Slider::new(&mut state.options.detail, 0..=100)
+                                        .suffix("%")
+                                        .integer(),
+                                );
+                            });
+                        });
+
+                        ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Accuracy"));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 crate::ui::theme::dropdown("extract-notes-accuracy")
