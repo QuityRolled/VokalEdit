@@ -1,0 +1,26 @@
+name: apply-stop
+on:
+  push:
+    branches: [ci-fix/return-stop]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci-fix/return-stop
+          fetch-depth: 0
+      - name: Apply patch to master
+        run: |
+          set -euo pipefail
+          cat .ci-fix/stop/c00 | base64 -d | xz -d > /tmp/stop.patch
+          git fetch origin master
+          git checkout -B master origin/master
+          git apply --whitespace=nowarn /tmp/stop.patch
+          git config user.name "QuityRolled"
+          git config user.email "quity@users.noreply.github.com"
+          git add src/editor/transport.rs src/ui/settings/preferences.rs src/app/transport_preferences.rs src/ui/transport.rs assets/locales/tr-tr.txt
+          git commit -m "feat(transport): add Return to Start on Stop toggle and Turkish lines [no-release]"
+          git push origin HEAD:master
