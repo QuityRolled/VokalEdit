@@ -76,6 +76,7 @@ pub mod view_pan;
 pub mod voice_finetuning;
 pub mod voice_library;
 pub mod workspace;
+pub mod update_window;
 
 use eframe::egui::*;
 /// True on Android and on narrow desktop windows: use the touch layout.

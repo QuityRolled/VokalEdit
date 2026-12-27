@@ -2,6 +2,20 @@
 
 use rynthvx::{app, crash_log, synthesis, ui};
 
+/// Draws the updater's window after the editor has painted its frame.
+struct UpdateWindowApp(app::App);
+
+impl eframe::App for UpdateWindowApp {
+    fn ui(&mut self, ui: &mut eframe::egui::Ui, frame: &mut eframe::Frame) {
+        self.0.ui(ui, frame);
+        ui::update_window::show(ui.ctx());
+    }
+
+    fn on_exit(&mut self) {
+        self.0.on_exit();
+    }
+}
+
 fn main() -> eframe::Result {
     let cli: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if cli.first().and_then(|arg| arg.to_str()) == Some("--apply-update") {
@@ -86,9 +100,9 @@ fn main() -> eframe::Result {
         "VokalEdit",
         options,
         Box::new(move |cc| {
-            Ok(Box::new(app::App::new(
+            Ok(Box::new(UpdateWindowApp(app::App::new(
                 cc, path, preferences, preferences_error, graphics_backend,
-            )))
+            ))))
         }),
     )
 }
