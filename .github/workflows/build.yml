@@ -112,11 +112,12 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             curl -fsSL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-win-x64-1.31.0.zip"
             echo "3958d8a44984160692c1b4ffd0de3cb48f8c39f9d34bb31e433db06e30b82195  ort.zip" | sha256sum -c -
-            unzip -q -o ort.zip "onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" "onnxruntime-win-x64-1.31.0/LICENSE" "onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt"
-            cp "onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" dist/ort/onnxruntime.dll
-            cp "onnxruntime-win-x64-1.31.0/LICENSE" dist/ort/ONNX-Runtime-LICENSE.txt
-            cp "onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt" dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
-            rm -rf ort.zip onnxruntime-win-x64-1.31.0
+            # Git Bash on the Windows runner has no unzip; Python's zipfile is always present.
+            python -c "import zipfile; zipfile.ZipFile('ort.zip').extractall('ort-win')"
+            cp "ort-win/onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" dist/ort/onnxruntime.dll
+            cp "ort-win/onnxruntime-win-x64-1.31.0/LICENSE" dist/ort/ONNX-Runtime-LICENSE.txt
+            cp "ort-win/onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt" dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
+            rm -rf ort.zip ort-win
           else
             curl -fsSL -o ort.tgz "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz"
             echo "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57  ort.tgz" | sha256sum -c -
