@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.85] - 2026-12-27
+
+Release: [v0.1.85](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.85)
+
+### English
+
+#### Other
+
+- Add drag-and-drop audio import to the window and arrangement
+
+### Türkçe
+
+#### Diğer
+
+- Pencereye ve aranjmana sürüklenen WAV, MP3, FLAC, OGG ve AIFF dosyaları mevcut ses çözücüsünden geçerek içe alınır. Birden çok dosya ayrı track olur ve tek geri alma ile geri alınır; karışık ve desteklenmeyen bırakmalar korunur, ipucu katmanı eklendi ve proje bırakmaları aynı kaldı.
+
 ## [v0.1.84] - 2026-12-27
 
 Release: [v0.1.84](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.84)
