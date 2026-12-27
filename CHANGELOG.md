@@ -5,6 +5,26 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.87] - 2026-12-27
+
+Release: [v0.1.87](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.87)
+
+### English
+
+#### Fixed
+
+- Extract bundled ONNX Runtime with Python on the Windows runner
+- Pin Linux release build to Ubuntu 24.04 for x86-64 baseline
+- Load ONNX Runtime only for GAME so pre-AVX2 CPUs start
+
+### Türkçe
+
+#### Düzeltmeler
+
+- Windows paketinde ONNX Runtime arşivi Python ile açılıyor
+- Linux sürüm derlemesi x86-64 temelini korumak için Ubuntu 24.04'e sabitlendi
+- ONNX Runtime yalnızca GAME için yüklendi; AVX2 olmayan işlemciler artık açılıyor
+
 ## [v0.1.86] - 2026-12-27
 
 Release: [v0.1.86](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.86)
