@@ -2,7 +2,10 @@ name: Build
 
 env:
   # Bump this one line for a new release; it sets the release tag, package version and CHANGELOG section.
-  RELEASE_TAG: v0.1.86
+  RELEASE_TAG: v0.1.87
+  # Pin the generic x86-64 baseline (SSE2). Never build with -C target-cpu=native:
+  # release binaries must start on pre-AVX2 CPUs such as Ivy Bridge.
+  RUSTFLAGS: -C target-cpu=x86-64
 
 on:
   workflow_dispatch:
@@ -99,6 +102,69 @@ jobs:
           set -o pipefail
           cargo test --release --locked --features game-onnx --no-fail-fast 2>&1 | tee test-output.log
 
+      - name: Install ONNX Runtime shared library
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/ort
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            curl -fsSL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-win-x64-1.31.0.zip"
+            echo "3958d8a44984160692c1b4ffd0de3cb48f8c39f9d34bb31e433db06e30b82195  ort.zip" | sha256sum -c -
+            unzip -q -o ort.zip "onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" "onnxruntime-win-x64-1.31.0/LICENSE" "onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt"
+            cp "onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" dist/ort/onnxruntime.dll
+            cp "onnxruntime-win-x64-1.31.0/LICENSE" dist/ort/ONNX-Runtime-LICENSE.txt
+            cp "onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt" dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
+            rm -rf ort.zip onnxruntime-win-x64-1.31.0
+          else
+            curl -fsSL -o ort.tgz "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz"
+            echo "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57  ort.tgz" | sha256sum -c -
+            tar -xzf ort.tgz "onnxruntime-linux-x64-1.31.0/lib/libonnxruntime.so.1.31.0" "onnxruntime-linux-x64-1.31.0/LICENSE" "onnxruntime-linux-x64-1.31.0/ThirdPartyNotices.txt"
+            cp onnxruntime-linux-x64-1.31.0/lib/libonnxruntime.so.1.31.0 dist/ort/libonnxruntime.so.1.31.0
+            cp onnxruntime-linux-x64-1.31.0/LICENSE dist/ort/ONNX-Runtime-LICENSE.txt
+            cp onnxruntime-linux-x64-1.31.0/ThirdPartyNotices.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
+            rm -rf ort.tgz onnxruntime-linux-x64-1.31.0
+          fi
+          ls -l dist/ort
+
+      - name: Verify release baseline (no static AVX2 ONNX Runtime)
+        shell: bash
+        run: |
+          if command -v python3 >/dev/null 2>&1; then
+            python3 ci/check-release-baseline.py
+          else
+            python ci/check-release-baseline.py
+          fi
+
+      - name: Verify Linux startup on a pre-AVX2 CPU (Ivy Bridge)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
+          set +e
+          timeout 40 qemu-x86_64 -cpu IvyBridge ./target/release/vokaledit --apply-update > qemu-ivy.log 2>&1
+          status=$?
+          set -e
+          cat qemu-ivy.log
+          echo "qemu-x86_64 Ivy Bridge exit status: $status"
+          if [ "$status" -eq 124 ]; then
+            echo "VokalEdit did not finish its startup path under qemu-x86_64 -cpu IvyBridge" >&2
+            exit 1
+          fi
+          if [ "$status" -ge 128 ]; then
+            echo "VokalEdit crashed with a signal on a pre-AVX2 CPU" >&2
+            exit 1
+          fi
+          if [ "$status" -ne 1 ]; then
+            echo "Unexpected startup exit status $status" >&2
+            exit 1
+          fi
+          if ! grep -q "apply update failed" qemu-ivy.log; then
+            echo "VokalEdit did not reach main() under qemu-x86_64" >&2
+            exit 1
+          fi
+
       - name: Test changelog generator
         if: runner.os == 'Linux'
         run: |
@@ -113,6 +179,9 @@ jobs:
           $dir = "dist/VokalEdit-win-x64"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item "target/release/vokaledit.exe" $dir
+          if (!(Test-Path "dist/ort/onnxruntime.dll")) { throw "onnxruntime.dll was not downloaded" }
+          Copy-Item "dist/ort/onnxruntime.dll" $dir
+          Copy-Item "dist/ort/ONNX-Runtime-LICENSE.txt", "dist/ort/ONNX-Runtime-ThirdPartyNotices.txt" $dir
           Copy-Item -Recurse "target/release/std-resources" "$dir/std-resources"
           Copy-Item "LICENSE", "NOTICE", "README.md" $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
@@ -144,6 +213,8 @@ jobs:
         run: |
           mkdir -p dist/VokalEdit-linux-x64
           cp target/release/vokaledit dist/VokalEdit-linux-x64/
+          cp dist/ort/libonnxruntime.so.1.31.0 dist/VokalEdit-linux-x64/
+          cp dist/ort/ONNX-Runtime-LICENSE.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt dist/VokalEdit-linux-x64/
           cp target/release/vokaledit-setup-linux dist/VokalEdit-linux-x64/vokaledit-setup-linux-x64
           chmod +x dist/VokalEdit-linux-x64/vokaledit-setup-linux-x64
           cp -r target/release/std-resources dist/VokalEdit-linux-x64/std-resources

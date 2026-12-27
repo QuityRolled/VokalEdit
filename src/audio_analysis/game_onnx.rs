@@ -18,13 +18,86 @@ use super::*;
         pub mask_n: Vec<bool>,
     }
 
+    const ONNX_RUNTIME_VERSION: &str = "1.31.0";
+
+    fn library_file_names() -> &'static [&'static str] {
+        #[cfg(target_os = "windows")]
+        {
+            &["onnxruntime.dll"]
+        }
+        #[cfg(target_os = "linux")]
+        {
+            &[
+                "libonnxruntime.so.1.31.0",
+                "libonnxruntime.so.1",
+                "libonnxruntime.so",
+            ]
+        }
+        #[cfg(target_os = "macos")]
+        {
+            &["libonnxruntime.dylib"]
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+        {
+            &[]
+        }
+    }
+
+    /// Finds the ONNX Runtime shared library without loading it. `ORT_DYLIB_PATH`
+    /// overrides the copy that ships next to the VokalEdit executable.
+    fn runtime_library_path_from(
+        executable_dir: &Path,
+        override_path: Option<&str>,
+    ) -> Result<PathBuf, String> {
+        if let Some(value) = override_path.map(str::trim).filter(|value| !value.is_empty()) {
+            let path = PathBuf::from(value);
+            if path.is_file() {
+                return Ok(path);
+            }
+            return Err(format!(
+                "ORT_DYLIB_PATH is set to {}, but that file does not exist.",
+                path.display()
+            ));
+        }
+        for name in library_file_names() {
+            let candidate = executable_dir.join(name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+        let expected = library_file_names().join(" or ");
+        Err(format!(
+            "ONNX Runtime {ONNX_RUNTIME_VERSION} library ({expected}) was not found next to the application ({}). Reinstall VokalEdit, or set ORT_DYLIB_PATH to the ONNX Runtime shared library.",
+            executable_dir.display()
+        ))
+    }
+
+    fn runtime_library_path() -> Result<PathBuf, String> {
+        let executable_dir = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let override_path = std::env::var("ORT_DYLIB_PATH").ok();
+        runtime_library_path_from(&executable_dir, override_path.as_deref())
+    }
+
     fn environment() -> Result<&'static ort::environment::Environment, String> {
         use std::sync::OnceLock;
         static ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
         if let Some(env) = ENV.get() {
             return Ok(env);
         }
-        let env = ort::init()
+        if !runtime_cpu_supported() {
+            return Err(CPU_REQUIREMENT_MESSAGE.into());
+        }
+        let path = runtime_library_path()?;
+        let env = ort::init_from(&path)
+            .map_err(|error| {
+                format!(
+                    "Cannot load ONNX Runtime {ONNX_RUNTIME_VERSION} from {}: {error}. Install the Microsoft Visual C++ Runtime or reinstall VokalEdit.",
+                    path.display()
+                )
+            })?
             .with_name("vokaledit")
             .with_telemetry(false)
             .build()
@@ -241,5 +314,46 @@ use super::*;
                 scores,
                 mask_n,
             })
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn finds_the_runtime_library_next_to_the_executable() {
+            let dir = tempfile::tempdir().unwrap();
+            let expected = dir.path().join(library_file_names()[0]);
+            std::fs::write(&expected, b"fake onnxruntime").unwrap();
+            let found = runtime_library_path_from(dir.path(), None).unwrap();
+            assert_eq!(found, expected);
+        }
+
+        #[test]
+        fn environment_override_wins_and_must_exist() {
+            let dir = tempfile::tempdir().unwrap();
+            let beside = dir.path().join(library_file_names()[0]);
+            let override_path = dir.path().join("custom-ort-library");
+            std::fs::write(&beside, b"beside").unwrap();
+            std::fs::write(&override_path, b"override").unwrap();
+            assert_eq!(
+                runtime_library_path_from(dir.path(), override_path.to_str()).unwrap(),
+                override_path
+            );
+            let missing = dir.path().join("missing-library");
+            let error = runtime_library_path_from(dir.path(), missing.to_str()).unwrap_err();
+            assert!(error.contains("ORT_DYLIB_PATH"), "{error}");
+            assert!(error.contains("does not exist"), "{error}");
+        }
+
+        #[test]
+        fn missing_runtime_library_reports_a_clear_error_without_loading_it() {
+            let dir = tempfile::tempdir().unwrap();
+            let error = runtime_library_path_from(dir.path(), None).unwrap_err();
+            assert!(error.contains("ONNX Runtime 1.31.0"), "{error}");
+            assert!(error.contains(library_file_names()[0]), "{error}");
+            assert!(error.contains("ORT_DYLIB_PATH"), "{error}");
+            assert!(error.contains(&dir.path().display().to_string()), "{error}");
         }
     }

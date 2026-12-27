@@ -1,25 +1,23 @@
 ## English
 
-### GAME audio-to-note engine and engine comparison
+### Fix: v0.1.86 did not start on Windows CPUs without AVX2
 
-- Extract Notes from Audio now has an Engine choice: SynthV audio2score stays the default and works as before, and GAME (openvpi/GAME, MIT) is the second engine. The choice, the GAME model size and the note presence threshold are saved in preferences.
-- GAME inference runs in native Rust with ONNX Runtime behind the optional `game-onnx` cargo feature. Release builds and CI enable it on Linux and Windows. Builds without the feature still compile and keep the SynthV path.
-- GAME models are not embedded in the app or the release files. Pick Small (about 44 MB), Medium (about 180 MB) or Large (about 345 MB) in the dialog and press Download GAME models. The zip downloads from the openvpi/GAME v1.0.3 GitHub release to the models folder, checks its SHA-256, extracts it into a staging folder and moves it into place. Download progress, cancel and errors show in the dialog.
-- The GAME path follows the upstream pipeline: 44.1 kHz mono input, encoder, 8-step segmenter, bd2dur and estimator, with note presence threshold 0.2 by default, 50 ms boundary cleanup and optional pitch transfer.
-- New Compare engines button runs both engines on the same selected audio clip and opens an Engine Comparison report: note count, average note length, starts more than 50 ms apart, pitches more than 50 cents apart, and time for each engine. The project does not change until you press Apply SynthV result or Apply GAME result. The dialog also has Cancel and Close.
-- The existing SynthV audio2score path, preview and note insertion code is unchanged when SynthV is selected.
-- New texts have Turkish translations. Unit tests cover model variants and checksums, config parsing, frame timing, pitch rounding, score building, comparison rules, zip install paths and the feature-off error. Tests do not need a GPU, a display, model files or network access.
-- No Android files were changed. No model bytes are in any release asset.
+- Root cause: v0.1.86 enabled the `ort` crate with `download-binaries`. That feature statically linked ONNX Runtime prebuilt by pyke.io for x86-64-v3 (AVX2, FMA, BMI2). Its MSVC startup initializers ran AVX2 instructions before `main()`, so `vokaledit.exe` stopped at launch with "Illegal Instruction (0xc000001d)" on an i5-3470 (Ivy Bridge), even when the GAME engine was not used.
+- ONNX Runtime is now loaded only on demand by the GAME engine through `load-dynamic`. The executable has no statically linked ONNX Runtime code, so the app starts normally on pre-AVX2 CPUs. The baseline x86-64 build target (SSE2) is pinned in CI; `target-cpu=native` is not used.
+- GAME checks the CPU before loading ONNX Runtime. A CPU without AVX2, FMA and BMI2 gets a clear message and note extraction falls back to the SynthV engine instead of crashing. The GAME option shows the same warning in the Extract Notes dialog. The "Compare engines" button is disabled on those CPUs.
+- Microsoft's ONNX Runtime 1.31.0 shared library is now shipped next to the Windows executable (`onnxruntime.dll`) and the Linux executable (`libonnxruntime.so.1.31.0`). The release workflow downloads it with a pinned SHA-256, and the packages include its license and third-party notices. If the library is missing or cannot load on a supported CPU, the error names the path and `ORT_DYLIB_PATH`, which can override the library location.
+- On AVX2-capable machines, GAME works as before. GAME models are still downloaded separately; no model bytes are included.
+- CI checks that the built executable has no static ONNX Runtime symbols, that the shared library is present and separate, and that the Linux build starts under `qemu-x86_64 -cpu IvyBridge` (the old Windows crash path). New unit tests cover the CPU gate, the GAME-to-SynthV fallback rule, runtime library lookup and the `Cargo.toml` dynamic-loading feature guard. Tests need no GPU, display, network or model files.
+- SynthV audio2score and voice synthesis are unchanged. No Android files were changed.
 
 ## Türkçe
 
-### GAME sesden nota motoru ve motor karşılaştırması
+### Düzeltme: v0.1.86, AVX2 olmayan Windows işlemcilerinde açılmıyordu
 
-- Extract Notes from Audio penceresinde artık Motor seçimi var: SynthV audio2score varsayılan olarak aynı şekilde çalışır, GAME (openvpi/GAME, MIT) ikinci motordur. Motor seçimi, GAME model boyutu ve nota varlık eşiği tercihlerde saklanır.
-- GAME çıkarımı, opsiyonel `game-onnx` cargo özelliği arkasında ONNX Runtime ile saf Rust içinde çalışır. Sürüm derlemeleri ve CI bunu Linux ve Windows'ta açar. Özellik olmadan derleme de çalışır ve SynthV yolunu korur.
-- GAME modelleri uygulamaya veya sürüm dosyalarına gömülü değildir. Pencerede Küçük (yaklaşık 44 MB), Orta (yaklaşık 180 MB) veya Büyük (yaklaşık 345 MB) seçip GAME modellerini indir düğmesine basın. Zip, openvpi/GAME v1.0.3 GitHub sürümünden models klasörüne indirilir, SHA-256 değeri doğrulanır, geçici klasöre çıkarılır ve yerine taşınır. İndirme ilerlemesi, iptal ve hatalar pencerede görünür.
-- GAME yolu üst kaynaktaki akışı izler: 44.1 kHz mono ses, kodlayıcı, 8 adımlı bölümleyici, bd2dur ve tahminleyici; varsayılan nota varlık eşiği 0.2, 50 ms sınır temizliği ve isteğe bağlı perde aktarımı.
-- Yeni Motorları karşılaştır düğmesi iki motoru aynı seçili ses parçasında çalıştırır ve Motor Karşılaştırması raporunu açar: nota sayısı, ortalama nota uzunluğu, 50 ms'den fazla sapan başlangıçlar, 50 cent'den fazla sapan perdeler ve her motorun süresi. SynthV sonucunu uygula veya GAME sonucunu uygula düğmesine basana kadar proje değişmez. Pencerede İptal ve Kapat da vardır.
-- SynthV seçiliyken mevcut SynthV audio2score yolu, önizleme ve nota ekleme kodu değişmez.
-- Yeni metinlerin Türkçe çevirileri eklendi. Birim testler model boyutlarını ve sağlama toplamlarını, yapılandırma ayrıştırmayı, kare zamanlamasını, perde yuvarlamayı, nota oluşturmayı, karşılaştırma kurallarını, zip kurulum yollarını ve özellik kapalıyken hatayı kapsar. Testler GPU, ekran, model dosyası veya internet gerektirmez.
-- Android dosyalarına dokunulmadı. Hiçbir sürüm dosyasında model verisi yoktur.
+- Kök neden: v0.1.86, `ort` paketini `download-binaries` özelliğiyle açtı. Bu özellik, pyke.io tarafından x86-64-v3 (AVX2, FMA, BMI2) için derlenmiş ONNX Runtime'ı statik olarak bağladı. MSVC başlangıç kodları `main()` çalışmadan önce AVX2 komutları çalıştırdı; bu yüzden i5-3470 (Ivy Bridge) üzerinde GAME motoru kullanılmasa bile `vokaledit.exe` "Illegal Instruction (0xc000001d)" hatasıyla açılışta durdu.
+- ONNX Runtime artık yalnızca GAME motoru kullanıldığında `load-dynamic` ile yükleniyor. Çalıştırılabilir dosyada statik ONNX Runtime kodu yok; uygulama AVX2 olmayan işlemcilerde normal açılıyor. CI'da temel x86-64 (SSE2) derleme hedefi sabitlendi; `target-cpu=native` kullanılmıyor.
+- GAME, ONNX Runtime'ı yüklemeden önce işlemciyi kontrol ediyor. AVX2, FMA ve BMI2 desteği olmayan işlemcide net bir mesaj gösteriliyor ve nota çıkarımı çökmeden SynthV motoruna düşüyor. Extract Notes penceresindeki GAME seçeneği aynı uyarıyı gösteriyor. Bu işlemcilerde "Motorları karşılaştır" düğmesi devre dışı.
+- Microsoft'un ONNX Runtime 1.31.0 paylaşılan kütüphanesi artık Windows çalıştırılabilir dosyasının (`onnxruntime.dll`) ve Linux çalıştırılabilir dosyasının (`libonnxruntime.so.1.31.0`) yanında gönderiliyor. Sürüm iş akışı kütüphaneyi sabitlenmiş SHA-256 ile indiriyor; paketler lisans ve üçüncü taraf bildirimlerini de içeriyor. Desteklenen bir işlemcide kütüphane eksikse veya yüklenemezse hata, yolu ve kütüphane konumunu değiştirebilen `ORT_DYLIB_PATH` değişkenini yazar.
+- AVX2 destekleyen makinelerde GAME eskisi gibi çalışıyor. GAME modelleri yine ayrı indiriliyor; hiçbir model verisi pakete eklenmedi.
+- CI, derlenen çalıştırılabilir dosyada statik ONNX Runtime sembolü olmadığını, paylaşılan kütüphanenin ayrı ve mevcut olduğunu ve Linux derlemesinin `qemu-x86_64 -cpu IvyBridge` altında açıldığını (eski Windows çöküş yolu) kontrol ediyor. Yeni birim testler işlemci kapısını, GAME'den SynthV'ye düşme kuralını, çalışma zamanı kütüphanesi aramasını ve `Cargo.toml` dinamik yükleme özellik korumasını kapsıyor. Testler GPU, ekran, internet veya model dosyası gerektirmiyor.
+- SynthV audio2score ve ses sentezi değişmedi. Android dosyalarına dokunulmadı.

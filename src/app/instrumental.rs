@@ -389,6 +389,7 @@ impl App {
             compare: false,
             phase: ExtractNotesPhase::Ready,
             error: None,
+            notice: None,
             external: self.preferences.alignment.enabled
                 && self.synthesis.library.settings.experiments.enabled,
             lyrics: String::new(),
@@ -447,6 +448,7 @@ impl App {
         // A fresh flag per run, so a cancelled run cannot stop the next one.
         state.cancel = Arc::default();
         state.error = None;
+        state.notice = None;
         state.progress = rynthvx::audio_analysis::ExtractUpdate::default();
         state.started = Some(std::time::Instant::now());
         let cancel = Arc::clone(&state.cancel);
@@ -484,7 +486,22 @@ impl App {
                 repaint.request_repaint();
             };
             let done_tx = Arc::clone(&tx);
-            if state.engine == rynthvx::audio_analysis::ExtractEngine::Game {
+            // GAME needs AVX2/FMA/BMI2 for its ONNX Runtime library. On older
+            // CPUs keep the app usable and run the SynthV engine instead.
+            let (engine, fallback_notice) = rynthvx::audio_analysis::game::resolve_extraction_engine(
+                state.engine,
+                rynthvx::audio_analysis::game::is_compiled(),
+                rynthvx::audio_analysis::game::runtime_cpu_supported(),
+            );
+            if let Some(message) = fallback_notice {
+                crate::logging::log(
+                    "audio2score",
+                    &format!("GAME engine unavailable on this CPU: {message}"),
+                );
+                state.engine = engine;
+                state.notice = Some(message.to_owned());
+            }
+            if engine == rynthvx::audio_analysis::ExtractEngine::Game {
                 let game_options = rynthvx::audio_analysis::game::GameOptions {
                     model: state.game_model,
                     language: options.language,
@@ -651,6 +668,11 @@ impl App {
         }
         if !rynthvx::audio_analysis::game::is_compiled() {
             state.error = Some(rynthvx::audio_analysis::game::missing_build_message().into());
+            self.extract_notes = Some(state);
+            return;
+        }
+        if !rynthvx::audio_analysis::game::runtime_cpu_supported() {
+            state.error = Some(rynthvx::audio_analysis::game::cpu_requirement_message().into());
             self.extract_notes = Some(state);
             return;
         }
@@ -847,6 +869,8 @@ pub struct ExtractNotesState {
     pub compare: bool,
     pub phase: ExtractNotesPhase,
     pub error: Option<String>,
+    /// Non-fatal message, for example a fallback from GAME to SynthV.
+    pub notice: Option<String>,
     /// Transcribe with the experimental GAME and TIFA tools.
     pub external: bool,
     pub lyrics: String,

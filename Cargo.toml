@@ -54,7 +54,10 @@ cpal = "=0.18.2"
 symphonia = { version = "=0.6.1", default-features = false, features = ["pcm", "wav", "mp3", "flac", "ogg", "vorbis", "aiff"] }
 rayon = "=1.12.0"
 # Optional ONNX Runtime binding; only compiled with the game-onnx feature.
-ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs"], }
+# The runtime library is loaded on demand by the GAME engine (never statically
+# linked) so startup stays baseline x86-64 and works on CPUs without AVX2/FMA/BMI2.
+# Release packages ship Microsoft's onnxruntime shared library next to the exe.
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "load-dynamic"], }
 blowfish = { version = "=0.10.0", features = ["zeroize"] }
 aes = { version = "=0.9.4" }
 cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }

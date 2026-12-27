@@ -46,6 +46,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let can_submit = !is_running && !app.editor.is_editing();
     let width = (ctx.content_rect().width() - 96.0).clamp(280.0, 460.0);
     let game_compiled = game::is_compiled();
+    let game_cpu_ok = game::runtime_cpu_supported();
     let game_installed = game::model_installed(state.game_model);
     let download = app
         .game_download
@@ -239,6 +240,12 @@ pub fn show(app: &mut App, ctx: &Context) {
                                     .size(11.0)
                                     .color(Color32::from_rgb(232, 147, 127)),
                             );
+                        } else if !game_cpu_ok {
+                            ui.label(
+                                RichText::new(crate::i18n::t(game::cpu_requirement_message()))
+                                    .size(11.0)
+                                    .color(Color32::from_rgb(232, 147, 127)),
+                            );
                         } else if !game_installed && download.is_none() {
                             ui.weak(crate::i18n::t("Download the GAME model to use this engine."));
                         }
@@ -331,7 +338,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     }
 
                     if !state.external {
-                        let can_compare = game_compiled && game_installed && can_submit;
+                        let can_compare = game_compiled && game_cpu_ok && game_installed && can_submit;
                         ui.add_enabled_ui(can_compare, |ui| {
                             if ui.button(crate::i18n::t("Compare engines")).clicked() {
                                 compare_clicked = true;
@@ -343,6 +350,14 @@ pub fn show(app: &mut App, ctx: &Context) {
 
             if needs_language && state.error.is_none() {
                 ui.weak(crate::i18n::t("Choose a language for the lyrics."));
+            }
+
+            if let Some(notice) = &state.notice {
+                ui.label(
+                    RichText::new(crate::i18n::message(notice))
+                        .size(11.0)
+                        .color(Color32::from_rgb(232, 147, 127)),
+                );
             }
 
             if let Some(error) = &state.error {

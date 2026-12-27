@@ -399,6 +399,52 @@ pub fn missing_build_message() -> &'static str {
     "GAME engine is not included in this build (rebuild with --features game-onnx)."
 }
 
+/// Message shown when the CPU cannot run the GAME ONNX Runtime build. The app
+/// then continues with the SynthV engine instead of crashing at startup.
+pub const CPU_REQUIREMENT_MESSAGE: &str =
+    "GAME engine needs a CPU with AVX2, FMA and BMI2. This CPU does not support them, so note extraction uses the SynthV engine.";
+
+pub fn cpu_requirement_message() -> &'static str {
+    CPU_REQUIREMENT_MESSAGE
+}
+
+/// Pure CPU feature gate (AVX2 + FMA + BMI2 is the x86-64-v3 set the GAME
+/// ONNX Runtime shared library needs). Kept pure so tests can cover an Ivy
+/// Bridge CPU without changing the test machine.
+pub fn game_cpu_supported(avx2: bool, fma: bool, bmi2: bool) -> bool {
+    avx2 && fma && bmi2
+}
+
+/// True when this CPU can load and run the GAME ONNX Runtime shared library.
+pub fn runtime_cpu_supported() -> bool {
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    {
+        game_cpu_supported(
+            std::arch::is_x86_feature_detected!("avx2"),
+            std::arch::is_x86_feature_detected!("fma"),
+            std::arch::is_x86_feature_detected!("bmi2"),
+        )
+    }
+    #[cfg(not(any(target_arch = "x86", target_arch = "x86_64")))]
+    {
+        true
+    }
+}
+
+/// Resolves the engine for a note extraction run. A GAME request on a CPU
+/// without the required instruction set falls back to SynthV with a notice.
+pub fn resolve_extraction_engine(
+    engine: ExtractEngine,
+    compiled: bool,
+    cpu_supported: bool,
+) -> (ExtractEngine, Option<&'static str>) {
+    if engine == ExtractEngine::Game && compiled && !cpu_supported {
+        (ExtractEngine::SynthV, Some(CPU_REQUIREMENT_MESSAGE))
+    } else {
+        (engine, None)
+    }
+}
+
 struct Reporter<'a> {
     cancel: Option<&'a AtomicBool>,
     on_update: Option<&'a (dyn Fn(ExtractUpdate) + Sync)>,
@@ -453,6 +499,9 @@ pub fn extract_notes(
     }
     #[cfg(feature = "game-onnx")]
     {
+        if !runtime_cpu_supported() {
+            return Err(CPU_REQUIREMENT_MESSAGE.into());
+        }
         let mut reporter = Reporter {
             cancel,
             on_update,
@@ -637,6 +686,53 @@ mod tests {
         assert_eq!(report.onset_mismatch_50ms, 2);
         // Pitch 60.00 vs 60.30 = 30 cents (ok); 62.00 vs 62.60 = 60 cents (mismatch).
         assert_eq!(report.pitch_mismatch_50cents, 1);
+    }
+
+    #[test]
+    fn cpu_gate_rejects_ivy_bridge_and_accepts_haswell() {
+        // Ivy Bridge has AVX but no AVX2, FMA or BMI2.
+        assert!(!game_cpu_supported(true, false, false));
+        assert!(!game_cpu_supported(false, false, false));
+        // AVX2 alone is not enough; the ONNX Runtime build also needs FMA and BMI2.
+        assert!(!game_cpu_supported(true, true, false));
+        assert!(!game_cpu_supported(true, false, true));
+        // Haswell and newer x86-64-v3 CPUs pass.
+        assert!(game_cpu_supported(true, true, true));
+    }
+
+    #[test]
+    fn game_falls_back_to_synthv_only_when_compiled_and_cpu_is_unsupported() {
+        assert_eq!(
+            resolve_extraction_engine(ExtractEngine::Game, true, false),
+            (ExtractEngine::SynthV, Some(CPU_REQUIREMENT_MESSAGE))
+        );
+        assert_eq!(
+            resolve_extraction_engine(ExtractEngine::Game, true, true),
+            (ExtractEngine::Game, None)
+        );
+        assert_eq!(
+            resolve_extraction_engine(ExtractEngine::SynthV, true, false),
+            (ExtractEngine::SynthV, None)
+        );
+        // Feature-off builds keep their existing missing-build error path.
+        assert_eq!(
+            resolve_extraction_engine(ExtractEngine::Game, false, false),
+            (ExtractEngine::Game, None)
+        );
+    }
+
+    #[test]
+    fn ort_is_loaded_dynamically_and_never_statically_linked() {
+        let manifest = include_str!("../../Cargo.toml");
+        let ort = manifest
+            .lines()
+            .find(|line| line.trim_start().starts_with("ort = "))
+            .expect("ort dependency line must exist in Cargo.toml");
+        assert!(ort.contains("load-dynamic"), "ort must load its library on demand: {ort}");
+        assert!(
+            !ort.contains("download-binaries") && !ort.contains("copy-dylibs"),
+            "ort must not pull the statically linked x86-64-v3 prebuilt binaries: {ort}"
+        );
     }
 
     #[test]
