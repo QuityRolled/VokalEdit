@@ -52,6 +52,11 @@ impl Progress {
         state.since = Instant::now();
     }
 
+    pub fn generating_since(&self) -> Option<Instant> {
+        let state = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        (state.phase == "Generating vocoder PCM").then_some(state.since)
+    }
+
     pub fn snapshot(&self) -> serde_json::Value {
         let state = self.0.lock().unwrap_or_else(|error| error.into_inner());
         serde_json::json!({

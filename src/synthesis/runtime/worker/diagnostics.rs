@@ -25,6 +25,9 @@ struct State {
     observed_at: BTreeMap<OwnerId, Instant>,
     stage_calls: BTreeMap<String, u64>,
     suppressed_progress: u64,
+    /// Last real stage checkpoint per note group, including preparation
+    /// progress events sent from the compute pool.
+    stage_times: BTreeMap<OwnerId, Instant>,
 }
 
 impl Default for Diagnostics {
@@ -41,6 +44,7 @@ impl Default for Diagnostics {
             observed_at: BTreeMap::new(),
             stage_calls: BTreeMap::new(),
             suppressed_progress: 0,
+            stage_times: BTreeMap::new(),
         })))
     }
 }
@@ -131,6 +135,7 @@ impl Diagnostics {
     pub fn progress(&self, owner: OwnerId, stage: &str) -> bool {
         let mut state = self.0.lock().unwrap_or_else(|error| error.into_inner());
         let now = Instant::now();
+        state.stage_times.insert(owner, now);
         *state.stage_calls.entry(stage.into()).or_default() += 1;
         if state.owner != Some(owner) || state.phase != stage {
             if state.recent.len() == 64 {
@@ -215,7 +220,37 @@ impl Diagnostics {
             "next_work": work.next_work(),
             "ready": stats.ready, "running": stats.running, "failed": stats.failed,
             "publication_revision": work.cache.publication_revision(),
+            "stall_watchdog": work.stall_snapshot(),
         });
+    }
+
+    pub(super) fn last_progress(&self, owner: OwnerId) -> Option<Instant> {
+        let state = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        state.stage_times.get(&owner).copied()
+    }
+
+    /// First failure of a note group: keep the group visible and requeue it
+    /// instead of silently dropping it.
+    pub fn retrying(&self, owner: OwnerId, error: &str, next_attempt: u32, max_attempts: u32) {
+        let mut state = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(group) = state.groups.get_mut(&owner) {
+            group["state"] = "retrying".into();
+            group["last_error"] = json!(error);
+            group["next_attempt"] = json!(next_attempt);
+            group["max_attempts"] = json!(max_attempts);
+        }
+        if state.recent.len() == 64 {
+            state.recent.pop_front();
+        }
+        state.recent.push_back(json!({
+            "owner": owner, "retrying_attempt": next_attempt,
+            "max_attempts": max_attempts, "error": error,
+        }));
+        if state.owner == Some(owner) {
+            state.owner = None;
+            state.phase = "Retrying note group".into();
+            state.stage_changed = Instant::now();
+        }
     }
 
     pub fn finished(&self, owner: OwnerId, error: Option<&str>) {
@@ -229,6 +264,7 @@ impl Diagnostics {
             .into();
             group["error"] = json!(error);
         }
+        state.stage_times.remove(&owner);
         if state.owner == Some(owner) {
             state.owner = None;
             state.phase = if error.is_some() { "Failed" } else { "Idle" }.into();
@@ -241,6 +277,7 @@ impl Diagnostics {
         if let Some(group) = state.groups.get_mut(&owner) {
             group["state"] = "cancelled".into();
         }
+        state.stage_times.remove(&owner);
         if state.owner == Some(owner) {
             state.owner = None;
             state.phase = "Cancelled by a newer edit".into();

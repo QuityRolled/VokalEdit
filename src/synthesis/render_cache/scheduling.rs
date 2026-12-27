@@ -61,6 +61,7 @@ impl RenderCache {
             .checked_add(1)
             .expect("render serial exhausted");
         let owner = self.owners.get_mut(&id)?;
+        owner.attempts = owner.attempts.saturating_add(1);
         let job = RenderJob {
             request: Arc::clone(&owner.request),
             base: owner.committed.clone(),

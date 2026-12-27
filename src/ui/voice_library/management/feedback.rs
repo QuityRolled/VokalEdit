@@ -52,10 +52,11 @@ pub(super) fn diagnostics(app: &App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             ),
         );
         if let Some(prepared) = voice.preparation() {
+            let summary = prepared.summary();
             let mut affine = 0;
             let mut unary = 0;
             let mut other = 0;
-            for tree in prepared.summary().files.iter().flat_map(|file| &file.trees) {
+            for tree in summary.files.iter().flat_map(|file| &file.trees) {
                 affine += tree.modules.affine_nodes;
                 unary += tree.modules.unary_nodes;
                 other += tree.modules.unsupported_nodes;
@@ -63,9 +64,12 @@ pub(super) fn diagnostics(app: &App, ui: &mut Ui, entry: &VoiceCatalogEntry) {
             weak(
                 ui,
                 crate::lformat!(
-                    "Prepared {affine} linear layers and {unary} elementwise modules; {other} modules use stage executors or are not prepared"
+                    "Prepared {affine} linear layers and {unary} elementwise modules; {other} nodes are handled by stage executors or custom kernels (informational, not a preparation error)"
                 ),
             );
+            if let Some(error) = &summary.stage_preparation_error {
+                error_label(ui, &crate::lformat!("Stage preparation failed: {error}"));
+            }
         }
         if let Some(elapsed) = app.synthesis.load_elapsed(&entry.selection()) {
             weak(

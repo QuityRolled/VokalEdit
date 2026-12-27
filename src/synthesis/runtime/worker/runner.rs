@@ -1,13 +1,13 @@
 use super::{
     Command, Event, preparation,
-    state::{Session, WorkState},
+    state::{MAX_RENDER_ATTEMPTS, Session, WorkState},
     visuals::{self, DiskLookup},
 };
 use crate::synthesis::{
     engine::{self, RenderStage, progressive},
     execution,
     plan::OwnerId,
-    render_cache::{Completion, RenderJob},
+    render_cache::{Completion, RenderJob, RetryOutcome},
     rendered::RenderedClip,
     runtime::{VoiceState, control::Control, events::Events},
     score::{self, LyricFrontend},
@@ -23,22 +23,83 @@ use std::{
     time::{Duration, Instant},
 };
 
-const DEFAULT_STALL_TIMEOUT_SECS: u64 = 180;
+const DEFAULT_STALL_TIMEOUT_SECS: u64 = 600;
+const STALL_TIMEOUT_ENV: &str = "VOKALEDIT_RENDER_STALL_TIMEOUT_SECS";
 
-fn stall_timeout() -> Duration {
-    std::env::var("VOKALEDIT_RENDER_STALL_TIMEOUT_SECS")
+fn parse_stall_timeout(value: &str) -> Option<Duration> {
+    value
+        .trim()
+        .parse::<u64>()
         .ok()
-        .and_then(|value| value.trim().parse::<u64>().ok())
         .filter(|seconds| *seconds > 0)
         .map(Duration::from_secs)
-        .unwrap_or(Duration::from_secs(DEFAULT_STALL_TIMEOUT_SECS))
 }
 
-/// Leaves compute-pool capacity for the vocoder and live audio. Starting one
-/// preparation job per render thread for every voice starved vocoder batches
-/// behind long acoustic preparations, so the first audio never appeared.
-fn preparation_concurrency(threads: usize) -> usize {
-    (threads / 3).clamp(1, 4)
+fn stall_timeout_for(env_value: Option<&str>) -> (Duration, &'static str) {
+    match env_value {
+        Some(value) => match parse_stall_timeout(value) {
+            Some(duration) => (duration, "env VOKALEDIT_RENDER_STALL_TIMEOUT_SECS"),
+            None => (
+                Duration::from_secs(DEFAULT_STALL_TIMEOUT_SECS),
+                "default (invalid VOKALEDIT_RENDER_STALL_TIMEOUT_SECS ignored)",
+            ),
+        },
+        None => (Duration::from_secs(DEFAULT_STALL_TIMEOUT_SECS), "default"),
+    }
+}
+
+fn stall_timeout_config() -> (Duration, &'static str) {
+    match std::env::var(STALL_TIMEOUT_ENV) {
+        Ok(value) => stall_timeout_for(Some(&value)),
+        Err(_) => stall_timeout_for(None),
+    }
+}
+
+/// Long projects get some headroom while groups are active (up to 3x), but
+/// the timer runs only for the group that actually owns the vocoder batch or
+/// preparation slot, so queued groups do not consume this budget.
+fn scale_stall_timeout(base: Duration, active_groups: usize) -> Duration {
+    let factor = 1 + (active_groups.saturating_sub(1) / 12).min(2) as u32;
+    base.saturating_mul(factor)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GroupActivity {
+    Processing { started: Instant },
+    Preparing,
+    QueuedForVocoder,
+    Idle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StallVerdict {
+    NotWorking,
+    Healthy,
+    Expired,
+}
+
+fn stall_verdict(
+    now: Instant,
+    last_progress: Instant,
+    timeout: Duration,
+    activity: GroupActivity,
+) -> StallVerdict {
+    let since = match activity {
+        GroupActivity::Processing { started } => started,
+        GroupActivity::Preparing => last_progress,
+        GroupActivity::QueuedForVocoder | GroupActivity::Idle => return StallVerdict::NotWorking,
+    };
+    if now.saturating_duration_since(since) >= timeout {
+        StallVerdict::Expired
+    } else {
+        StallVerdict::Healthy
+    }
+}
+
+/// One preparation job at a time keeps the shared compute pool available for
+/// the single vocoder worker and live audio; queued groups wait in the cache.
+fn preparation_concurrency(_threads: usize) -> usize {
+    1
 }
 
 #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
@@ -85,7 +146,11 @@ pub(super) fn run(
     }
     let loaded = Ok::<_,VoiceError>(inventory).and_then(|inventory| {
         loading_checkpoint()?;
+        events.diagnostics.phase("Preparing voice model");
         let prepared = inventory.prepare()?;
+        if let Some(error) = &prepared.summary().stage_preparation_error {
+            return Err(VoiceError::new(format!("Stage preparation failed: {error}")));
+        }
         prepared.require_vocoder_override(r2_vocoder_required)?;
         loading_checkpoint()?;
         let (name, version) = inventory
@@ -153,6 +218,7 @@ pub(super) fn run(
         loading_checkpoint()?;
         events.diagnostics.phase("Preparing acoustic networks");
         let network = progressive::Network::prepare(&voice)?;
+        events.diagnostics.phase("Preparing vocoder programs");
         let vocoder = voice
             .shared_model("vocoder")
             .and_then(progressive::VocoderTemplate::prepare)?;
@@ -170,7 +236,10 @@ pub(super) fn run(
                 version,
                 model_path.display()
             );
-            let _ = events.send(Event::Error { revision: None, error });
+            let _ = events.send(Event::Voice {
+                state: VoiceState::Failed(error),
+                elapsed: started.elapsed(),
+            });
             return;
         }
     };
@@ -193,7 +262,16 @@ pub(super) fn run(
     };
     let mut pending = preparation::Queue::new();
     let mut state = WorkState::new();
-    let timeout = stall_timeout();
+    let (timeout_base, timeout_source) = stall_timeout_config();
+    state.stall_timeout_base = timeout_base;
+    state.stall_timeout_source = timeout_source;
+    state.stall_timeout_effective = timeout_base;
+    eprintln!(
+        "[VokalEdit][stall] watchdog thread=synthesis-worker module=synthesis/runtime/worker/runner.rs progress_sources=preparation stages, pipeline checkpoints, shared vocoder batch start/finish and published PCM chunks module=synthesis/engine/progressive/pipeline.rs vocoder_thread=rynthvx-vocoder module=synthesis/engine/progressive/pipeline/service.rs timeout_base={}s source={} scaling=1x..3x_by_running_groups queued_groups=paused max_attempts={}",
+        timeout_base.as_secs(),
+        timeout_source,
+        MAX_RENDER_ATTEMPTS
+    );
     let voice_context = format!(
         "voice {name} version {version} (model {})",
         model_path.display()
@@ -213,14 +291,17 @@ pub(super) fn run(
         }
         state.cache.reuse_queued();
         state.publish(&events);
+        let active_groups = state.cache.running_jobs().len();
+        state.stall_timeout_effective = scale_stall_timeout(timeout_base, active_groups);
+        state.vocoder_watchdog = vocoder.watchdog_snapshot();
         expire_stalled(
             &mut state,
             &mut pending,
+            &vocoder,
             &events,
             &name,
             &version,
             &model_path,
-            timeout,
         );
         let limit = match pending.limit() {
             Ok(threads) => preparation_concurrency(threads),
@@ -357,8 +438,13 @@ fn accept_preparation(
 ) {
     let owner = job.request.owner;
     if job.is_cancelled() {
-        state.clear_progress(owner);
-        events.diagnostics.cancelled(owner);
+        // A timed-out preparation can report after the owner was requeued as a
+        // newer attempt. Only clear state when this job is still the current
+        // running one; otherwise the late result is stale and ignored.
+        if state.cache.is_running(&job) {
+            state.clear_progress(owner);
+            events.diagnostics.cancelled(owner);
+        }
         return;
     }
     let result = result.and_then(|prepared| Session::new(job.clone(), prepared, state.seek_generation));
@@ -396,39 +482,110 @@ fn accept_preparation(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn expire_stalled(
     state: &mut WorkState<'_, '_>,
     pending: &mut preparation::Queue,
+    vocoder: &Arc<progressive::VocoderTemplate>,
     events: &Events,
     name: &str,
     version: &str,
     model_path: &std::path::Path,
-    timeout: Duration,
 ) {
     let now = Instant::now();
+    let timeout = state.stall_timeout_effective;
+    let base = state.stall_timeout_base;
+    if let Some((pipeline, age)) = vocoder.activity()
+        && age >= timeout
+    {
+        let message = format!(
+            "Shared vocoder worker stopped responding after {:.1}s while generating note group audio (vocoder pipeline #{pipeline}, limit {:.0}s for voice {name} version {version}, model {}). The worker was marked failed and will be replaced; affected note groups are retried.",
+            age.as_secs_f64(),
+            timeout.as_secs_f64(),
+            model_path.display()
+        );
+        if vocoder.fail_service(message.clone()) {
+            eprintln!(
+                "[VokalEdit][stall] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs vocoder_thread=rynthvx-vocoder module=synthesis/engine/progressive/pipeline/service.rs pipeline=#{pipeline} active_seconds={:.1} timeout={:.0}s base={:.0}s source={} reason=shared vocoder worker did not finish a batch",
+                age.as_secs_f64(),
+                timeout.as_secs_f64(),
+                base.as_secs_f64(),
+                state.stall_timeout_source
+            );
+        }
+    }
+    let preparing: std::collections::BTreeSet<_> = pending.owners().into_iter().collect();
     for job in state.cache.running_jobs() {
         let owner = job.request.owner;
-        let Some((last, stage)) = state.progress_at.get(&owner) else {
-            state.touch_progress(owner, "starting");
-            continue;
+        let (last, stage) = state
+            .progress_at
+            .get(&owner)
+            .map(|(last, stage)| (*last, stage.clone()))
+            .unwrap_or((now, "starting".to_owned()));
+        let activity = if preparing.contains(&owner) {
+            GroupActivity::Preparing
+        } else if let Some(session) = state.sessions.get(&owner) {
+            match session.vocoder_wait() {
+                progressive::WaitState::Processing { started } => {
+                    GroupActivity::Processing { started }
+                }
+                progressive::WaitState::Queued => GroupActivity::QueuedForVocoder,
+                progressive::WaitState::Idle => GroupActivity::Idle,
+            }
+        } else {
+            GroupActivity::Idle
         };
-        if now.duration_since(*last) < timeout {
+        let last_progress = match activity {
+            GroupActivity::Preparing => events
+                .diagnostics
+                .last_progress(owner)
+                .map_or(last, |event| event.max(last)),
+            GroupActivity::Processing { started } => started,
+            GroupActivity::QueuedForVocoder | GroupActivity::Idle => last,
+        };
+        if stall_verdict(now, last_progress, timeout, activity) != StallVerdict::Expired {
             continue;
         }
-        let stage = stage.clone();
+        let (activity_label, waiting_for, mode) = match activity {
+            GroupActivity::Preparing => {
+                ("preparing", "acoustic preparation on the shared compute pool", "preparing")
+            }
+            GroupActivity::Processing { .. } => {
+                ("vocoder_batch", "shared vocoder worker batch", "processing")
+            }
+            GroupActivity::QueuedForVocoder => {
+                ("queued_for_vocoder", "fair vocoder queue", "queued")
+            }
+            GroupActivity::Idle => ("idle", "next render slice", "idle"),
+        };
+        let waited = now.saturating_duration_since(last_progress).as_secs_f64();
         let error = format!(
-            "Rendering timed out after {:.0}s without progress for note group {} on voice {} version {} (model {}). Last stage: {}. A model file may be incompatible or conflicting, or the vocoder thread may have stopped.",
+            "Rendering timed out after {:.0}s without real progress for note group {} on voice {} version {} (model {}). Stage: {}. Activity: {activity_label}, waiting for: {waiting_for}, active for {waited:.0}s (timer: wall clock since the active work last made real progress; base {:.0}s, source {}, effective {:.0}s at {} running groups; queued groups are not timed). Max attempts: {MAX_RENDER_ATTEMPTS}. A model file may be incompatible or conflicting, or the vocoder worker may have stopped; the group is requeued while attempts remain.",
             timeout.as_secs_f64(),
             owner.0,
             name,
             version,
             model_path.display(),
-            stage
+            stage,
+            base.as_secs_f64(),
+            state.stall_timeout_source,
+            timeout.as_secs_f64(),
+            state.cache.running_jobs().len(),
         );
-        finish_error(state, events, &job, error);
+        eprintln!(
+            "[VokalEdit][stall] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs note_group={} stage={} activity={activity_label} waiting_for={waiting_for} mode={mode} waited={waited:.1}s timeout={:.0}s base={:.0}s source={} running_groups={} attempts={} reason=no real progress",
+            owner.0,
+            stage,
+            timeout.as_secs_f64(),
+            base.as_secs_f64(),
+            state.stall_timeout_source,
+            state.cache.running_jobs().len(),
+            MAX_RENDER_ATTEMPTS,
+        );
         pending.cancel(owner);
         state.sessions.remove(&owner);
         state.clear_progress(owner);
+        finish_error(state, events, &job, error);
     }
 }
 
@@ -578,10 +735,12 @@ fn checkpoint(
 ) -> voice::Result<()> {
     state.drain(commands);
     execution::checkpoint()?;
+    let label = stage.label();
+    state.touch_progress(owner, label);
     let _ = events.send(Event::Progress {
         revision: state.revision,
         owner,
-        stage: stage.label().into(),
+        stage: label.into(),
     });
     Ok(())
 }
@@ -593,21 +752,22 @@ fn finish(
     voice_tag: Option<&str>,
     result: voice::Result<engine::RenderResult>,
 ) {
-    let rendered = result
-        .map(|result| {
-            Arc::new(RenderedClip {
-                audio: Arc::new(result.audio),
-                visuals: Arc::new(result.visuals),
-                state: Some(Arc::new(result.state)),
-            })
-        })
-        .map_err(|error| error.to_string());
-    events.diagnostics.finished(job.request.owner, rendered.as_ref().err().map(String::as_str));
-    if let Ok(clip) = &rendered {
-        let key = crate::synthesis::disk_cache::vocal::cache_key(voice_tag, &job.request.input);
-        visuals::persist_disk_cache(key, &job.request.input, clip);
-    }
-    if let Completion::Failed(error) = state.cache.finish(job, rendered) {
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            finish_error(state, events, job, error.to_string());
+            return;
+        }
+    };
+    let clip = Arc::new(RenderedClip {
+        audio: Arc::new(result.audio),
+        visuals: Arc::new(result.visuals),
+        state: Some(Arc::new(result.state)),
+    });
+    events.diagnostics.finished(job.request.owner, None);
+    let key = crate::synthesis::disk_cache::vocal::cache_key(voice_tag, &job.request.input);
+    visuals::persist_disk_cache(key, &job.request.input, &clip);
+    if let Completion::Failed(error) = state.cache.finish(job, Ok(clip)) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),
             error: format!("Note group synthesis failed: {error}"),
@@ -616,12 +776,32 @@ fn finish(
 }
 
 fn finish_error(state: &mut WorkState<'_, '_>, events: &Events, job: &RenderJob, error: String) {
-    events.diagnostics.finished(job.request.owner, Some(&error));
-    if let Completion::Failed(error) = state.cache.finish(job, Err(error)) {
-        let _ = events.send(Event::Error {
-            revision: Some(state.revision),
-            error: format!("Note group synthesis failed: {error}"),
-        });
+    let owner = job.request.owner;
+    state.clear_progress(owner);
+    match state
+        .cache
+        .fail_or_retry(job, error.clone(), MAX_RENDER_ATTEMPTS)
+    {
+        RetryOutcome::Requeued { failed_attempt, max_attempts } => {
+            let next_attempt = failed_attempt.saturating_add(1);
+            events
+                .diagnostics
+                .retrying(owner, &error, next_attempt, max_attempts);
+            eprintln!(
+                "[VokalEdit][render] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs note_group={} failed_attempt={}/{} requeued_for_attempt={} error={}",
+                owner.0, failed_attempt, max_attempts, next_attempt, error
+            );
+        }
+        RetryOutcome::Failed(error) => {
+            events.diagnostics.finished(owner, Some(&error));
+            let _ = events.send(Event::Error {
+                revision: Some(state.revision),
+                error: format!("Note group synthesis failed: {error}"),
+            });
+        }
+        RetryOutcome::Discarded => {
+            events.diagnostics.finished(owner, Some(&error));
+        }
     }
 }
 
@@ -630,11 +810,104 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preparation_keeps_compute_headroom_for_vocoder_batches() {
-        assert_eq!(preparation_concurrency(1), 1);
-        assert_eq!(preparation_concurrency(2), 1);
-        assert_eq!(preparation_concurrency(8), 2);
-        assert_eq!(preparation_concurrency(16), 4);
-        assert!(preparation_concurrency(64) < 64);
+    fn preparation_concurrency_is_one_for_every_pool_size() {
+        for threads in [1, 2, 8, 16, 64] {
+            assert_eq!(preparation_concurrency(threads), 1);
+        }
+    }
+
+    #[test]
+    fn stall_timeout_defaults_to_ten_minutes_and_accepts_env_override() {
+        assert_eq!(
+            stall_timeout_for(None),
+            (Duration::from_secs(600), "default")
+        );
+        assert_eq!(
+            stall_timeout_for(Some("900")),
+            (Duration::from_secs(900), "env VOKALEDIT_RENDER_STALL_TIMEOUT_SECS")
+        );
+        assert_eq!(stall_timeout_for(Some(" 45 ")).0, Duration::from_secs(45));
+    }
+
+    #[test]
+    fn invalid_stall_timeout_falls_back_to_new_default() {
+        for invalid in ["0", "-5", "abc", ""] {
+            let (timeout, source) = stall_timeout_for(Some(invalid));
+            assert_eq!(timeout, Duration::from_secs(600));
+            assert!(source.contains("invalid"));
+        }
+    }
+
+    #[test]
+    fn stall_timeout_scales_for_large_projects_and_caps_at_three_times() {
+        let base = Duration::from_secs(600);
+        assert_eq!(scale_stall_timeout(base, 0), base);
+        assert_eq!(scale_stall_timeout(base, 1), base);
+        assert_eq!(scale_stall_timeout(base, 12), base);
+        assert_eq!(scale_stall_timeout(base, 13), Duration::from_secs(1200));
+        assert_eq!(scale_stall_timeout(base, 24), Duration::from_secs(1200));
+        assert_eq!(scale_stall_timeout(base, 25), Duration::from_secs(1800));
+        assert_eq!(scale_stall_timeout(base, 100), Duration::from_secs(1800));
+    }
+
+    #[test]
+    fn queued_group_never_hits_the_stall_timer() {
+        let now = Instant::now();
+        let long_ago = now - Duration::from_secs(3600);
+        let timeout = Duration::from_secs(600);
+        assert_eq!(
+            stall_verdict(now, long_ago, timeout, GroupActivity::QueuedForVocoder),
+            StallVerdict::NotWorking
+        );
+        assert_eq!(
+            stall_verdict(now, long_ago, timeout, GroupActivity::Idle),
+            StallVerdict::NotWorking
+        );
+    }
+
+    #[test]
+    fn active_work_timer_uses_real_progress_and_batch_start() {
+        let now = Instant::now();
+        let timeout = Duration::from_secs(600);
+        let started = now - Duration::from_secs(601);
+        assert_eq!(
+            stall_verdict(
+                now,
+                now - Duration::from_secs(3600),
+                timeout,
+                GroupActivity::Processing { started }
+            ),
+            StallVerdict::Expired
+        );
+        assert_eq!(
+            stall_verdict(
+                now,
+                now - Duration::from_secs(10),
+                timeout,
+                GroupActivity::Processing { started: now - Duration::from_secs(5) }
+            ),
+            StallVerdict::Healthy
+        );
+        // Preparation progress is refreshed by real stage checkpoints from the
+        // compute-pool task, so an old start does not expire a group that is
+        // still reporting stages.
+        assert_eq!(
+            stall_verdict(
+                now,
+                now - Duration::from_secs(10),
+                timeout,
+                GroupActivity::Preparing
+            ),
+            StallVerdict::Healthy
+        );
+        assert_eq!(
+            stall_verdict(
+                now,
+                now - Duration::from_secs(601),
+                timeout,
+                GroupActivity::Preparing
+            ),
+            StallVerdict::Expired
+        );
     }
 }

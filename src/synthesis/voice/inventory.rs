@@ -120,10 +120,14 @@ impl VoiceInventory {
                     configuration.speakers.clone(),
                 );
                 shared_duration::attach(&mut voice, &self.directory)?;
-                Ok(Arc::new(voice.with_vocoder_override(self.vocoder_override.clone())
+                let voice = voice.with_vocoder_override(self.vocoder_override.clone())
                 .with_acoustic_version(&configuration.version)
                 .with_sv1_features(configuration.sv1_features.clone())
-                .with_vocal_modes(Some(configuration.vocal_mode_names().to_vec()))?))
+                .with_vocal_modes(Some(configuration.vocal_mode_names().to_vec()))?;
+                if let Some(error) = &voice.summary().stage_preparation_error {
+                    return Err(VoiceError::new(format!("Stage preparation failed: {error}")));
+                }
+                Ok(Arc::new(voice))
             })
             .clone()
     }

@@ -26,6 +26,12 @@ impl Cursor<'_, '_> {
             Self::Ensemble(c) => c.is_finished(),
         }
     }
+    pub fn wait_state(&self) -> super::pipeline::WaitState {
+        match self {
+            Self::Single(cursor) => cursor.wait_state(),
+            Self::Ensemble(cursor) => cursor.wait_state(),
+        }
+    }
     pub fn covers_demand(&self, render: &PreparedRender, seconds: f64) -> bool {
         match (self, render) {
             (Self::Single(cursor), PreparedRender::Single(render)) => {

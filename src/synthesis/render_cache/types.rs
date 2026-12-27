@@ -68,6 +68,15 @@ pub enum Completion {
     Discarded,
 }
 
+/// Result of failing a note group's render: requeue once for another attempt
+/// or publish the final failure after the retry budget is spent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RetryOutcome {
+    Requeued { failed_attempt: u32, max_attempts: u32 },
+    Failed(String),
+    Discarded,
+}
+
 #[derive(Default, Debug, Clone, Copy)]
 pub struct CacheStats {
     pub queued: usize,

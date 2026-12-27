@@ -32,6 +32,13 @@ impl EnsembleCursor<'_, '_> {
             .iter()
             .all(|m| m.as_ref().is_none_or(SingleCursor::is_finished))
     }
+    pub fn wait_state(&self) -> super::pipeline::WaitState {
+        self.members
+            .iter()
+            .filter_map(Option::as_ref)
+            .map(SingleCursor::wait_state)
+            .fold(super::pipeline::WaitState::Idle, |state, other| state.merge(other))
+    }
     pub fn covers_demand(&self, render: &EnsembleRender, seconds: f64) -> bool {
         self.members
             .iter()

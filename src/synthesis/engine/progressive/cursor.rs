@@ -40,6 +40,10 @@ impl SingleCursor<'_, '_> {
     pub fn covers_demand(&self, seconds: f64) -> bool {
         self.segment.covers_demand(seconds)
     }
+
+    pub fn wait_state(&self) -> pipeline::WaitState {
+        self.vocoder.wait_state()
+    }
 }
 
 impl SingleRender {

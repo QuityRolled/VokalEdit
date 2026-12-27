@@ -23,6 +23,9 @@ struct Owner {
     controls: OwnerOutputControls,
     state: State,
     committed: Option<Arc<CompletedOwner>>,
+    /// Attempts taken for the current job chain. Reset on manual retry and
+    /// when a new request replaces the owner.
+    attempts: u32,
 }
 
 impl Owner {
@@ -110,6 +113,7 @@ impl RenderCache {
                         state: State::Queued,
 
                         committed,
+                        attempts: 0,
                     };
                     if let Some(rendered) = reused {
                         update.publication_changed = true;
