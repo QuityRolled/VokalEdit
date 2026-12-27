@@ -87,6 +87,7 @@ jobs:
             ${{ runner.os }}-cargo-
 
       - name: Refresh Cargo.lock for optional GAME dependencies
+        shell: bash
         run: cargo metadata --format-version 1 > /dev/null
 
       - name: Build

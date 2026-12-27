@@ -27,6 +27,7 @@ fn find_model_folder(root: &Path) -> Option<PathBuf> {
     None
 }
 
+#[cfg(not(target_os = "android"))]
 fn extract_zip(archive_path: &Path, destination: &Path) -> Result<(), String> {
     let file = std::fs::File::open(archive_path)
         .map_err(|error| format!("Cannot open GAME model zip: {error}"))?;
@@ -57,6 +58,7 @@ fn extract_zip(archive_path: &Path, destination: &Path) -> Result<(), String> {
 
 /// Installs a previously downloaded GAME zip into the shared models folder.
 /// Returns an error before touching the final folder when the zip is invalid.
+#[cfg(not(target_os = "android"))]
 fn install_archive(archive_path: &Path, variant: GameModelVariant) -> Result<PathBuf, String> {
     let archive = variant.asset();
     verify_sha256(archive_path, archive.sha256)?;
@@ -92,6 +94,11 @@ fn install_archive(archive_path: &Path, variant: GameModelVariant) -> Result<Pat
     })();
     let _ = std::fs::remove_dir_all(&staging_root);
     result
+}
+
+#[cfg(target_os = "android")]
+fn install_archive(_archive_path: &Path, _variant: GameModelVariant) -> Result<PathBuf, String> {
+    Err("GAME model download is not available on Android".into())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
