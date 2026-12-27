@@ -1,27 +1,25 @@
 ## English
 
-### Dark installer design, update window, and Linux Rust installer
+### Drag and drop audio files onto the window
 
-- Rebuilt the Windows installer and uninstaller as a frameless dark egui wizard with six screens: Welcome, Install folder, Installing, Finished, Update and Uninstall. The design uses the approved colors, buttons, title bar, footer, progress bar gradient and Turkish/English texts.
-- The installer now has a real folder picker, real required/free space, desktop and Start menu shortcuts, optional launch after setup, live progress with copied bytes and remaining time, and clean cancellation with rollback of a new install folder.
-- Silent flags did not change: `vokaledit-setup.exe /S`, `/D=Folder`, `/purge` and `--uninstall` work without a window and never launch the app. The uninstaller opens the new Uninstall screen; user data stays unless `/purge` is chosen.
-- Added a Rust Linux installer and uninstaller: `vokaledit-setup-linux-x64` inside the Linux archive installs to `~/.local/share/VokalEdit` (or `--dir=`), links `~/.local/bin/vokaledit`, writes the application-menu and uninstall-menu entries, and adds an optional desktop shortcut. It uses the same six-screen UI and texts. Silent mode: `--silent`/`-s` with `--dir=Folder`; uninstall with `--uninstall` and optional `--purge`. No sudo or root is needed.
-- `install.sh` now delegates to the Rust installer when it is present and still keeps a shell fallback for older archives. `~/.config/RynthV*` folders are left untouched unless `--purge` is used.
-- The updater now shows the approved 560x340 "VokalEdit updates" window while a download runs or when it is ready. It shows the real version, live progress and bytes, and offers Later or Restart and update (the existing silent apply helper).
-- Added the update texts and Turkish translations. Settings > Updates remains unchanged and still works.
-- All visible installer strings are in the shared translation table for both languages. Tests cover size and space formatting in Turkish and English, percentage and remaining time, silent argument parsing for both platforms, keep/purge uninstall decisions, translation completeness, and payload footer/path safety.
-- Added `vokaledit-setup-linux-x64` to the Linux tar.gz. `VokalEdit-win-x64.zip` remains the main Windows download. No Android APK is attached to this release.
+- You can now drop `.wav`, `.mp3`, `.flac`, `.ogg`, `.aif` and `.aiff` files from the file manager straight onto the VokalEdit window or arrangement. They import with the same decoder, sample-rate conversion, track creation, waveform build, project dirty state and undo code as File > Import Audio.
+- Audio files are decoded by the existing Symphonia setup: WAV (PCM), MP3, FLAC, OGG Vorbis and AIFF, mono or stereo, converted to 48 kHz when needed. `.m4a`/AAC is not in the current decoder and is reported as an unsupported file.
+- Dropping inside the arrangement places the audio clip at the time under the pointer (snapped to the arrangement grid when snap is on). Drops on other parts of the window place the clip at the project start. New tracks are added at the end of the track list.
+- Dropping several audio files at once creates one track per file, in file-name order (case-insensitive), and one Undo removes the whole drop. One unreadable file cancels that drop before the project changes and shows an error with the file path.
+- A pink accent border and a short "Drop audio to import" label appear while files hover the window. Plain text or URL drags are not treated as file drops.
+- Project drops still work: `.rvp` opens directly, and `.svp`, `.ixp`, `.tlp`, `.tlpx`, MIDI and other project formats use the existing Open or Import Project dialog. A mixed audio and project drop handles each kind; audio waits until the project action settles.
+- Drops during a render, an active import or an open dialog are refused with a short translated message instead of changing state.
+- New texts and Turkish translations were added. Unit tests cover extension classification, multi-file ordering, drop placement, mixed drops and plain-text filtering.
 
 ## Türkçe
 
-### Koyu kurucu tasarımı, güncelleme penceresi ve Linux Rust kurucu
+### Ses dosyalarını pencereye sürükleyip bırakma
 
-- Windows kurucu ve kaldırıcı, çerçevesiz koyu egui sihirbazı olarak yeniden yapıldı: Hoş geldin, Kurulum klasörü, Kuruluyor, Bitti, Güncelleme ve Kaldırma olmak üzere altı ekran. Onaylanan renkler, düğmeler, başlık çubuğu, alt çubuk, ilerleme çubuğu geçişi ve Türkçe/İngilizce metinler kullanıldı.
-- Kurucuya gerçek klasör seçici, gerçek gereken/boş alan bilgisi, masaüstü ve Başlat menüsü kısayolları, kurulumdan sonra açma seçeneği, kopyalanan bayt ve kalan süre ile canlı ilerleme, iptalde onay ve yeni klasörü geri alma eklendi.
-- Sessiz bayraklar değişmedi: `vokaledit-setup.exe /S`, `/D=Klasör`, `/purge` ve `--uninstall` pencere açmadan çalışır ve uygulamayı asla başlatmaz. Kaldırıcı yeni Kaldırma ekranını açar; `/purge` seçilmedikçe kullanıcı verisi korunur.
-- Linux için Rust kurucu ve kaldırıcı eklendi: Linux arşivindeki `vokaledit-setup-linux-x64` `~/.local/share/VokalEdit` (veya `--dir=`) altına kurar, `~/.local/bin/vokaledit` bağlantısını, uygulama menüsü ve kaldırma menüsü girdilerini yazar, isteğe bağlı masaüstü kısayolu ekler. Aynı altı ekran ve metinleri kullanır. Sessiz mod: `--silent`/`-s` ve `--dir=Klasör`; kaldırma: `--uninstall` ve isteğe bağlı `--purge`. Sudo veya root gerekmez.
-- `install.sh` artık Rust kurucu varsa ona devrediyor, eski arşivler için kabuk yedeğini koruyor. `--purge` kullanılmadıkça `~/.config/RynthV*` klasörlerine dokunulmaz.
-- Güncelleyici artık indirme sürerken veya hazır olduğunda onaylanan 560x340 "VokalEdit güncellemeleri" penceresini gösteriyor. Gerçek sürümü, canlı ilerlemeyi ve baytları gösterir; Daha sonra ve Yeniden başlat ve güncelle (mevcut sessiz uygulama yardımcısı) sunar.
-- Güncelleme metinleri ve Türkçe çevirileri eklendi. Ayarlar > Güncellemeler değişmedi ve çalışmaya devam ediyor.
-- Görünen tüm kurucu metinleri iki dil için ortak çeviri tablosunda. Testler Türkçe ve İngilizce boyut/alan biçimlendirmesini, yüzde ve kalan süreyi, iki platformun sessiz argüman çözümlemesini, kaldırmada veriyi koruma/temizleme kararını, çeviri bütünlüğünü ve payload footer/güvenli yol davranışını kapsıyor.
-- Linux tar.gz arşivine `vokaledit-setup-linux-x64` eklendi. `VokalEdit-win-x64.zip` ana Windows indirmesi olarak kaldı. Bu sürüme Android APK eklenmedi.
+- `.wav`, `.mp3`, `.flac`, `.ogg`, `.aif` ve `.aiff` dosyaları artık dosya yöneticisinden doğrudan VokalEdit penceresine veya aranjman alanına bırakılabilir. Dosya, File > Import Audio ile aynı çözücü, örnekleme dönüşümü, track oluşturma, dalga formu, proje değişikliği ve geri alma kodunu kullanır.
+- Mevcut Symphonia yapılandırması WAV (PCM), MP3, FLAC, OGG Vorbis ve AIFF biçimlerini mono veya stereo açar; gerekirse 48 kHz'e dönüştürür. `.m4a`/AAC mevcut çözücüde yok; desteklenmeyen dosya olarak bildirilir.
+- Aranjman içine bırakılan ses, işaretçinin altındaki zamana yerleşir (yakalama açıksa aranjman ızgarasına yuvarlanır). Pencerenin başka bir yerine bırakılan ses proje başında başlar. Yeni track'ler listenin sonuna eklenir.
+- Aynı anda bırakılan birden çok ses dosyası, dosya adı sırasıyla (büyük/küçük harf duyarsız) her dosya için bir track oluşturur; tek Geri Al tüm bırakmayı geri alır. Okunamayan bir dosya varsa proje değişmeden bırakma iptal edilir ve dosya yolunu içeren hata gösterilir.
+- Dosyalar pencerenin üzerinde sürüklenirken pembe bir çerçeve ve "Sesi içe aktarmak için bırak" yazısı görünür. Düz metin veya URL sürükleme dosya bırakma sayılmaz.
+- Proje bırakma çalışmaya devam eder: `.rvp` doğrudan açılır; `.svp`, `.ixp`, `.tlp`, `.tlpx`, MIDI ve diğer proje biçimleri mevcut Proje Aç veya İçe Aktar penceresini kullanır. Ses ve proje karışık bırakılırsa her tür kendi yolundan işlenir; ses, proje işlemi bitene kadar bekler.
+- Render, süren içe aktarma veya açık pencere varken bırakma yapılırsa durum değişmez; kısa ve çevrilmiş bir mesaj gösterilir.
+- Yeni metinler ve Türkçe çeviriler eklendi. Birim testler uzantı sınıflandırmasını, çoklu dosya sırasını, bırakma konumunu, karışık bırakmayı ve düz metin filtresini kapsar.

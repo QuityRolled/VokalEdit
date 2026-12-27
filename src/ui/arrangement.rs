@@ -142,6 +142,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
     });
     if app.view.arrangement_collapsed {
+        ui.ctx().data_mut(|data| {
+            data.remove::<crate::app::drop_import::ArrangementDropGeometry>(Id::new(
+                crate::app::drop_import::ARRANGEMENT_GEOMETRY_ID,
+            ));
+        });
         super::card::finish(ui, rect);
         return;
     }
@@ -158,6 +163,19 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         pos2(ruler.left(), header.bottom()),
         rect.max,
     );
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            Id::new(crate::app::drop_import::ARRANGEMENT_GEOMETRY_ID),
+            crate::app::drop_import::ArrangementDropGeometry {
+                left: body.left(),
+                right: body.right(),
+                top: body.top(),
+                bottom: body.bottom(),
+                view_start: app.view.arrangement.start,
+                beat_width: app.view.arrangement.beat_width,
+            },
+        );
+    });
     super::scripts::set_viewport(ui.ctx(),"arrangement",body);
     let pan = app.view_pan.drag(
         ui,

@@ -24,7 +24,7 @@ enum Entry {
 #[derive(Default)]
 pub struct AudioLibrary {
     entries: BTreeMap<PathBuf, Entry>,
-    import: Option<PathBuf>,
+    imports: BTreeSet<PathBuf>,
     pub generation: u64,
 }
 
@@ -38,16 +38,21 @@ impl AudioLibrary {
             };
             serde_json::json!({"path": path, "state": state, "error": error, "frames": frames})
         }).collect();
-        serde_json::json!({"generation": self.generation, "import": self.import, "assets": entries})
+        serde_json::json!({"generation": self.generation, "import": self.imports.iter().next(), "assets": entries})
     }
 
     pub fn begin_import(&mut self, path: PathBuf, ctx: &eframe::egui::Context) {
-        self.import = Some(path.clone());
+        self.imports.insert(path.clone());
         self.retry(&path, ctx);
     }
 
     pub fn finish_import(&mut self) {
-        self.import = None;
+        self.imports.clear();
+    }
+
+    /// Stops tracking one queued import after it succeeds or fails.
+    pub fn finish_import_path(&mut self, path: &Path) {
+        self.imports.remove(path);
     }
 
     pub fn reconcile(&mut self, project: &Project, ctx: &eframe::egui::Context) {
@@ -56,7 +61,7 @@ impl AudioLibrary {
             .iter()
             .filter_map(|t| t.audio_clip().map(|c| c.path.clone()))
             .collect();
-        paths.extend(self.import.iter().cloned());
+        paths.extend(self.imports.iter().cloned());
         self.entries.retain(|path, _| paths.contains(path));
         for path in paths {
             self.request(path, ctx);

@@ -11,6 +11,7 @@ mod recording;
 mod missing_voices;
 mod project_import;
 mod project_drop;
+pub(crate) mod drop_import;
 mod project_save;
 mod recovery;
 mod transport_preferences;
@@ -101,6 +102,8 @@ pub struct App {
     pub group_gesture: Option<ui::group_edit::GroupGesture>,
     pub audio_drag: Option<ui::instrumental::AudioDrag>,
     pub audio_import: Option<instrumental::AudioImport>,
+    pub drop_audio_import: Option<instrumental::DropAudioImport>,
+    pending_drop_audio: Vec<(PathBuf, f64)>,
     pub tempo_detection: Option<instrumental::TempoDetection>,
     pub extract_notes: Option<instrumental::ExtractNotesState>,
     pub midi_import: Option<MidiImport>,
@@ -148,7 +151,8 @@ impl App {
                 || self.editor.is_editing() || self.gesture.is_some() || self.group_gesture.is_some()
                 || self.pending.is_some() || self.lyric.is_some() || self.fill_lyrics.is_some()
                 || self.rename.is_some() || self.project_import.is_some() || self.midi_import.is_some()
-                || self.audio_drag.is_some() || self.audio_import.is_some() || self.dropped_project.is_some()
+                || self.audio_drag.is_some() || self.audio_import.is_some() || self.drop_audio_import.is_some()
+                || !self.pending_drop_audio.is_empty() || self.dropped_project.is_some()
                 || self.bpm_edit.is_some() || self.time_edit.is_some() || self.settings || self.about
                 || self.voice_manager || self.instrument_manager || self.instrument_mixer || self.unison_split.is_some() || self.modify_dialog.is_some()
                 || self.control_presets.is_naming() || self.preset_library.is_naming()
@@ -326,6 +330,8 @@ impl App {
             group_gesture: None,
             audio_drag: None,
             audio_import: None,
+            drop_audio_import: None,
+            pending_drop_audio: Vec::new(),
             tempo_detection: None,
             extract_notes: None,
             midi_import: None,
@@ -462,6 +468,7 @@ impl App {
         self.group_gesture = None;
         self.audio_drag = None;
         self.audio_import = None;
+        self.drop_audio_import = None;
         self.synthesis.instrumentals.finish_import();
         self.view_pan.cancel(ctx);
         self.rename = None;
@@ -693,6 +700,8 @@ impl App {
         }
         self.detect_loaded_voice_languages();
         self.poll_audio_import(&ctx);
+        self.poll_drop_audio_import(&ctx);
+        self.poll_pending_audio_drop(&ctx);
         self.poll_tempo_detection();
         self.poll_extract_notes();
         self.poll_midi_import();
@@ -700,23 +709,18 @@ impl App {
         self.poll_vocal_export();
         self.poll_library_install();
         self.poll_first_run();
-        let dropped=ctx.input(|i|i.raw.dropped_files.iter().map(|f|f.path().to_path_buf()).collect::<Vec<_>>());
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|path| !path.as_os_str().is_empty())
+                .collect()
+        });
         if (self.voice_manager || self.instrument_manager) && !dropped.is_empty() {
             self.install_library_files(dropped, &ctx);
-        } else if !self.rocoflex.owns_drop(&ctx) && let Some(path)=dropped.first() {
-            if dropped.len()!=1 {
-                self.error=Some(crate::i18n::t("Please drop one file at a time.").into());
-            } else if self.project_import.is_some() || self.dropped_project.is_some() || self.midi_import.is_some() || self.audio_import.is_some() || self.pending.is_some() {
-                self.error=Some(crate::i18n::t("A project import is already running.").into());
-            } else if storage::ProjectFormat::from_path(path) == Some(storage::ProjectFormat::Rvp) {
-                self.request_file(FileAction::OpenPath(path.clone()), &ctx);
-            } else if rynthvx::project_import::supports(path) {
-                self.dropped_project = Some(path.clone());
-            } else if instrumental::supports(path) {
-                self.import_audio_path(None, path.clone(), &ctx);
-            } else {
-                self.error = Some("PROJECT_UNSUPPORTED_FORMAT".into());
-            }
+        } else if !self.rocoflex.owns_drop(&ctx) && !dropped.is_empty() {
+            self.handle_dropped_files(dropped, &ctx);
         }
         if !self.host.is_plugin() && ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -869,5 +873,6 @@ impl App {
             self.persist_layout();
         }
         self.poll_recovery(&ctx);
+        self.draw_drop_hint(&ctx);
     }
 }

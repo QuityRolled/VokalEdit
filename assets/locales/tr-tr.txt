@@ -23,3 +23,8 @@ language: Türkçe
 "Downloading" = "İndiriliyor"
 "Later" = "Daha sonra"
 "Restart and update" = "Yeniden başlat ve güncelle"
+"Drop audio to import" = "Sesi içe aktarmak için bırak"
+"Drop to open or import project" = "Projeyi açmak veya içe aktarmak için bırak"
+"Unsupported file: {file}" = "Desteklenmeyen dosya: {file}"
+"Finish the current import or close the dialog before dropping files." = "Dosya bırakmadan önce süren içe aktarmayı bitir veya pencereyi kapat."
+"Drop one project file at a time." = "Her seferinde bir proje dosyası bırak."

@@ -21,6 +21,15 @@ pub struct AudioImport {
     onset: f64,
 }
 
+pub(super) struct DropAudioImport {
+    items: Vec<DropAudioItem>,
+}
+
+struct DropAudioItem {
+    path: PathBuf,
+    onset: f64,
+}
+
 pub struct TempoDetection {
     instance: EntityId,
     track: EntityId,
@@ -78,6 +87,81 @@ impl App {
         self.synthesis.instrumentals.begin_import(path.clone(), ctx);
         self.audio_import = Some(AudioImport { track, path, onset });
         self.status = crate::i18n::t("Importing instrumental audio...").into();
+    }
+
+    /// Starts decoding dropped audio files through the same AudioLibrary used
+    /// by File > Import Audio. Tracks are created only after every file decodes,
+    /// in one history entry, in the caller's file-name order.
+    pub(super) fn start_audio_drop(&mut self, items: Vec<(PathBuf, f64)>, ctx: &Context) {
+        if items.is_empty() {
+            return;
+        }
+        self.commit_lyric();
+        self.editor.finish();
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|(path, onset)| DropAudioItem { path, onset })
+            .collect();
+        for item in &items {
+            self.synthesis.instrumentals.begin_import(item.path.clone(), ctx);
+        }
+        self.drop_audio_import = Some(DropAudioImport { items });
+        self.status = crate::i18n::t("Importing instrumental audio...").into();
+    }
+
+    /// Waits for all files in a multi-file drop. Any failure cancels the whole
+    /// batch before the project changes; success adds all tracks at once.
+    pub(super) fn poll_drop_audio_import(&mut self, ctx: &Context) {
+        let Some(batch) = &self.drop_audio_import else {
+            return;
+        };
+        let error = batch
+            .items
+            .iter()
+            .find_map(|item| self.synthesis.instrumentals.error(&item.path))
+            .map(str::to_owned);
+        if let Some(error) = error {
+            let paths: Vec<_> = batch.items.iter().map(|item| item.path.clone()).collect();
+            for path in paths {
+                self.synthesis.instrumentals.finish_import_path(&path);
+            }
+            self.drop_audio_import = None;
+            self.error = Some(error);
+            self.status = crate::i18n::t("Failed to import instrumental audio").into();
+            return;
+        }
+        if self.editor.is_editing() {
+            return;
+        }
+        let mut clips = Vec::new();
+        for item in &batch.items {
+            let Some(asset) = self.synthesis.instrumentals.asset(&item.path) else {
+                return;
+            };
+            let duration = asset.audio.duration_seconds();
+            clips.push((
+                AudioClip {
+                    path: item.path.clone(),
+                    onset_seconds: item.onset,
+                    duration_seconds: duration,
+                    trim_begin_seconds: None,
+                    trim_end_seconds: None,
+                    bpm: 0.0,
+                    alternative_bpms: Vec::new(),
+                    beat_locations: Vec::new(),
+                },
+                None,
+            ));
+        }
+        let clip_count = clips.len();
+        let batch = self.drop_audio_import.take().unwrap();
+        for item in &batch.items {
+            self.synthesis.instrumentals.finish_import_path(&item.path);
+        }
+        let ids = self.editor.add_audio_tracks(clips);
+        debug_assert_eq!(ids.len(), clip_count);
+        self.status = crate::i18n::t("Instrumental audio imported; drag the clip to move it").into();
+        ctx.request_repaint();
     }
 
     pub(super) fn poll_audio_import(&mut self, ctx: &Context) {
