@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.84] - 2026-12-27
+
+Release: [v0.1.84](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.84)
+
+### English
+
+#### Added
+
+- Dark installer wizard, update window, and Linux Rust installer
+
+### Türkçe
+
+#### Eklenen
+
+- Windows kurucu ve kaldırıcı onaylanan altı ekranlı koyu egui sihirbazı olarak yeniden yapıldı; güncelleme penceresi eklendi ve Linux Rust kurucu/kaldırıcı eklendi. Sessiz bayraklar ve kaldırmada veriyi koruma/temizleme davranışı korundu. Linux kurucu arşive eklendi ve Android APK kaldırıldı.
+
 ## [v0.1.83] - 2026-12-26
 
 Release: [v0.1.83](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.83)
