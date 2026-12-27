@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.86] - 2026-12-27
+
+Release: [v0.1.86](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.86)
+
+### English
+
+#### Added
+
+- Add GAME audio-to-note engine and engine comparison
+
+#### Fixed
+
+- Keep GAME model download desktop-only and refresh lock in bash
+
+### Türkçe
+
+#### Eklenen
+
+- Sesden nota çıkarmaya ikinci motor olarak GAME eklendi. Opsiyonel
+
+#### Düzeltmeler
+
+- GAME modeli indirme ve zip kurulumu yalnızca masaüstünde derlenir;
+
 ## [v0.1.85] - 2026-12-27
 
 Release: [v0.1.85](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.85)
