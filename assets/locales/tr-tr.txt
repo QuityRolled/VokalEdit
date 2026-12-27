@@ -64,3 +64,4 @@ language: Türkçe
 "GAME bd2dur" = "GAME bd2dur"
 "GAME estimator" = "GAME tahminleyici"
 "Preparing audio" = "Ses hazırlanıyor"
+"Turkish phonemes were adapted to this voice's phoneme set." = "Türkçe fonemler bu ses bankasının fonem setine uyarlandı"

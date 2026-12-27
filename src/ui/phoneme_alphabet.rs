@@ -1,4 +1,35 @@
-use crate::{app::App,model::{Note,GroupRef,PronunciationDictionary,Language},synthesis::plan::{NoteInput,VoiceInput}};
+use crate::{app::App,model::{Note,GroupRef,PronunciationDictionary,Language,database_language},synthesis::plan::{NoteInput,VoiceInput}};
+
+/// True when Turkish notes are mapped onto a voicebank whose native phoneme
+/// set is not Turkish. The UI shows a small info line in that case.
+pub(super) fn turkish_adapted(app: &App) -> bool {
+    let config = app.voice_inventory().and_then(|voice| voice.configuration.as_ref());
+    let bank_turkish = config.is_some_and(|config| {
+        Language::parse(&config.default_language) == Some(Language::Turkish)
+            || config.supported_languages.iter().any(|id| Language::parse(id) == Some(Language::Turkish))
+    });
+    if bank_turkish {
+        return false;
+    }
+    let native = config.and_then(|config| Language::parse(&config.default_language));
+    let track = app.editor.current_track();
+    let inherited = native.and_then(|native| {
+        let main = &track.main_ref;
+        let language = database_language(&main.database, native).ok()?;
+        database_language(&app.editor.active_ref().unwrap_or(main).database, language).ok()
+    });
+    std::iter::once(&track.main_ref).chain(track.groups.iter()).any(|reference| {
+        let Some(group) = app.editor.project.group(&reference.group_id) else { return false; };
+        group.notes.iter().filter(|note| reference.note_range(note).is_some()).any(|note| {
+            let language = note.attributes.get("languageOverride")
+                .and_then(serde_json::Value::as_str)
+                .filter(|id| !id.is_empty())
+                .and_then(Language::parse)
+                .or(inherited);
+            language == Some(Language::Turkish)
+        })
+    })
+}
 
 fn applicable<'a>(app: &App, reference: &GroupRef, dictionary: Option<&'a PronunciationDictionary>,
     group: Option<&str>, target: Option<&str>) -> Option<&'a PronunciationDictionary> {

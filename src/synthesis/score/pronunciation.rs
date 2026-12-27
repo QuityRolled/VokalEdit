@@ -763,11 +763,11 @@ mod tests {
         assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0, 0, 2]);
         assert!(rows[1].syllables.iter().all(Vec::is_empty));
         assert!(rows[4].syllables.iter().all(Vec::is_empty));
-        assert_syllables(&rows[0].syllables, &[&["uh"]]);
-        assert_syllables(&rows[2].syllables, &[&["n", "uh", "t"], &["m", "aa"]]);
-        assert_syllables(&rows[3].syllables, &[&["k", "uw"], &["ch", "uw"], &["uw", "m", "eh"]]);
+        assert_syllables(&rows[0].syllables, &[&["uw"]]);
+        assert_syllables(&rows[2].syllables, &[&["n", "uw", "t"], &["m", "aa"]]);
+        assert_syllables(&rows[3].syllables, &[&["k", "uw"], &["ch", "uw"], &["uw", "m"]]);
 
-        // Schwa after a sonorant stays on the word or moves to "+" once, never doubled.
+        // A closed final syllable moves its tail to "+" once, without an extra schwa.
         let rows = score(vec![
             note(1, 0, 480, "kalp"),
             note(2, 480, 240, "-"),
@@ -775,7 +775,7 @@ mod tests {
         ]);
         assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0]);
         assert_syllables(&rows[0].syllables, &[&["k", "aa"]]);
-        assert_syllables(&rows[2].syllables, &[&["l", "eh", "p"]]);
+        assert_syllables(&rows[2].syllables, &[&["l", "p"]]);
 
         let rows = score(vec![
             note(1, 0, 480, "metin"),
@@ -783,13 +783,13 @@ mod tests {
             note(3, 720, 240, "+"),
         ]);
         assert_syllables(&rows[0].syllables, &[&["m", "eh"]]);
-        assert_syllables(&rows[2].syllables, &[&["t", "iy", "n", "eh"]]);
+        assert_syllables(&rows[2].syllables, &[&["t", "iy", "n"]]);
 
         // Yumuşak ğ, n -> ng and æ rules on "+" continuations.
         for (word, owner, tail) in [
-            ("değil", &["d", "eh"][..], &["y", "iy", "l", "eh"][..]),
+            ("değil", &["d", "eh"][..], &["y", "iy", "l"][..]),
             ("denk", &["d", "eh"][..], &["ng", "k"][..]),
-            ("ben", &["b", "ae"][..], &["n", "eh"][..]),
+            ("ben", &["b", "ae"][..], &["n"][..]),
         ] {
             let rows = score(vec![note(1, 0, 480, word), note(2, 480, 240, "+")]);
             assert_eq!(rows[0].kind, 0, "{word}");
@@ -809,7 +809,7 @@ mod tests {
             note(2, 480, 480, "aldım"),
         ]);
         assert_syllables(&rows[0].syllables, &[&["k", "iy"], &["t", "aa", "b"]]);
-        assert_syllables(&rows[1].syllables, &[&["aa", "l", "eh"], &["d", "ih", "m", "eh"]]);
+        assert_syllables(&rows[1].syllables, &[&["aa", "l"], &["d", "ax", "m"]]);
 
         let rows = score(vec![
             note(1, 0, 480, "kitap"),

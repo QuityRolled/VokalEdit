@@ -23,6 +23,13 @@ struct PhonemeDraft {
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
+    if crate::ui::phoneme_alphabet::turkish_adapted(app) {
+        ui.label(
+            RichText::new(crate::i18n::t("Turkish phonemes were adapted to this voice's phoneme set."))
+                .size(11.0)
+                .color(crate::ui::theme::MUTED()),
+        );
+    }
     section(ui, crate::i18n::t("Mode"), |ui| performance::mode(app, ui));
     performance::selection_controls(app, ui);
     if performance::spread::available(app) {
