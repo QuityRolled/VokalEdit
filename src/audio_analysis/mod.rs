@@ -1,5 +1,6 @@
 pub mod a2s_model;
 pub mod alignment;
+pub mod game;
 pub mod note_extract;
 pub mod tempo;
 
@@ -10,6 +11,7 @@ pub use note_extract::{
     ExtractedScore, estimate_remaining, extract_notes_from_audio,
     extract_notes_from_audio_with_progress,
 };
+pub use game::{ComparisonReport, ExtractEngine, GameModelVariant};
 pub use tempo::{TempoAnalysis, detect_tempo, track_beats_for_bpm};
 
 /// Downmixes interleaved `RenderedAudio` frames into a mono `f32` buffer.

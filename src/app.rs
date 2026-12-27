@@ -106,6 +106,7 @@ pub struct App {
     pending_drop_audio: Vec<(PathBuf, f64)>,
     pub tempo_detection: Option<instrumental::TempoDetection>,
     pub extract_notes: Option<instrumental::ExtractNotesState>,
+    pub game_download: Option<crate::audio_analysis::game::DownloadJob>,
     pub midi_import: Option<MidiImport>,
     project_import: Option<project_import::Import>,
     vocal_export: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
@@ -334,6 +335,7 @@ impl App {
             pending_drop_audio: Vec::new(),
             tempo_detection: None,
             extract_notes: None,
+            game_download: None,
             midi_import: None,
             project_import: None,
             vocal_export: None,
@@ -704,6 +706,7 @@ impl App {
         self.poll_pending_audio_drop(&ctx);
         self.poll_tempo_detection();
         self.poll_extract_notes();
+        self.poll_game_download(&ctx);
         self.poll_midi_import();
         self.poll_project_import(&ctx);
         self.poll_vocal_export();

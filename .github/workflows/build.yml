@@ -2,7 +2,7 @@ name: Build
 
 env:
   # Bump this one line for a new release; it sets the release tag, package version and CHANGELOG section.
-  RELEASE_TAG: v0.1.85
+  RELEASE_TAG: v0.1.86
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
         run: |
           version="${RELEASE_TAG#v}"
           if [ -z "$version" ] || [ "$version" = "$RELEASE_TAG" ]; then
-            echo "RELEASE_TAG must start with v (got '${RELEASE_TAG}')" >&2
+            echo "RELEASE_TAG must start with v (got '$RELEASE_TAG')" >&2
             exit 1
           fi
           awk -v version="$version" '
@@ -86,14 +86,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      - name: Refresh Cargo.lock for optional GAME dependencies
+        run: cargo metadata --format-version 1 > /dev/null
+
       - name: Build
-        run: cargo build --release --locked
+        run: cargo build --release --locked --features game-onnx
 
       - name: Test
         shell: bash
         run: |
           set -o pipefail
-          cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
+          cargo test --release --locked --features game-onnx --no-fail-fast 2>&1 | tee test-output.log
 
       - name: Test changelog generator
         if: runner.os == 'Linux'

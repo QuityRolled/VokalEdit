@@ -6,7 +6,7 @@
 //! is copied into DNNI banks that need one. Bundled v2 neural models can optionally
 //! be extracted into the single common models folder.
 
-mod folders;
+pub(crate) mod folders;
 mod removal;
 pub use removal::{Product, library_roots};
 mod models;

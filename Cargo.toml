@@ -15,6 +15,8 @@ name = "rynthvx"
 # Opt-in CPU timing spans; absent from normal editor builds.
 synth-profile = []
 acoustic-diagnostic = []
+# Native GAME audio-to-note engine through ONNX Runtime. Off by default.
+game-onnx = ["dep:ort"]
 
 [[bin]]
 name = "rynthvx-synth"
@@ -51,8 +53,10 @@ xxhash-rust = { version = "=0.8.19", features = ["xxh3", "xxh32"] }
 cpal = "=0.18.2"
 symphonia = { version = "=0.6.1", default-features = false, features = ["pcm", "wav", "mp3", "flac", "ogg", "vorbis", "aiff"] }
 rayon = "=1.12.0"
+# Optional ONNX Runtime binding; only compiled with the game-onnx feature.
+ort = { version = "=2.0.0-rc.15", optional = true, default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs"], }
 blowfish = { version = "=0.10.0", features = ["zeroize"] }
-aes = "=0.9.4"
+aes = { version = "=0.9.4" }
 cbc = { version = "=0.2.1", features = ["alloc", "block-padding"] }
 zeroize = { version = "=1.9.1", features = ["alloc"] }
 midly = { version = "=0.5.3", default-features = false, features = ["std", "strict"] }
@@ -60,7 +64,7 @@ midly = { version = "=0.5.3", default-features = false, features = ["std", "stri
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu_no_default_features", "accesskit"] }
 rfd = { version = "=0.17.2", default-features = false }
-midir = "=0.11.2"
+midir = "0.11.2"
 arboard = {version="3.6.1",default-features=false}
 trash = "=5.4.0"
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
@@ -86,7 +90,7 @@ winit = { version = "=0.30.13", default-features = false, features = ["android-n
 wgpu = { version = "=30.0.1", default-features = false, features = ["vulkan", "gles"] }
 
 [build-dependencies]
-find-msvc-tools = "=0.1.15"
+find-msvc-tools = "0.1.15"
 
 [profile.release]
 lto = "thin"

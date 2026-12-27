@@ -382,6 +382,11 @@ impl App {
             track_id,
             track_name: track.name.clone(),
             options: rynthvx::audio_analysis::ExtractNotesOptions::default(),
+            engine: self.preferences.extract_engine,
+            game_model: self.preferences.game_model,
+            game_presence_threshold: self.preferences.game_presence_threshold,
+            comparison: None,
+            compare: false,
             phase: ExtractNotesPhase::Ready,
             error: None,
             external: self.preferences.alignment.enabled
@@ -468,6 +473,7 @@ impl App {
             // The preview track exists for the whole run so detected notes
             // appear in the piano roll as soon as each batch is ready.
             state.preview = self.editor.begin_extracted_preview(options.language);
+            state.compare = false;
             let tx = Arc::new(std::sync::Mutex::new(tx));
             let update_tx = Arc::clone(&tx);
             let repaint = ctx.clone();
@@ -478,18 +484,41 @@ impl App {
                 repaint.request_repaint();
             };
             let done_tx = Arc::clone(&tx);
-            std::thread::spawn(move || {
-                let result = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
-                    &audio,
-                    &options,
-                    Some(cancel.as_ref()),
-                    Some(&on_update),
-                );
-                if let Ok(sender) = done_tx.lock() {
-                    let _ = sender.send(ExtractJobEvent::Done(result));
-                }
-                wake.request_repaint();
-            });
+            if state.engine == rynthvx::audio_analysis::ExtractEngine::Game {
+                let game_options = rynthvx::audio_analysis::game::GameOptions {
+                    model: state.game_model,
+                    language: options.language,
+                    presence_threshold: state.game_presence_threshold.clamp(0.0, 1.0),
+                    transfer_pitch: options.transfer_pitch,
+                    pitch_correction: options.pitch_correction,
+                    ..Default::default()
+                };
+                std::thread::spawn(move || {
+                    let result = rynthvx::audio_analysis::game::extract_notes(
+                        &audio,
+                        &game_options,
+                        Some(cancel.as_ref()),
+                        Some(&on_update),
+                    );
+                    if let Ok(sender) = done_tx.lock() {
+                        let _ = sender.send(ExtractJobEvent::Done(result));
+                    }
+                    wake.request_repaint();
+                });
+            } else {
+                std::thread::spawn(move || {
+                    let result = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
+                        &audio,
+                        &options,
+                        Some(cancel.as_ref()),
+                        Some(&on_update),
+                    );
+                    if let Ok(sender) = done_tx.lock() {
+                        let _ = sender.send(ExtractJobEvent::Done(result));
+                    }
+                    wake.request_repaint();
+                });
+            }
         }
         state.phase = ExtractNotesPhase::Running(rx);
         self.extract_notes = Some(state);
@@ -563,8 +592,39 @@ impl App {
                         }
                     }
                 }
+                ExtractJobEvent::Comparison(result) => {
+                    finished = true;
+                    state.compare = false;
+                    state.phase = ExtractNotesPhase::Ready;
+                    match result {
+                        Ok(report) => {
+                            crate::logging::log(
+                                "audio2score",
+                                &format!(
+                                    "compare: synthv={:.0} ms game={:.0} ms synthv_notes={} game_notes={} starts_over_50ms={} pitch_over_50cents={}",
+                                    report.synthv_elapsed_ms,
+                                    report.game_elapsed_ms,
+                                    report.synthv_note_count,
+                                    report.game_note_count,
+                                    report.onset_mismatch_50ms,
+                                    report.pitch_mismatch_50cents
+                                ),
+                            );
+                            state.comparison = Some(report);
+                        }
+                        Err(error) => {
+                            if state.cancel.load(Ordering::Relaxed) || error.contains("cancelled") {
+                                self.status = crate::i18n::t("Note extraction cancelled").into();
+                            } else {
+                                state.error = Some(error);
+                            }
+                        }
+                    }
+                    keep_open = true;
+                }
                 ExtractJobEvent::Disconnected => {
                     finished = true;
+                    state.compare = false;
                     if state.preview.take().is_some() {
                         self.editor.cancel_extracted_preview();
                     }
@@ -578,12 +638,213 @@ impl App {
             self.extract_notes = Some(state);
         }
     }
+
+    /// Runs SynthV audio2score and GAME on the same audio and opens the report.
+    /// The project is not changed until the user applies one result.
+    pub fn begin_compare_engines(&mut self, ctx: &Context) {
+        let Some(mut state) = self.extract_notes.take() else {
+            return;
+        };
+        if matches!(state.phase, ExtractNotesPhase::Running(_)) || self.editor.is_editing() {
+            self.extract_notes = Some(state);
+            return;
+        }
+        if !rynthvx::audio_analysis::game::is_compiled() {
+            state.error = Some(rynthvx::audio_analysis::game::missing_build_message().into());
+            self.extract_notes = Some(state);
+            return;
+        }
+        if !rynthvx::audio_analysis::game::model_installed(state.game_model) {
+            state.error = Some("Download the GAME model to use this engine.".into());
+            self.extract_notes = Some(state);
+            return;
+        }
+        let Some(clip) = self
+            .editor
+            .project
+            .tracks
+            .iter()
+            .find(|t| t.id == state.track_id)
+            .and_then(|t| t.instrumental.as_ref())
+            .and_then(|i| i.clip.as_ref())
+            .cloned()
+        else {
+            self.extract_notes = Some(state);
+            return;
+        };
+        let Some(asset) = self.synthesis.instrumentals.asset(&clip.path) else {
+            self.synthesis.instrumentals.reconcile(&self.editor.project, ctx);
+            state.error = Some("Audio is still loading, please try again shortly.".into());
+            self.extract_notes = Some(state);
+            return;
+        };
+        let mut audio = (*asset.audio).clone();
+        if let Ok(shifted) = crate::synthesis::audio::RenderedAudio::new(
+            audio.sample_rate(),
+            clip.onset_seconds,
+            audio.layout(),
+            audio.samples().to_vec(),
+        ) {
+            audio = shifted;
+        }
+        let options = state.options.clone();
+        let game_options = rynthvx::audio_analysis::game::GameOptions {
+            model: state.game_model,
+            language: options.language,
+            presence_threshold: state.game_presence_threshold.clamp(0.0, 1.0),
+            transfer_pitch: options.transfer_pitch,
+            pitch_correction: options.pitch_correction,
+            ..Default::default()
+        };
+        state.cancel = Arc::default();
+        state.error = None;
+        state.compare = true;
+        state.comparison = None;
+        state.preview = None;
+        state.progress = rynthvx::audio_analysis::ExtractUpdate::default();
+        state.started = Some(std::time::Instant::now());
+        let cancel = Arc::clone(&state.cancel);
+        let wake = ctx.clone();
+        let (tx, rx) = mpsc::channel::<ExtractJobEvent>();
+        let tx = Arc::new(std::sync::Mutex::new(tx));
+        let make_cb = |base: f32, span: f32, tx: Arc<std::sync::Mutex<mpsc::Sender<ExtractJobEvent>>>, wake: Context| {
+            move |update: rynthvx::audio_analysis::ExtractUpdate| {
+                let mut update = update;
+                update.percent = base + update.percent.clamp(0.0, 100.0) / 100.0 * span;
+                update.notes = None;
+                if let Ok(sender) = tx.lock() {
+                    let _ = sender.send(ExtractJobEvent::Update(update));
+                }
+                wake.request_repaint();
+            }
+        };
+        let synthv_cb = make_cb(0.0, 50.0, Arc::clone(&tx), ctx.clone());
+        let game_cb = make_cb(50.0, 50.0, Arc::clone(&tx), ctx.clone());
+        let done_tx = Arc::clone(&tx);
+        std::thread::spawn(move || {
+            let synthv_start = std::time::Instant::now();
+            let synthv = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
+                &audio,
+                &options,
+                Some(cancel.as_ref()),
+                Some(&synthv_cb),
+            );
+            let synthv_ms = synthv_start.elapsed().as_secs_f64() * 1000.0;
+            let result = if cancel.load(Ordering::Relaxed) {
+                Err("Note extraction cancelled".to_string())
+            } else {
+                let game_start = std::time::Instant::now();
+                let game = rynthvx::audio_analysis::game::extract_notes(
+                    &audio,
+                    &game_options,
+                    Some(cancel.as_ref()),
+                    Some(&game_cb),
+                );
+                let game_ms = game_start.elapsed().as_secs_f64() * 1000.0;
+                match (synthv, game) {
+                    (Ok(synthv), Ok(game)) => Ok(rynthvx::audio_analysis::game::compare_scores(
+                        synthv,
+                        game,
+                        synthv_ms,
+                        game_ms,
+                    )),
+                    (Err(error), _) | (_, Err(error)) => Err(error),
+                }
+            };
+            if let Ok(sender) = done_tx.lock() {
+                let _ = sender.send(ExtractJobEvent::Comparison(result));
+            }
+            wake.request_repaint();
+        });
+        state.phase = ExtractNotesPhase::Running(rx);
+        self.extract_notes = Some(state);
+        self.status = crate::i18n::t("Comparing engines...").into();
+    }
+
+    /// Applies one engine's comparison result as a new extracted track.
+    pub fn apply_comparison(&mut self, engine: rynthvx::audio_analysis::ExtractEngine) {
+        let Some(mut state) = self.extract_notes.take() else {
+            return;
+        };
+        let Some(report) = state.comparison.take() else {
+            self.extract_notes = Some(state);
+            return;
+        };
+        if self.editor.is_editing() {
+            state.comparison = Some(report);
+            self.extract_notes = Some(state);
+            return;
+        }
+        let score = match engine {
+            rynthvx::audio_analysis::ExtractEngine::SynthV => report.synthv,
+            rynthvx::audio_analysis::ExtractEngine::Game => report.game,
+        };
+        let count = score.notes.len();
+        self.editor.insert_extracted_notes(&score);
+        self.status = crate::lformat!("Extracted {} notes", count);
+        // The dialog closes after applying; the other comparison result stays only in the log.
+    }
+
+    pub fn start_game_download(&mut self, variant: rynthvx::audio_analysis::GameModelVariant, ctx: &Context) {
+        if self.game_download.is_some() {
+            return;
+        }
+        match rynthvx::audio_analysis::game::start_download(variant, ctx) {
+            Ok(job) => self.game_download = Some(job),
+            Err(error) => {
+                if let Some(state) = &mut self.extract_notes {
+                    state.error = Some(error);
+                } else {
+                    self.error = Some(error);
+                }
+            }
+        }
+    }
+
+    pub fn poll_game_download(&mut self, ctx: &Context) {
+        let Some(job) = &self.game_download else {
+            return;
+        };
+        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+        let variant = job.variant;
+        let Some(result) = job.try_finish() else {
+            return;
+        };
+        self.game_download = None;
+        match result {
+            Ok(path) => {
+                self.preferences.game_model = variant;
+                if let Some(state) = &mut self.extract_notes {
+                    state.game_model = variant;
+                    state.error = None;
+                }
+                self.status = format!("{}: {}", crate::i18n::t("GAME model installed"), path.display());
+            }
+            Err(error) => {
+                if !error.contains("cancelled")
+                    && let Some(state) = &mut self.extract_notes
+                {
+                    state.error = Some(error);
+                } else if !error.contains("cancelled") {
+                    self.error = Some(error);
+                }
+            }
+        }
+        ctx.request_repaint();
+    }
 }
 
 pub struct ExtractNotesState {
     pub track_id: EntityId,
     pub track_name: String,
     pub options: rynthvx::audio_analysis::ExtractNotesOptions,
+    pub engine: rynthvx::audio_analysis::ExtractEngine,
+    pub game_model: rynthvx::audio_analysis::GameModelVariant,
+    pub game_presence_threshold: f32,
+    /// Side-by-side comparison report; shown in its own report dialog.
+    pub comparison: Option<rynthvx::audio_analysis::ComparisonReport>,
+    /// True while the comparison worker is running.
+    pub compare: bool,
     pub phase: ExtractNotesPhase,
     pub error: Option<String>,
     /// Transcribe with the experimental GAME and TIFA tools.
@@ -608,6 +869,7 @@ impl Drop for ExtractNotesState {
 pub enum ExtractJobEvent {
     Update(rynthvx::audio_analysis::ExtractUpdate),
     Done(Result<rynthvx::audio_analysis::ExtractedScore, String>),
+    Comparison(Result<rynthvx::audio_analysis::ComparisonReport, String>),
     Disconnected,
 }
 
