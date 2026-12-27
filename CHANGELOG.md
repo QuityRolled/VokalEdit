@@ -5,6 +5,22 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.88] - 2026-12-27
+
+Release: [v0.1.88](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.88)
+
+### English
+
+#### Added
+
+- Run GAME note extraction on the GPU with DirectML
+
+### Türkçe
+
+#### Eklenen
+
+- GAME nota çıkarımı DirectML ile GPU üzerinde çalışıyor; GPU/CPU seçimi, cihaz adı, DirectML'den CPU'ya ve gerekirse SynthV'ye düşüş eklendi.
+
 ## [v0.1.87] - 2026-12-27
 
 Release: [v0.1.87](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.87)
