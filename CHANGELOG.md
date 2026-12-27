@@ -5,6 +5,32 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.90] - 2026-12-27
+
+Release: [v0.1.90](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.90)
+
+### English
+
+#### Changed
+
+- Fix build workflow copy and startup log messages
+- Set RELEASE_TAG to v0.1.90 for the release build
+
+#### Fixed
+
+- Map Turkish phonemes to each voicebank phoneme set
+
+### Türkçe
+
+#### Değişenler
+
+- Derleme iş akışındaki kopyalama ve başlangıç günlük satırları düzeltildi.
+- Sürüm derlemesi için RELEASE_TAG v0.1.90 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- Türkçe fonem kuralları artık yalnızca dil Türkçe seçiliyken uygulanıyor; hedefler banka fonem listesine göre doğrulanıp tek kez eşleniyor, İngilizce/Japonca setlerde çift fonem ve kırmızı ünlem oluşmuyor. Uyarlama bilgisi arayüzde küçük satırla gösteriliyor; gerçek ses bankalarıyla duman testi bu ortamda yapılamadı.
+
 ## [v0.1.89] - 2026-12-27
 
 Release: [v0.1.89](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.89)
