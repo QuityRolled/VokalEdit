@@ -7,13 +7,17 @@ ran AVX2/FMA/BMI2 instructions before main(), so Windows on Ivy Bridge crashed
 with 0xc000001d at launch.
 
 This check fails if Cargo.toml asks for the static prebuilt again, if the built
-executable contains the statically linked C++ ONNX Runtime symbols, or if the
-separately loaded shared library is missing from dist/ort.
+executable contains the statically linked C++ ONNX Runtime symbols, if the
+separately loaded shared library is missing from dist/ort, or if the Linux
+ELF binary declares a CPU requirement above the baseline (for example
+x86-64-v3 from Ubuntu 26.04's amd64v3 startup files or GCC default).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +46,27 @@ def check_manifest() -> None:
         fail("ort must not enable download-binaries/copy-dylibs (static AVX2 ONNX Runtime)")
 
 
+def check_elf_baseline(executable: Path) -> None:
+    readelf = shutil.which("readelf")
+    if readelf is None:
+        fail("readelf is required to check the Linux x86-64 ISA baseline")
+    result = subprocess.run(
+        [readelf, "-n", str(executable)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    # Older baseline toolchains emit no ISA property note; that is fine.
+    # Newer toolchains write the required ISA levels, and Ubuntu 26.04 lists v3.
+    isa_lines = [line.strip() for line in result.stdout.splitlines() if "ISA needed" in line]
+    for line in isa_lines:
+        if "x86-64-v3" in line or "x86-64-v4" in line:
+            fail(
+                f"{executable.name} requires a newer x86-64 ISA than the baseline: {line}; "
+                "build Linux on ubuntu-24.04 or with baseline startup files"
+            )
+
+
 def main() -> None:
     check_manifest()
     target = ROOT / "target" / "release"
@@ -65,13 +90,16 @@ def main() -> None:
                 f"{executable.name} contains {count} static ONNX Runtime marker(s) "
                 f"{marker!r}; the binary would run AVX2 code before main()"
             )
+    if not windows:
+        check_elf_baseline(executable)
     if not runtime.is_file():
         fail(f"ONNX Runtime shared library is missing: {runtime}")
     size = runtime.stat().st_size
     if size < runtime_min_bytes:
         fail(f"ONNX Runtime shared library looks incomplete: {runtime} ({size} bytes)")
+    isa = "; Linux ELF ISA is at baseline" if not windows else ""
     print(
-        f"release baseline check passed: {executable.name} has no static ONNX Runtime; "
+        f"release baseline check passed: {executable.name} has no static ONNX Runtime{isa}; "
         f"{runtime.name} is shipped separately ({size} bytes)"
     )
 

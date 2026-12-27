@@ -30,7 +30,9 @@ jobs:
             os: windows-latest
             artifact: VokalEdit-win-x64.zip
           - name: Linux x64
-            os: ubuntu-latest
+            # Pin 24.04: ubuntu-latest (26.04) installs amd64v3 packages and its
+            # GCC/glibc startup files require x86-64-v3 (AVX2) at launch.
+            os: ubuntu-24.04
             artifact: VokalEdit-linux-x64.tar.gz
 
     steps:
@@ -242,7 +244,7 @@ jobs:
     name: Publish release
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && !contains(github.event.head_commit.message, '[no-release]')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
