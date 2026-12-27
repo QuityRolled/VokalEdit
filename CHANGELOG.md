@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.89] - 2026-12-27
+
+Release: [v0.1.89](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.89)
+
+### English
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.89 for the release build
+
+#### Fixed
+
+- Keep large-project render groups alive while waiting for the vocoder
+
+### Türkçe
+
+#### Değişenler
+
+- Sürüm derlemesi için RELEASE_TAG v0.1.89 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- Büyük projelerde not grupları vocoder sırasında beklerken artık düşmüyor; tek paylaşılan adil kuyruklu vocoder işçisi, gerçek ilerlemeye bakan ve kuyruktakileri muaf tutan ölçekli sayaç, 2 denemelik yeniden kuyruk, ölü/takılı işçi tespiti ve hazırlık hatasında hızlı düşüş eklendi.
+
 ## [v0.1.88] - 2026-12-27
 
 Release: [v0.1.88](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.88)
