@@ -1,14 +1,19 @@
 use super::*;
 
-    use super::*;
-
-    pub const BACKEND_NAME: &str = "onnxruntime-cpu";
+    pub fn backend_name(backend: GameBackend) -> &'static str {
+        match backend {
+            GameBackend::DirectMl => "onnxruntime-directml",
+            GameBackend::Cpu => "onnxruntime-cpu",
+        }
+    }
 
     pub struct Backend {
         encoder: ort::session::Session,
         segmenter: ort::session::Session,
         estimator: ort::session::Session,
         bd2dur: ort::session::Session,
+        backend: GameBackend,
+        device_label: String,
     }
 
     pub struct Output {
@@ -18,7 +23,13 @@ use super::*;
         pub mask_n: Vec<bool>,
     }
 
+    #[cfg(target_os = "windows")]
+    const ONNX_RUNTIME_VERSION: &str = "1.24.4 DirectML";
+    #[cfg(not(target_os = "windows"))]
     const ONNX_RUNTIME_VERSION: &str = "1.31.0";
+
+    #[cfg(target_os = "windows")]
+    const DIRECTML_RUNTIME_FILES: [&str; 2] = ["onnxruntime_providers_shared.dll", "DirectML.dll"];
 
     fn library_file_names() -> &'static [&'static str] {
         #[cfg(target_os = "windows")]
@@ -87,9 +98,10 @@ use super::*;
         if let Some(env) = ENV.get() {
             return Ok(env);
         }
-        if !runtime_cpu_supported() {
-            return Err(CPU_REQUIREMENT_MESSAGE.into());
-        }
+        // Loading the library is deferred to the first GAME run. The official
+        // Windows build (DirectML package) and Linux build are baseline x86-64;
+        // the CPU execution provider is still gated separately by
+        // runtime_cpu_supported(), while GPU runs may load ORT on Ivy Bridge.
         let path = runtime_library_path()?;
         let env = ort::init_from(&path)
             .map_err(|error| {
@@ -106,27 +118,208 @@ use super::*;
         ENV.get().ok_or_else(|| "Cannot start ONNX Runtime".to_string())
     }
 
-    fn load_session(env: &ort::environment::Environment, path: &Path) -> Result<ort::session::Session, String> {
+    /// True when the DirectML support files are next to the executable (or
+    /// next to an ORT_DYLIB_PATH override). Does not load any library.
+    #[cfg(target_os = "windows")]
+    fn directml_runtime_files_present() -> bool {
+        let Ok(ort_path) = runtime_library_path() else {
+            return false;
+        };
+        let executable_dir = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf));
+        let dirs = [ort_path.parent().map(Path::to_path_buf), executable_dir];
+        DIRECTML_RUNTIME_FILES.iter().all(|name| {
+            dirs.iter()
+                .flatten()
+                .any(|dir| dir.join(name).is_file())
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    fn block_on<F: std::future::Future>(future: F) -> F::Output {
+        use std::task::{Context, Poll, Wake, Waker};
+        struct ThreadWaker(std::thread::Thread);
+        impl Wake for ThreadWaker {
+            fn wake(self: Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+        let waker = Waker::from(Arc::new(ThreadWaker(std::thread::current())));
+        let mut context = Context::from_waker(&waker);
+        let mut future = std::pin::pin!(future);
+        loop {
+            match future.as_mut().poll(&mut context) {
+                Poll::Ready(value) => return value,
+                Poll::Pending => std::thread::park(),
+            }
+        }
+    }
+
+    /// Cached display name of the preferred DirectX 12 hardware adapter
+    /// (discrete GPU first, then integrated; software adapters ignored).
+    pub fn directml_device_name() -> Option<String> {
+        #[cfg(target_os = "windows")]
+        {
+            use std::sync::OnceLock;
+            static NAME: OnceLock<Option<String>> = OnceLock::new();
+            NAME.get_or_init(|| {
+                let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+                descriptor.backends = wgpu::Backends::DX12;
+                let instance = wgpu::Instance::new(descriptor);
+                let adapters = block_on(instance.enumerate_adapters(wgpu::Backends::DX12));
+                let hardware: Vec<_> = adapters
+                    .into_iter()
+                    .filter(|adapter| {
+                        matches!(
+                            adapter.get_info().device_type,
+                            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::IntegratedGpu
+                        )
+                    })
+                    .collect();
+                hardware
+                    .iter()
+                    .find(|adapter| adapter.get_info().device_type == wgpu::DeviceType::DiscreteGpu)
+                    .or_else(|| hardware.first())
+                    .map(|adapter| adapter.get_info().name)
+            })
+            .clone()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            None
+        }
+    }
+
+    /// Fast availability check for the UI: support files plus a DX12 adapter.
+    pub fn directml_available() -> bool {
+        #[cfg(target_os = "windows")]
+        {
+            directml_runtime_files_present() && directml_device_name().is_some()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            false
+        }
+    }
+
+    /// Loads ONNX Runtime and verifies the DirectML execution provider API and
+    /// a DX12 adapter. Only called when a GAME GPU run starts.
+    pub fn directml_preflight() -> Result<(), String> {
+        #[cfg(target_os = "windows")]
+        {
+            if !directml_runtime_files_present() {
+                return Err(
+                    "DirectML runtime files (onnxruntime.dll, onnxruntime_providers_shared.dll, DirectML.dll) were not found next to VokalEdit. Reinstall VokalEdit."
+                        .into(),
+                );
+            }
+            environment()?;
+            if ort::ep::directml::api().is_none() {
+                return Err(
+                    "The loaded ONNX Runtime library does not provide the DirectML execution provider. Reinstall VokalEdit or unset ORT_DYLIB_PATH."
+                        .into(),
+                );
+            }
+            if directml_device_name().is_none() {
+                return Err("No DirectX 12 graphics adapter was found for DirectML GPU execution.".into());
+            }
+            Ok(())
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            Err("DirectML GPU execution is available only on Windows.".into())
+        }
+    }
+
+    /// Session options required by each execution provider. DirectML needs
+    /// memory pattern disabled and sequential execution; the CPU path keeps
+    /// the existing threaded, memory-pattern session.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct SessionPlan {
+        pub backend: GameBackend,
+        pub memory_pattern: bool,
+        pub parallel_execution: bool,
+        pub intra_threads: usize,
+        pub directml_high_performance_gpu: bool,
+    }
+
+    pub fn session_plan(backend: GameBackend) -> SessionPlan {
+        let intra_threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
+        match backend {
+            GameBackend::DirectMl => SessionPlan {
+                backend,
+                memory_pattern: false,
+                parallel_execution: false,
+                intra_threads,
+                directml_high_performance_gpu: true,
+            },
+            GameBackend::Cpu => SessionPlan {
+                backend,
+                memory_pattern: true,
+                parallel_execution: true,
+                intra_threads,
+                directml_high_performance_gpu: false,
+            },
+        }
+    }
+
+    fn load_session(env: &ort::environment::Environment, path: &Path, backend: GameBackend) -> Result<ort::session::Session, String> {
+        let plan = session_plan(backend);
         let mut builder = ort::session::Session::builder(env)
             .map_err(|error| format!("Cannot create ONNX session: {error}"))?
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .map_err(|error| format!("Cannot configure ONNX session: {error}"))?
-            .with_intra_threads(std::thread::available_parallelism().map_or(2, |n| n.get().min(4)))
+            .with_memory_pattern(plan.memory_pattern)
+            .map_err(|error| format!("Cannot configure ONNX session: {error}"))?
+            .with_parallel_execution(plan.parallel_execution)
+            .map_err(|error| format!("Cannot configure ONNX session: {error}"))?
+            .with_intra_threads(plan.intra_threads)
             .map_err(|error| format!("Cannot configure ONNX session: {error}"))?;
+        if plan.directml_high_performance_gpu {
+            // DML2 selects the high-performance GPU, so a discrete card such as
+            // the Radeon RX 580 is preferred over an integrated adapter.
+            builder = builder
+                .with_execution_providers([ort::ep::DirectML::default()
+                    .with_performance_preference(ort::ep::directml::PerformancePreference::HighPerformance)
+                    .with_device_filter(ort::ep::directml::DeviceFilter::Gpu)
+                    .build()
+                    // Never let a failed DirectML registration silently fall
+                    // back to CPU while the UI claims GPU execution.
+                    .error_on_failure()])
+                .map_err(|error| format!("Cannot add the DirectML execution provider: {error}"))?;
+        }
         builder
             .commit_from_file(path)
             .map_err(|error| format!("Cannot load GAME model {}: {error}", path.display()))
     }
 
     impl Backend {
-        pub fn load(folder: &Path, _config: &GameConfig) -> Result<Self, String> {
+        pub fn load(folder: &Path, _config: &GameConfig, backend: GameBackend) -> Result<Self, String> {
+            if backend == GameBackend::DirectMl && directml_preflight().is_err() {
+                return Err("DirectML is not available on this system".into());
+            }
             let env = environment()?;
+            let device_label = match backend {
+                GameBackend::DirectMl => backend_label(backend, directml_device_name().as_deref()),
+                GameBackend::Cpu => backend_label(backend, None),
+            };
             Ok(Self {
-                encoder: load_session(env, &folder.join("encoder.onnx"))?,
-                segmenter: load_session(env, &folder.join("segmenter.onnx"))?,
-                estimator: load_session(env, &folder.join("estimator.onnx"))?,
-                bd2dur: load_session(env, &folder.join("bd2dur.onnx"))?,
+                encoder: load_session(env, &folder.join("encoder.onnx"), backend)?,
+                segmenter: load_session(env, &folder.join("segmenter.onnx"), backend)?,
+                estimator: load_session(env, &folder.join("estimator.onnx"), backend)?,
+                bd2dur: load_session(env, &folder.join("bd2dur.onnx"), backend)?,
+                backend,
+                device_label,
             })
+        }
+
+        pub fn name(&self) -> &'static str {
+            backend_name(self.backend)
+        }
+
+        pub fn device_label(&self) -> &str {
+            &self.device_label
         }
 
         fn has_input(session: &ort::session::Session, name: &str) -> bool {
@@ -351,9 +544,87 @@ use super::*;
         fn missing_runtime_library_reports_a_clear_error_without_loading_it() {
             let dir = tempfile::tempdir().unwrap();
             let error = runtime_library_path_from(dir.path(), None).unwrap_err();
-            assert!(error.contains("ONNX Runtime 1.31.0"), "{error}");
+            assert!(error.contains(&format!("ONNX Runtime {ONNX_RUNTIME_VERSION}")), "{error}");
             assert!(error.contains(library_file_names()[0]), "{error}");
             assert!(error.contains("ORT_DYLIB_PATH"), "{error}");
             assert!(error.contains(&dir.path().display().to_string()), "{error}");
+        }
+
+        #[test]
+        fn directml_session_plan_disables_memory_pattern_and_parallel_execution() {
+            let gpu = session_plan(GameBackend::DirectMl);
+            assert_eq!(gpu.backend, GameBackend::DirectMl);
+            assert!(!gpu.memory_pattern, "DirectML requires memory pattern disabled");
+            assert!(!gpu.parallel_execution, "DirectML requires sequential execution");
+            assert!(gpu.directml_high_performance_gpu);
+            assert_eq!(backend_name(GameBackend::DirectMl), "onnxruntime-directml");
+
+            let cpu = session_plan(GameBackend::Cpu);
+            assert_eq!(cpu.backend, GameBackend::Cpu);
+            assert!(cpu.memory_pattern);
+            assert!(cpu.parallel_execution);
+            assert!(!cpu.directml_high_performance_gpu);
+            assert_eq!(backend_name(GameBackend::Cpu), "onnxruntime-cpu");
+            assert!(cpu.intra_threads >= 1);
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        #[test]
+        fn directml_preflight_is_windows_only_and_does_not_load_ort() {
+            let error = directml_preflight().unwrap_err();
+            assert!(error.contains("Windows"), "{error}");
+            assert!(!directml_available());
+        }
+
+        // Fixed tiny Add model: y = x + w, shape [2, 3]. 115 bytes, no GAME model needed.
+        const TINY_ADD_ONNX: &[u8] = &[
+            8, 9, 58, 105, 10, 14, 10, 1, 120, 10, 1, 119, 18, 1, 121, 34, 3, 65, 100, 100, 18, 8,
+            116, 105, 110, 121, 95, 97, 100, 100, 42, 35, 8, 2, 8, 3, 16, 1, 34, 24, 0, 0, 128, 63,
+            0, 0, 0, 64, 0, 0, 64, 64, 0, 0, 128, 64, 0, 0, 160, 64, 0, 0, 192, 64, 66, 1, 119, 90,
+            19, 10, 1, 120, 18, 14, 10, 12, 8, 1, 18, 8, 10, 2, 8, 2, 10, 2, 8, 3, 98, 19, 10, 1,
+            121, 18, 14, 10, 12, 8, 1, 18, 8, 10, 2, 8, 2, 10, 2, 8, 3, 66, 4, 10, 0, 16, 13,
+        ];
+
+        fn run_tiny_add(session: &mut ort::session::Session) -> Vec<f32> {
+            use ort::value::Tensor;
+            let x = Tensor::from_array(([2usize, 3usize], vec![1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0].into_boxed_slice()))
+                .unwrap();
+            let w = Tensor::from_array(([2usize, 3usize], vec![10.0_f32, 20.0, 30.0, 40.0, 50.0, 60.0].into_boxed_slice()))
+                .unwrap();
+            let outputs = session.run(ort::inputs!["x" => x, "w" => w]).unwrap();
+            let (_, output) = outputs["y"].try_extract_tensor::<f32>().unwrap();
+            output.to_vec()
+        }
+
+        /// Fixed-input parity check for CPU and DirectML GPU execution. Runs when
+        /// a DirectML runtime and DX12 adapter are present; otherwise it reports
+        /// a skip (Linux, CI runners without a GPU).
+        #[test]
+        fn directml_gpu_matches_cpu_on_fixed_tiny_model() {
+            if directml_preflight().is_err() {
+                eprintln!("skipping DirectML parity test: DirectML GPU is not available here");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            let model = dir.path().join("tiny_add.onnx");
+            std::fs::write(&model, TINY_ADD_ONNX).unwrap();
+            let env = environment().unwrap();
+            let mut cpu = load_session(env, &model, GameBackend::Cpu).expect("CPU session");
+            let mut gpu = load_session(env, &model, GameBackend::DirectMl).expect("DirectML session");
+            let cpu_out = run_tiny_add(&mut cpu);
+            let gpu_out = run_tiny_add(&mut gpu);
+            let expected = [11.0_f32, 22.0, 33.0, 44.0, 55.0, 66.0];
+            assert_eq!(cpu_out.len(), expected.len());
+            assert_eq!(gpu_out.len(), expected.len());
+            for (index, expected) in expected.iter().enumerate() {
+                assert!((cpu_out[index] - expected).abs() < 1e-4, "CPU output {index}: {}", cpu_out[index]);
+                assert!((gpu_out[index] - expected).abs() < 1e-4, "GPU output {index}: {}", gpu_out[index]);
+                assert!(
+                    (cpu_out[index] - gpu_out[index]).abs() < 1e-3,
+                    "CPU and DirectML differ at {index}: {} vs {}",
+                    cpu_out[index],
+                    gpu_out[index]
+                );
+            }
         }
     }

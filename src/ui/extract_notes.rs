@@ -3,7 +3,7 @@ use crate::{
     ui::theme::*,
 };
 use eframe::egui::*;
-use rynthvx::audio_analysis::game::{self, ExtractEngine, GameModelVariant};
+use rynthvx::audio_analysis::game::{self, ExtractEngine, GameDevice, GameModelVariant};
 use rynthvx::audio_analysis::{ExtractAccuracy, ExtractLanguage};
 use std::sync::atomic::Ordering;
 
@@ -37,6 +37,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     let mut close_report = false;
     let mut engine_changed = false;
     let mut model_changed = false;
+    let mut device_changed = false;
     let mut threshold_changed = false;
     let is_running = matches!(state.phase, ExtractNotesPhase::Running(_));
     if is_running {
@@ -48,6 +49,18 @@ pub fn show(app: &mut App, ctx: &Context) {
     let game_compiled = game::is_compiled();
     let game_cpu_ok = game::runtime_cpu_supported();
     let game_installed = game::model_installed(state.game_model);
+    let game_directml_ok = game::directml_available();
+    let game_adapter_name = if game_directml_ok {
+        game::directml_device_name()
+    } else {
+        None
+    };
+    let (game_backend, game_device_notice) =
+        game::resolve_game_backend(state.game_device, game_directml_ok, game_cpu_ok);
+    let game_device_label = match game_backend {
+        Some(backend) => game::backend_label(backend, game_adapter_name.as_deref()),
+        None => crate::i18n::t("SynthV fallback").to_string(),
+    };
     let download = app
         .game_download
         .as_ref()
@@ -187,6 +200,44 @@ pub fn show(app: &mut App, ctx: &Context) {
                                     });
                             });
                         });
+                        ui.horizontal(|ui| {
+                            ui.label(crate::i18n::t("Compute"));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                crate::ui::theme::dropdown("extract-notes-game-device")
+                                    .width(180.0)
+                                    .selected_text(crate::i18n::t(state.game_device.label()))
+                                    .show_ui(ui, |ui| {
+                                        for device in GameDevice::ALL {
+                                            if ui
+                                                .selectable_value(
+                                                    &mut state.game_device,
+                                                    device,
+                                                    crate::i18n::t(device.label()),
+                                                )
+                                                .changed()
+                                            {
+                                                device_changed = true;
+                                            }
+                                        }
+                                    });
+                            });
+                        });
+                        ui.label(
+                            RichText::new(format!(
+                                "{}: {}",
+                                crate::i18n::t("Compute unit"),
+                                game_device_label
+                            ))
+                            .size(11.0)
+                            .color(MUTED()),
+                        );
+                        if let Some(notice) = game_device_notice {
+                            ui.label(
+                                RichText::new(crate::i18n::t(notice))
+                                    .size(11.0)
+                                    .color(Color32::from_rgb(232, 147, 127)),
+                            );
+                        }
                         ui.label(
                             RichText::new(if game_installed {
                                 crate::i18n::t("GAME model installed")
@@ -237,12 +288,6 @@ pub fn show(app: &mut App, ctx: &Context) {
                         if !game_compiled {
                             ui.label(
                                 RichText::new(crate::i18n::t(game::missing_build_message()))
-                                    .size(11.0)
-                                    .color(Color32::from_rgb(232, 147, 127)),
-                            );
-                        } else if !game_cpu_ok {
-                            ui.label(
-                                RichText::new(crate::i18n::t(game::cpu_requirement_message()))
                                     .size(11.0)
                                     .color(Color32::from_rgb(232, 147, 127)),
                             );
@@ -338,7 +383,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                     }
 
                     if !state.external {
-                        let can_compare = game_compiled && game_cpu_ok && game_installed && can_submit;
+                        let can_compare = game_compiled && game_backend.is_some() && game_installed && can_submit;
                         ui.add_enabled_ui(can_compare, |ui| {
                             if ui.button(crate::i18n::t("Compare engines")).clicked() {
                                 compare_clicked = true;
@@ -403,8 +448,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                     .spacing([18.0, 6.0])
                     .show(ui, |ui| {
                         ui.strong("");
-                        ui.strong(crate::i18n::t("SynthV audio2score"));
-                        ui.strong("GAME");
+                        ui.strong(format!("{} · {}", crate::i18n::t("SynthV audio2score"), report.synthv_device_label));
+                        ui.strong(format!("{} · {}", crate::i18n::t("GAME"), report.game_device_label));
                         ui.end_row();
                         ui.label(crate::i18n::t("Note count"));
                         ui.label(format!("{}", report.synthv_note_count));
@@ -423,8 +468,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         ui.label(format!("{}", report.pitch_mismatch_50cents));
                         ui.end_row();
                         ui.label(crate::i18n::t("Time"));
-                        ui.label(format!("{:.0} ms", report.synthv_elapsed_ms));
-                        ui.label(format!("{:.0} ms", report.game_elapsed_ms));
+                        ui.label(format!("{:.0} ms ({})", report.synthv_elapsed_ms, report.synthv_device_label));
+                        ui.label(format!("{:.0} ms ({})", report.game_elapsed_ms, report.game_device_label));
                         ui.end_row();
                     });
                 ui.add_space(6.0);
@@ -478,6 +523,10 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
     if model_changed {
         app.preferences.game_model = state.game_model;
+    }
+    if device_changed {
+        app.preferences.game_device = state.game_device;
+        state.notice = None;
     }
     if threshold_changed {
         app.preferences.game_presence_threshold = state.game_presence_threshold;

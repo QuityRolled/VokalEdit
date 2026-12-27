@@ -384,6 +384,7 @@ impl App {
             options: rynthvx::audio_analysis::ExtractNotesOptions::default(),
             engine: self.preferences.extract_engine,
             game_model: self.preferences.game_model,
+            game_device: self.preferences.game_device,
             game_presence_threshold: self.preferences.game_presence_threshold,
             comparison: None,
             compare: false,
@@ -486,28 +487,48 @@ impl App {
                 repaint.request_repaint();
             };
             let done_tx = Arc::clone(&tx);
-            // GAME needs AVX2/FMA/BMI2 for its ONNX Runtime library. On older
-            // CPUs keep the app usable and run the SynthV engine instead.
-            let (engine, fallback_notice) = rynthvx::audio_analysis::game::resolve_extraction_engine(
+            // Choose DirectML GPU, CPU, or the SynthV fallback. ONNX Runtime and
+            // DirectML load only here, when GAME is first used, so startup stays
+            // safe on pre-AVX2 CPUs such as Ivy Bridge.
+            let directml_error = if state.engine == rynthvx::audio_analysis::ExtractEngine::Game
+                && state.game_device == rynthvx::audio_analysis::game::GameDevice::Gpu
+            {
+                rynthvx::audio_analysis::game::directml_preflight().err()
+            } else {
+                None
+            };
+            if let Some(error) = &directml_error {
+                crate::logging::log("audio2score", &format!("DirectML preflight unavailable: {error}"));
+            }
+            let directml_ok = state.engine == rynthvx::audio_analysis::ExtractEngine::Game
+                && state.game_device == rynthvx::audio_analysis::game::GameDevice::Gpu
+                && directml_error.is_none();
+            let plan = rynthvx::audio_analysis::game::plan_extraction(
                 state.engine,
+                state.game_device,
                 rynthvx::audio_analysis::game::is_compiled(),
+                directml_ok,
                 rynthvx::audio_analysis::game::runtime_cpu_supported(),
             );
-            if let Some(message) = fallback_notice {
-                crate::logging::log(
-                    "audio2score",
-                    &format!("GAME engine unavailable on this CPU: {message}"),
-                );
-                state.engine = engine;
+            if let Some(message) = plan.notice {
+                crate::logging::log("audio2score", &format!("GAME device selection: {message}"));
                 state.notice = Some(message.to_owned());
             }
-            if engine == rynthvx::audio_analysis::ExtractEngine::Game {
+            state.engine = plan.engine;
+            if plan.engine == rynthvx::audio_analysis::ExtractEngine::Game {
+                let device = match plan.backend {
+                    Some(rynthvx::audio_analysis::game::GameBackend::Cpu) => {
+                        rynthvx::audio_analysis::game::GameDevice::Cpu
+                    }
+                    _ => state.game_device,
+                };
                 let game_options = rynthvx::audio_analysis::game::GameOptions {
                     model: state.game_model,
                     language: options.language,
                     presence_threshold: state.game_presence_threshold.clamp(0.0, 1.0),
                     transfer_pitch: options.transfer_pitch,
                     pitch_correction: options.pitch_correction,
+                    device,
                     ..Default::default()
                 };
                 std::thread::spawn(move || {
@@ -618,9 +639,11 @@ impl App {
                             crate::logging::log(
                                 "audio2score",
                                 &format!(
-                                    "compare: synthv={:.0} ms game={:.0} ms synthv_notes={} game_notes={} starts_over_50ms={} pitch_over_50cents={}",
+                                    "compare: synthv={:.0} ms [{}] game={:.0} ms [{}] synthv_notes={} game_notes={} starts_over_50ms={} pitch_over_50cents={}",
                                     report.synthv_elapsed_ms,
+                                    report.synthv_device_label,
                                     report.game_elapsed_ms,
+                                    report.game_device_label,
                                     report.synthv_note_count,
                                     report.game_note_count,
                                     report.onset_mismatch_50ms,
@@ -671,16 +694,47 @@ impl App {
             self.extract_notes = Some(state);
             return;
         }
-        if !rynthvx::audio_analysis::game::runtime_cpu_supported() {
-            state.error = Some(rynthvx::audio_analysis::game::cpu_requirement_message().into());
-            self.extract_notes = Some(state);
-            return;
-        }
         if !rynthvx::audio_analysis::game::model_installed(state.game_model) {
             state.error = Some("Download the GAME model to use this engine.".into());
             self.extract_notes = Some(state);
             return;
         }
+        let directml_error = if state.game_device == rynthvx::audio_analysis::game::GameDevice::Gpu {
+            rynthvx::audio_analysis::game::directml_preflight().err()
+        } else {
+            None
+        };
+        if let Some(error) = &directml_error {
+            crate::logging::log("audio2score", &format!("DirectML preflight unavailable: {error}"));
+        }
+        let directml_ok = state.game_device == rynthvx::audio_analysis::game::GameDevice::Gpu
+            && directml_error.is_none();
+        let plan = rynthvx::audio_analysis::game::plan_extraction(
+            rynthvx::audio_analysis::ExtractEngine::Game,
+            state.game_device,
+            rynthvx::audio_analysis::game::is_compiled(),
+            directml_ok,
+            rynthvx::audio_analysis::game::runtime_cpu_supported(),
+        );
+        let Some(backend) = plan.backend else {
+            state.error = Some(
+                plan.notice
+                    .unwrap_or(rynthvx::audio_analysis::game::cpu_requirement_message())
+                    .into(),
+            );
+            self.extract_notes = Some(state);
+            return;
+        };
+        let game_device = match backend {
+            rynthvx::audio_analysis::game::GameBackend::Cpu => rynthvx::audio_analysis::game::GameDevice::Cpu,
+            rynthvx::audio_analysis::game::GameBackend::DirectMl => rynthvx::audio_analysis::game::GameDevice::Gpu,
+        };
+        let adapter_name = if backend == rynthvx::audio_analysis::game::GameBackend::DirectMl {
+            rynthvx::audio_analysis::game::directml_device_name()
+        } else {
+            None
+        };
+        let game_device_label = rynthvx::audio_analysis::game::backend_label(backend, adapter_name.as_deref());
         let Some(clip) = self
             .editor
             .project
@@ -716,10 +770,12 @@ impl App {
             presence_threshold: state.game_presence_threshold.clamp(0.0, 1.0),
             transfer_pitch: options.transfer_pitch,
             pitch_correction: options.pitch_correction,
+            device: game_device,
             ..Default::default()
         };
         state.cancel = Arc::default();
         state.error = None;
+        state.notice = plan.notice.map(str::to_owned);
         state.compare = true;
         state.comparison = None;
         state.preview = None;
@@ -764,11 +820,13 @@ impl App {
                 );
                 let game_ms = game_start.elapsed().as_secs_f64() * 1000.0;
                 match (synthv, game) {
-                    (Ok(synthv), Ok(game)) => Ok(rynthvx::audio_analysis::game::compare_scores(
+                    (Ok(synthv), Ok(game)) => Ok(rynthvx::audio_analysis::game::compare_scores_on(
                         synthv,
                         game,
                         synthv_ms,
                         game_ms,
+                        "CPU",
+                        &game_device_label,
                     )),
                     (Err(error), _) | (_, Err(error)) => Err(error),
                 }
@@ -862,6 +920,7 @@ pub struct ExtractNotesState {
     pub options: rynthvx::audio_analysis::ExtractNotesOptions,
     pub engine: rynthvx::audio_analysis::ExtractEngine,
     pub game_model: rynthvx::audio_analysis::GameModelVariant,
+    pub game_device: rynthvx::audio_analysis::game::GameDevice,
     pub game_presence_threshold: f32,
     /// Side-by-side comparison report; shown in its own report dialog.
     pub comparison: Option<rynthvx::audio_analysis::ComparisonReport>,

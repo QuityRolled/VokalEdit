@@ -42,6 +42,8 @@ def check_manifest() -> None:
         fail("Cargo.toml has no ort dependency line")
     if "load-dynamic" not in ort_line:
         fail("ort must enable load-dynamic so the library is loaded only by the GAME engine")
+    if '"directml"' not in ort_line:
+        fail("ort must enable the directml feature for GAME GPU execution")
     if "download-binaries" in ort_line or "copy-dylibs" in ort_line:
         fail("ort must not enable download-binaries/copy-dylibs (static AVX2 ONNX Runtime)")
 
@@ -75,10 +77,15 @@ def main() -> None:
         executable = target / "vokaledit.exe"
         runtime = ROOT / "dist" / "ort" / "onnxruntime.dll"
         runtime_min_bytes = 5_000_000
+        directml_runtimes = [
+            (ROOT / "dist" / "ort" / "onnxruntime_providers_shared.dll", 10_000),
+            (ROOT / "dist" / "ort" / "DirectML.dll", 5_000_000),
+        ]
     else:
         executable = target / "vokaledit"
         runtime = ROOT / "dist" / "ort" / "libonnxruntime.so.1.31.0"
         runtime_min_bytes = 5_000_000
+        directml_runtimes = []
 
     if not executable.is_file():
         fail(f"built executable is missing: {executable}")
@@ -97,10 +104,18 @@ def main() -> None:
     size = runtime.stat().st_size
     if size < runtime_min_bytes:
         fail(f"ONNX Runtime shared library looks incomplete: {runtime} ({size} bytes)")
+    extra = ""
+    for path, minimum in directml_runtimes:
+        if not path.is_file():
+            fail(f"DirectML runtime file is missing: {path}")
+        extra_size = path.stat().st_size
+        if extra_size < minimum:
+            fail(f"DirectML runtime file looks incomplete: {path} ({extra_size} bytes)")
+        extra += f"; {path.name} ({extra_size} bytes)"
     isa = "; Linux ELF ISA is at baseline" if not windows else ""
     print(
         f"release baseline check passed: {executable.name} has no static ONNX Runtime{isa}; "
-        f"{runtime.name} is shipped separately ({size} bytes)"
+        f"{runtime.name} is shipped separately ({size} bytes){extra}"
     )
 
 

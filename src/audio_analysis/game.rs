@@ -55,6 +55,43 @@ impl ExtractEngine {
     }
 }
 
+/// Compute unit for the GAME ONNX Runtime engine. GPU uses DirectML on
+/// Windows; CPU uses the ONNX Runtime CPU execution provider.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameDevice {
+    #[default]
+    Gpu,
+    Cpu,
+}
+
+impl GameDevice {
+    pub const ALL: [Self; 2] = [Self::Gpu, Self::Cpu];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Gpu => "GPU (DirectML)",
+            Self::Cpu => "CPU",
+        }
+    }
+}
+
+/// Actual execution provider selected for a GAME run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameBackend {
+    DirectMl,
+    Cpu,
+}
+
+impl GameBackend {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::DirectMl => "GPU · DirectML",
+            Self::Cpu => "CPU",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GameModelVariant {
@@ -217,6 +254,8 @@ pub struct GameOptions {
     pub sampling_steps: usize,
     pub transfer_pitch: bool,
     pub pitch_correction: bool,
+    /// Requested compute unit. Unavailable requests fall back automatically.
+    pub device: GameDevice,
 }
 
 impl Default for GameOptions {
@@ -230,6 +269,7 @@ impl Default for GameOptions {
             sampling_steps: DEFAULT_SAMPLING_STEPS,
             transfer_pitch: false,
             pitch_correction: true,
+            device: GameDevice::Gpu,
         }
     }
 }
@@ -316,6 +356,10 @@ pub struct ComparisonReport {
     pub game: ExtractedScore,
     pub synthv_elapsed_ms: f64,
     pub game_elapsed_ms: f64,
+    /// Compute unit label for the SynthV run, for example `CPU`.
+    pub synthv_device_label: String,
+    /// Compute unit label for the GAME run, for example `Radeon RX 580 · DirectML`.
+    pub game_device_label: String,
     pub synthv_note_count: usize,
     pub game_note_count: usize,
     pub synthv_average_seconds: f64,
@@ -346,6 +390,18 @@ pub fn compare_scores(
     game: ExtractedScore,
     synthv_elapsed_ms: f64,
     game_elapsed_ms: f64,
+) -> ComparisonReport {
+    compare_scores_on(synthv, game, synthv_elapsed_ms, game_elapsed_ms, "CPU", "CPU")
+}
+
+/// Same comparison with explicit compute unit labels for the timing row.
+pub fn compare_scores_on(
+    synthv: ExtractedScore,
+    game: ExtractedScore,
+    synthv_elapsed_ms: f64,
+    game_elapsed_ms: f64,
+    synthv_device_label: &str,
+    game_device_label: &str,
 ) -> ComparisonReport {
     let mut used = vec![false; game.notes.len()];
     let mut matched = 0usize;
@@ -385,6 +441,8 @@ pub fn compare_scores(
         game,
         synthv_elapsed_ms,
         game_elapsed_ms,
+        synthv_device_label: synthv_device_label.to_string(),
+        game_device_label: game_device_label.to_string(),
         matched_notes: matched,
         onset_mismatch_50ms: onset_mismatch,
         pitch_mismatch_50cents: pitch_mismatch,
@@ -399,23 +457,31 @@ pub fn missing_build_message() -> &'static str {
     "GAME engine is not included in this build (rebuild with --features game-onnx)."
 }
 
-/// Message shown when the CPU cannot run the GAME ONNX Runtime build. The app
-/// then continues with the SynthV engine instead of crashing at startup.
+/// Message shown when the CPU cannot run GAME in CPU mode. GPU (DirectML)
+/// remains the preferred mode on Windows; otherwise note extraction uses SynthV.
 pub const CPU_REQUIREMENT_MESSAGE: &str =
-    "GAME engine needs a CPU with AVX2, FMA and BMI2. This CPU does not support them, so note extraction uses the SynthV engine.";
+    "GAME CPU mode needs a CPU with AVX2, FMA and BMI2, which this CPU does not have. Use GPU (DirectML) on Windows, or note extraction uses the SynthV engine.";
+
+/// Message shown when GPU (DirectML) cannot run and GAME falls back to CPU.
+pub const GPU_FALLBACK_TO_CPU_MESSAGE: &str =
+    "DirectML GPU is unavailable, so GAME runs on the CPU instead.";
+
+/// Message shown when neither DirectML GPU nor the CPU can run GAME.
+pub const DIRECTML_REQUIREMENT_MESSAGE: &str =
+    "GAME GPU mode needs Windows with DirectML and a DirectX 12 graphics adapter. This system cannot run GAME on the GPU or CPU, so note extraction uses the SynthV engine.";
 
 pub fn cpu_requirement_message() -> &'static str {
     CPU_REQUIREMENT_MESSAGE
 }
 
-/// Pure CPU feature gate (AVX2 + FMA + BMI2 is the x86-64-v3 set the GAME
-/// ONNX Runtime shared library needs). Kept pure so tests can cover an Ivy
-/// Bridge CPU without changing the test machine.
+/// Pure CPU feature gate (AVX2 + FMA + BMI2 is the x86-64-v3 set the CPU
+/// execution provider is validated against). Kept pure so tests can cover an
+/// Ivy Bridge CPU without changing the test machine.
 pub fn game_cpu_supported(avx2: bool, fma: bool, bmi2: bool) -> bool {
     avx2 && fma && bmi2
 }
 
-/// True when this CPU can load and run the GAME ONNX Runtime shared library.
+/// True when this CPU can run GAME with the CPU execution provider.
 pub fn runtime_cpu_supported() -> bool {
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -431,17 +497,108 @@ pub fn runtime_cpu_supported() -> bool {
     }
 }
 
-/// Resolves the engine for a note extraction run. A GAME request on a CPU
-/// without the required instruction set falls back to SynthV with a notice.
-pub fn resolve_extraction_engine(
-    engine: ExtractEngine,
-    compiled: bool,
+/// True on the platform whose release build ships DirectML (Windows only).
+pub fn directml_platform_supported() -> bool {
+    cfg!(target_os = "windows")
+}
+
+/// Fast check used by the UI: DirectML runtime files and a DX12 hardware
+/// adapter are present. Does not load ONNX Runtime and is safe at startup.
+pub fn directml_available() -> bool {
+    #[cfg(all(feature = "game-onnx", target_os = "windows"))]
+    {
+        onnx_backend::directml_available()
+    }
+    #[cfg(not(all(feature = "game-onnx", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+/// Hardware adapter name used for the DirectML label, for example
+/// `AMD Radeon RX 580`. `None` when no DX12 adapter is available.
+pub fn directml_device_name() -> Option<String> {
+    #[cfg(all(feature = "game-onnx", target_os = "windows"))]
+    {
+        onnx_backend::directml_device_name()
+    }
+    #[cfg(not(all(feature = "game-onnx", target_os = "windows")))]
+    {
+        None
+    }
+}
+
+/// Full DirectML preflight: runtime files, ONNX Runtime library loading and
+/// the DirectML execution provider API. Called only when GAME is started.
+pub fn directml_preflight() -> Result<(), String> {
+    #[cfg(all(feature = "game-onnx", target_os = "windows"))]
+    {
+        onnx_backend::directml_preflight()
+    }
+    #[cfg(not(all(feature = "game-onnx", target_os = "windows")))]
+    {
+        Err("DirectML GPU execution is available only in the Windows build of VokalEdit.".into())
+    }
+}
+
+/// Human-readable compute unit label. Example: `Radeon RX 580 · DirectML`.
+pub fn backend_label(backend: GameBackend, adapter_name: Option<&str>) -> String {
+    match backend {
+        GameBackend::DirectMl => match adapter_name.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => format!("{name} · DirectML"),
+            None => "DirectML GPU".to_string(),
+        },
+        GameBackend::Cpu => "CPU".to_string(),
+    }
+}
+
+/// Pure device selection and fallback rule.
+///
+/// * GPU request + DirectML usable -> DirectML.
+/// * GPU request + DirectML unusable + AVX2 CPU -> CPU with a notice.
+/// * GPU request + neither usable -> `None` (caller falls back to SynthV).
+/// * CPU request + AVX2 CPU -> CPU.
+/// * CPU request + no AVX2 -> `None` (caller falls back to SynthV).
+pub fn resolve_game_backend(
+    requested: GameDevice,
+    directml_available: bool,
     cpu_supported: bool,
-) -> (ExtractEngine, Option<&'static str>) {
-    if engine == ExtractEngine::Game && compiled && !cpu_supported {
-        (ExtractEngine::SynthV, Some(CPU_REQUIREMENT_MESSAGE))
-    } else {
-        (engine, None)
+) -> (Option<GameBackend>, Option<&'static str>) {
+    match requested {
+        GameDevice::Gpu if directml_available => (Some(GameBackend::DirectMl), None),
+        GameDevice::Gpu if cpu_supported => (Some(GameBackend::Cpu), Some(GPU_FALLBACK_TO_CPU_MESSAGE)),
+        GameDevice::Gpu => (None, Some(DIRECTML_REQUIREMENT_MESSAGE)),
+        GameDevice::Cpu if cpu_supported => (Some(GameBackend::Cpu), None),
+        GameDevice::Cpu => (None, Some(CPU_REQUIREMENT_MESSAGE)),
+    }
+}
+
+/// Result of choosing an engine and execution provider for one run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtractionPlan {
+    pub engine: ExtractEngine,
+    pub backend: Option<GameBackend>,
+    pub notice: Option<&'static str>,
+}
+
+/// Resolves the engine and compute unit for a note extraction run. A GAME
+/// request that cannot use DirectML falls back to CPU when the CPU supports it;
+/// otherwise it falls back to the SynthV engine with a clear notice.
+pub fn plan_extraction(
+    engine: ExtractEngine,
+    device: GameDevice,
+    compiled: bool,
+    directml_available: bool,
+    cpu_supported: bool,
+) -> ExtractionPlan {
+    if engine != ExtractEngine::Game || !compiled {
+        return ExtractionPlan { engine, backend: None, notice: None };
+    }
+    let (backend, notice) = resolve_game_backend(device, directml_available, cpu_supported);
+    ExtractionPlan {
+        engine: if backend.is_some() { ExtractEngine::Game } else { ExtractEngine::SynthV },
+        backend,
+        notice,
     }
 }
 
@@ -499,8 +656,25 @@ pub fn extract_notes(
     }
     #[cfg(feature = "game-onnx")]
     {
-        if !runtime_cpu_supported() {
-            return Err(CPU_REQUIREMENT_MESSAGE.into());
+        let cpu_supported = runtime_cpu_supported();
+        let directml_error = if options.device == GameDevice::Gpu {
+            directml_preflight().err()
+        } else {
+            None
+        };
+        if let Some(error) = &directml_error {
+            log("game-a2s", &format!("DirectML preflight unavailable: {error}"));
+        }
+        let (backend, notice) = resolve_game_backend(
+            options.device,
+            options.device == GameDevice::Gpu && directml_error.is_none(),
+            cpu_supported,
+        );
+        let Some(backend) = backend else {
+            return Err(notice.unwrap_or(CPU_REQUIREMENT_MESSAGE).into());
+        };
+        if let Some(notice) = notice {
+            log("game-a2s", &format!("device fallback: {notice}"));
         }
         let mut reporter = Reporter {
             cancel,
@@ -519,8 +693,20 @@ pub fn extract_notes(
             ));
         }
         let model_start = Instant::now();
-        let backend = onnx_backend::Backend::load(&folder, &config)?;
-        log("game-a2s", &format!("stage model_load: {:.0} ms | model={} dir={}", model_start.elapsed().as_secs_f64() * 1000.0, options.model.key(), folder.display()));
+        let backend = match onnx_backend::Backend::load(&folder, &config, backend) {
+            Ok(backend) => backend,
+            Err(error) if backend == GameBackend::DirectMl && cpu_supported => {
+                log("game-a2s", &format!("DirectML session failed ({error}); retrying on CPU"));
+                onnx_backend::Backend::load(&folder, &config, GameBackend::Cpu)?
+            }
+            Err(error) if backend == GameBackend::DirectMl => {
+                return Err(format!("GAME could not start on the DirectML GPU: {error}. Note extraction can use the SynthV engine instead."));
+            }
+            Err(error) => return Err(error),
+        };
+        let backend_log_name = backend.name();
+        let backend_device_label = backend.device_label().to_string();
+        log("game-a2s", &format!("stage model_load: {:.0} ms | model={} dir={} device={}", model_start.elapsed().as_secs_f64() * 1000.0, options.model.key(), folder.display(), backend_device_label));
         if reporter.cancelled() {
             return Err("Note extraction cancelled".into());
         }
@@ -554,7 +740,7 @@ pub fn extract_notes(
         )?;
         log("game-a2s", &format!("stage build_output: {:.0} ms | notes={} pitch_curve_points={}", notes_start.elapsed().as_secs_f64() * 1000.0, score.notes.len(), score.pitch_curve_cents.len()));
         reporter.report(100.0, "Finished", Some(score.notes.clone()), true);
-        log("game-a2s", &format!("done: total={:.0} ms notes={} model={} backend={}", reporter.started.elapsed().as_secs_f64() * 1000.0, score.notes.len(), options.model.key(), onnx_backend::BACKEND_NAME));
+        log("game-a2s", &format!("done: total={:.0} ms notes={} model={} backend={} device={}", reporter.started.elapsed().as_secs_f64() * 1000.0, score.notes.len(), options.model.key(), backend_log_name, backend_device_label));
         Ok(score)
     }
 }
@@ -701,24 +887,106 @@ mod tests {
     }
 
     #[test]
-    fn game_falls_back_to_synthv_only_when_compiled_and_cpu_is_unsupported() {
+    fn gpu_request_uses_directml_when_available() {
         assert_eq!(
-            resolve_extraction_engine(ExtractEngine::Game, true, false),
-            (ExtractEngine::SynthV, Some(CPU_REQUIREMENT_MESSAGE))
+            resolve_game_backend(GameDevice::Gpu, true, true),
+            (Some(GameBackend::DirectMl), None)
+        );
+        // Ivy Bridge without AVX2 can still use DirectML GPU.
+        assert_eq!(
+            resolve_game_backend(GameDevice::Gpu, true, false),
+            (Some(GameBackend::DirectMl), None)
+        );
+    }
+
+    #[test]
+    fn gpu_request_without_directml_falls_back_to_cpu_when_supported() {
+        assert_eq!(
+            resolve_game_backend(GameDevice::Gpu, false, true),
+            (Some(GameBackend::Cpu), Some(GPU_FALLBACK_TO_CPU_MESSAGE))
+        );
+        // No DirectML and no AVX2 CPU -> SynthV fallback with a clear message.
+        assert_eq!(
+            resolve_game_backend(GameDevice::Gpu, false, false),
+            (None, Some(DIRECTML_REQUIREMENT_MESSAGE))
+        );
+    }
+
+    #[test]
+    fn cpu_request_requires_the_avx2_feature_set() {
+        assert_eq!(
+            resolve_game_backend(GameDevice::Cpu, true, true),
+            (Some(GameBackend::Cpu), None)
         );
         assert_eq!(
-            resolve_extraction_engine(ExtractEngine::Game, true, true),
-            (ExtractEngine::Game, None)
+            resolve_game_backend(GameDevice::Cpu, false, false),
+            (None, Some(CPU_REQUIREMENT_MESSAGE))
         );
         assert_eq!(
-            resolve_extraction_engine(ExtractEngine::SynthV, true, false),
-            (ExtractEngine::SynthV, None)
+            resolve_game_backend(GameDevice::Cpu, true, false),
+            (None, Some(CPU_REQUIREMENT_MESSAGE))
+        );
+    }
+
+    #[test]
+    fn extraction_plan_maps_engines_and_fallbacks() {
+        // GPU available -> GAME on DirectML.
+        assert_eq!(
+            plan_extraction(ExtractEngine::Game, GameDevice::Gpu, true, true, false),
+            ExtractionPlan {
+                engine: ExtractEngine::Game,
+                backend: Some(GameBackend::DirectMl),
+                notice: None,
+            }
+        );
+        // No DirectML, AVX2 CPU -> GAME on CPU with a notice.
+        assert_eq!(
+            plan_extraction(ExtractEngine::Game, GameDevice::Gpu, true, false, true),
+            ExtractionPlan {
+                engine: ExtractEngine::Game,
+                backend: Some(GameBackend::Cpu),
+                notice: Some(GPU_FALLBACK_TO_CPU_MESSAGE),
+            }
+        );
+        // No DirectML and no AVX2 -> SynthV with a notice.
+        assert_eq!(
+            plan_extraction(ExtractEngine::Game, GameDevice::Gpu, true, false, false),
+            ExtractionPlan {
+                engine: ExtractEngine::SynthV,
+                backend: None,
+                notice: Some(DIRECTML_REQUIREMENT_MESSAGE),
+            }
+        );
+        // CPU requested on an Ivy Bridge CPU with DirectML present -> SynthV.
+        assert_eq!(
+            plan_extraction(ExtractEngine::Game, GameDevice::Cpu, true, true, false),
+            ExtractionPlan {
+                engine: ExtractEngine::SynthV,
+                backend: None,
+                notice: Some(CPU_REQUIREMENT_MESSAGE),
+            }
+        );
+        assert_eq!(
+            plan_extraction(ExtractEngine::SynthV, GameDevice::Gpu, true, false, false),
+            ExtractionPlan { engine: ExtractEngine::SynthV, backend: None, notice: None }
         );
         // Feature-off builds keep their existing missing-build error path.
         assert_eq!(
-            resolve_extraction_engine(ExtractEngine::Game, false, false),
-            (ExtractEngine::Game, None)
+            plan_extraction(ExtractEngine::Game, GameDevice::Gpu, false, false, false),
+            ExtractionPlan { engine: ExtractEngine::Game, backend: None, notice: None }
         );
+    }
+
+    #[test]
+    fn compute_unit_labels_include_adapter_name() {
+        assert_eq!(
+            backend_label(GameBackend::DirectMl, Some("Radeon RX 580")),
+            "Radeon RX 580 · DirectML"
+        );
+        assert_eq!(backend_label(GameBackend::DirectMl, None), "DirectML GPU");
+        assert_eq!(backend_label(GameBackend::Cpu, Some("ignored")), "CPU");
+        assert_eq!(GameDevice::default(), GameDevice::Gpu);
+        assert!(GameDevice::Gpu.label().contains("DirectML"));
     }
 
     #[test]
@@ -729,6 +997,7 @@ mod tests {
             .find(|line| line.trim_start().starts_with("ort = "))
             .expect("ort dependency line must exist in Cargo.toml");
         assert!(ort.contains("load-dynamic"), "ort must load its library on demand: {ort}");
+        assert!(ort.contains("\"directml\""), "ort must enable the DirectML execution provider: {ort}");
         assert!(
             !ort.contains("download-binaries") && !ort.contains("copy-dylibs"),
             "ort must not pull the statically linked x86-64-v3 prebuilt binaries: {ort}"
@@ -768,23 +1037,28 @@ mod tests {
         let mut preferences = Preferences::default();
         assert_eq!(preferences.extract_engine, ExtractEngine::SynthV);
         assert_eq!(preferences.game_model, GameModelVariant::Medium);
+        assert_eq!(preferences.game_device, GameDevice::Gpu);
         preferences.extract_engine = ExtractEngine::Game;
         preferences.game_model = GameModelVariant::Large;
         preferences.game_presence_threshold = 0.35;
+        preferences.game_device = GameDevice::Cpu;
         let json = serde_json::to_string(&preferences).unwrap();
         let restored: Preferences = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.extract_engine, ExtractEngine::Game);
         assert_eq!(restored.game_model, GameModelVariant::Large);
         assert!((restored.game_presence_threshold - 0.35).abs() < 1e-6);
-        // Old configs without the new keys keep SynthV as default.
+        assert_eq!(restored.game_device, GameDevice::Cpu);
+        // Old configs without the new keys keep SynthV and GPU as defaults.
         let mut value = serde_json::to_value(Preferences::default()).unwrap();
         let object = value.as_object_mut().unwrap();
         object.remove("extract_engine");
         object.remove("game_model");
         object.remove("game_presence_threshold");
+        object.remove("game_device");
         let old: Preferences = serde_json::from_value(value).unwrap();
         assert_eq!(old.extract_engine, ExtractEngine::SynthV);
         assert_eq!(old.game_model, GameModelVariant::Medium);
         assert!((old.game_presence_threshold - DEFAULT_PRESENCE_THRESHOLD).abs() < 1e-6);
+        assert_eq!(old.game_device, GameDevice::Gpu);
     }
 }

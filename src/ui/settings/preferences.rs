@@ -84,6 +84,8 @@ pub struct Preferences {
     pub extract_engine: crate::audio_analysis::game::ExtractEngine,
     /// GAME ONNX model variant (small, medium or large).
     pub game_model: crate::audio_analysis::game::GameModelVariant,
+    /// GAME compute unit: GPU (DirectML) by default, or CPU.
+    pub game_device: crate::audio_analysis::game::GameDevice,
     /// GAME note presence threshold (0..1).
     pub game_presence_threshold: f32,
     pub ornament_model: Option<std::path::PathBuf>,
@@ -177,6 +179,7 @@ impl Default for Preferences {
             auto_detect_tempo: false,
             extract_engine: crate::audio_analysis::game::ExtractEngine::SynthV,
             game_model: crate::audio_analysis::game::GameModelVariant::Medium,
+            game_device: crate::audio_analysis::game::GameDevice::Gpu,
             game_presence_threshold: crate::audio_analysis::game::DEFAULT_PRESENCE_THRESHOLD,
             ornament_model: None,
             ornament_attack_tendency: 80.0,

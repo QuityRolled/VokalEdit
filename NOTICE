@@ -18,12 +18,17 @@ in the source and asset files.
 GAME audio-to-note support uses the openvpi/GAME models and pipeline
 (https://github.com/openvpi/GAME, MIT License) and ONNX Runtime
 (https://github.com/microsoft/onnxruntime, MIT License), called through the ort
-crate. Desktop release packages include Microsoft's ONNX Runtime 1.31.0 shared
-library next to the executable; the app loads it only when the GAME engine runs
-on a supported CPU. Its license and third-party notices are shipped beside it
-as ONNX-Runtime-LICENSE.txt and ONNX-Runtime-ThirdPartyNotices.txt. GAME model
-files are not included in this repository or in releases; the app downloads
-them from the openvpi/GAME GitHub release when the user asks.
+crate. Windows release packages include Microsoft's ONNX Runtime 1.24.4
+DirectML shared libraries (onnxruntime.dll, onnxruntime_providers_shared.dll)
+together with Microsoft DirectML 1.15.4 (DirectML.dll, from the
+Microsoft.AI.DirectML NuGet package). Linux release packages include Microsoft's
+ONNX Runtime 1.31.0 shared library. The app loads ONNX Runtime only when the
+GAME engine runs, never at startup. The licenses and third-party notices are
+shipped beside the libraries as ONNX-Runtime-LICENSE.txt,
+ONNX-Runtime-ThirdPartyNotices.txt, DirectML-LICENSE.txt,
+DirectML-LICENSE-CODE.txt and DirectML-ThirdPartyNotices.txt. GAME model files
+are not included in this repository or in releases; the app downloads them from
+the openvpi/GAME GitHub release when the user asks.
 
 The names RynthVX and VokalEdit only identify the projects and their forks.
 No voice banks, voice models, phoneme data or other proprietary resources are

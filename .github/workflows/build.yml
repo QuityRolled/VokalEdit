@@ -2,7 +2,7 @@ name: Build
 
 env:
   # Bump this one line for a new release; it sets the release tag, package version and CHANGELOG section.
-  RELEASE_TAG: v0.1.87
+  RELEASE_TAG: v0.1.88
   # Pin the generic x86-64 baseline (SSE2). Never build with -C target-cpu=native:
   # release binaries must start on pre-AVX2 CPUs such as Ivy Bridge.
   RUSTFLAGS: -C target-cpu=x86-64
@@ -110,14 +110,23 @@ jobs:
           set -euo pipefail
           mkdir -p dist/ort
           if [ "$RUNNER_OS" = "Windows" ]; then
-            curl -fsSL -o ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-win-x64-1.31.0.zip"
-            echo "3958d8a44984160692c1b4ffd0de3cb48f8c39f9d34bb31e433db06e30b82195  ort.zip" | sha256sum -c -
+            # ONNX Runtime 1.24.4 DirectML package (sustained engineering build)
+            # plus DirectML 1.15.4. Both are pinned by SHA-256.
+            curl -fsSL -o ort-dml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.24.4/microsoft.ml.onnxruntime.directml.1.24.4.nupkg"
+            echo "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681  ort-dml.nupkg" | sha256sum -c -
+            curl -fsSL -o directml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg"
+            echo "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9  directml.nupkg" | sha256sum -c -
             # Git Bash on the Windows runner has no unzip; Python's zipfile is always present.
-            python -c "import zipfile; zipfile.ZipFile('ort.zip').extractall('ort-win')"
-            cp "ort-win/onnxruntime-win-x64-1.31.0/lib/onnxruntime.dll" dist/ort/onnxruntime.dll
-            cp "ort-win/onnxruntime-win-x64-1.31.0/LICENSE" dist/ort/ONNX-Runtime-LICENSE.txt
-            cp "ort-win/onnxruntime-win-x64-1.31.0/ThirdPartyNotices.txt" dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
-            rm -rf ort.zip ort-win
+            python -c "import zipfile; zipfile.ZipFile('ort-dml.nupkg').extractall('ort-dml'); zipfile.ZipFile('directml.nupkg').extractall('directml')"
+            cp ort-dml/runtimes/win-x64/native/onnxruntime.dll dist/ort/onnxruntime.dll
+            cp ort-dml/runtimes/win-x64/native/onnxruntime_providers_shared.dll dist/ort/onnxruntime_providers_shared.dll
+            cp directml/bin/x64-win/DirectML.dll dist/ort/DirectML.dll
+            cp ort-dml/LICENSE dist/ort/ONNX-Runtime-LICENSE.txt
+            cp ort-dml/ThirdPartyNotices.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
+            cp directml/LICENSE.txt dist/ort/DirectML-LICENSE.txt
+            cp directml/LICENSE-CODE.txt dist/ort/DirectML-LICENSE-CODE.txt
+            cp directml/ThirdPartyNotices.txt dist/ort/DirectML-ThirdPartyNotices.txt
+            rm -rf ort-dml.nupkg directml.nupkg ort-dml directml
           else
             curl -fsSL -o ort.tgz "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz"
             echo "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57  ort.tgz" | sha256sum -c -
@@ -183,8 +192,10 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item "target/release/vokaledit.exe" $dir
           if (!(Test-Path "dist/ort/onnxruntime.dll")) { throw "onnxruntime.dll was not downloaded" }
-          Copy-Item "dist/ort/onnxruntime.dll" $dir
-          Copy-Item "dist/ort/ONNX-Runtime-LICENSE.txt", "dist/ort/ONNX-Runtime-ThirdPartyNotices.txt" $dir
+          if (!(Test-Path "dist/ort/DirectML.dll")) { throw "DirectML.dll was not downloaded" }
+          if (!(Test-Path "dist/ort/onnxruntime_providers_shared.dll")) { throw "onnxruntime_providers_shared.dll was not downloaded" }
+          Copy-Item "dist/ort/onnxruntime.dll", "dist/ort/onnxruntime_providers_shared.dll", "dist/ort/DirectML.dll" $dir
+          Copy-Item "dist/ort/ONNX-Runtime-LICENSE.txt", "dist/ort/ONNX-Runtime-ThirdPartyNotices.txt", "dist/ort/DirectML-LICENSE.txt", "dist/ort/DirectML-LICENSE-CODE.txt", "dist/ort/DirectML-ThirdPartyNotices.txt" $dir
           Copy-Item -Recurse "target/release/std-resources" "$dir/std-resources"
           Copy-Item "LICENSE", "NOTICE", "README.md" $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
