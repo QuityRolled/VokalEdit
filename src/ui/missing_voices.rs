@@ -22,7 +22,7 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
         .frame(
             Frame::new()
                 .fill(crate::ui::theme::DIALOG())
-                .corner_radius(4)
+                .corner_radius(crate::ui::theme::PANEL_RADIUS)
                 .inner_margin(24),
         )
         .show(ctx, |ui| {
@@ -38,9 +38,9 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);
                 let replace = Button::new(
-                    RichText::new(crate::i18n::t("Replace and Open")).color(crate::ui::theme::CANVAS()),
+                    RichText::new(crate::i18n::t("Replace and Open")).color(crate::ui::theme::ON_PRIMARY()),
                 )
-                .corner_radius(4);
+                .corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 if crate::ui::prompt::action_button(ui, replace, vec2(148.0, 30.0), can_replace, accent)
                     .clicked()
                 {

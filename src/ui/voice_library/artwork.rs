@@ -7,7 +7,7 @@ pub(super) fn paint(ui: &Ui, rect: Rect, artwork: Option<&VoiceArtwork>) {
         return;
     }
     ui.painter()
-        .rect_filled(rect, 4, Color32::from_rgb(53, 57, 55));
+        .rect_filled(rect, 4, SURFACE_2());
     if let Some(artwork) = artwork {
         image(artwork)
             .fit_to_exact_size(rect.size())

@@ -40,7 +40,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
             .or_else(|| ui.rect_contains_pointer(row).then_some(pointer).flatten())
             .filter(|_| !app.view_pan.is_active() && app.group_gesture.is_none());
         if hover.is_some() {
-            painter.rect_filled(row, 0, ROW_HOVER);
+            painter.rect_filled(row, 0, BUTTON_HOVER());
         }
         let mut markers = Vec::new();
         if row_index == 0 {
@@ -111,10 +111,6 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect) {
     }
 }
 
-const ROW_HOVER: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
-const GHOST_FILL: Color32 = Color32::from_rgba_premultiplied(33, 33, 34, 127);
-const BADGE_HOVER_FILL: Color32 = Color32::from_rgba_premultiplied(54, 54, 55, 205);
-const GHOST_STROKE: Color32 = Color32::from_rgba_premultiplied(51, 51, 51, 51);
 
 fn badge_rect(anchor: Pos2, text_width: f32) -> Rect {
     let size = vec2(text_width + 10.0, 20.0);
@@ -160,12 +156,12 @@ fn ghost(app: &App, painter: &Painter, rect: Rect, row_index: usize, pointer: Po
     painter.vline(
         x,
         Rangef::new(center - ROW_HEIGHT / 2.0, center + ROW_HEIGHT / 2.0),
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 80)),
+        Stroke::new(1.0, TEXT().gamma_multiply(0.4)),
     );
     let text_color = TEXT().gamma_multiply(0.85);
     let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), text_color);
     let body = badge_rect(pos2(x, center), galley.size().x);
-    paint_badge(painter, body, flag, GHOST_FILL, Stroke::new(1.0, GHOST_STROKE));
+    paint_badge(painter, body, flag, SURFACE_2().lerp_to_gamma(BACKGROUND(), 0.25), Stroke::new(1.0, BORDER()));
     let text_origin = badge_bounds(body, flag).center() - galley.mesh_bounds.center().to_vec2();
     painter.galley(text_origin, galley, text_color);
 }
@@ -179,9 +175,9 @@ fn marker(painter: &Painter, pos: Pos2, text: &str, flag: bool, hover: Option<Po
         return None;
     }
     let hovered = hover.is_some_and(|p| hit.contains(p));
-    let fill = if hovered { BADGE_HOVER_FILL } else { BUTTON() };
+    let fill = if hovered { BUTTON_HOVER() } else { BUTTON() };
     let stroke = if hovered {
-        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 72))
+        Stroke::new(1.0, BORDER())
     } else {
         Stroke::NONE
     };

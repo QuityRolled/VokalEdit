@@ -22,7 +22,7 @@ pub(super) fn header(ui: &mut Ui, search: &mut String) -> bool {
         vec2(search_width, CONTROL_HEIGHT),
     );
     let mut controls = child(ui, rect, "shortcut-title-controls");
-    controls.visuals_mut().text_edit_bg_color = Some(Color32::from_white_alpha(18));
+    controls.visuals_mut().text_edit_bg_color = Some(crate::ui::theme::SURFACE_2());
     controls.put(
         search_rect,
         TextEdit::singleline(search)
@@ -92,10 +92,10 @@ pub(super) fn row(ui: &mut Ui, label: &str, binding: &str, editable: bool) -> Re
 pub(super) fn style(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let visuals = ui.visuals_mut();
-    visuals.widgets.inactive.weak_bg_fill = Color32::from_white_alpha(18);
-    visuals.widgets.inactive.bg_fill = Color32::from_white_alpha(18);
-    visuals.widgets.inactive.bg_stroke = Stroke::new(0.5, Color32::from_white_alpha(18));
-    visuals.widgets.hovered.weak_bg_fill = Color32::from_white_alpha(31);
-    visuals.widgets.hovered.bg_fill = Color32::from_white_alpha(31);
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(0.5, Color32::from_white_alpha(18));
+    visuals.widgets.inactive.weak_bg_fill = crate::ui::theme::SURFACE_2();
+    visuals.widgets.inactive.bg_fill = crate::ui::theme::SURFACE_2();
+    visuals.widgets.inactive.bg_stroke = Stroke::new(0.5, crate::ui::theme::BORDER());
+    visuals.widgets.hovered.weak_bg_fill = crate::ui::theme::BUTTON_HOVER();
+    visuals.widgets.hovered.bg_fill = crate::ui::theme::BUTTON_HOVER();
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(0.5, crate::ui::theme::BORDER());
 }

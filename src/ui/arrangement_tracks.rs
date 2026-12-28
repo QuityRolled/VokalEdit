@@ -219,7 +219,7 @@ fn group(app: &mut App, ui: &mut Ui, body: Rect, track: &Track, reference: &Grou
     let title_color = if reference.mute {
         TEXT().gamma_multiply(0.55)
     } else {
-        Color32::WHITE
+        TEXT()
     };
     painter.rect_filled(region, 3, fill);
     let content = painter.with_clip_rect(clip);

@@ -48,7 +48,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             Frame::new()
                 .fill(crate::ui::theme::DIALOG())
                 .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
-                .corner_radius(4)
+                .corner_radius(crate::ui::theme::PANEL_RADIUS)
                 .inner_margin(24),
         )
         .backdrop_color(Color32::from_black_alpha(30))
@@ -135,7 +135,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 cancel = ui.add_sized(size, Button::new(crate::i18n::t("CANCEL"))).clicked();
                 ui.add_space(2.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("Import")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("Import")).color(ON_PRIMARY()));
                 submit = super::prompt::action_button(ui, confirm, size, can_import, accent).clicked();
             });
         });

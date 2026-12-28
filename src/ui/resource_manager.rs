@@ -7,10 +7,6 @@ use super::{
     theme::*,
 };
 use eframe::egui::*;
-pub const SURFACE: Color32 = Color32::from_rgb(27, 27, 27);
-pub const CARD: Color32 = Color32::from_rgb(38, 38, 38);
-pub const ACCENT: Color32 = Color32::from_rgb(120, 214, 24);
-pub const INK: Color32 = Color32::from_rgb(242, 242, 242);
 pub const HEADER_HEIGHT: f32 = 68.;
 pub(crate) fn error_label(ui: &mut Ui, value: impl Into<String>) {
     let value = crate::i18n::message(&value.into());
@@ -49,9 +45,9 @@ pub fn dialog<T>(
         .backdrop_color(Color32::from_black_alpha(105))
         .frame(
             Frame::new()
-                .fill(SURFACE)
-                .corner_radius(5)
-                .stroke(Stroke::new(1., Color32::from_rgb(50, 50, 50))),
+                .fill(SURFACE())
+                .corner_radius(PANEL_RADIUS)
+                .stroke(Stroke::new(1., BORDER())),
         )
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -60,7 +56,7 @@ pub fn dialog<T>(
             ui.painter().hline(
                 head.x_range(),
                 head.bottom(),
-                Stroke::new(1., Color32::from_rgb(20, 20, 20)),
+                Stroke::new(1., DIVIDER()),
             );
             let margin = (rect.width() * 0.08).clamp(16., 90.);
             let body = Rect::from_min_max(
@@ -94,12 +90,12 @@ pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderActio
     bar.horizontal(|ui| {
         if rect.width() >= 420. {
             let (logo, _) = ui.allocate_exact_size(Vec2::splat(27.), Sense::hover());
-            Icon::Brand.paint(ui, logo, Color32::WHITE);
+            Icon::Brand.paint(ui, logo, TEXT());
             ui.label(
                 RichText::new("RynthVX")
                     .font(section_title_font())
                     .size(18.)
-                    .color(INK),
+                    .color(TEXT()),
             );
         }
         ui.label(
@@ -129,7 +125,7 @@ pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderActio
 pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 36.), Sense::hover());
     ui.painter()
-        .rect_filled(rect, 4, Color32::from_rgb(43, 43, 43));
+        .rect_filled(rect, CONTROL_RADIUS, SURFACE_2());
     let center = rect.left_center() + vec2(19., -1.);
     ui.painter()
         .circle_stroke(center, 5.5, Stroke::new(1.8, TEXT()));
@@ -175,8 +171,8 @@ pub fn search(ui: &mut Ui, query: &mut String, width: f32, hint: &str) {
 }
 pub fn product<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::new()
-        .fill(CARD)
-        .corner_radius(13)
+        .fill(SURFACE_2())
+        .corner_radius(PANEL_RADIUS)
         .inner_margin(20)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -186,9 +182,9 @@ pub fn product<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> R {
 }
 pub fn toolbar_style(ui: &mut Ui) {
     ui.spacing_mut().interact_size.y = 36.;
-    ui.visuals_mut().widgets.inactive.bg_fill = CARD;
-    ui.visuals_mut().widgets.inactive.weak_bg_fill = CARD;
-    crate::ui::theme::set_widget_corner_radius(ui, 4);
+    ui.visuals_mut().widgets.inactive.bg_fill = SURFACE_2();
+    ui.visuals_mut().widgets.inactive.weak_bg_fill = SURFACE_2();
+    crate::ui::theme::set_widget_corner_radius(ui, CONTROL_RADIUS);
 }
 pub fn sorting(ui: &mut Ui, sort: &mut Sort) {
     let reverse=ui.layout().main_dir()==Direction::RightToLeft;
@@ -230,12 +226,12 @@ pub fn action_button(ui: &mut Ui, label: &str, size: Vec2, enabled: bool, outlin
     let button = Button::new(RichText::new(label).size(13.).color(if !enabled {
         MUTED()
     } else if outline {
-        ACCENT
+        ACCENT()
     } else {
-        SURFACE
+        ON_PRIMARY()
     }))
-    .corner_radius(4)
-    .stroke(Stroke::new(0.8, if enabled { ACCENT } else { BORDER() }));
-    let fill = if !enabled || outline { CARD } else { ACCENT };
+    .corner_radius(CONTROL_RADIUS)
+    .stroke(Stroke::new(0.8, if enabled { ACCENT() } else { BORDER() }));
+    let fill = if !enabled || outline { SURFACE_2() } else { ACCENT() };
     super::prompt::action_button(ui, button, size, enabled, fill)
 }

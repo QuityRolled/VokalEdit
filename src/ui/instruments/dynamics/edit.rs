@@ -267,11 +267,11 @@ pub(super) fn update(
             }) => {
                 let area = Rect::from_two_pos(*origin, pos).intersect(response.rect);
                 ui.painter()
-                    .rect_filled(area, 0, Color32::from_white_alpha(25));
+                    .rect_filled(area, 0, crate::ui::theme::TEXT().gamma_multiply(0.10));
                 ui.painter().rect_stroke(
                     area,
                     0,
-                    Stroke::new(1., Color32::WHITE),
+                    Stroke::new(1., crate::ui::theme::TEXT()),
                     StrokeKind::Inside,
                 );
                 app.editor.selected.clone_from(notes);

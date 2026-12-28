@@ -45,7 +45,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             Frame::new()
                 .fill(crate::ui::theme::DIALOG())
                 .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
-                .corner_radius(4)
+                .corner_radius(PANEL_RADIUS)
                 .inner_margin(24),
         )
         .backdrop_color(Color32::from_black_alpha(30))
@@ -65,7 +65,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             Frame::new()
                 .fill(PANEL())
                 .stroke(Stroke::new(1.0, MUTED()))
-                .corner_radius(4)
+                .corner_radius(PANEL_RADIUS)
                 .inner_margin(5)
                 .show(ui, |ui| {
                     ScrollArea::vertical()
@@ -103,7 +103,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let size = vec2(106.0, 34.0);
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(ON_PRIMARY()));
                 submit = super::prompt::action_button(ui, confirm, size, !words.is_empty(), accent)
                     .on_hover_text(crate::ui::chrome::shortcut_text(crate::i18n::t("Ctrl+Enter to confirm")))
                     .clicked();

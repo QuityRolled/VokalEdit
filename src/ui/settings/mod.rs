@@ -116,7 +116,7 @@ pub fn show(app: &mut App, ctx: &Context) {
         .frame(
             Frame::new()
                 .fill(SURFACE())
-                .corner_radius(4)
+                .corner_radius(crate::ui::theme::PANEL_RADIUS)
                 .stroke(Stroke::new(1.0, DIVIDER())),
         )
         .show(ctx, |ui| {

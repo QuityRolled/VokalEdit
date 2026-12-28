@@ -1,7 +1,7 @@
 mod actions;
 use super::{
     super::{artwork, family_name, language_name},
-    ACCENT, INK, State, catalog, details,
+    State, catalog, details,
 };
 use crate::{
     app::App,
@@ -36,7 +36,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &VoiceCatalogEntry, state:
                         if compact { 17.0 } else { 20.0 },
                         section_title_font().family,
                     ),
-                    INK,
+                    TEXT(),
                 );
             let meta = Rect::from_min_max(origin + vec2(0.0, 30.0), pos2(end, origin.y + 54.0));
             let changed = version(ui, app, entry, state, meta);
@@ -167,7 +167,7 @@ fn tags_row(ui: &Ui, entry: &VoiceCatalogEntry, rect: Rect) {
             break;
         }
         let badge = Rect::from_min_size(pos2(x, rect.top()), vec2(width, 22.0));
-        painter.rect_filled(badge, 11, Color32::from_rgb(65, 65, 65));
+        painter.rect_filled(badge, 11, SURFACE_2());
         painter.galley(
             badge.left_center() + vec2(9.0, -galley.size().y / 2.0),
             galley,
@@ -193,7 +193,7 @@ fn badge(ui: &Ui, app: &App, entry: &VoiceCatalogEntry, current: bool, rect: Rec
                 } else {
                     crate::i18n::t("Loaded")
                 },
-                ACCENT,
+                ACCENT(),
                 true,
             ),
             VoiceState::Loading => (crate::i18n::t("Loading"), MUTED(), false),

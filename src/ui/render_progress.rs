@@ -1,4 +1,4 @@
-use crate::{app::App, model::{beats, ticks}, ui::timeline};
+use crate::{app::App, model::{beats, ticks}, ui::{theme::{ACCENT, TEXT, TRACK}, timeline}};
 use eframe::egui::*;
 
 pub fn paint(app: &App, ui: &Ui, track: u64, reference: u64, region: Rect, canvas: Rect,
@@ -26,14 +26,15 @@ pub fn paint(app: &App, ui: &Ui, track: u64, reference: u64, region: Rect, canva
         }
         pending_spans.push((left, right));
         let pending = Rect::from_min_max(pos2(left, region.top()), pos2(right, region.bottom()));
-        // Pending spans use translucent gray fill (`#D9D9D9`, alpha 38) and a 5 px leading highlight gradient.
-        let tint = Color32::from_rgba_unmultiplied(217, 217, 217, 38);
+        // Pending spans use the theme track color with a 5 px leading highlight gradient.
+        let track_color = TRACK();
+        let tint = Color32::from_rgba_unmultiplied(track_color.r(), track_color.g(), track_color.b(), 150);
         painter.rect_filled(pending, 0, tint);
         painter.rect_stroke(pending.shrink(0.5), 0,
             Stroke::new(1.0, Color32::from_black_alpha(18)), StrokeKind::Inside);
         let edge = Rect::from_min_max(pending.min, pos2((left + 5.0).min(right), pending.bottom()));
         let mut mesh = Mesh::default();
-        let highlight = super::theme::TEXT();
+        let highlight = TEXT();
         for (pos, color) in [(edge.left_top(), highlight), (edge.right_top(), tint),
             (edge.right_bottom(), tint), (edge.left_bottom(), highlight)] {
             mesh.colored_vertex(pos, color);
@@ -51,9 +52,9 @@ pub fn paint(app: &App, ui: &Ui, track: u64, reference: u64, region: Rect, canva
             merged.push((left, right));
         }
     }
-    // Rendered spans get a thin green marker along the bottom edge so ready
+    // Rendered spans get a thin accent marker along the bottom edge so ready
     // regions and waiting regions are easy to tell apart at a glance.
-    let ready_color = Color32::from_rgb(104, 190, 144);
+    let ready_color = ACCENT();
     let mut cursor = clip.left();
     let ready_rect = |left: f32, right: f32| -> Option<Rect> {
         (right - left > 1.0).then(|| Rect::from_min_max(

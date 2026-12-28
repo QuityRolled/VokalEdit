@@ -1,7 +1,7 @@
-use super::theme::{BACKGROUND, BORDER};
+use super::theme::{BACKGROUND, BORDER, PANEL_RADIUS};
 use eframe::egui::*;
 
-const RADIUS: f32 = 4.0;
+const RADIUS: f32 = PANEL_RADIUS as f32;
 
 /// Finish a card after its contents. Egui's rectangular scissor cannot clip rounded corners,
 /// so cover only the four exterior wedges, then paint the border above scrolling content.

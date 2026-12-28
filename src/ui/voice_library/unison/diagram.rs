@@ -4,7 +4,7 @@ use eframe::egui::*;
 pub(super) fn show(ui:&mut Ui,settings:&UnisonSettings,plan:&SeatingPlan,speakers:&[Speaker],accent:Color32)->bool {
     let (rect,_)=ui.allocate_exact_size(vec2(ui.available_width(),97.0),Sense::hover());
     let painter=ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    let background=Color32::from_rgb(51,49,52);
+    let background=SURFACE_2();
     painter.rect(rect,4.0,background,Stroke::new(0.5,BORDER()),StrokeKind::Inside);
 
     for row in (0..plan.rows.len()).rev() {

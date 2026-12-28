@@ -20,9 +20,6 @@ const ARROW_DEPTH: f32 = 9.0;
 const ARROW_HALF_BASE: f32 = 7.0;
 const EDGE_MARGIN: f32 = 8.0;
 
-const BUBBLE_FILL: Color32 = Color32::from_rgb(207, 207, 207);
-const TEXT_COLOR: Color32 = Color32::from_rgb(29, 29, 31);
-const BORDER_AND_KEYCAP: Color32 = Color32::from_black_alpha(51);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Hint {
@@ -216,6 +213,9 @@ pub(crate) fn shortcut_caps(ctx: &Context, shortcut: &str) -> Vec<String> {
 }
 
 fn paint_callout(ctx: &Context, candidate: &PendingHint) {
+    let bubble_fill = crate::ui::theme::SURFACE_2();
+    let text_color = crate::ui::theme::TEXT();
+    let border_and_keycap = crate::ui::theme::BORDER();
     let title = crate::i18n::t(candidate.hint.title);
     let body = crate::i18n::t(candidate.hint.body);
     let caps = shortcut_caps(ctx, candidate.hint.shortcut);
@@ -228,11 +228,11 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
         let title_galley = if title.is_empty() {
             None
         } else {
-            Some(fonts.layout_no_wrap(title.to_owned(), title_font, TEXT_COLOR))
+            Some(fonts.layout_no_wrap(title.to_owned(), title_font, text_color))
         };
         let keycap_galleys: Vec<_> = caps
             .into_iter()
-            .map(|cap| fonts.layout_no_wrap(cap, keycap_font.clone(), TEXT_COLOR))
+            .map(|cap| fonts.layout_no_wrap(cap, keycap_font.clone(), text_color))
             .collect();
 
         let keycaps_width = keycaps_total_width(&keycap_galleys);
@@ -248,7 +248,7 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
             0.0
         } else {
             fonts
-                .layout_no_wrap(body.to_owned(), body_font.clone(), TEXT_COLOR)
+                .layout_no_wrap(body.to_owned(), body_font.clone(), text_color)
                 .size()
                 .x
                 .min(MAX_CONTENT_WIDTH)
@@ -258,7 +258,7 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
         let body_galley = if body.is_empty() {
             None
         } else {
-            Some(fonts.layout(body.to_owned(), body_font, TEXT_COLOR, wrap_width))
+            Some(fonts.layout(body.to_owned(), body_font, text_color, wrap_width))
         };
 
         let content_width = title_row_width
@@ -291,7 +291,7 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
         .fixed_pos(box_rect.min)
         .show(ctx, |ui| {
             let painter = ui.painter().with_clip_rect(screen);
-            paint_bubble_shape(&painter, box_rect, arrow_edge, arrow_anchor);
+            paint_bubble_shape(&painter, box_rect, arrow_edge, arrow_anchor, bubble_fill, border_and_keycap);
 
             let content_left = box_rect.left() + PAD_X;
             let content_right = box_rect.right() - PAD_X;
@@ -306,7 +306,7 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
 
             if let Some(galley) = title_galley {
                 let text_y = y + (title_row_h - galley.size().y) * 0.5;
-                painter.galley(pos2(content_left, text_y), galley, TEXT_COLOR);
+                painter.galley(pos2(content_left, text_y), galley, text_color);
             }
 
             if !keycap_galleys.is_empty() {
@@ -316,12 +316,12 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
                     let cap_w = (galley.size().x + KEYCAP_PAD_X * 2.0).max(KEYCAP_MIN_W);
                     x -= cap_w;
                     let cap_rect = Rect::from_min_size(pos2(x, cap_y), vec2(cap_w, KEYCAP_H));
-                    painter.rect_filled(cap_rect, CornerRadius::same(2), BORDER_AND_KEYCAP);
+                    painter.rect_filled(cap_rect, CornerRadius::same(4), border_and_keycap);
                     let text_pos = pos2(
                         cap_rect.center().x - galley.size().x * 0.5,
                         cap_rect.center().y - galley.size().y * 0.5,
                     );
-                    painter.galley(text_pos, galley, TEXT_COLOR);
+                    painter.galley(text_pos, galley, text_color);
                     x -= KEYCAP_GAP;
                 }
             }
@@ -330,7 +330,7 @@ fn paint_callout(ctx: &Context, candidate: &PendingHint) {
                 y += title_row_h + TITLE_BODY_GAP;
             }
             if let Some(galley) = body_galley {
-                painter.galley(pos2(content_left, y), galley, TEXT_COLOR);
+                painter.galley(pos2(content_left, y), galley, text_color);
             }
         });
 }
@@ -397,7 +397,7 @@ fn place_box(screen: Rect, target: Rect, size: Vec2) -> (Rect, ArrowEdge, f32) {
     (rect, edge, anchor)
 }
 
-fn paint_bubble_shape(painter: &Painter, rect: Rect, edge: ArrowEdge, anchor: f32) {
+fn paint_bubble_shape(painter: &Painter, rect: Rect, edge: ArrowEdge, anchor: f32, bubble_fill: Color32, border_and_keycap: Color32) {
     let (base_a, tip, base_b) = match edge {
         ArrowEdge::Top => (
             pos2(anchor - ARROW_HALF_BASE, rect.top() + 0.5),
@@ -424,16 +424,16 @@ fn paint_bubble_shape(painter: &Painter, rect: Rect, edge: ArrowEdge, anchor: f3
     painter.rect(
         rect,
         CornerRadius::same(CORNER_RADIUS as u8),
-        BUBBLE_FILL,
-        Stroke::new(1.0, BORDER_AND_KEYCAP),
+        bubble_fill,
+        Stroke::new(1.0, border_and_keycap),
         StrokeKind::Outside,
     );
     painter.add(Shape::convex_polygon(
         vec![base_a, tip, base_b],
-        BUBBLE_FILL,
+        bubble_fill,
         Stroke::NONE,
     ));
-    let edge_stroke = Stroke::new(1.0, BORDER_AND_KEYCAP);
+    let edge_stroke = Stroke::new(1.0, border_and_keycap);
     painter.line_segment([base_a, tip], edge_stroke);
     painter.line_segment([tip, base_b], edge_stroke);
 }

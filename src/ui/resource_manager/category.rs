@@ -59,7 +59,7 @@ pub fn search_products(
                 .layout_no_wrap(
                     value.label().to_owned(),
                     FontId::proportional(12.0),
-                    Color32::WHITE,
+                    crate::ui::theme::TEXT(),
                 )
                 .size()
                 .x

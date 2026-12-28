@@ -141,7 +141,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 p.circle_filled(
                     at,
                     if chosen { 4. } else { 3. },
-                    if chosen { Color32::WHITE } else { color },
+                    if chosen { TEXT() } else { color },
                 );
                 if !active || drawing {
                     continue;

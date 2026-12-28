@@ -106,7 +106,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 painter.rect_filled(r.shrink2(vec2(0.5,0.0)),CornerRadius{nw:4,ne:4,sw:0,se:0},BUTTON().gamma_multiply(0.45));
                 painter.vline(r.left(), canvas.y_range(), Stroke::new(0.7, GRID()));
                 if active && ui.input(|i|i.pointer.hover_pos().is_some_and(|p|r.contains(p))) {
-                    painter.rect_filled(r,0,Color32::WHITE.gamma_multiply(0.04));
+                    painter.rect_filled(r,0,TEXT().gamma_multiply(0.04));
                     painter.vline(r.left(),canvas.y_range(),Stroke::new(1.0,TEXT()));
                     painter.vline(r.right(),canvas.y_range(),Stroke::new(1.0,TEXT()));
                 }

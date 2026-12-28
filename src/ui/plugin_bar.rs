@@ -39,7 +39,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             ui.add_space(4.0);
         }
         if ui
-            .add(Button::new(RichText::new(label).small()).fill(fill).corner_radius(3))
+            .add(Button::new(RichText::new(label).small()).fill(fill).corner_radius(theme::CONTROL_RADIUS))
             .on_hover_text(crate::i18n::t(
                 "Native ARA2 Document Controller (click to inspect regions & re-extract notes)",
             ))
@@ -85,7 +85,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             ),
             AraBridgeUiStatus::Searching => (
                 crate::i18n::t("ARA Bridge Link"),
-                Color32::from_rgb(92, 92, 102),
+                theme::BUTTON_HOVER(),
             ),
             AraBridgeUiStatus::Incomplete { .. } => (
                 crate::i18n::t("Incomplete ARA Bridge"),
@@ -104,7 +104,7 @@ pub(crate) fn show(app: &mut App, ui: &mut Ui) {
             ),
         };
         if ui
-            .add(Button::new(RichText::new(label).small()).fill(fill).corner_radius(3))
+            .add(Button::new(RichText::new(label).small()).fill(fill).corner_radius(theme::CONTROL_RADIUS))
             .clicked()
         {
             app.ara_bridge_dialog = true;

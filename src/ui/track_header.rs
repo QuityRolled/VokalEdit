@@ -173,7 +173,7 @@ pub fn show(app: &mut App, ui: &mut Ui, rect: Rect, track: &Track) {
             Align2::CENTER_CENTER,
             text,
             FontId::proportional(9.0),
-            if value { CANVAS() } else { TEXT() },
+            if value { ON_PRIMARY() } else { TEXT() },
         );
         if response
             .on_hover_text(if field == "mute" {

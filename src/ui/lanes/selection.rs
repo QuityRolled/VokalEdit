@@ -45,8 +45,8 @@ pub(super) fn update_marquee(
     }
     if !released {
         let painter = ui.painter().with_clip_rect(canvas.intersect(ui.clip_rect()));
-        painter.rect_filled(rect, 0, Color32::from_white_alpha(24));
-        painter.rect_stroke(rect, 0, Stroke::new(1.0, Color32::from_white_alpha(130)), StrokeKind::Inside);
+        painter.rect_filled(rect, 0, crate::ui::theme::TEXT().gamma_multiply(0.10));
+        painter.rect_stroke(rect, 0, Stroke::new(1.0, crate::ui::theme::ACCENT()), StrokeKind::Inside);
         return;
     }
     if !ui.input(|i| i.focused) {

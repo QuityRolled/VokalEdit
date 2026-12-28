@@ -125,7 +125,7 @@ pub(crate) fn tab(ui: &mut Ui, icon: Icon, text: &str, active: bool, lane: Optio
         Icon::Close.paint(
             ui,
             Rect::from_center_size(close_rect.center(), Vec2::splat(CLOSE_WIDTH - 2.0)),
-            if hovered { Color32::WHITE } else { MUTED() },
+            if hovered { TEXT() } else { MUTED() },
         );
         closed = close.clicked();
         close

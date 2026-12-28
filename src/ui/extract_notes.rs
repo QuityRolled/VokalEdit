@@ -72,7 +72,7 @@ pub fn show(app: &mut App, ctx: &Context) {
             Frame::new()
                 .fill(crate::ui::theme::DIALOG())
                 .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
-                .corner_radius(4)
+                .corner_radius(crate::ui::theme::PANEL_RADIUS)
                 .inner_margin(24),
         )
         .backdrop_color(Color32::from_black_alpha(30))
@@ -128,10 +128,9 @@ pub fn show(app: &mut App, ctx: &Context) {
                             ));
                         });
                     });
-                    ui.add(
-                        ProgressBar::new((progress.percent / 100.0).clamp(0.0, 1.0))
-                            .show_percentage(),
-                    );
+                    let fraction = (progress.percent / 100.0).clamp(0.0, 1.0);
+                    progress_bar(ui, fraction, ui.available_width());
+                    ui.label(format!("{}%", (fraction * 100.0).round() as u32));
                     ui.label(format!(
                         "{}: {}",
                         crate::i18n::t("Notes"),
@@ -265,7 +264,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                                 format_bytes(received),
                                 format_bytes(total),
                             ));
-                            ui.add(ProgressBar::new(fraction).show_percentage());
+                            progress_bar(ui, fraction, ui.available_width());
+                            ui.label(format!("{}%", (fraction * 100.0).round() as u32));
                             if ui.button(crate::i18n::t("Cancel download")).clicked()
                                 && let Some(flag) = &download_cancel
                             {
@@ -426,9 +426,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 let size = vec2((ui.available_width() - 10.0) / 2.0, 34.0);
                 cancel = ui.add_sized(size, Button::new(crate::i18n::t("CANCEL"))).clicked();
                 ui.add_space(2.0);
-                let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS()));
-                submit = super::prompt::action_button(ui, confirm, size, can_submit, accent).clicked();
+                submit = gradient_button(ui, &crate::i18n::t("OK"), size, can_submit).clicked();
             });
         });
 
@@ -439,7 +437,7 @@ pub fn show(app: &mut App, ctx: &Context) {
                 Frame::new()
                     .fill(crate::ui::theme::DIALOG())
                     .stroke(Stroke::new(1.0, crate::ui::theme::DIALOG_BORDER()))
-                    .corner_radius(4)
+                    .corner_radius(crate::ui::theme::PANEL_RADIUS)
                     .inner_margin(24),
             )
             .backdrop_color(Color32::from_black_alpha(40))

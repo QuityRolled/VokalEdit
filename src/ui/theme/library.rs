@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub const EXTENSION: &str = "rvtheme";
-pub const DEFAULT_PRESET: &str = "Default";
+pub const DEFAULT_PRESET: &str = "Midnight";
 const MAGIC: &[u8; 8] = b"RVTHEME\0";
 const VERSION: u32 = 1;
 const MANIFEST_LIMIT: usize = 64 * 1024;
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn every_builtin_theme_decodes_and_new_presets_are_present() {
         let names: Vec<_> = builtins().iter().map(|theme| theme.name.as_str()).collect();
-        for expected in ["Default", "Ocean", "Sunset", "Neon", "Rose", "Sand", "Lavender"] {
+        for expected in ["Default", "Midnight", "Ocean", "Sunset", "Neon", "Rose", "Sand", "Lavender"] {
             assert!(names.contains(&expected), "missing built-in theme {expected}");
         }
         for theme in builtins() {
@@ -208,6 +208,14 @@ mod tests {
             let decoded = ThemeFile::decode(&encoded).unwrap();
             assert_eq!(decoded.palette, theme.palette);
         }
+    }
+
+    #[test]
+    fn midnight_is_the_default_preset_and_matches_the_palette() {
+        assert_eq!(DEFAULT_PRESET, "Midnight");
+        let midnight = builtin(DEFAULT_PRESET).expect("Midnight is built in");
+        assert_eq!(midnight.name, "Midnight");
+        assert_eq!(midnight.palette, Palette::DEFAULT);
     }
 }
 

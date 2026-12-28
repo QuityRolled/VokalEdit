@@ -12,7 +12,7 @@ pub fn dialog(
     let mut action = None;
     let mut can_import = false;
     let modal = Modal::new(Id::new("musicxml-import"))
-        .frame(Frame::new().fill(crate::ui::theme::DIALOG()).corner_radius(4).inner_margin(24))
+        .frame(Frame::new().fill(crate::ui::theme::DIALOG()).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(24))
         .show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 96.0).clamp(250.0, 560.0));
             ui.spacing_mut().item_spacing.y = 12.0;

@@ -112,9 +112,9 @@ fn file_row(ui: &mut Ui, row: Row) -> Option<Action> {
 
 fn mark(ui: &mut Ui, found: bool) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(MARK_SIZE), Sense::hover());
-    let ink = Color32::from_rgb(27, 26, 28);
+    let ink = crate::ui::theme::ON_PRIMARY();
     if found {
-        ui.painter().circle_filled(rect.center(), MARK_SIZE / 2.0, crate::ui::theme::GREEN);
+        ui.painter().circle_filled(rect.center(), MARK_SIZE / 2.0, crate::ui::theme::ACCENT());
         super::widgets::check(ui.painter(), rect.shrink(4.0), ink);
     } else {
         ui.painter().circle_filled(rect.center(), MARK_SIZE / 2.0, WARNING);
@@ -126,9 +126,9 @@ fn mark(ui: &mut Ui, found: bool) {
 fn place_chip(ui: &mut Ui, path: &std::path::Path) -> Response {
     let text = RichText::new(path.display().to_string()).monospace().size(12.0);
     let response = Frame::new()
-        .fill(crate::ui::theme::CANVAS())
+        .fill(crate::ui::theme::SURFACE_2())
         .stroke(Stroke::new(1.0, crate::ui::theme::BORDER()))
-        .corner_radius(4)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin::symmetric(8, 4))
         .show(ui, |ui| {
             ui.set_width(ui.available_width() - 16.0);

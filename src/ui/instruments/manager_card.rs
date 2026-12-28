@@ -4,7 +4,7 @@ use crate::{
     synthesis::instruments::Entry,
     ui::{
         child,
-        resource_manager::{self, ACCENT, INK},
+        resource_manager,
         theme::*,
     },
 };
@@ -32,7 +32,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                     Align2::LEFT_TOP,
                     crate::i18n::t(&entry.name),
                     FontId::new(if compact { 17. } else { 20. }, section_title_font().family),
-                    INK,
+                    TEXT(),
                 );
             let mut meta = child(
                 ui,
@@ -105,7 +105,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 vec2((galley.size().x + 18.).min(tags.width()), 22.),
             );
             ui.painter()
-                .rect_filled(badge, 11, Color32::from_rgb(65, 65, 65));
+                .rect_filled(badge, 11, SURFACE_2());
             ui.painter().with_clip_rect(badge).galley(
                 badge.left_center() + vec2(9., -galley.size().y / 2.),
                 galley,
@@ -144,7 +144,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, entry: &Entry, state: &mut State)
                 },
                 label,
                 FontId::proportional(11.),
-                if !available { Color32::from_rgb(218, 142, 126) } else if current { ACCENT } else { MUTED() },
+                if !available { Color32::from_rgb(218, 142, 126) } else if current { ACCENT() } else { MUTED() },
             );
             let menu_rect = Rect::from_min_size(rect.right_top() - vec2(24., 2.), Vec2::splat(26.));
             let mut menu = child(ui, menu_rect, ui.id().with("instrument-actions"));

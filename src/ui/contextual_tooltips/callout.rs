@@ -27,9 +27,9 @@ pub(super) fn show(app: &mut App, ctx: &Context, id: Id, tip: Tip, open: &mut bo
         .show(ctx, |ui| {
             // Title/body uses 16 px horizontal padding inside a 10 px screen inset.
             Frame::popup(ui.style())
-                .fill(CANVAS())
-                .stroke(Stroke::new(1.0, DIVIDER()))
-                .corner_radius(6)
+                .fill(SURFACE())
+                .stroke(Stroke::new(1.0, BORDER()))
+                .corner_radius(PANEL_RADIUS)
                 .inner_margin(Margin::symmetric(16, 12))
                 .show(ui, |ui| {
                     ui.set_width(width);
@@ -69,7 +69,7 @@ pub(super) fn show(app: &mut App, ctx: &Context, id: Id, tip: Tip, open: &mut bo
                 pos2(x, rect.bottom() + 8.0),
                 pos2(x + 6.0, rect.bottom()),
             ],
-            CANVAS(),
+            SURFACE(),
             Stroke::NONE,
         ));
     if suppress {

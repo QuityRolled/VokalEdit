@@ -18,7 +18,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
     if app.library_install.choose {
         let mut action = None;
         let modal = Modal::new(Id::new("voicebank-install-choose"))
-            .frame(Frame::new().fill(DIALOG()).stroke(Stroke::new(1.0, DIALOG_BORDER())).corner_radius(6).inner_margin(22))
+            .frame(Frame::new().fill(DIALOG()).stroke(Stroke::new(1.0, DIALOG_BORDER())).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(22))
             .show(ctx, |ui| {
                 ui.set_width(420.0);
                 ui.label(RichText::new(t("Install Voicebank")).strong().color(TEXT()));
@@ -72,7 +72,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
     let inspection = &prompt.inspection;
     let mut choice: Option<Option<bool>> = None;
     let modal = Modal::new(Id::new("voicebank-install-models"))
-        .frame(Frame::new().fill(DIALOG()).stroke(Stroke::new(1.0, DIALOG_BORDER())).corner_radius(6).inner_margin(22))
+        .frame(Frame::new().fill(DIALOG()).stroke(Stroke::new(1.0, DIALOG_BORDER())).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(22))
         .show(ctx, |ui| {
             ui.set_width(500.0);
             ui.label(RichText::new(crate::lformat!("Install {} — bundled models found", inspection.name)).strong().color(TEXT()));

@@ -229,15 +229,20 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
             } else {
                 color
             };
-            let outline_color = if app.preferences.use_theme_note_colors {
-                NOTE_BORDER()
-            } else if selected {
+            let outline_color = if selected {
                 colors.highlight
+            } else if app.preferences.use_theme_note_colors {
+                NOTE_BORDER()
             } else {
                 colors.accent.gamma_multiply(if active { 0.7 } else { 0.35 })
             };
             let outline = Stroke::new(if app.preferences.use_theme_note_colors { border_width } else { 0.7 }, outline_color);
             let auditioned = super::keyboard::is_auditioned(audition, note.pitch + g.reference.pitch_offset);
+            let gradient_end = (app.preferences.use_theme_note_colors
+                && !note.muted()
+                && !invalid
+                && !drawing_pitch)
+                .then_some(if active { ACCENT() } else { NOTE_INACTIVE() });
             if let Some(marks) = &instrument_marks {
                 let paint = |fill, stroke| super::instrument_articulations::paint(
                     &painter, &marks[note_index], r, fill, stroke);
@@ -245,7 +250,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 if auditioned { paint(colors.highlight.gamma_multiply(0.5), Stroke::new(1.5, colors.highlight)); }
             } else {
                 let fill = color;
-                paint_note_shape(&painter, r, shape, roundness, sharpness, fill, if border && !drawing_pitch { outline } else { Stroke::NONE });
+                paint_note_shape(&painter, r, shape, roundness, sharpness, fill, gradient_end, if border && !drawing_pitch { outline } else { Stroke::NONE });
                 if auditioned {
                     paint_note_shape(
                         &painter,
@@ -254,6 +259,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                         roundness,
                         sharpness,
                         colors.highlight.gamma_multiply(0.5),
+                        None,
                         Stroke::new(1.5, colors.highlight),
                     );
                 }
@@ -311,6 +317,7 @@ fn paint_note_shape(
     roundness: f32,
     sharpness: f32,
     fill: Color32,
+    fill_end: Option<Color32>,
     stroke: Stroke,
 ) {
     use crate::ui::settings::NoteShape;
@@ -320,7 +327,11 @@ fn paint_note_shape(
         NoteShape::Sharp => (1.0 - sharpness.clamp(0.0, 1.0)) * max_radius,
     };
     let radius = CornerRadius::same(corner.clamp(0.0, 255.0).round() as u8);
-    painter.rect_filled(rect, radius, fill);
+    if let Some(end) = fill_end.filter(|end| *end != fill) {
+        gradient_rounded_rect(painter, rect, corner, fill, end, 0.0);
+    } else {
+        painter.rect_filled(rect, radius, fill);
+    }
     if stroke != Stroke::NONE {
         painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
     }
@@ -365,7 +376,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
             .group(&g.reference.group_id)
             .map(|group| app.editor.current_track().group_display_name(group))
             .unwrap_or_default();
-        let ink = Color32::BLACK;
+        let ink = ON_PRIMARY();
         let name = name.into_owned();
         let text = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0), ink);
         let label_bounds = Rect::from_min_max(

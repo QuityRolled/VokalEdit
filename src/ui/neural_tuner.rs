@@ -55,7 +55,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
             ui.add_space(6.0);
             ui.label(crate::i18n::t("Benchmarks real synthesis stages (affine, convolution, GRU, normalization, activation and attention) on this PC, then saves the fastest settings. You can edit them later in Settings > Rendering."));
             ui.add_space(8.0);
-            Frame::new().fill(super::theme::PANEL()).corner_radius(4).inner_margin(10.0).show(ui, |ui| {
+            Frame::new().fill(super::theme::PANEL()).corner_radius(super::theme::PANEL_RADIUS).inner_margin(10.0).show(ui, |ui| {
                 Grid::new("neural-tuner-hardware").num_columns(2).spacing(vec2(14.0, 4.0)).show(ui, |ui| {
                     for (label, value) in [
                         ("OS", hardware.os.clone()),
@@ -92,7 +92,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
             });
             if let Some(progress) = &snapshot {
                 if progress.total > 0 {
-                    ui.add(ProgressBar::new(progress.done as f32 / progress.total as f32).desired_width(ui.available_width()));
+                    super::theme::progress_bar(ui, progress.done as f32 / progress.total as f32, ui.available_width());
                 }
                 if let Some(error) = &progress.error {
                     ui.colored_label(Color32::LIGHT_RED, crate::i18n::message(error));

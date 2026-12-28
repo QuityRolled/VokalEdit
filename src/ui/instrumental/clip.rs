@@ -78,7 +78,7 @@ pub fn show(app: &mut App, ui: &mut Ui, body: Rect, track: &Track) {
         Align2::LEFT_TOP,
         title,
         FontId::proportional(11.0),
-        Color32::WHITE,
+        crate::ui::theme::TEXT(),
     );
     if let Some(asset) = asset {
         let height = (region.height() - 21.0) / asset.waveforms.len() as f32;

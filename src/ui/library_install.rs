@@ -19,11 +19,9 @@ pub fn banner(app: &mut App, ui: &mut Ui) {
                 .unwrap_or_else(|| crate::i18n::t("Installing…").to_owned());
             ui.label(RichText::new(label).color(TEXT()));
             if let Some(progress) = progress {
-                ui.add(
-                    ProgressBar::new(progress.fraction.clamp(0.0, 1.0))
-                        .desired_width(180.0)
-                        .show_percentage(),
-                );
+                let fraction = progress.fraction.clamp(0.0, 1.0);
+                progress_bar(ui, fraction, 180.0);
+                ui.label(format!("{}%", (fraction * 100.0).round() as u32));
             }
         });
     }

@@ -74,7 +74,8 @@ fn updates(app: &mut App, ui: &mut Ui) {
         } else {
             0.0
         };
-        ui.add(eframe::egui::ProgressBar::new(fraction).show_percentage());
+        crate::ui::theme::progress_bar(ui, fraction, ui.available_width());
+        ui.label(format!("{}%", (fraction * 100.0).round() as u32));
     }
     ui.add_space(6.0);
     let label = if busy { t("Checking for updates...") } else { t("Check for Updates") };

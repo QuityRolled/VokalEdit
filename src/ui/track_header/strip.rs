@@ -38,7 +38,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui, header: Rect, track: &Track) {
                 ui.painter().rect_filled(
                     Rect::from_center_size(center + vec2(x, y + 0.5), Vec2::splat(1.0)),
                     0,
-                    Color32::from_rgb(42, 43, 43),
+                    crate::ui::theme::ON_PRIMARY(),
                 );
             }
         }
@@ -122,7 +122,7 @@ pub(in crate::ui) fn finish_drag(app: &mut App, ui: &Ui, rows: &[(EntityId, Rect
             ui.painter().rect_filled(
                 marker,
                 0,
-                Color32::from_rgba_unmultiplied(66, 162, 200, 128),
+                crate::ui::theme::ACCENT().gamma_multiply(0.75),
             );
             if released {
                 app.editor.move_tracks_to(drag.track, target);

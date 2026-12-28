@@ -492,7 +492,7 @@ fn vocal_mode_option(
             let text_color = if unavailable.is_some() {
                 MUTED().gamma_multiply(0.5)
             } else if active || hovered {
-                Color32::WHITE
+                TEXT()
             } else if comp_edited {
                 TEXT()
             } else {
@@ -559,7 +559,7 @@ fn option_button(
             vec2(CHECK_GUTTER, rect.height()),
         );
         let check_color = if selected {
-            Color32::WHITE
+            TEXT()
         } else {
             accent(ui)
         };
@@ -569,7 +569,7 @@ fn option_button(
     let text_color = if !enabled {
         MUTED().gamma_multiply(0.6)
     } else if selected || response.hovered() {
-        Color32::WHITE
+        TEXT()
     } else {
         TEXT()
     };

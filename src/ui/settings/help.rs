@@ -195,9 +195,9 @@ pub(super) fn circle(ui: &mut Ui, text: &str) {
         .layout(Layout::top_down(Align::Min))
         .frame(
             Frame::popup(ui.style())
-                .fill(CANVAS())
-                .stroke(Stroke::new(1.0, DIVIDER()))
-                .corner_radius(6)
+                .fill(SURFACE())
+                .stroke(Stroke::new(1.0, BORDER()))
+                .corner_radius(PANEL_RADIUS)
                 .inner_margin(Margin::symmetric(16, 12)),
         );
     if let Some(shown) = tooltip.show(|ui| {
@@ -213,7 +213,7 @@ pub(super) fn circle(ui: &mut Ui, text: &str) {
         // Keep the arrow hidden during sizing and fade it with the bubble.
         shown.inner.with_clip_rect(ui.ctx().content_rect()).add(Shape::convex_polygon(
             vec![pos2(x - 6.0, edge), pos2(x, tip), pos2(x + 6.0, edge)],
-            CANVAS(),
+            SURFACE(),
             Stroke::NONE,
         ));
     }

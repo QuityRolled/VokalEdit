@@ -9,7 +9,7 @@ pub enum Choice {
 }
 
 pub(crate) fn form_frame() -> Frame {
-    Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(4).inner_margin(24)
+    Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(24)
 }
 
 /// Orange used for the label of a button that deletes or discards.
@@ -17,7 +17,7 @@ pub(crate) const DESTRUCTIVE: Color32 = Color32::from_rgb(255, 91, 38);
 
 /// The outer frame shared by every prompt that has an icon rail.
 pub(crate) fn prompt_frame() -> Frame {
-    Frame::NONE.fill(crate::ui::theme::SURFACE()).corner_radius(4).stroke(Stroke::new(0.5, MUTED()))
+    Frame::NONE.fill(crate::ui::theme::SURFACE()).corner_radius(crate::ui::theme::PANEL_RADIUS).stroke(Stroke::new(1.0, BORDER()))
 }
 
 /// Space a prompt's content keeps from its edges: the icon rail plus padding on
@@ -34,14 +34,14 @@ pub(crate) fn prompt_button_font() -> FontId {
 
 /// The question rail down the left edge of a confirmation prompt at `rect`.
 pub(crate) fn question_rail(ui: &Ui, rect: Rect) {
-    rail(ui, rect, Color32::from_rgb(48, 70, 72), "?", Color32::from_rgb(44, 157, 166));
+    rail(ui, rect, SURFACE_2(), "?", ACCENT());
 }
 
 fn rail(ui: &Ui, rect: Rect, fill: Color32, glyph: &str, glyph_color: Color32) {
     let p = ui.painter();
     p.rect_filled(
         Rect::from_min_size(rect.min, vec2(40.0, rect.height())),
-        CornerRadius { nw: 4, ne: 0, sw: 4, se: 0 },
+        CornerRadius { nw: crate::ui::theme::PANEL_RADIUS, ne: 0, sw: crate::ui::theme::PANEL_RADIUS, se: 0 },
         fill,
     );
     p.text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, glyph, FontId::proportional(29.0), glyph_color);
@@ -54,11 +54,44 @@ pub(super) fn action_button(
     enabled: bool,
     fill: Color32,
 ) -> Response {
+    if fill == accent(ui) {
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let radius = f32::from(CONTROL_RADIUS);
+        if enabled {
+            let hovered = ui.rect_contains_pointer(rect);
+            let (start, end) = if hovered {
+                (PRIMARY().lerp_to_gamma(TEXT(), 0.10), ACCENT().lerp_to_gamma(TEXT(), 0.10))
+            } else {
+                (PRIMARY(), ACCENT())
+            };
+            crate::ui::theme::gradient_rounded_rect(ui.painter(), rect, radius, start, end, 135.0);
+        } else {
+            ui.painter().rect_filled(rect, radius, SURFACE_2());
+            ui.painter().rect_stroke(rect, CornerRadius::same(CONTROL_RADIUS), Stroke::new(1.0, BORDER()), StrokeKind::Inside);
+        }
+        return ui.scope(|ui| {
+            let widgets = &mut ui.visuals_mut().widgets;
+            for visuals in [
+                &mut widgets.inactive,
+                &mut widgets.hovered,
+                &mut widgets.active,
+                &mut widgets.noninteractive,
+            ] {
+                visuals.bg_fill = Color32::TRANSPARENT;
+                visuals.weak_bg_fill = Color32::TRANSPARENT;
+                visuals.bg_stroke = Stroke::NONE;
+            }
+            if !enabled {
+                ui.disable();
+            }
+            ui.put(rect, button)
+        }).inner;
+    }
     ui.scope(|ui| {
         let widgets = &mut ui.visuals_mut().widgets;
         for (visuals, color) in [
             (&mut widgets.inactive, fill),
-            (&mut widgets.hovered, fill.lerp_to_gamma(Color32::WHITE, 0.16)),
+            (&mut widgets.hovered, fill.lerp_to_gamma(TEXT(), 0.16)),
             (&mut widgets.active, fill.lerp_to_gamma(Color32::BLACK, 0.16)),
         ] {
             visuals.bg_fill = color;
@@ -74,7 +107,7 @@ pub(super) fn action_button(
 pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Option<bool> {
     let mut answer=None;
     let response=Modal::new(Id::new(id))
-        .frame(Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(4).inner_margin(24))
+        .frame(Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(24))
         .show(ctx,|ui|{
             ui.set_width(340.);ui.spacing_mut().item_spacing.y=12.;
             ui.label(RichText::new(crate::i18n::t("Save to New Preset")).font(section_title_font()));
@@ -92,7 +125,7 @@ pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Optio
             let valid=!text.trim().is_empty()&&!text.chars().any(char::is_control);
             ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                 let accent = accent(ui);
-                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(CANVAS())).corner_radius(4);
+                let confirm = Button::new(RichText::new(crate::i18n::t("OK")).color(ON_PRIMARY())).corner_radius(CONTROL_RADIUS);
                 if action_button(ui, confirm, vec2(80., 28.), valid, accent).clicked(){answer=Some(true);}
                 if ui.add_sized(vec2(80.,28.),Button::new(crate::i18n::t("CANCEL"))).clicked(){answer=Some(false);}
             });
@@ -195,7 +228,7 @@ fn choices_inner(
                 let is_confirm = i == last_index && (labels.len() > 2 || !destructive);
                 let is_destructive = destructive && ((labels.len() == 2 && i == 1) || (labels.len() == 3 && i == 1));
                 let color = if is_confirm {
-                    Color32::from_rgb(30, 30, 30)
+                    ON_PRIMARY()
                 } else if is_destructive {
                     DESTRUCTIVE
                 } else {
@@ -206,7 +239,7 @@ fn choices_inner(
                 } else {
                     BUTTON()
                 };
-                let action = Button::new(RichText::new(*label).font(font.clone()).color(color)).corner_radius(4);
+                let action = Button::new(RichText::new(*label).font(font.clone()).color(color)).corner_radius(CONTROL_RADIUS);
                 if action_button(&mut button, action, rect.size(), true, fill).clicked() {
                     choice = Some(i);
                 }
@@ -232,7 +265,7 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
                     .layout(message, FontId::proportional(12.0), MUTED(), 336.0);
             let height = (text.size().y + 130.0).max(172.0);
             let (r, _) = ui.allocate_exact_size(vec2(420.0, height), Sense::hover());
-            rail(ui, r, Color32::from_rgb(115, 66, 49), "!", DESTRUCTIVE);
+            rail(ui, r, SURFACE_2(), "!", DESTRUCTIVE);
             let p = ui.painter();
             p.text(r.min + vec2(64.0, 35.0), Align2::LEFT_CENTER, title, prompt_title_font(), TEXT());
             p.galley(r.min + vec2(64.0, 62.0), text, MUTED());
@@ -243,8 +276,8 @@ pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
             let action = Button::new(
                 RichText::new(crate::i18n::t("OK"))
                     .font(prompt_button_font())
-                    .color(CANVAS()),
-            ).corner_radius(4);
+                    .color(ON_PRIMARY()),
+            ).corner_radius(CONTROL_RADIUS);
             accepted = action_button(&mut button, action, rect.size(), true, fill).clicked();
         });
     accepted || (response.is_top_modal && !response.any_popup_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)))

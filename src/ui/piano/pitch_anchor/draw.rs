@@ -1,5 +1,5 @@
 use super::{geometry, *};
-use crate::ui::{group_geometry::clip_rect, theme::accent};
+use crate::ui::{group_geometry::clip_rect, theme::{accent, ACCENT, ON_PRIMARY, TEXT}};
 
 pub(in crate::ui::piano) fn draw(app: &App, ui: &Ui, canvas: Rect) {
     if app.piano_tool != Tool::PitchAnchor {
@@ -18,16 +18,16 @@ pub(in crate::ui::piano) fn draw(app: &App, ui: &Ui, canvas: Rect) {
     let painter = ui.painter().with_clip_rect(clip);
     if let Some(rect) = geometry::selected_rect(app, canvas, reference) {
         if rect.width() > 14.01 || rect.height() > 14.01 {
-            painter.rect_filled(rect, 3, Color32::from_white_alpha(24));
+            painter.rect_filled(rect, 3, ACCENT().gamma_multiply(0.10));
             painter.rect_stroke(
                 rect,
                 3,
-                Stroke::new(1.0, Color32::from_white_alpha(105)),
+                Stroke::new(1.0, ACCENT()),
                 StrokeKind::Inside,
             );
         }
         for (_, handle) in geometry::handles(rect) {
-            painter.rect_filled(handle, 1, Color32::WHITE);
+            painter.rect_filled(handle, 1, ON_PRIMARY());
         }
     }
     for control in &controls(app) {
@@ -35,7 +35,7 @@ pub(in crate::ui::piano) fn draw(app: &App, ui: &Ui, canvas: Rect) {
             PitchControl::Point(point) => {
                 let position = geometry::screen(app, canvas, reference, point.pos, point.pitch);
                 let selected = app.piano_anchor.ids.contains(&point.id);
-                let color = if selected { Color32::WHITE } else { accent(ui) };
+                let color = if selected { ON_PRIMARY() } else { accent(ui) };
                 painter.circle_filled(position, 3.0, color);
                 painter.circle_stroke(
                     position,
@@ -49,7 +49,7 @@ pub(in crate::ui::piano) fn draw(app: &App, ui: &Ui, canvas: Rect) {
                     .map(|(time, pitch)| geometry::screen(app, canvas, reference, time, pitch))
                     .collect::<Vec<_>>();
                 if points.len() >= 2 {
-                    painter.add(Shape::line(points, Stroke::new(1.5, Color32::WHITE)));
+                    painter.add(Shape::line(points, Stroke::new(1.5, TEXT())));
                 }
             }
             _ => {}

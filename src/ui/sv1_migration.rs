@@ -15,7 +15,7 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions, remember: &mut b
         .frame(
             Frame::new()
                 .fill(crate::ui::theme::DIALOG())
-                .corner_radius(4)
+                .corner_radius(crate::ui::theme::PANEL_RADIUS)
                 .inner_margin(24),
         )
         .show(ctx, |ui| {
@@ -58,16 +58,16 @@ pub fn dialog(ctx: &Context, options: &mut Sv1MigrationOptions, remember: &mut b
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let accent = crate::ui::theme::accent(ui);
                 let apply_btn = Button::new(
-                    RichText::new(crate::i18n::t("Apply Changes")).color(crate::ui::theme::CANVAS()),
+                    RichText::new(crate::i18n::t("Apply Changes")).color(crate::ui::theme::ON_PRIMARY()),
                 )
-                .corner_radius(4);
+                .corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 if crate::ui::prompt::action_button(ui, apply_btn, vec2(128.0, 30.0), true, accent)
                     .clicked()
                 {
                     action = Some(ConversionAction::ApplyChanges);
                 }
                 let import_btn =
-                    Button::new(crate::i18n::t("Import Without Changes")).corner_radius(4);
+                    Button::new(crate::i18n::t("Import Without Changes")).corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 if crate::ui::prompt::action_button(
                     ui,
                     import_btn,

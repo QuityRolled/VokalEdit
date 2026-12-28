@@ -44,11 +44,11 @@ pub(super) fn show(ctx: &Context, request: &mut Request) -> Option<bool> {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let font = prompt::prompt_button_font();
                 let delete = Button::new(RichText::new(crate::i18n::t("Delete")).font(font.clone()).color(prompt::DESTRUCTIVE))
-                    .corner_radius(4);
+                    .corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 if prompt::action_button(ui, delete, vec2(100.0, 32.0), request.targets.is_ok(), BUTTON()).clicked() {
                     answer = Some(true);
                 }
-                let cancel = Button::new(RichText::new(crate::i18n::t("Cancel")).font(font).color(TEXT())).corner_radius(4);
+                let cancel = Button::new(RichText::new(crate::i18n::t("Cancel")).font(font).color(TEXT())).corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 if prompt::action_button(ui, cancel, vec2(100.0, 32.0), true, BUTTON()).clicked() {
                     answer = Some(false);
                 }

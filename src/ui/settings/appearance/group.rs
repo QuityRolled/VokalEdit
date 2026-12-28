@@ -9,7 +9,7 @@ pub(super) fn show(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
     let frame = Frame::new()
         .fill(PANEL())
         .stroke(Stroke::new(1.0, BORDER()))
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::PANEL_RADIUS)
         .inner_margin(Margin { left: 10, right: 10, top: TAB_HEIGHT as i8 + 10, bottom: 10 });
     let rect = frame
         .show(ui, |ui| {

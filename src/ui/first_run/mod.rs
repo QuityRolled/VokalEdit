@@ -104,11 +104,11 @@ fn dialog(app: &mut App, ctx: &Context) -> Option<Action> {
     let (step, reached, busy, confirm) = (setup.step, setup.reached, setup.busy(), setup.confirm);
     let mut action = None;
     let modal = Modal::new(Id::new("first-run-setup"))
-        .frame(Frame::new().fill(crate::ui::theme::DIALOG()).corner_radius(6))
+        .frame(Frame::new().fill(crate::ui::theme::DIALOG()).corner_radius(crate::ui::theme::PANEL_RADIUS))
         .show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(SIZE, Sense::hover());
             let sidebar = Rect::from_min_size(rect.min, vec2(SIDEBAR_WIDTH, SIZE.y));
-            let radius = CornerRadius { nw: 6, sw: 6, ne: 0, se: 0 };
+            let radius = CornerRadius { nw: crate::ui::theme::PANEL_RADIUS, sw: crate::ui::theme::PANEL_RADIUS, ne: 0, se: 0 };
             ui.painter().rect_filled(sidebar, radius, sidebar_fill());
             let mut nav_ui = ui.new_child(UiBuilder::new().max_rect(sidebar.shrink2(vec2(0.0, 18.0))));
             if let Some(target) = nav(&mut nav_ui, step, reached, busy) {
@@ -196,8 +196,8 @@ fn nav(ui: &mut Ui, step: Step, reached: Step, busy: bool) -> Option<Step> {
         }
         let mark = Rect::from_center_size(pos2(rect.min.x + 18.0 + MARK_SIZE / 2.0, rect.center().y), Vec2::splat(MARK_SIZE));
         if item < step {
-            painter.circle_filled(mark.center(), MARK_SIZE / 2.0, crate::ui::theme::GREEN);
-            widgets::check(painter, mark.shrink(3.0), Color32::from_rgb(232, 244, 214));
+            painter.circle_filled(mark.center(), MARK_SIZE / 2.0, crate::ui::theme::ACCENT());
+            widgets::check(painter, mark.shrink(3.0), crate::ui::theme::ON_PRIMARY());
         } else {
             let ring = if item == step { accent } else { BORDER() };
             painter.circle_stroke(mark.center(), MARK_SIZE / 2.0 - 0.5, Stroke::new(1.0, ring));

@@ -10,7 +10,7 @@ use crate::{app::App, ui::theme::*};
 use eframe::egui::*;
 use std::{collections::BTreeMap, path::PathBuf};
 
-use crate::ui::resource_manager::{ACCENT, CARD, INK, Sort};
+use crate::ui::resource_manager::Sort;
 #[derive(Clone, Default)]
 struct State {
     query: String,
@@ -95,7 +95,7 @@ fn show(app: &mut App, ui: &mut Ui, state: &mut State) {
 
 fn empty(app: &mut App, ui: &mut Ui, state: &mut State) {
     Frame::new()
-        .fill(CARD)
+        .fill(SURFACE_2())
         .corner_radius(13)
         .inner_margin(28)
         .show(ui, |ui| {

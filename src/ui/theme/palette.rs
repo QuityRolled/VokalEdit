@@ -42,6 +42,20 @@ pub struct Palette {
     pub note_border: [u8; 3],
     #[serde(with = "hex")]
     pub grid_background: [u8; 3],
+    #[serde(with = "hex")]
+    pub surface: [u8; 3],
+    #[serde(with = "hex")]
+    pub border: [u8; 3],
+    #[serde(with = "hex")]
+    pub muted: [u8; 3],
+    #[serde(with = "hex")]
+    pub accent: [u8; 3],
+    #[serde(with = "hex")]
+    pub on_primary: [u8; 3],
+    #[serde(with = "hex")]
+    pub track: [u8; 3],
+    #[serde(with = "hex")]
+    pub hero_top: [u8; 3],
 }
 
 #[derive(Deserialize)]
@@ -78,6 +92,20 @@ struct PaletteRaw {
     note_border: Option<String>,
     #[serde(default)]
     grid_background: Option<String>,
+    #[serde(default)]
+    surface: Option<String>,
+    #[serde(default)]
+    border: Option<String>,
+    #[serde(default)]
+    muted: Option<String>,
+    #[serde(default)]
+    accent: Option<String>,
+    #[serde(default)]
+    on_primary: Option<String>,
+    #[serde(default)]
+    track: Option<String>,
+    #[serde(default)]
+    hero_top: Option<String>,
 }
 
 fn parse_hex(text: &str) -> Result<[u8; 3], String> {
@@ -120,6 +148,17 @@ impl<'de> Deserialize<'de> for Palette {
         )?;
         let note_border = fill(raw.note_border, note_color)?;
         let grid_background = fill(raw.grid_background, raw.grid_dark)?;
+        let mix = |a: [u8; 3], b: [u8; 3], amount: f32| -> [u8; 3] {
+            let mixed = rgb(a).lerp_to_gamma(rgb(b), amount);
+            [mixed.r(), mixed.g(), mixed.b()]
+        };
+        let surface = fill(raw.surface, mix(raw.panels, raw.text, 0.10))?;
+        let border = fill(raw.border, mix(raw.panels, raw.text, 0.077))?;
+        let muted = fill(raw.muted, mix(raw.text, raw.panels, 0.42))?;
+        let accent = fill(raw.accent, raw.voice_accent)?;
+        let on_primary = fill(raw.on_primary, mix(raw.chrome, raw.panels, 0.45))?;
+        let track = fill(raw.track, raw.controls)?;
+        let hero_top = fill(raw.hero_top, raw.chrome)?;
         Ok(Self {
             panels: raw.panels,
             controls: raw.controls,
@@ -137,6 +176,13 @@ impl<'de> Deserialize<'de> for Palette {
             note_selected,
             note_border,
             grid_background,
+            surface,
+            border,
+            muted,
+            accent,
+            on_primary,
+            track,
+            hero_top,
         })
     }
 }
@@ -165,10 +211,17 @@ pub enum Slot {
     NoteSelected,
     NoteBorder,
     GridBackground,
+    Surface,
+    Border,
+    Muted,
+    Accent,
+    OnPrimary,
+    Track,
+    HeroTop,
 }
 
 impl Slot {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 23] = [
         Self::Panels,
         Self::Controls,
         Self::VoiceAccent,
@@ -185,6 +238,13 @@ impl Slot {
         Self::NoteSelected,
         Self::NoteBorder,
         Self::GridBackground,
+        Self::Surface,
+        Self::Border,
+        Self::Muted,
+        Self::Accent,
+        Self::OnPrimary,
+        Self::Track,
+        Self::HeroTop,
     ];
 
     pub fn label(self) -> &'static str {
@@ -205,12 +265,47 @@ impl Slot {
             Self::NoteSelected => "Selected Note",
             Self::NoteBorder => "Note Border",
             Self::GridBackground => "Grid Background",
+            Self::Surface => "Surface",
+            Self::Border => "Border",
+            Self::Muted => "Muted Text",
+            Self::Accent => "Accent",
+            Self::OnPrimary => "On-Primary Text",
+            Self::Track => "Progress Track",
+            Self::HeroTop => "Hero Top",
         })
     }
 }
 
 impl Palette {
+    /// The Midnight palette from the VokalEdit website design.
     pub const DEFAULT: Self = Self {
+        panels: [0x17, 0x1e, 0x30],
+        controls: [0x1e, 0x27, 0x40],
+        voice_accent: [0xff, 0x7a, 0xb6],
+        instrument_accent: [0xff, 0x9f, 0x5a],
+        grid_light: [0x1e, 0x27, 0x40],
+        grid_dark: [0x0e, 0x13, 0x20],
+        piano_light: [0xf2, 0xf5, 0xff],
+        piano_dark: [0x17, 0x1e, 0x30],
+        text: [0xf2, 0xf5, 0xff],
+        grid_lines: [0x2a, 0x34, 0x50],
+        chrome: [0x0e, 0x13, 0x20],
+        note_color: [0xff, 0x7a, 0xb6],
+        note_inactive: [0xb2, 0x55, 0x7f],
+        note_selected: [0xff, 0x9f, 0x5a],
+        note_border: [0x1a, 0x20, 0x33],
+        grid_background: [0x17, 0x1e, 0x30],
+        surface: [0x17, 0x1e, 0x30],
+        border: [0x2a, 0x34, 0x50],
+        muted: [0x98, 0xa4, 0xc2],
+        accent: [0xff, 0x9f, 0x5a],
+        on_primary: [0x1a, 0x20, 0x33],
+        track: [0x23, 0x2c, 0x45],
+        hero_top: [0x1b, 0x23, 0x38],
+    };
+
+    /// Palette stored by releases before v0.1.95 (the old Default preset).
+    pub const LEGACY_DEFAULT: Self = Self {
         panels: [45, 43, 46],
         controls: [68, 66, 71],
         voice_accent: [125, 178, 53],
@@ -227,7 +322,61 @@ impl Palette {
         note_selected: [165, 218, 93],
         note_border: [125, 178, 53],
         grid_background: [31, 31, 33],
+        surface: [0, 0, 0],
+        border: [0, 0, 0],
+        muted: [0, 0, 0],
+        accent: [0, 0, 0],
+        on_primary: [0, 0, 0],
+        track: [0, 0, 0],
+        hero_top: [0, 0, 0],
     };
+
+    /// Palette stored by the old built-in Midnight preset.
+    pub const LEGACY_MIDNIGHT: Self = Self {
+        panels: [0x1e, 0x22, 0x2e],
+        controls: [0x2f, 0x35, 0x48],
+        voice_accent: [0x70, 0xcc, 0x96],
+        instrument_accent: [0x68, 0x9c, 0xff],
+        grid_light: [0x1b, 0x1f, 0x2a],
+        grid_dark: [0x15, 0x18, 0x21],
+        piano_light: [0x9e, 0xa6, 0xbe],
+        piano_dark: [0x17, 0x1a, 0x24],
+        text: [0xce, 0xd5, 0xe8],
+        grid_lines: [0x54, 0x5e, 0x7c],
+        chrome: [0x10, 0x12, 0x1a],
+        note_color: [0x70, 0xcc, 0x96],
+        note_inactive: [78, 142, 105],
+        note_selected: [152, 244, 190],
+        note_border: [0x70, 0xcc, 0x96],
+        grid_background: [0x15, 0x18, 0x21],
+        surface: [0, 0, 0],
+        border: [0, 0, 0],
+        muted: [0, 0, 0],
+        accent: [0, 0, 0],
+        on_primary: [0, 0, 0],
+        track: [0, 0, 0],
+        hero_top: [0, 0, 0],
+    };
+
+    /// Compares only the original palette fields stored by older preferences.
+    pub fn same_legacy_colors(&self, other: &Self) -> bool {
+        self.panels == other.panels
+            && self.controls == other.controls
+            && self.voice_accent == other.voice_accent
+            && self.instrument_accent == other.instrument_accent
+            && self.grid_light == other.grid_light
+            && self.grid_dark == other.grid_dark
+            && self.piano_light == other.piano_light
+            && self.piano_dark == other.piano_dark
+            && self.text == other.text
+            && self.grid_lines == other.grid_lines
+            && self.chrome == other.chrome
+            && self.note_color == other.note_color
+            && self.note_inactive == other.note_inactive
+            && self.note_selected == other.note_selected
+            && self.note_border == other.note_border
+            && self.grid_background == other.grid_background
+    }
 
     pub fn get(&self, slot: Slot) -> [u8; 3] {
         *self.slot(slot)
@@ -251,6 +400,13 @@ impl Palette {
             Slot::NoteSelected => &mut self.note_selected,
             Slot::NoteBorder => &mut self.note_border,
             Slot::GridBackground => &mut self.grid_background,
+            Slot::Surface => &mut self.surface,
+            Slot::Border => &mut self.border,
+            Slot::Muted => &mut self.muted,
+            Slot::Accent => &mut self.accent,
+            Slot::OnPrimary => &mut self.on_primary,
+            Slot::Track => &mut self.track,
+            Slot::HeroTop => &mut self.hero_top,
         }
     }
 
@@ -272,6 +428,13 @@ impl Palette {
             Slot::NoteSelected => &self.note_selected,
             Slot::NoteBorder => &self.note_border,
             Slot::GridBackground => &self.grid_background,
+            Slot::Surface => &self.surface,
+            Slot::Border => &self.border,
+            Slot::Muted => &self.muted,
+            Slot::Accent => &self.accent,
+            Slot::OnPrimary => &self.on_primary,
+            Slot::Track => &self.track,
+            Slot::HeroTop => &self.hero_top,
         }
     }
 
@@ -318,7 +481,13 @@ pub struct Tokens {
     pub dialog: Color32,
     pub dialog_border: Color32,
     pub surface: Color32,
+    pub surface_2: Color32,
     pub divider: Color32,
+    pub primary: Color32,
+    pub accent: Color32,
+    pub on_primary: Color32,
+    pub track: Color32,
+    pub hero_top: Color32,
 }
 
 impl Tokens {
@@ -328,11 +497,20 @@ impl Tokens {
             (p(Slot::Panels), p(Slot::Controls), p(Slot::Text), p(Slot::Chrome));
         let (grid_dark, lines, white_key, black_key) =
             (p(Slot::GridDark), p(Slot::GridLines), p(Slot::PianoLight), p(Slot::PianoDark));
+        let (surface, border, muted, accent, on_primary, track, hero_top) = (
+            p(Slot::Surface),
+            p(Slot::Border),
+            p(Slot::Muted),
+            p(Slot::Accent),
+            p(Slot::OnPrimary),
+            p(Slot::Track),
+            p(Slot::HeroTop),
+        );
         Self {
             palette,
             background: chrome,
             panel,
-            canvas: chrome.lerp_to_gamma(panel, 0.45),
+            canvas: chrome,
             row: p(Slot::GridLight),
             black_row: grid_dark,
             grid: lines.lerp_to_gamma(grid_dark, 0.64),
@@ -356,18 +534,24 @@ impl Tokens {
             white_key_label: white_key.lerp_to_gamma(black_key, 0.68),
             black_key,
             text,
-            muted: text.lerp_to_gamma(panel, 0.42),
+            muted,
             icon_tool: text.lerp_to_gamma(panel, 0.13),
-            edge: chrome.lerp_to_gamma(Color32::BLACK, 0.22),
-            border: panel.lerp_to_gamma(text, 0.077),
+            edge: border,
+            border,
             button: controls,
+            surface_2: controls,
             button_hover: controls.lerp_to_gamma(text, 0.075),
             button_active: controls.lerp_to_gamma(text, 0.113),
-            // Window surfaces follow Main Panels only; Buttons / Controls never tints them.
-            dialog: panel.lerp_to_gamma(text, 0.065),
-            dialog_border: panel.lerp_to_gamma(text, 0.18),
-            surface: panel.lerp_to_gamma(text, 0.10),
-            divider: panel.lerp_to_gamma(text, 0.20),
+            // Window surfaces follow the site surface and border tokens.
+            dialog: surface,
+            dialog_border: border,
+            surface,
+            divider: border,
+            primary: p(Slot::VoiceAccent),
+            accent,
+            on_primary,
+            track,
+            hero_top,
         }
     }
 }
@@ -414,6 +598,60 @@ mod tests {
         let text = serde_json::to_string(&palette).unwrap();
         let loaded: Palette = serde_json::from_str(&text).unwrap();
         assert_eq!(loaded, palette);
+    }
+
+    #[test]
+    fn midnight_theme_locks_the_website_palette() {
+        let tokens = Tokens::resolve(Palette::DEFAULT);
+        assert_eq!(tokens.background, rgb([0x0e, 0x13, 0x20]));
+        assert_eq!(tokens.panel, rgb([0x17, 0x1e, 0x30]));
+        assert_eq!(tokens.surface, rgb([0x17, 0x1e, 0x30]));
+        assert_eq!(tokens.surface_2, rgb([0x1e, 0x27, 0x40]));
+        assert_eq!(tokens.border, rgb([0x2a, 0x34, 0x50]));
+        assert_eq!(tokens.text, rgb([0xf2, 0xf5, 0xff]));
+        assert_eq!(tokens.muted, rgb([0x98, 0xa4, 0xc2]));
+        assert_eq!(tokens.primary, rgb([0xff, 0x7a, 0xb6]));
+        assert_eq!(tokens.accent, rgb([0xff, 0x9f, 0x5a]));
+        assert_eq!(tokens.on_primary, rgb([0x1a, 0x20, 0x33]));
+        assert_eq!(tokens.track, rgb([0x23, 0x2c, 0x45]));
+        assert_eq!(tokens.hero_top, rgb([0x1b, 0x23, 0x38]));
+        assert_eq!(tokens.note_color, tokens.primary);
+        assert_eq!(tokens.note_selected, tokens.accent);
+        assert_eq!(tokens.grid_background, tokens.surface);
+    }
+
+    #[test]
+    fn midnight_text_and_primary_contrast_is_readable() {
+        fn channel(value: u8) -> f32 {
+            let value = f32::from(value) / 255.0;
+            if value <= 0.04045 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+        }
+        fn luminance(color: Color32) -> f32 {
+            0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+        }
+        fn contrast(a: Color32, b: Color32) -> f32 {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        }
+        let t = Tokens::resolve(Palette::DEFAULT);
+        for surface in [t.background, t.panel, t.surface, t.surface_2, t.dialog] {
+            assert!(contrast(t.text, surface) >= 7.0, "text is readable on {surface:?}");
+            assert!(contrast(t.muted, surface) >= 4.5, "muted text is readable on {surface:?}");
+        }
+        assert!(contrast(t.on_primary, t.primary) >= 4.5);
+        assert!(contrast(t.on_primary, t.accent) >= 4.5);
+    }
+
+    #[test]
+    fn old_custom_theme_keeps_its_derived_colors() {
+        let old = r##"{"panels":"#2D2B2E","controls":"#444247","voice_accent":"#7DB235","instrument_accent":"#489CE5","grid_light":"#272729","grid_dark":"#1F1F21","piano_light":"#93919B","piano_dark":"#1F1F21","text":"#C9C7CC","grid_lines":"#69666C","chrome":"#1B1B1D"}"##;
+        let palette: Palette = serde_json::from_str(old).unwrap();
+        let tokens = Tokens::resolve(palette);
+        assert_eq!(tokens.panel, rgb([45, 43, 46]));
+        assert_eq!(tokens.background, rgb([27, 27, 29]));
+        assert_eq!(tokens.primary, rgb([125, 178, 53]));
+        assert_eq!(tokens.note_color, rgb([125, 178, 53]));
+        assert_eq!(tokens.surface, tokens.panel.lerp_to_gamma(tokens.text, 0.10));
     }
 }
 

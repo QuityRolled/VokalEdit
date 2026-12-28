@@ -130,7 +130,7 @@ impl InstallerApp {
         let painter = ui.painter();
         // Left brand panel, 240px wide, from y=44 to y=444.
         let brand = Rect::from_min_size(rect.min + Vec2::new(0.0, 44.0), Vec2::new(240.0, 400.0));
-        gradient_rect(painter, brand, Color32::from_rgb(0x1b, 0x23, 0x38), Color32::from_rgb(0x11, 0x17, 0x28), false);
+        gradient_rect(painter, brand, Color32::from_rgb(0x1b, 0x23, 0x38), Color32::from_rgb(0x0e, 0x13, 0x20), false);
         painter.line_segment([brand.right_top(), brand.right_bottom()], Stroke::new(1.0, BORDER));
         painter.line_segment([brand.left_bottom(), brand.right_bottom()], Stroke::new(1.0, BORDER));
         let banner_rect = Rect::from_min_size(brand.min + Vec2::new(28.0, 28.0), Vec2::new(184.0, 49.0));

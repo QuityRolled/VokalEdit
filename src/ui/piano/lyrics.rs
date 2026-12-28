@@ -34,7 +34,7 @@ pub(super) fn lyric(app: &mut App, ui: &mut Ui, rect: Rect, reference: &GroupRef
     } else {
         // Match the note, and only widen once the text needs more room than it has.
         let font = TextStyle::Body.resolve(ui.style());
-        let text = ui.painter().layout_no_wrap(edit.text.clone(), font, Color32::WHITE);
+        let text = ui.painter().layout_no_wrap(edit.text.clone(), font, crate::ui::theme::TEXT());
         (r.min.x + r.width().max(text.size().x + 12.0).max(24.0)).min(clip.right())
     };
     let mut edit_ui = child(ui, r, ("lyric", edit.id));

@@ -1,3 +1,4 @@
+use crate::ui::theme::{BORDER, TEXT};
 use eframe::egui::*;
 
 /// Geometry and checkmark coordinates from the R3 settings stylesheet.
@@ -10,7 +11,7 @@ pub(super) fn show(ui: &mut Ui, checked: &mut bool) -> Response {
 
     if ui.is_rect_visible(rect) {
         let opacity = if ui.is_enabled() { 1.0 } else { 0.5 };
-        let border = Color32::from_white_alpha(18).gamma_multiply(opacity);
+        let border = BORDER().gamma_multiply(opacity);
         ui.painter().rect(
             rect,
             4,
@@ -29,7 +30,7 @@ pub(super) fn show(ui: &mut Ui, checked: &mut bool) -> Response {
                 ],
                 Stroke::new(
                     1.0,
-                    Color32::from_rgb(237, 237, 242).gamma_multiply(opacity * transition),
+                    TEXT().gamma_multiply(opacity * transition),
                 ),
             ));
         }

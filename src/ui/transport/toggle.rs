@@ -1,6 +1,6 @@
 use crate::ui::{
     icons::Icon,
-    theme::{MUTED, PANEL},
+    theme::{MUTED, PANEL, TEXT},
 };
 use eframe::egui::*;
 
@@ -28,11 +28,7 @@ pub(super) fn show(
         },
         PANEL(),
     );
-    let tint = if selected {
-        Color32::from_rgb(235, 232, 240)
-    } else {
-        MUTED()
-    };
+    let tint = if selected { TEXT() } else { MUTED() };
     icon.paint(
         ui,
         Rect::from_center_size(rect.center(), Vec2::splat(icon_size)),

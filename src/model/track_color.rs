@@ -32,7 +32,7 @@ impl TrackColor {
 
 impl Default for TrackColor {
     fn default() -> Self {
-        Self::PALETTE[4].1
+        Self::from_rgb(255, 122, 182)
     }
 }
 

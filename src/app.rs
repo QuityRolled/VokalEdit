@@ -169,6 +169,8 @@ impl App {
         let rect = ui.max_rect();
         let phone = ui::phone_mode(ui);
         ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND());
+        let hero = Rect::from_min_size(rect.min, vec2(rect.width(), 140.0));
+        ui::theme::gradient_rounded_rect(ui.painter(), hero, 0.0, ui::theme::HERO_TOP(), ui::theme::BACKGROUND(), 90.0);
         let menu_height = if phone { 44.0 } else { 27.0 };
         let menu = Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + menu_height));
         ui::chrome::menus(self, &mut ui::child(ui, menu, "menu"));

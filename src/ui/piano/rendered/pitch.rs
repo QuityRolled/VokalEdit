@@ -23,17 +23,17 @@ fn srgb_luma(color: Color32) -> f32 {
 
 pub(super) fn curve_ink() -> Color32 {
     if srgb_luma(crate::ui::theme::CANVAS()) >= 128.0 {
-        Color32::BLACK
+        crate::ui::theme::ON_PRIMARY()
     } else {
-        Color32::WHITE
+        crate::ui::theme::TEXT()
     }
 }
 
 pub(super) fn selected_ink(accent: Color32) -> Color32 {
     if srgb_luma(accent) < 30.0 {
-        Color32::WHITE
+        crate::ui::theme::TEXT()
     } else {
-        Color32::BLACK
+        crate::ui::theme::ON_PRIMARY()
     }
 }
 

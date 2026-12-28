@@ -1,7 +1,7 @@
 use super::{Viewport, x_at};
 use crate::{
     model::{TimeAxis, beats},
-    ui::theme::{BAR_LINE, BEAT_LINE, EDGE, SUBDIVISION_LINE, TEXT},
+    ui::theme::{BAR_LINE, BEAT_LINE, EDGE, PRIMARY, SUBDIVISION_LINE, TEXT},
 };
 use eframe::egui::*;
 
@@ -127,16 +127,16 @@ pub fn playhead_line(ui: &Ui, rect: Rect, view: &Viewport, position: i64) {
     let x = x_at(rect, view, beats(position));
     ui.painter()
         .with_clip_rect(rect.intersect(ui.clip_rect()))
-        .vline(x, rect.y_range(), Stroke::new(1.0, TEXT()));
+        .vline(x, rect.y_range(), Stroke::new(1.0, PRIMARY()));
 }
 
 pub fn playhead(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64) {
-    playhead_color(ui,rect,baseline,view,position,TEXT());
+    playhead_color(ui,rect,baseline,view,position,PRIMARY());
 }
 
 pub fn hover_playhead(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64) {
     playhead_color(ui,rect,baseline,view,position,
-        Color32::from_rgba_unmultiplied(TEXT().r(),TEXT().g(),TEXT().b(),128));
+        Color32::from_rgba_unmultiplied(PRIMARY().r(),PRIMARY().g(),PRIMARY().b(),128));
 }
 
 fn playhead_color(ui: &Ui, rect: Rect, baseline: f32, view: &Viewport, position: i64, color: Color32) {

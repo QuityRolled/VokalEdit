@@ -129,8 +129,8 @@ pub(crate) fn rail(
             painter.circle(
                 center,
                 8.5,
-                Color32::from_rgb(65, 63, 68),
-                Stroke::new(0.7, BUTTON_ACTIVE()),
+                SURFACE_2(),
+                Stroke::new(0.7, BORDER()),
             );
             painter.circle_filled(center, 3., TEXT());
         }

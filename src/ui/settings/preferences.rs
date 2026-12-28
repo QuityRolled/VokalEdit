@@ -165,7 +165,7 @@ impl Default for Preferences {
             note_sharpness: 1.0,
             note_border: true,
             note_border_width: 0.7,
-            use_theme_note_colors: false,
+            use_theme_note_colors: true,
             display_background_image: true,
             background_transparency: 0.5,
             metronome: false,
@@ -260,6 +260,19 @@ impl Preferences {
                 "Your interface settings could not be opened. Temporary defaults are in use. Your saved file has been kept and will not be overwritten.\n\nSettings file: {}",
                 path.display()
             ))?;
+        // v0.1.95 makes Midnight the default. Existing users who stayed on the old
+        // default (or the old Midnight colors) move to the new Midnight palette;
+        // any other selected theme or customized colors are kept as they are.
+        let legacy_default = value.theme.same_legacy_colors(&crate::ui::theme::Palette::LEGACY_DEFAULT);
+        let legacy_midnight = value.theme.same_legacy_colors(&crate::ui::theme::Palette::LEGACY_MIDNIGHT);
+        let preset = value.theme_preset.trim();
+        if (preset.eq_ignore_ascii_case("Default") && legacy_default)
+            || (preset.eq_ignore_ascii_case("Midnight") && legacy_midnight)
+        {
+            value.theme = crate::ui::theme::Palette::DEFAULT;
+            value.theme_preset = crate::ui::theme::library::DEFAULT_PRESET.into();
+            value.use_theme_note_colors = true;
+        }
         if !value.zoom.is_finite() || !(0.25..=2.0).contains(&value.zoom) {
             value.zoom = Self::default().zoom;
         }
@@ -438,6 +451,35 @@ mod tests {
         let json = serde_json::to_string(&prefs).unwrap();
         let loaded: Preferences = serde_json::from_str(&json).unwrap();
         assert_eq!(loaded.language.key(), "tr-tr");
+    }
+
+    #[test]
+    fn load_migrates_old_default_to_midnight_but_keeps_other_themes() {
+        let dir = std::env::temp_dir().join(format!("rynthvx-prefs-theme-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("preferences.json");
+        let legacy = r##"{"panels":"#2D2B2E","controls":"#444247","voice_accent":"#7DB235","instrument_accent":"#489CE5","grid_light":"#272729","grid_dark":"#1F1F21","piano_light":"#93919B","piano_dark":"#1F1F21","text":"#C9C7CC","grid_lines":"#69666C","chrome":"#1B1B1D","note_color":"#7DB235","note_inactive":"#577C25","note_selected":"#A5DA5D","note_border":"#7DB235","grid_background":"#1F1F21"}"##;
+        std::fs::write(
+            &path,
+            format!(r#"{{"theme_preset":"Default","theme":{legacy}}}"#),
+        )
+        .unwrap();
+        let migrated = Preferences::load(&path).unwrap();
+        assert_eq!(migrated.theme, crate::ui::theme::Palette::DEFAULT);
+        assert_eq!(migrated.theme_preset, crate::ui::theme::library::DEFAULT_PRESET);
+        assert!(migrated.use_theme_note_colors);
+
+        let ocean = crate::ui::theme::library::builtin("Ocean").unwrap().palette;
+        let mut chosen = Preferences::default();
+        chosen.theme = ocean;
+        chosen.theme_preset = "Ocean".into();
+        chosen.use_theme_note_colors = false;
+        crate::settings_store::save(&path, &chosen).unwrap();
+        let loaded = Preferences::load(&path).unwrap();
+        assert_eq!(loaded.theme, ocean);
+        assert_eq!(loaded.theme_preset, "Ocean");
+        assert!(!loaded.use_theme_note_colors);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

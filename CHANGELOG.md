@@ -5,6 +5,42 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.95] - 2026-12-28
+
+Release: [v0.1.95](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.95)
+
+### English
+
+#### Added
+
+- Add the Midnight theme with the VokalEdit website palette and make it the default
+- Add 0° note/progress gradients, 135° primary buttons, panel/control/pill radii, legacy preference migration and palette/contrast tests
+
+#### Changed
+
+- Move panels, header, dialogs, piano roll, note blocks, playhead, voice library, Extract Notes, settings, installer and update window to the shared Midnight tokens
+- Keep user-selected themes and custom colors unchanged; preserve semantic red error and warning colors
+
+#### Fixed
+
+- Remove leftover blue and gray tones from controls, hints, sliders, tooltips and background rendering
+
+### Türkçe
+
+#### Eklenen
+
+- VokalEdit web sitesi paletini kullanan Midnight teması eklendi ve varsayılan yapıldı
+- 0° nota/ilerleme gradiyentleri, 135° birincil butonlar, panel/kontrol/pill köşeleri, eski ayar migrasyonu ve palet/kontrast testleri eklendi
+
+#### Değişenler
+
+- Paneller, başlık çubuğu, diyaloglar, piano roll, nota blokları, çalma imleci, ses bankası listesi, Extract Notes, ayarlar, kurucu ve güncelleme penceresi ortak Midnight tokenlarına geçirildi
+- Kullanıcının seçtiği temalar ve özel renkler korunuyor; kırmızı hata ve uyarı gibi anlam renkleri değişmedi
+
+#### Düzeltmeler
+
+- Kontroller, ipuçları, kaydırıcılar, araç ipuçları ve arka plan çizimindeki eski mavi/gri tonlar temizlendi
+
 ## [v0.1.94] - 2026-12-28
 
 Release: [v0.1.94](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.94)

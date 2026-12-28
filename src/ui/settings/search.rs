@@ -5,7 +5,7 @@ use eframe::egui::*;
 pub(super) fn field(ui: &mut Ui, rect: Rect, query: &mut String) -> bool {
     let mut field = child(ui, rect, "settings-search");
     crate::ui::theme::set_widget_corner_radius(&mut field, super::NAV_RADIUS);
-    field.visuals_mut().text_edit_bg_color = Some(Color32::from_white_alpha(18));
+    field.visuals_mut().text_edit_bg_color = Some(crate::ui::theme::SURFACE_2());
     let id = field.make_persistent_id("query");
     if !Popup::is_any_open(ui.ctx()) && !super::shortcuts::capturing(ui.ctx()) {
         if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {

@@ -40,7 +40,7 @@ pub(super) fn draw(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup], fore
                 if !active {
                     continue;
                 }
-                let color = Color32::BLACK;
+                let color = crate::ui::theme::ON_PRIMARY();
                 for note in group
                     .notes
                     .iter()

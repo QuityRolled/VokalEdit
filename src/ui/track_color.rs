@@ -1,4 +1,4 @@
-use super::theme::{CANVAS, TEXT};
+use super::theme::{CANVAS, ON_PRIMARY, TEXT};
 use crate::model::{Track, TrackColor};
 use eframe::egui::*;
 
@@ -17,7 +17,7 @@ impl TrackColors {
             accent,
             note: accent.lerp_to_gamma(Color32::BLACK, 0.30),
             inactive: accent.lerp_to_gamma(CANVAS(), 0.60),
-            highlight: accent.lerp_to_gamma(Color32::WHITE, 0.40),
+            highlight: accent.lerp_to_gamma(TEXT(), 0.40),
         }
     }
 }
@@ -39,9 +39,9 @@ pub fn foreground(color: Color32) -> Color32 {
     let luminance =
         0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b());
     if luminance > 0.20 {
-        Color32::from_rgb(35, 35, 37)
+        ON_PRIMARY()
     } else {
-        Color32::from_gray(240)
+        TEXT()
     }
 }
 
@@ -71,7 +71,7 @@ pub fn picker(ui: &mut Ui, current: TrackColor) -> Option<TrackColor> {
                         ui.painter().rect_stroke(
                             rect,
                             3,
-                            Stroke::new(1.0, if selected { Color32::WHITE } else { TEXT() }),
+                            Stroke::new(1.0, if selected { TEXT() } else { TEXT() }),
                             StrokeKind::Inside,
                         );
                     }

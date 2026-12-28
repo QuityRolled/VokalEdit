@@ -238,7 +238,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     Icon::Brand.paint(
         ui,
         Rect::from_center_size(pos2(rect.right() - 23.0, rect.center().y), vec2(27.0, 27.0)),
-        Color32::WHITE,
+        TEXT(),
     );
 }
 
@@ -361,7 +361,7 @@ fn display(ui: &mut Ui, text: &str, width: f32, corners: CornerRadius) -> Respon
         Align2::CENTER_CENTER,
         text,
         FontId::new(18.0, FontFamily::Name("Transport".into())),
-        Color32::from_rgb(155, 152, 163),
+        TEXT(),
     );
     response
 }

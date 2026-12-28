@@ -1,6 +1,6 @@
 //! Small pieces shared by the setup pages.
 
-use crate::ui::theme::{BORDER, BUTTON, CANVAS, DIVIDER, MUTED, TEXT};
+use crate::ui::theme::{ACCENT, BORDER, BUTTON, CONTROL_RADIUS, DIVIDER, MUTED, ON_PRIMARY, PANEL_RADIUS, SURFACE_2, TEXT};
 use eframe::egui::*;
 
 pub const WARNING: Color32 = Color32::from_rgb(240, 192, 132);
@@ -12,19 +12,17 @@ const FIELD_HEIGHT: f32 = 32.0;
 pub fn button_size(ui: &Ui, labels: &[&str]) -> Vec2 {
     let width = labels
         .iter()
-        .map(|text| ui.fonts_mut(|fonts| fonts.layout_no_wrap((*text).to_owned(), FontId::proportional(13.0), Color32::WHITE).size().x))
+        .map(|text| ui.fonts_mut(|fonts| fonts.layout_no_wrap((*text).to_owned(), FontId::proportional(13.0), TEXT).size().x))
         .fold(72.0, f32::max);
     vec2(width + 28.0, 30.0)
 }
 
 pub fn primary_button(ui: &mut Ui, text: &str, size: Vec2, enabled: bool) -> Response {
-    let accent = crate::ui::theme::accent(ui);
-    let button = Button::new(RichText::new(text).color(CANVAS())).corner_radius(4);
-    crate::ui::prompt::action_button(ui, button, size, enabled, accent)
+    crate::ui::theme::gradient_button(ui, text, size, enabled)
 }
 
 pub fn secondary_button(ui: &mut Ui, text: &str, size: Vec2, enabled: bool) -> Response {
-    ui.add_enabled(enabled, Button::new(text).corner_radius(4).min_size(size))
+    ui.add_enabled(enabled, Button::new(text).corner_radius(CONTROL_RADIUS).min_size(size))
 }
 
 pub fn divider(ui: &mut Ui) {
@@ -55,7 +53,7 @@ pub fn status_mark(ui: &mut Ui, found: bool) {
         crate::ui::icons::Icon::Warning.paint(ui, rect, WARNING);
         return;
     }
-    let green = crate::ui::theme::GREEN;
+    let green = ACCENT();
     ui.painter().circle_stroke(rect.center(), STATUS_MARK / 2.0 - 0.75, Stroke::new(1.5, green));
     check(ui.painter(), rect.shrink(2.0), green);
 }
@@ -65,7 +63,7 @@ pub fn warning_box(ui: &mut Ui, text: &str) {
     Frame::new()
         .fill(WARNING.gamma_multiply(0.12))
         .stroke(Stroke::new(1.0, WARNING.gamma_multiply(0.45)))
-        .corner_radius(6)
+        .corner_radius(PANEL_RADIUS)
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -84,11 +82,11 @@ pub fn folder_field(ui: &mut Ui, folder: Option<&std::path::Path>, invalid: bool
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let painter = ui.painter();
     let border = if invalid { WARNING } else if response.hovered() { crate::ui::theme::accent(ui) } else { BORDER() };
-    painter.rect(rect, 5, CANVAS(), Stroke::new(1.0, border), StrokeKind::Inside);
+    painter.rect(rect, CONTROL_RADIUS, SURFACE_2(), Stroke::new(1.0, border), StrokeKind::Inside);
     let browse = crate::i18n::t("Browse…").to_owned();
     let browse_width = painter.layout_no_wrap(browse.clone(), FontId::proportional(12.0), TEXT()).size().x + 28.0;
     let button = Rect::from_min_max(pos2(rect.max.x - browse_width, rect.min.y), rect.max).shrink(1.0);
-    painter.rect_filled(button, CornerRadius { ne: 4, se: 4, nw: 0, sw: 0 }, BUTTON());
+    painter.rect_filled(button, CornerRadius { ne: CONTROL_RADIUS, se: CONTROL_RADIUS, nw: 0, sw: 0 }, BUTTON());
     painter.vline(button.min.x, button.y_range(), Stroke::new(1.0, BORDER()));
     painter.text(button.center(), Align2::CENTER_CENTER, browse, FontId::proportional(12.0), TEXT());
     let (text, color) = match folder {

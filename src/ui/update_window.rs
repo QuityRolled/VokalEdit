@@ -50,14 +50,16 @@ fn button(ui: &mut egui::Ui, rect: Rect, text: &str, primary: bool, enabled: boo
     let hovered = response.hovered() && enabled;
     let painter = ui.painter();
     if primary {
-        let fill = if !enabled {
-            PRIMARY.gamma_multiply(0.35)
-        } else if hovered {
-            Color32::from_rgb(0xff, 0x96, 0xc6)
+        if enabled {
+            let (start, end) = if hovered {
+                (Color32::from_rgb(0xff, 0x96, 0xc6), ACCENT.lerp_to_gamma(Color32::WHITE, 0.10))
+            } else {
+                (PRIMARY, ACCENT)
+            };
+            crate::ui::theme::gradient_rounded_rect(painter, rect, 10.0, start, end, 135.0);
         } else {
-            PRIMARY
-        };
-        painter.rect_filled(rect, 10.0, fill);
+            painter.rect_filled(rect, 10.0, PRIMARY.gamma_multiply(0.35));
+        }
         painter.text(
             rect.center(),
             Align2::CENTER_CENTER,
