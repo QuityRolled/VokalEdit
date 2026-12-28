@@ -94,7 +94,7 @@ impl App {
             quantization: self.preferences.recording_quantization,
             overwrite: self.preferences.recording_overwrite,
         });
-        self.status = "Recording MIDI…".into();
+        self.status = crate::i18n::t("Recording MIDI…").into();
     }
 
     pub fn poll_midi_recording(&mut self) {
@@ -152,7 +152,7 @@ impl App {
                     });
                 }
             } else {
-                self.status = "MIDI recording finished; no notes received.".into();
+                self.status = crate::i18n::t("MIDI recording finished; no notes received.").into();
             }
         }
         if !ask && self.recording.pending.is_some() {
@@ -189,6 +189,6 @@ impl App {
         }
         crate::ui::lanes::parameter_deactivate(self);
         self.phoneme_focus = None;
-        self.status = format!("Recorded {count} MIDI notes.");
+        self.status = crate::lformat!("Recorded {count} MIDI notes.");
     }
 }

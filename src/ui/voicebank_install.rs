@@ -86,7 +86,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
             ui.add(Label::new(RichText::new(t("This voicebank package contains neural models. You can extract them into the common shared-models folder so other voices can use them.")).color(TEXT())).wrap());
             ui.add_space(6.0);
             for model in &inspection.models {
-                let role = model.role.as_deref().unwrap_or("model");
+                let role = t(model.role.as_deref().unwrap_or("model"));
                 ui.label(RichText::new(format!("• {} ({})", model.path, role)).small().color(MUTED()));
             }
             ui.add_space(6.0);

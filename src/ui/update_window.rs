@@ -135,7 +135,7 @@ pub fn show(ctx: &egui::Context) {
     }
     let mut later = false;
     let mut restart = false;
-    egui::Window::new("VokalEdit updates")
+    egui::Window::new(t("VokalEdit updates"))
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
@@ -187,11 +187,7 @@ pub fn show(ctx: &egui::Context) {
             painter.line_segment([Pos2::new(x + 12.0, y + 5.0), Pos2::new(x + 12.0, y + 17.0)], Stroke::new(2.0, PRIMARY));
             painter.line_segment([Pos2::new(x + 7.0, y + 12.0), Pos2::new(x + 12.0, y + 18.0)], Stroke::new(2.0, PRIMARY));
             painter.line_segment([Pos2::new(x + 17.0, y + 12.0), Pos2::new(x + 12.0, y + 18.0)], Stroke::new(2.0, PRIMARY));
-            let heading = if turkish() {
-                format!("v{version} hazır")
-            } else {
-                format!("v{version} is ready")
-            };
+            let heading = crate::lformat!("v{} is ready", version);
             painter.text(
                 Pos2::new(x + 36.0, y),
                 Align2::LEFT_TOP,

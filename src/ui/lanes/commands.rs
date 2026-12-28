@@ -100,7 +100,7 @@ pub fn parameter_copy(app: &mut App, ctx: &Context) {
     match clipboard_text(app) {
         Ok(Some((text, count))) => {
             ctx.copy_text(text);
-            app.status = format!("Copied {count} parameter points");
+            app.status = crate::lformat!("Copied {count} parameter points");
         }
         Ok(None) => {}
         Err(error) => app.error = Some(error),
@@ -120,7 +120,7 @@ pub fn parameter_cut(app: &mut App, ctx: &Context) {
             ctx.copy_text(text);
             if remove(app, &points, "Cut parameter points") {
                 parameter_clear(app);
-                app.status = format!("Cut {count} parameter points");
+                app.status = crate::lformat!("Cut {count} parameter points");
             }
         }
         Ok(None) => {}
@@ -215,7 +215,7 @@ pub fn parameter_paste_text(app: &mut App, text: &str) {
         ) {
             app.parameter_lane.selected = times;
             app.parameter_lane.anchor = app.parameter_lane.selected.first().copied();
-            app.status = format!("Pasted {count} parameter points");
+            app.status = crate::lformat!("Pasted {count} parameter points");
         }
         return;
     }
@@ -432,7 +432,7 @@ fn insert(app: &mut App, source: Vec<(i64, f64)>, at: i64, label: &str) {
     if replace(app, replacement.into_iter().collect(), label) {
         app.parameter_lane.selected = times;
         app.parameter_lane.anchor = app.parameter_lane.selected.first().copied();
-        app.status = format!("Pasted {count} parameter points");
+        app.status = crate::lformat!("Pasted {count} parameter points");
     }
 }
 

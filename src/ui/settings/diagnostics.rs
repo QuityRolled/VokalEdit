@@ -108,6 +108,6 @@ fn status_text(phase: &Phase) -> String {
         Phase::Ready { version } => {
             format!("{} (v{version})", t("Update will be applied on next launch"))
         }
-        Phase::Error(error) => format!("{}: {error}", t("Update check failed")),
+        Phase::Error(error) => format!("{}: {}", t("Update check failed"), crate::i18n::message(error)),
     }
 }

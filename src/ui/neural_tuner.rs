@@ -61,7 +61,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
                         ("OS", hardware.os.clone()),
                         ("CPU", hardware.cpu.clone()),
                         ("CPU threads", hardware.cores.to_string()),
-                        ("GPU adapters", if hardware.adapters.is_empty() { "None found by the engine".to_string() } else { hardware.adapters.join("; ") }),
+                        ("GPU adapters", if hardware.adapters.is_empty() { crate::i18n::t("None found by the engine").to_string() } else { hardware.adapters.join("; ") }),
                         ("GPU capabilities", hardware.capabilities.join("\n")),
                         ("Engine now", hardware.engine.clone()),
                     ] {
@@ -86,7 +86,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
                 if running {
                     ui.spinner();
                     let progress = snapshot.as_ref().unwrap();
-                    ui.label(RichText::new(&progress.stage).strong());
+                    ui.label(RichText::new(crate::i18n::t(&progress.stage)).strong());
                     ui.label(crate::lformat!("{} / {}", progress.done, progress.total));
                 }
             });
@@ -95,7 +95,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
                     ui.add(ProgressBar::new(progress.done as f32 / progress.total as f32).desired_width(ui.available_width()));
                 }
                 if let Some(error) = &progress.error {
-                    ui.colored_label(Color32::LIGHT_RED, error);
+                    ui.colored_label(Color32::LIGHT_RED, crate::i18n::message(error));
                 }
                 if !progress.results.is_empty() {
                     ui.add_space(6.0);
@@ -123,7 +123,7 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
                                 } else {
                                     ui.label("-");
                                     ui.label("-");
-                                    ui.add(Label::new(RichText::new(&result.note).color(super::theme::MUTED())).truncate()).on_hover_text(&result.note);
+                                    ui.add(Label::new(RichText::new(crate::i18n::message(&result.note)).color(super::theme::MUTED())).truncate()).on_hover_text(crate::i18n::message(&result.note));
                                 }
                                 ui.end_row();
                             }
@@ -139,12 +139,12 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
                         let chosen = best_id(best, &progress.results);
                         let label = progress.results.iter().find(|r| Some(r.id.as_str()) == chosen.as_deref()).map_or(best.backend.to_uppercase(), |r| r.label.clone());
                         ui.add_space(6.0);
-                        ui.label(RichText::new(crate::lformat!("Saved best settings: {} · {} threads · Power Management: {} · Render Mode: {} · Playback Buffer: {} blocks · Render Cache: {}", label, best.threads, best.power_mode.label(), best.render_mode.label(), best.playback_buffer_blocks, if best.cache { "On" } else { "Off" })).color(super::theme::TEXT()));
+                        ui.label(RichText::new(crate::lformat!("Saved best settings: {} · {} threads · Power Management: {} · Render Mode: {} · Playback Buffer: {} blocks · Render Cache: {}", label, best.threads, crate::i18n::t(best.power_mode.label()), crate::i18n::t(best.render_mode.label()), best.playback_buffer_blocks, crate::i18n::t(if best.cache { "On" } else { "Off" }))).color(super::theme::TEXT()));
                         if let Some(best_result) = progress.results.iter().filter(|r| r.ok).min_by(|a, b| a.ms_per_audio_second.total_cmp(&b.ms_per_audio_second)) {
                             if !best_result.stages.is_empty() {
                                 let slowest = best_result.stages.iter().max_by(|a, b| a.1.total_cmp(&b.1));
-                                let parts: Vec<String> = best_result.stages.iter().map(|(name, ms)| format!("{} {:.1} ms/s", name, ms)).collect();
-                                ui.label(RichText::new(format!("Stages: {} · slowest: {}", parts.join(" · "), slowest.map(|s| s.0.as_str()).unwrap_or("-"))).color(super::theme::TEXT()));
+                                let parts: Vec<String> = best_result.stages.iter().map(|(name, ms)| format!("{} {:.1} ms/s", crate::i18n::t(name), ms)).collect();
+                                ui.label(RichText::new(crate::lformat!("Stages: {} · slowest: {}", parts.join(" · "), slowest.map(|s| crate::i18n::t(s.0.as_str())).unwrap_or("-"))).color(super::theme::TEXT()));
                             }
                         }
                         ui.label(RichText::new(crate::i18n::t("You can change these by hand in Settings > Rendering. Run the tuner again any time.")).color(super::theme::MUTED()));

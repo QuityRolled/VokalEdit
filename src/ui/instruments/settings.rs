@@ -40,7 +40,7 @@ fn key(
 pub(super) fn version(app: &mut App, ui: &mut Ui, entry: &crate::synthesis::instruments::Entry) {
     let mut settings: InstrumentSettings = app.synthesis.library.settings.instruments.clone();
     if settings.local_performance {
-        ui.weak("Using the local performance controller.");
+        ui.weak(crate::i18n::t("Using the local performance controller."));
         return;
     }
     let index = settings

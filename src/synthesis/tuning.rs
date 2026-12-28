@@ -456,7 +456,7 @@ pub fn spawn_benchmark(
             Ok(w) => w,
             Err(error) => {
                 if let Ok(mut p) = publish.lock() {
-                    p.error = Some(format!("Could not prepare benchmark workload: {error}"));
+                    p.error = Some(crate::lformat!("Could not prepare benchmark workload: {}", error));
                     p.finished = true;
                 }
                 return;
@@ -468,11 +468,11 @@ pub fn spawn_benchmark(
                 return;
             }
             if let Ok(mut p) = publish.lock() {
-                p.stage = format!("CPU · {threads} threads");
+                p.stage = crate::lformat!("CPU · {} threads", threads);
             }
             disk_cache::set_render_threads(threads);
             gpu::set_cpu_only(true);
-            let label = format!("CPU · {threads} threads");
+            let label = crate::lformat!("CPU · {} threads", threads);
             let result = run_config(workload_for(&workload), runs).map(
                 |(ms_per_s, realtime, stages)| TunerResult {
                     id: format!("cpu-{threads}"),
@@ -507,17 +507,17 @@ pub fn spawn_benchmark(
                 return;
             }
             if let Ok(mut p) = publish.lock() {
-                p.stage = format!("GPU · {}", profile.label());
+                p.stage = crate::lformat!("GPU · {}", crate::i18n::t(profile.label()));
             }
             if !hardware_gpu {
                 results.push(TunerResult {
                     id: format!("gpu-{}", if profile.tiled() { "tiled32" } else { "basic16" }),
-                    label: format!("GPU · {}", profile.label()),
+                    label: crate::lformat!("GPU · {}", crate::i18n::t(profile.label())),
                     backend: "gpu".into(),
                     threads: best_cpu_threads,
                     profile: profile.label().into(),
                     ok: false,
-                    note: "skipped: no hardware GPU adapter (software Vulkan is not benchmarked)".into(),
+                    note: crate::i18n::t("skipped: no hardware GPU adapter (software Vulkan is not benchmarked)").into(),
                     ..Default::default()
                 });
                 if let Ok(mut p) = publish.lock() {
@@ -533,7 +533,7 @@ pub fn spawn_benchmark(
                     results.push(TunerResult {
                         id: "gpu-basic16".into(), label, backend: "gpu".into(), threads: best_cpu_threads,
                         profile: profile.label().into(), ok: false,
-                        note: format!("skipped: device allows {} workgroup invocations (needs 256)", caps.max_invocations),
+                        note: crate::lformat!("skipped: device allows {} workgroup invocations (needs 256)", caps.max_invocations),
                         ..Default::default()
                     });
                     if let Ok(mut p) = publish.lock() { p.done = results.len(); p.results = results.clone(); }
