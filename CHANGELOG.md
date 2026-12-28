@@ -5,6 +5,32 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.91] - 2026-12-28
+
+Release: [v0.1.91](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.91)
+
+### English
+
+#### Changed
+
+- Restore qemu-x86_64 in v0.1.91 release workflow messages
+- Set RELEASE_TAG to v0.1.91 for the release build
+
+#### Fixed
+
+- Recover GAME DirectML out-of-memory errors on the GPU or CPU
+
+### Türkçe
+
+#### Değişenler
+
+- v0.1.91 sürüm iş akışı mesajlarında qemu-x86_64 adı geri getirildi.
+- Sürüm derlemesi için RELEASE_TAG v0.1.91 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- GAME DirectML bellek hatası için graph fusion kapatıldı; OOM durumunda GPU'da düşük bellek ayarlarıyla bir kez, sonra AVX2 CPU'da bir kez deneme ve net hata mesajı eklendi; model seçicide 8 GB kartlar için Büyük model uyarısı var.
+
 ## [v0.1.90] - 2026-12-27
 
 Release: [v0.1.90](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.90)
