@@ -5,6 +5,34 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.94] - 2026-12-28
+
+Release: [v0.1.94](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.94)
+
+### English
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.94 for the release build
+
+#### Fixed
+
+- Type the Japanese realization buffers
+- Compare target candidate part by value
+- Keep l/r sounds and use yu for ü in Japanese banks
+
+### Türkçe
+
+#### Değişenler
+
+- Sürüm derlemesi için RELEASE_TAG v0.1.94 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- Japonca uyarlama ve aday döngüsündeki çıktı tamponları Vec<String> olarak tiplendirildi; aday parçası karşılaştırması &str ile yapılıyor.
+- Uyumluluk için hedef aday parçası &&str yerine &str olarak karşılaştırılıyor.
+- Türkçe fonem tur 3 (v0.1.94):
+
 ## [v0.1.93] - 2026-12-28
 
 Release: [v0.1.93](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.93)
