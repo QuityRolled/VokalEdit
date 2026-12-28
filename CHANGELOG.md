@@ -13,33 +13,31 @@ Release: [v0.1.95](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.95
 
 #### Added
 
-- Add the Midnight theme with the VokalEdit website palette and make it the default
-- Add 0° note/progress gradients, 135° primary buttons, panel/control/pill radii, legacy preference migration and palette/contrast tests
+- Add Midnight website palette as the default theme
 
 #### Changed
 
-- Move panels, header, dialogs, piano roll, note blocks, playhead, voice library, Extract Notes, settings, installer and update window to the shared Midnight tokens
-- Keep user-selected themes and custom colors unchanged; preserve semantic red error and warning colors
+- Trigger v0.1.95 release build
+- Add Turkish v0.1.94 details [skip ci] [no-release]
 
 #### Fixed
 
-- Remove leftover blue and gray tones from controls, hints, sliders, tooltips and background rendering
+- Fix progress bar borrows and first-run text color token
 
 ### Türkçe
 
 #### Eklenen
 
-- VokalEdit web sitesi paletini kullanan Midnight teması eklendi ve varsayılan yapıldı
-- 0° nota/ilerleme gradiyentleri, 135° birincil butonlar, panel/kontrol/pill köşeleri, eski ayar migrasyonu ve palet/kontrast testleri eklendi
+- VokalEdit web sitesi paleti Midnight teması olarak eklendi ve varsayılan yapıldı; paneller, diyaloglar, piano roll, nota blokları, çalma imleci, Extract Notes, ayarlar, ses bankası, kurucu ve güncelleme penceresi yeni palete geçirildi; eski ayarlar geçirilirken kullanıcı temaları korunuyor; palet, kontrast ve migrasyon testleri eklendi; RELEASE_TAG v0.1.95 yapıldı.
 
 #### Değişenler
 
-- Paneller, başlık çubuğu, diyaloglar, piano roll, nota blokları, çalma imleci, ses bankası listesi, Extract Notes, ayarlar, kurucu ve güncelleme penceresi ortak Midnight tokenlarına geçirildi
-- Kullanıcının seçtiği temalar ve özel renkler korunuyor; kırmızı hata ve uyarı gibi anlam renkleri değişmedi
+- v0.1.95 sürüm derlemesini başlatır.
+- v0.1.94 Türkçe değişiklik kaydı ayrıntıları eklendi.
 
 #### Düzeltmeler
 
-- Kontroller, ipuçları, kaydırıcılar, araç ipuçları ve arka plan çizimindeki eski mavi/gri tonlar temizlendi
+- İlerleme çubuklarındaki ödünç alma ve ilk kurulum metin rengi derleme hataları giderildi.
 
 ## [v0.1.94] - 2026-12-28
 
