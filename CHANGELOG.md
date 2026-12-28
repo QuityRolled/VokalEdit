@@ -5,6 +5,42 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.92] - 2026-12-28
+
+Release: [v0.1.92](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.92)
+
+### English
+
+#### Added
+
+- Polish Turkish installer and release notes, set v0.1.92
+- Add complete natural Turkish interface and language selector
+
+#### Changed
+
+- Update Turkish installer string expectations
+- Set RELEASE_TAG to v0.1.92 and Turkish release notes in build workflow
+
+#### Fixed
+
+- Localize remaining tuner, update window, voicebank and status texts
+
+### Türkçe
+
+#### Eklenen
+
+- Kurucu, güncelleyici ve kaldırıcı metinleri doğal Türkçeye kavuşturuldu; sürüm notları indirme talimatlarıyla birlikte çift dilli hale getirildi ve RELEASE_TAG v0.1.92 olarak ayarlandı.
+- Türkçe, Ayarlar > Genel > Arayüz Dili bölümünde yerleşik dil olarak seçilebiliyor; seçim hemen uygulanıyor ve tercihlerle kalıcı kaydediliyor. Sözlüğün tamamı 2839 doğal Türkçe girdiye çıkarıldı; anahtar ve yer tutucu eşitliği, boş veya çevrilmemiş değer, eksik anahtar geri dönüşü ve dil kalıcılığı için ekransız testler eklendi.
+
+#### Değişenler
+
+- Kurucu metinleri doğal Türkçeye çevrildiği için ilgili test beklentileri güncellendi.
+- Sürüm derlemesi için RELEASE_TAG v0.1.92 olarak ayarlandı ve sürüm notlarına Türkçe metinler eklendi.
+
+#### Düzeltmeler
+
+- Ayar aracı aşamaları, güncelleme penceresi başlığı, ses bankası rol etiketleri, GPU profil adları, kayıt durumları, güncelleyici hata ayrıntıları ve parametre durum mesajları çeviri sözlüğünden geçirildi.
+
 ## [v0.1.91] - 2026-12-28
 
 Release: [v0.1.91](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.91)
