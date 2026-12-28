@@ -411,7 +411,7 @@ impl LyricFrontend {
                     for part in parts {
                         // y + ü already starts with y; do not double the y.
                         if target == Language::Japanese
-                            && part == "y"
+                            && *part == "y"
                             && output.last().is_some_and(|last| last.as_str() == "y")
                         {
                             continue;
