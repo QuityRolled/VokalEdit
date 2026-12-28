@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.93] - 2026-12-28
+
+Release: [v0.1.93](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.93)
+
+### English
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.93 for the release build
+
+#### Fixed
+
+- Stop adding an extra vowel to word-final consonants
+
+### Türkçe
+
+#### Değişenler
+
+- Sürüm derlemesi için RELEASE_TAG v0.1.93 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- Türkçe fonem kalitesi tur 2: "üç" artık tek hece ve sonunda ek ünlü yok; Japonca bankalarda ü düz "u" yerine ön ünlü "i" ile temsil ediliyor, İngilizcede "uw" kalıyor. İstenen 24 kelimelik test tablosu ve İngilizce/Japonca banka fonem listesi kontrolleri eklendi.
+
 ## [v0.1.92] - 2026-12-28
 
 Release: [v0.1.92](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.92)
