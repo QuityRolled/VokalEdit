@@ -20,6 +20,7 @@ Release: [v0.1.94](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.94
 - Type the Japanese realization buffers
 - Compare target candidate part by value
 - Keep l/r sounds and use yu for ü in Japanese banks
+- Turkish phoneme round 3: coda l/r stay as r in Japanese banks instead of being dropped; an internal coda r takes an epenthetic u (kalp -> ka-ru-p, nasılsın -> na-sı-ru-sı-N), while word-final r/l stay consonant-only (bir -> b i r, gel -> g e r). A coda consonant after nasal N stays consonant-only (şanslıyım -> sha-N-s-ri-yi-N). Turkish ü maps to "y u" ("yu") in Japanese banks; English keeps "uw". Added tests for çok, çocuk, çiçek, çay, çorba, çanta and an l/r loss guard.
 
 ### Türkçe
 
@@ -30,8 +31,7 @@ Release: [v0.1.94](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.94
 #### Düzeltmeler
 
 - Japonca uyarlama ve aday döngüsündeki çıktı tamponları Vec<String> olarak tiplendirildi; aday parçası karşılaştırması &str ile yapılıyor.
-- Uyumluluk için hedef aday parçası &&str yerine &str olarak karşılaştırılıyor.
-- Türkçe fonem tur 3 (v0.1.94):
+- Türkçe fonem kalitesi tur 3: Japonca bankalarda coda l/r artık düşmüyor, r olarak kalıyor; kelime içi coda r'den sonra u ünlüsü ekleniyor (kalp -> ka-ru-p, nasılsın -> na-sı-ru-sı-N), kelime sonu r/l ise ünlüsüz kalıyor (bir -> b i r, gel -> g e r). N'den sonra gelen coda ünsüzü ünlü almıyor (şanslıyım -> sha-N-s-ri-yi-N). Türkçe ü Japonca bankalarda "y u" ("yu") ile temsil ediliyor; İngilizcede "uw" kalıyor. çok, çocuk, çiçek, çay, çorba, çanta ve l/r kaybı testleri eklendi.
 
 ## [v0.1.93] - 2026-12-28
 
