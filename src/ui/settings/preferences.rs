@@ -428,6 +428,19 @@ mod tests {
     }
 
     #[test]
+    fn selected_language_persists_in_preferences() {
+        let turkish = crate::i18n::Language::all()
+            .find(|language| language.key() == "tr-tr")
+            .expect("Turkish must be a built-in language");
+        assert_eq!(Preferences::default().language.key(), "en-us");
+        let mut prefs = Preferences::default();
+        prefs.language = turkish;
+        let json = serde_json::to_string(&prefs).unwrap();
+        let loaded: Preferences = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.language.key(), "tr-tr");
+    }
+
+    #[test]
     fn preview_limits_follow_speed_preset_under_user_maximums() {
         let mut prefs = Preferences::default();
         prefs.live_preview_max_notes = 16;

@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, fs, sync::OnceLock};
 
 const BUILTINS: &[(&str, &str)] = &[
     ("en-us", "English"),
+    ("tr-tr", "Türkçe"),
     ("zh-cn", "简体中文"),
     ("zh-tw", "繁體中文"),
     ("ja-jp", "日本語"),
@@ -21,12 +22,37 @@ struct Registry {
     catalogue: Catalogue,
 }
 
+/// Embedded locale files that ship with the application.
+const EMBEDDED_LOCALES: &[(&str, &str)] = &[
+    ("tr-tr", include_str!("../../assets/locales/tr-tr.txt")),
+];
+
+pub(super) fn parse_locale(text: &str) -> (Option<String>, BTreeMap<String, String>) {
+    let mut name = None;
+    let mut values = BTreeMap::new();
+    for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
+        if let Some(label) = line.strip_prefix("language:") {
+            name = Some(label.trim().to_owned());
+        } else if let Some((source, target)) = pair(line)
+            && !source.is_empty()
+            && !target.trim().is_empty()
+        {
+            values.insert(source, target);
+        }
+    }
+    (name, values)
+}
+
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
         let mut catalogue: Catalogue =
             serde_json::from_str(include_str!("../../assets/locales/catalogue.json"))
                 .expect("validated embedded editor translations");
+        for &(key, text) in EMBEDDED_LOCALES {
+            let (_, values) = parse_locale(text);
+            catalogue.locales.entry(key.to_owned()).or_default().extend(values);
+        }
         let mut names: Vec<_> = BUILTINS
             .iter()
             .map(|&(key, name)| (key.to_owned(), name.to_owned()))
@@ -58,18 +84,7 @@ fn registry() -> &'static Registry {
                 let Ok(text) = fs::read_to_string(path) else {
                     continue;
                 };
-                let mut name = None;
-                let mut values = BTreeMap::new();
-                for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
-                    if let Some(label) = line.strip_prefix("language:") {
-                        name = Some(label.trim().to_owned());
-                    } else if let Some((source, target)) = pair(line)
-                        && !source.is_empty()
-                        && !target.trim().is_empty()
-                    {
-                        values.insert(source, target);
-                    }
-                }
+                let (name, values) = parse_locale(&text);
                 if let Some(label) = name.filter(|s| !s.is_empty())
                     && !values.is_empty()
                 {

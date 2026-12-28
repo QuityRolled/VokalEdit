@@ -50,6 +50,8 @@ pub(crate) fn language_row(app: &mut App, ui: &mut Ui) {
                 for language in crate::i18n::Language::all() {
                     if ui.selectable_value(&mut app.preferences.language,language,language.name()).changed() {
                         crate::i18n::set_language(language);
+                        ui.ctx().request_repaint();
+                        app.persist_layout();
                     }
                 }
             });
@@ -230,10 +232,10 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
             let response = crate::ui::theme::dropdown("engine-gpu-tile")
                 .width(ui.available_width())
                 .truncate()
-                .selected_text(app.preferences.gpu_tile_profile.label())
+                .selected_text(crate::i18n::t(app.preferences.gpu_tile_profile.label()))
                 .show_ui(ui, |ui| {
                     for profile in crate::synthesis::tuning::GpuTileProfile::ALL {
-                        ui.selectable_value(&mut app.preferences.gpu_tile_profile, profile, profile.label());
+                        ui.selectable_value(&mut app.preferences.gpu_tile_profile, profile, crate::i18n::t(profile.label()));
                     }
                 })
                 .response;
