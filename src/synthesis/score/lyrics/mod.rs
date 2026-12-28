@@ -393,7 +393,7 @@ impl LyricFrontend {
         tree: &crate::synthesis::voice::PreparedTree) -> Result<Vec<Vec<String>>> {
         let mut mapped = Vec::with_capacity(raw.len());
         for syllable in raw {
-            let mut output = Vec::with_capacity(syllable.len());
+            let mut output: Vec<String> = Vec::with_capacity(syllable.len());
             for token in syllable {
                 // Keep the selected alphabet token. `resolve_uncached` maps the
                 // row to the model alphabet once at the end; returning an
@@ -411,7 +411,7 @@ impl LyricFrontend {
                     for part in parts {
                         // y + ü already starts with y; do not double the y.
                         if target == Language::Japanese
-                            && *part == "y"
+                            && part == "y"
                             && output.last().is_some_and(|last| last.as_str() == "y")
                         {
                             continue;

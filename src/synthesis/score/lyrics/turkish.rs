@@ -512,7 +512,7 @@ pub fn realize_japanese<F: Fn(&str) -> bool>(syllables: Vec<Vec<String>>, suppor
     };
     syllables.into_iter().enumerate().map(|(syllable_index, syllable)| {
         let original = syllable.clone();
-        let mut output = Vec::with_capacity(syllable.len());
+        let mut output: Vec<String> = Vec::with_capacity(syllable.len());
         let mut last_vowel: Option<&str> = None;
         for (index, token) in syllable.iter().enumerate() {
             if token == "y" && output.last().is_some_and(|last| last.as_str() == "y") {
@@ -766,7 +766,7 @@ mod tests {
     fn mapped_syllables(lyrics: &str, target: Language) -> Vec<Vec<String>> {
         let mut syllables: Vec<Vec<String>> = Vec::new();
         for syllable in phones(lyrics) {
-            let mut output = Vec::new();
+            let mut output: Vec<String> = Vec::new();
             for token in syllable {
                 let candidate = target_candidates(&token, target).remove(0);
                 for part in candidate.split_whitespace() {
