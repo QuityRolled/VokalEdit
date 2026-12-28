@@ -13,6 +13,7 @@ mod conversion;
 mod validation;
 pub(super) mod european;
 pub(in crate::synthesis::score) mod vietnamese;
+pub(super) mod turkish;
 
 use crate::{
     model::Language,
@@ -52,6 +53,7 @@ enum Lexicon {
     Spanish(spanish::Spanish),
     European(european::European),
     Vietnamese,
+    Turkish(turkish::Turkish),
 }
 
 impl LyricFrontend {
@@ -220,7 +222,33 @@ impl LyricFrontend {
         if !dictionaries.contains_key(&default_language) {
             return Err(VoiceError::new("The voice does not declare support for its default language"));
         }
-        let catalog=crate::model::PhonemeCatalog::load_format(directory.as_ref(),format).map_err(VoiceError::new)?;
+        let turkish_target = if default_language != Language::Turkish {
+            default_language
+        } else {
+            Language::ALL
+                .into_iter()
+                .find(|language| *language != Language::Turkish && dictionaries.contains_key(language))
+                .unwrap_or(Language::English)
+        };
+        let mut catalog=crate::model::PhonemeCatalog::load_format(directory.as_ref(),format).map_err(VoiceError::new)?;
+        let turkish = turkish::Turkish::load(directory.as_ref(), turkish_target, &catalog);
+        for entry in turkish.table().entries() {
+            if !catalog.entries.iter().any(|existing| {
+                (existing.language.is_none() || existing.language == Some(turkish_target))
+                    && existing.symbol == entry.name
+            }) {
+                catalog.entries.push(crate::model::PhonemeEntry {
+                    language: Some(turkish_target),
+                    symbol: entry.name.clone(),
+                    xsampa: entry.token.clone(),
+                    category: entry.class.clone(),
+                    example: String::new(),
+                });
+            }
+        }
+        let turkish_cell = OnceLock::new();
+        let _ = turkish_cell.set(Ok(Lexicon::Turkish(turkish)));
+        dictionaries.insert(Language::Turkish, turkish_cell);
         let local_alphabet=!catalog.uses_system_symbols();
         Ok(Self {
             catalog,
@@ -278,6 +306,7 @@ impl LyricFrontend {
                 Language::French | Language::German | Language::Portuguese | Language::Italian =>
                     european::European::load(&self.directory,language,&self.catalog,legacy).map(Lexicon::European),
                 Language::Vietnamese => Ok(Lexicon::Vietnamese),
+                Language::Turkish => Err(VoiceError::new("Turkish pronunciation frontend is unavailable")),
                 _ => Dictionary::load(&self.directory, language,&self.catalog,legacy).map(Lexicon::Dictionary),
             }})
             .as_ref()
@@ -324,6 +353,7 @@ impl LyricFrontend {
             } else {
                 crate::model::VietnameseDialect::Northern
             }),
+            Lexicon::Turkish(frontend) => frontend.resolve_symbols(lyrics).map_err(VoiceError::new),
         }?;
         if result.is_empty() || result.iter().any(Vec::is_empty) {
             return Err(VoiceError::new(format!(
@@ -332,6 +362,32 @@ impl LyricFrontend {
             )));
         }
         Ok(result)
+    }
+
+    /// The bank language whose phone table supplies Turkish token names.
+    /// Turkish never changes a note's language override; this is only the
+    /// voicebank table used to synthesize the selected Turkish lyrics.
+    pub(super) fn turkish_target(&self) -> Language {
+        if self.default_language != Language::Turkish {
+            return self.default_language;
+        }
+        Language::ALL
+            .into_iter()
+            .find(|language| *language != Language::Turkish && self.dictionaries.contains_key(language))
+            .unwrap_or(Language::English)
+    }
+
+    /// Resolve Turkish lyrics to bank-table system names plus the target
+    /// language whose phone table will synthesize them.
+    pub(super) fn resolve_turkish_for_model(&self, lyrics: &str)
+        -> Result<(Language, Vec<Vec<String>>)> {
+        let target = self.turkish_target();
+        let Lexicon::Turkish(frontend) = self.dictionary(Language::Turkish)? else {
+            return Err(VoiceError::new("Turkish pronunciation frontend is unavailable"));
+        };
+        frontend.resolve_symbols(lyrics)
+            .map(|syllables| (target, syllables))
+            .map_err(VoiceError::new)
     }
 
     pub(super) fn link_european_words(&self,language:Language,lyrics:&[&str],words:&mut [Vec<Vec<String>>])->Result<()> {
@@ -349,6 +405,10 @@ impl LyricFrontend {
 
     pub fn lexical_model_group(&self,tree:&crate::synthesis::voice::PreparedTree,language:Language,
         lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
+        if language == Language::Turkish {
+            return lyrics.iter().map(|text| self.resolve_turkish_for_model(text)
+                .map(|(_, syllables)| syllables)).collect();
+        }
         let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,regional,tree)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;
         let mut words=words.into_iter().map(|word|word.into_iter().map(|syllable|syllable.iter()

@@ -85,6 +85,17 @@ impl<T> ResolvedNote<T> {
             kind:self.kind,xsampa:self.xsampa,dictionary_alphabet:self.dictionary_alphabet,dictionary_fallback:self.dictionary_fallback,error:self.error}
     }
 }
+
+/// Target language for a Turkish marker note: a contiguous marker inherits
+/// the preceding row's target language; otherwise use the fallback target.
+pub(in crate::synthesis::score) fn turkish_marker_target<T>(notes: &[&NoteInput], output: &[ResolvedNote<T>], index: usize, fallback: Language) -> Language {
+    let contiguous = index > 0
+        && notes[index-1].onset.0.checked_add(notes[index-1].duration) == Some(notes[index].onset.0);
+    if contiguous && let Some(row) = output.get(index - 1) {
+        return row.language;
+    }
+    fallback
+}
 fn finish<T>(note: &NoteInput, syllables: Vec<Vec<T>>) -> Vec<Vec<T>> {
     if note
         .attributes
@@ -133,7 +144,10 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
         }
     }
     let notes = normalized.iter().collect::<Vec<_>>();
-    if frontend.incremental && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
+    let has_turkish = notes.iter().any(|note| {
+        frontend.note_language(note, inherited).is_ok_and(|language| language == Language::Turkish)
+    });
+    if frontend.incremental && !has_turkish && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
         && notes.iter().all(|n| input.voice.advanced_language(&n.attributes).is_none()) {
         incremental::resolve(&notes,inherited,input,frontend,tree,family)
     } else {resolve_uncached(&notes,inherited,input,frontend,tree,family)}
@@ -200,6 +214,29 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             for ((_note, word), original) in block.iter().zip(words).zip(automatic) {
                 let syllables = original.map(|_| word.syllables);
                 output.push(ResolvedNote::new(language, syllables));
+            }
+        } else if language == Language::Turkish {
+            for (offset, note) in block.iter().enumerate() {
+                let index = start + offset;
+                if special::marker(&note.lyrics).is_some() {
+                    let target = turkish_marker_target(&notes, &output, index, frontend.turkish_target());
+                    output.push(ResolvedNote::new(target, Ok(vec![vec!["sil".into()]])));
+                } else if let Some(phones) = special::direct(&note.lyrics) {
+                    let target = frontend.turkish_target();
+                    let result = split_syllables(phones, target, tree, frontend,
+                        note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
+                    output.push(ResolvedNote::new(target, result));
+                } else {
+                    match frontend.resolve_turkish_for_model(&note.lyrics) {
+                        Ok((target, syllables)) => output.push(ResolvedNote::new(target, Ok(syllables))),
+                        Err(error) => {
+                            let target = frontend.turkish_target();
+                            output.push(ResolvedNote::new(target, Err(VoiceError::new(format!(
+                                "Note {} · Turkish: {error}", note.id
+                            )))));
+                        }
+                    }
+                }
             }
         } else {
             for note in block {
