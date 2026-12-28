@@ -13,8 +13,10 @@ These files support Turkish lyrics in VokalEdit.
   language override is **not** used anymore; Turkish rules apply only when the
   selected track/note language is Turkish. The target language comes from the
   voicebank's phoneme inventory and is validated against that inventory.
-- Japanese banks use a deterministic realization pass: unsupported clusters
-  and codas get a short vowel (preferring the previous vowel), final `r`/`l`
-  codas are dropped, and syllabic `n`/`m` codas become `N`.
+- Japanese banks use a deterministic realization pass: internal clusters get a
+  short vowel (preferring the previous vowel), a word-final consonant stays a
+  consonant so no extra syllable is sung, final `r`/`l` codas are dropped, and
+  `n`/`m` codas become `N`. Turkish `ü` maps to `uw` in English banks and to the
+  front vowel `i` (not plain `u`) in Japanese banks.
 
 Do not edit the JSON files by hand. The runtime embeds them with `include_str!`.
