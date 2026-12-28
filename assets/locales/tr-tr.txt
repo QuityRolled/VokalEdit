@@ -2490,7 +2490,6 @@ language: Türkçe
 "Triplet" = "Üçleme"
 "Triplet Grid" = "Üçleme Izgarası"
 "Tuning" = "Akort"
-"Turkish phonemes were adapted to this voice's phoneme set." = "Türkçe fonemler bu ses bankasının fonem setine uyarlandı."
 "Turn on/off a metronome sound that will play at every beat." = "Her vuruşta çalan metronomu açın/kapatın."
 "Turn on/off the loop region for playback." = "Çalma için döngü bölgesini açın/kapatın."
 "Turn this on to return the playhead to its original position when pausing the playback." = "Çalmayı duraklattığınızda çalma imlecini önceki konumuna döndürmek için bunu açın."

@@ -31,9 +31,8 @@ VokalEdit is a project editor for vocal synthesis. It gives lyrics, notes, pitch
 - Take notes from audio with audio2score, and drop WAV, MP3, FLAC, OGG or AIFF files onto the arrangement as backing audio.
 - Undo history, shortcuts, themes and appearance settings.
 
-### Voices and Turkish
+### Voices
 
-- Turkish lyrics use Turkish characters (ç, ş, ğ, ı, ö, ü). You type normal Turkish text; the editor applies Turkish syllable rules and builds phonemes automatically.
 - Install voicebanks without Dreamtonics Studio: `.svpk`, `.sfpk`, `.sfpks`, `.zip` archives and unpacked voicebank folders.
 - Download voicebanks and models from the internet inside the app.
 - R1, R2, R3 and Flat banks share one library, with pronunciation dictionaries, manual phonemes, presets and growl controls.

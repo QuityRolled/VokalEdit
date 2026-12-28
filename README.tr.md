@@ -31,9 +31,8 @@ VokalEdit, vokal sentezi projeleri hazırlamak için bir editördür. Şarkı s�
 - audio2score ile sesten nota çıkarma; WAV, MP3, FLAC, OGG ve AIFF dosyalarını aranjmana eşlik sesi olarak bırakma.
 - Geri alma geçmişi, kısayollar, temalar ve görünüm ayarları.
 
-### Sesler ve Türkçe
+### Sesler
 
-- Türkçe şarkı sözleri Türkçe karakterlerle (ç, ş, ğ, ı, ö, ü) yazılır. Metni normal Türkçe yazarsınız; editör Türkçe hece kurallarını uygular ve fonemleri kendisi oluşturur.
 - Dreamtonics Studio gerekmeden ses bankası kurma: `.svpk`, `.sfpk`, `.sfpks` ve `.zip` paketleri ile açılmış ses bankası klasörleri.
 - Ses bankalarını ve modelleri internetten uygulamanın içinden indirme.
 - R1, R2, R3 ve Flat bankaları aynı kütüphanede; telaffuz sözlükleri, elle fonem düzenleme, hazır ayarlar ve growl denetimleri de yanında.

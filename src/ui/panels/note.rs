@@ -23,13 +23,6 @@ struct PhonemeDraft {
 }
 
 pub(super) fn show(app: &mut App, ui: &mut Ui) {
-    if crate::ui::phoneme_alphabet::turkish_adapted(app) {
-        ui.label(
-            RichText::new(crate::i18n::t("Turkish phonemes were adapted to this voice's phoneme set."))
-                .size(11.0)
-                .color(crate::ui::theme::MUTED()),
-        );
-    }
     section(ui, crate::i18n::t("Mode"), |ui| performance::mode(app, ui));
     performance::selection_controls(app, ui);
     if performance::spread::available(app) {
@@ -73,9 +66,6 @@ fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {
                 .collect()
         })
         .unwrap_or_default();
-    if !languages.contains(&Language::Turkish) {
-        languages.push(Language::Turkish);
-    }
     let native = config.and_then(|c| Language::parse(&c.default_language));
     let inherited = native.and_then(|native| {
         let track = &app.editor.current_track().main_ref;

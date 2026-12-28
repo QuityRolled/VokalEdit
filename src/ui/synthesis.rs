@@ -38,13 +38,6 @@ pub fn render_status(app: &mut App, ui: &mut Ui) {
 }
 
 fn render_status_contents(app: &mut App, ui: &mut Ui) {
-    if crate::ui::phoneme_alphabet::turkish_adapted(app) {
-        ui.label(
-            RichText::new(crate::i18n::t("Turkish phonemes were adapted to this voice's phoneme set."))
-                .size(11.0)
-                .color(crate::ui::theme::MUTED()),
-        );
-    }
     if app.editor.current_track().is_instrument() {
         ui.label(RichText::new(crate::i18n::t("Voice Synthesis")).strong());
         ui.separator();
