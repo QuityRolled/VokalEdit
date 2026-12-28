@@ -12,7 +12,7 @@ const FIELD_HEIGHT: f32 = 32.0;
 pub fn button_size(ui: &Ui, labels: &[&str]) -> Vec2 {
     let width = labels
         .iter()
-        .map(|text| ui.fonts_mut(|fonts| fonts.layout_no_wrap((*text).to_owned(), FontId::proportional(13.0), TEXT).size().x))
+        .map(|text| ui.fonts_mut(|fonts| fonts.layout_no_wrap((*text).to_owned(), FontId::proportional(13.0), TEXT()).size().x))
         .fold(72.0, f32::max);
     vec2(width + 28.0, 30.0)
 }

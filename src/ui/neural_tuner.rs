@@ -92,7 +92,8 @@ fn state_show(app: &mut App, ctx: &Context, state: &mut State) {
             });
             if let Some(progress) = &snapshot {
                 if progress.total > 0 {
-                    super::theme::progress_bar(ui, progress.done as f32 / progress.total as f32, ui.available_width());
+                    let width = ui.available_width();
+                    super::theme::progress_bar(ui, progress.done as f32 / progress.total as f32, width);
                 }
                 if let Some(error) = &progress.error {
                     ui.colored_label(Color32::LIGHT_RED, crate::i18n::message(error));

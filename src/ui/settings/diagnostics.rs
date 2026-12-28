@@ -74,7 +74,8 @@ fn updates(app: &mut App, ui: &mut Ui) {
         } else {
             0.0
         };
-        crate::ui::theme::progress_bar(ui, fraction, ui.available_width());
+        let width = ui.available_width();
+        crate::ui::theme::progress_bar(ui, fraction, width);
         ui.label(format!("{}%", (fraction * 100.0).round() as u32));
     }
     ui.add_space(6.0);

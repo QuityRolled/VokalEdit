@@ -129,7 +129,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                         });
                     });
                     let fraction = (progress.percent / 100.0).clamp(0.0, 1.0);
-                    progress_bar(ui, fraction, ui.available_width());
+                    let width = ui.available_width();
+                            progress_bar(ui, fraction, width);
                     ui.label(format!("{}%", (fraction * 100.0).round() as u32));
                     ui.label(format!(
                         "{}: {}",
@@ -264,7 +265,8 @@ pub fn show(app: &mut App, ctx: &Context) {
                                 format_bytes(received),
                                 format_bytes(total),
                             ));
-                            progress_bar(ui, fraction, ui.available_width());
+                            let width = ui.available_width();
+                            progress_bar(ui, fraction, width);
                             ui.label(format!("{}%", (fraction * 100.0).round() as u32));
                             if ui.button(crate::i18n::t("Cancel download")).clicked()
                                 && let Some(flag) = &download_cancel
