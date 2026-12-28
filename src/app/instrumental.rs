@@ -589,6 +589,9 @@ impl App {
             match event {
                 ExtractJobEvent::Update(update) => {
                     state.progress = update.clone();
+                    if let Some(notice) = update.notice {
+                        state.notice = Some(notice.to_owned());
+                    }
                     if let (Some((track, group)), Some(notes)) =
                         (state.preview.as_ref(), update.notes)
                     {
@@ -612,7 +615,11 @@ impl App {
                             } else {
                                 self.editor.insert_extracted_notes(&score);
                             }
-                            self.status = crate::lformat!("Extracted {} notes", count);
+                            let mut status = crate::lformat!("Extracted {} notes", count);
+                            if let Some(notice) = &state.notice {
+                                status = format!("{status} · {}", crate::i18n::message(notice));
+                            }
+                            self.status = status.into();
                             keep_open = false;
                         }
                         Err(error) => {

@@ -236,36 +236,93 @@ use super::*;
     /// memory pattern disabled and sequential execution; the CPU path keeps
     /// the existing threaded, memory-pattern session.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum MemoryProfile {
+        Standard,
+        LowMemory,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct SessionPlan {
         pub backend: GameBackend,
         pub memory_pattern: bool,
         pub parallel_execution: bool,
         pub intra_threads: usize,
         pub directml_high_performance_gpu: bool,
+        /// `ep.dml.disable_graph_fusion=1`: graph fusion can pre-allocate a
+        /// large fused workspace and fail with 0x8007000E on 8 GB cards.
+        pub disable_graph_fusion: bool,
+        /// `ep.dml.disable_memory_arena=1`: lower peak memory on the retry.
+        pub disable_directml_memory_arena: bool,
+        /// Disable the CPU EP arena for fallback nodes on the retry.
+        pub disable_cpu_memory_arena: bool,
+        /// `session.disable_prepacking=1`: skip prepacked weight copies on the retry.
+        pub disable_prepacking: bool,
     }
 
     pub fn session_plan(backend: GameBackend) -> SessionPlan {
+        session_plan_with_profile(backend, MemoryProfile::Standard)
+    }
+
+    pub fn session_plan_with_profile(backend: GameBackend, profile: MemoryProfile) -> SessionPlan {
         let intra_threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
         match backend {
-            GameBackend::DirectMl => SessionPlan {
-                backend,
-                memory_pattern: false,
-                parallel_execution: false,
-                intra_threads,
-                directml_high_performance_gpu: true,
-            },
+            GameBackend::DirectMl => {
+                let low_memory = profile == MemoryProfile::LowMemory;
+                SessionPlan {
+                    backend,
+                    memory_pattern: false,
+                    parallel_execution: false,
+                    intra_threads,
+                    directml_high_performance_gpu: true,
+                    // Always disable DirectML graph fusion first: this is the
+                    // known workaround for 0x8007000E in fused encoder graphs.
+                    disable_graph_fusion: true,
+                    disable_directml_memory_arena: low_memory,
+                    disable_cpu_memory_arena: low_memory,
+                    disable_prepacking: low_memory,
+                }
+            }
             GameBackend::Cpu => SessionPlan {
                 backend,
                 memory_pattern: true,
                 parallel_execution: true,
                 intra_threads,
                 directml_high_performance_gpu: false,
+                disable_graph_fusion: false,
+                disable_directml_memory_arena: false,
+                disable_cpu_memory_arena: false,
+                disable_prepacking: false,
             },
         }
     }
 
+    /// Session config entries for DirectML. They must be added before the
+    /// DirectML execution provider is registered on the session builder.
+    pub fn directml_config_entries(plan: SessionPlan) -> Vec<(&'static str, &'static str)> {
+        let mut entries = Vec::new();
+        if plan.backend != GameBackend::DirectMl {
+            return entries;
+        }
+        if plan.disable_graph_fusion {
+            entries.push(("ep.dml.disable_graph_fusion", "1"));
+        }
+        if plan.disable_directml_memory_arena {
+            entries.push(("ep.dml.disable_memory_arena", "1"));
+        }
+        entries
+    }
+
     fn load_session(env: &ort::environment::Environment, path: &Path, backend: GameBackend) -> Result<ort::session::Session, String> {
-        let plan = session_plan(backend);
+        load_session_with_profile(env, path, backend, MemoryProfile::Standard)
+    }
+
+    fn load_session_with_profile(
+        env: &ort::environment::Environment,
+        path: &Path,
+        backend: GameBackend,
+        profile: MemoryProfile,
+    ) -> Result<ort::session::Session, String> {
+        let plan = session_plan_with_profile(backend, profile);
         let mut builder = ort::session::Session::builder(env)
             .map_err(|error| format!("Cannot create ONNX session: {error}"))?
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
@@ -276,17 +333,32 @@ use super::*;
             .map_err(|error| format!("Cannot configure ONNX session: {error}"))?
             .with_intra_threads(plan.intra_threads)
             .map_err(|error| format!("Cannot configure ONNX session: {error}"))?;
+        if plan.disable_prepacking {
+            builder = builder
+                .with_prepacking(false)
+                .map_err(|error| format!("Cannot configure ONNX session: {error}"))?;
+        }
         if plan.directml_high_performance_gpu {
+            for (key, value) in directml_config_entries(plan) {
+                builder = builder
+                    .with_config_entry(key, value)
+                    .map_err(|error| format!("Cannot configure ONNX session: {error}"))?;
+            }
             // DML2 selects the high-performance GPU, so a discrete card such as
             // the Radeon RX 580 is preferred over an integrated adapter.
+            let mut providers = vec![ort::ep::DirectML::default()
+                .with_performance_preference(ort::ep::directml::PerformancePreference::HighPerformance)
+                .with_device_filter(ort::ep::directml::DeviceFilter::Gpu)
+                .build()
+                // Never let a failed DirectML registration silently fall
+                // back to CPU while the UI claims GPU execution.
+                .error_on_failure()];
+            if plan.disable_cpu_memory_arena {
+                // Fallback nodes still run on the CPU; skip its arena on retry.
+                providers.push(ort::ep::CPU::default().with_arena_allocator(false).build());
+            }
             builder = builder
-                .with_execution_providers([ort::ep::DirectML::default()
-                    .with_performance_preference(ort::ep::directml::PerformancePreference::HighPerformance)
-                    .with_device_filter(ort::ep::directml::DeviceFilter::Gpu)
-                    .build()
-                    // Never let a failed DirectML registration silently fall
-                    // back to CPU while the UI claims GPU execution.
-                    .error_on_failure()])
+                .with_execution_providers(providers)
                 .map_err(|error| format!("Cannot add the DirectML execution provider: {error}"))?;
         }
         builder
@@ -295,7 +367,16 @@ use super::*;
     }
 
     impl Backend {
-        pub fn load(folder: &Path, _config: &GameConfig, backend: GameBackend) -> Result<Self, String> {
+        pub fn load(folder: &Path, config: &GameConfig, backend: GameBackend) -> Result<Self, String> {
+            Self::load_with_profile(folder, config, backend, MemoryProfile::Standard)
+        }
+
+        pub fn load_with_profile(
+            folder: &Path,
+            _config: &GameConfig,
+            backend: GameBackend,
+            profile: MemoryProfile,
+        ) -> Result<Self, String> {
             if backend == GameBackend::DirectMl && directml_preflight().is_err() {
                 return Err("DirectML is not available on this system".into());
             }
@@ -305,10 +386,10 @@ use super::*;
                 GameBackend::Cpu => backend_label(backend, None),
             };
             Ok(Self {
-                encoder: load_session(env, &folder.join("encoder.onnx"), backend)?,
-                segmenter: load_session(env, &folder.join("segmenter.onnx"), backend)?,
-                estimator: load_session(env, &folder.join("estimator.onnx"), backend)?,
-                bd2dur: load_session(env, &folder.join("bd2dur.onnx"), backend)?,
+                encoder: load_session_with_profile(env, &folder.join("encoder.onnx"), backend, profile)?,
+                segmenter: load_session_with_profile(env, &folder.join("segmenter.onnx"), backend, profile)?,
+                estimator: load_session_with_profile(env, &folder.join("estimator.onnx"), backend, profile)?,
+                bd2dur: load_session_with_profile(env, &folder.join("bd2dur.onnx"), backend, profile)?,
                 backend,
                 device_label,
             })
@@ -327,7 +408,7 @@ use super::*;
         }
 
         pub fn run(
-            mut self,
+            &mut self,
             waveform: &[f32],
             config: &GameConfig,
             options: &GameOptions,
@@ -557,15 +638,53 @@ use super::*;
             assert!(!gpu.memory_pattern, "DirectML requires memory pattern disabled");
             assert!(!gpu.parallel_execution, "DirectML requires sequential execution");
             assert!(gpu.directml_high_performance_gpu);
+            assert!(gpu.disable_graph_fusion, "DirectML graph fusion must be disabled first");
+            assert!(!gpu.disable_directml_memory_arena, "standard GPU session keeps the DirectML arena");
+            assert!(!gpu.disable_cpu_memory_arena);
+            assert!(!gpu.disable_prepacking);
             assert_eq!(backend_name(GameBackend::DirectMl), "onnxruntime-directml");
+            assert_eq!(
+                directml_config_entries(gpu),
+                vec![("ep.dml.disable_graph_fusion", "1")]
+            );
 
             let cpu = session_plan(GameBackend::Cpu);
             assert_eq!(cpu.backend, GameBackend::Cpu);
             assert!(cpu.memory_pattern);
             assert!(cpu.parallel_execution);
             assert!(!cpu.directml_high_performance_gpu);
+            assert!(!cpu.disable_graph_fusion);
+            assert!(!cpu.disable_directml_memory_arena);
+            assert!(!cpu.disable_cpu_memory_arena);
+            assert!(!cpu.disable_prepacking);
+            assert!(directml_config_entries(cpu).is_empty());
             assert_eq!(backend_name(GameBackend::Cpu), "onnxruntime-cpu");
             assert!(cpu.intra_threads >= 1);
+        }
+
+        #[test]
+        fn low_memory_directml_plan_turns_off_arenas_and_prepacking() {
+            let low = session_plan_with_profile(GameBackend::DirectMl, MemoryProfile::LowMemory);
+            assert_eq!(low.backend, GameBackend::DirectMl);
+            assert!(!low.memory_pattern);
+            assert!(!low.parallel_execution);
+            assert!(low.directml_high_performance_gpu);
+            assert!(low.disable_graph_fusion);
+            assert!(low.disable_directml_memory_arena);
+            assert!(low.disable_cpu_memory_arena);
+            assert!(low.disable_prepacking);
+            assert_eq!(
+                directml_config_entries(low),
+                vec![
+                    ("ep.dml.disable_graph_fusion", "1"),
+                    ("ep.dml.disable_memory_arena", "1"),
+                ]
+            );
+            // The CPU path is not changed by the low-memory GPU retry profile.
+            assert_eq!(
+                session_plan_with_profile(GameBackend::Cpu, MemoryProfile::LowMemory),
+                session_plan(GameBackend::Cpu)
+            );
         }
 
         #[cfg(not(target_os = "windows"))]

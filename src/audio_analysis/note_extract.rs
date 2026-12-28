@@ -144,6 +144,8 @@ pub struct ExtractUpdate {
     pub detected_language: ExtractLanguage,
     /// Complete snapshot of the notes detected so far, when it changed.
     pub notes: Option<Vec<ExtractedNote>>,
+    /// Non-fatal runtime notice, for example a GPU to CPU fallback.
+    pub notice: Option<&'static str>,
 }
 
 impl Default for ExtractUpdate {
@@ -156,6 +158,7 @@ impl Default for ExtractUpdate {
             elapsed_seconds: 0.0,
             detected_language: ExtractLanguage::Auto,
             notes: None,
+            notice: None,
         }
     }
 }
@@ -279,6 +282,7 @@ impl<'a> ExtractRun<'a> {
             elapsed_seconds: elapsed,
             detected_language: self.detect_language(),
             notes,
+            notice: None,
         });
     }
 }

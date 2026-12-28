@@ -238,6 +238,15 @@ pub fn show(app: &mut App, ctx: &Context) {
                                     .color(Color32::from_rgb(232, 147, 127)),
                             );
                         }
+                        if matches!(game_backend, Some(game::GameBackend::DirectMl))
+                            && let Some(warning) = game::gpu_memory_warning(state.game_model)
+                        {
+                            ui.label(
+                                RichText::new(crate::i18n::t(warning))
+                                    .size(11.0)
+                                    .color(Color32::from_rgb(232, 147, 127)),
+                            );
+                        }
                         ui.label(
                             RichText::new(if game_installed {
                                 crate::i18n::t("GAME model installed")

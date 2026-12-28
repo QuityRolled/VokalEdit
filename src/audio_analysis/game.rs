@@ -470,6 +470,100 @@ pub const GPU_FALLBACK_TO_CPU_MESSAGE: &str =
 pub const DIRECTML_REQUIREMENT_MESSAGE: &str =
     "GAME GPU mode needs Windows with DirectML and a DirectX 12 graphics adapter. This system cannot run GAME on the GPU or CPU, so note extraction uses the SynthV engine.";
 
+/// Short notice shown when a runtime GPU out-of-memory error makes GAME
+/// finish the run on the CPU instead.
+pub const GPU_OOM_FALLBACK_TO_CPU_MESSAGE: &str =
+    "GPU ran out of memory, so GAME switched to the CPU for this run.";
+
+/// Advisory shown in the model selector when the Large model can exceed an
+/// 8 GB GPU's usable memory budget.
+pub const GPU_LARGE_MODEL_VRAM_WARNING: &str =
+    "On 8 GB GPUs the Large model may run out of memory; choose Medium if GPU extraction fails.";
+
+const GPU_OOM_CPU_UNSUPPORTED_SUFFIX: &str =
+    "This CPU cannot run GAME in CPU mode; use the SynthV audio2score engine instead.";
+
+/// True when an ONNX Runtime / DirectML error text reports an out-of-memory
+/// condition. DirectML surfaces HRESULT 0x8007000E (E_OUTOFMEMORY) and the
+/// Windows message "Not enough memory resources are available...".
+pub fn is_gpu_memory_error(error: &str) -> bool {
+    let lower = error.to_ascii_lowercase();
+    lower.contains("8007000e")
+        || lower.contains("e_outofmemory")
+        || lower.contains("out of memory")
+        || lower.contains("not enough memory resources")
+}
+
+fn gpu_oom_base_message(model: GameModelVariant) -> &'static str {
+    match model {
+        GameModelVariant::Large => {
+            "GPU ran out of memory (0x8007000E) · Large model; try the Medium model or Compute = CPU"
+        }
+        GameModelVariant::Medium => {
+            "GPU ran out of memory (0x8007000E) · Medium model; try the Small model or Compute = CPU"
+        }
+        GameModelVariant::Small => {
+            "GPU ran out of memory (0x8007000E) · Small model; close other GPU apps or use Compute = CPU"
+        }
+    }
+}
+
+/// Clear user-facing GPU out-of-memory message with a next step for the model
+/// size. When the CPU lacks AVX2/FMA/BMI2, it also points to SynthV.
+pub fn gpu_oom_message(model: GameModelVariant, cpu_supported: bool) -> String {
+    let base = gpu_oom_base_message(model);
+    if cpu_supported {
+        base.to_string()
+    } else {
+        format!("{base} {GPU_OOM_CPU_UNSUPPORTED_SUFFIX}")
+    }
+}
+
+/// Next step after a DirectML out-of-memory error. Attempt 0 retries once on
+/// the GPU with low-memory settings; attempt 1 retries on an AVX2 CPU or fails
+/// with a clear message when the CPU cannot run GAME. Callers never loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GpuOomStep {
+    RetryLowMemoryGpu,
+    RetryCpu,
+    FailNoCpu,
+}
+
+pub fn next_gpu_oom_step(attempt: u8, cpu_supported: bool) -> GpuOomStep {
+    if attempt == 0 {
+        GpuOomStep::RetryLowMemoryGpu
+    } else if cpu_supported {
+        GpuOomStep::RetryCpu
+    } else {
+        GpuOomStep::FailNoCpu
+    }
+}
+
+/// Conservative heuristics for GPU peak memory from the model archive size.
+/// DirectML graph fusion can reserve a multiple of the weights as one fused
+/// workspace; disabling fusion makes the estimate scale with the weights.
+/// These are planning estimates, not measurements from a real GPU.
+pub const GPU_8GB_MEMORY_BUDGET_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+const DIRECTML_RUNTIME_BASE_BYTES: u64 = 512 * 1024 * 1024;
+const FUSED_GRAPH_WORKSPACE_FACTOR: u64 = 24;
+const UNFUSED_GRAPH_WORKSPACE_FACTOR: u64 = 4;
+
+pub fn estimated_gpu_peak_bytes(model: GameModelVariant, graph_fusion: bool) -> u64 {
+    let factor = if graph_fusion {
+        FUSED_GRAPH_WORKSPACE_FACTOR
+    } else {
+        UNFUSED_GRAPH_WORKSPACE_FACTOR
+    };
+    DIRECTML_RUNTIME_BASE_BYTES.saturating_add(model.asset().size.saturating_mul(factor))
+}
+
+/// Model-selector advice when the fused-graph peak estimate exceeds a typical
+/// 8 GB GPU budget. GPU can stay selected; this is only a short warning.
+pub fn gpu_memory_warning(model: GameModelVariant) -> Option<&'static str> {
+    (estimated_gpu_peak_bytes(model, true) > GPU_8GB_MEMORY_BUDGET_BYTES)
+        .then_some(GPU_LARGE_MODEL_VRAM_WARNING)
+}
+
 pub fn cpu_requirement_message() -> &'static str {
     CPU_REQUIREMENT_MESSAGE
 }
@@ -608,6 +702,7 @@ struct Reporter<'a> {
     started: Instant,
     language: ExtractLanguage,
     last_percent: f32,
+    notice: Option<&'static str>,
 }
 
 impl<'a> Reporter<'a> {
@@ -633,6 +728,7 @@ impl<'a> Reporter<'a> {
             elapsed_seconds: elapsed,
             detected_language: self.language,
             notes,
+            notice: self.notice,
         });
     }
 }
@@ -682,6 +778,7 @@ pub fn extract_notes(
             started: Instant::now(),
             language: options.language,
             last_percent: -1.0,
+            notice: None,
         };
         reporter.report(0.5, "Loading model", None, true);
         let folder = model_dir(options.model)?;
@@ -693,19 +790,43 @@ pub fn extract_notes(
             ));
         }
         let model_start = Instant::now();
-        let backend = match onnx_backend::Backend::load(&folder, &config, backend) {
+        let mut notice = notice;
+        let mut backend = match onnx_backend::Backend::load(&folder, &config, backend) {
             Ok(backend) => backend,
-            Err(error) if backend == GameBackend::DirectMl && cpu_supported => {
-                log("game-a2s", &format!("DirectML session failed ({error}); retrying on CPU"));
-                onnx_backend::Backend::load(&folder, &config, GameBackend::Cpu)?
-            }
             Err(error) if backend == GameBackend::DirectMl => {
-                return Err(format!("GAME could not start on the DirectML GPU: {error}. Note extraction can use the SynthV engine instead."));
+                log("game-a2s", &format!("DirectML session failed ({error}); retrying with low-memory DirectML settings"));
+                match onnx_backend::Backend::load_with_profile(
+                    &folder,
+                    &config,
+                    GameBackend::DirectMl,
+                    onnx_backend::MemoryProfile::LowMemory,
+                ) {
+                    Ok(backend) => backend,
+                    Err(low_error) => {
+                        let out_of_memory = is_gpu_memory_error(&error) || is_gpu_memory_error(&low_error);
+                        if cpu_supported {
+                            let message = if out_of_memory {
+                                GPU_OOM_FALLBACK_TO_CPU_MESSAGE
+                            } else {
+                                GPU_FALLBACK_TO_CPU_MESSAGE
+                            };
+                            log("game-a2s", &format!("DirectML low-memory session failed ({low_error}); retrying on CPU"));
+                            notice = Some(message);
+                            onnx_backend::Backend::load(&folder, &config, GameBackend::Cpu)?
+                        } else if out_of_memory {
+                            return Err(gpu_oom_message(options.model, false));
+                        } else {
+                            return Err(format!("GAME could not start on the DirectML GPU: {low_error}. Note extraction can use the SynthV engine instead."));
+                        }
+                    }
+                }
             }
             Err(error) => return Err(error),
         };
-        let backend_log_name = backend.name();
-        let backend_device_label = backend.device_label().to_string();
+        if let Some(message) = notice {
+            reporter.notice = Some(message);
+        }
+        let mut backend_device_label = backend.device_label().to_string();
         log("game-a2s", &format!("stage model_load: {:.0} ms | model={} dir={} device={}", model_start.elapsed().as_secs_f64() * 1000.0, options.model.key(), folder.display(), backend_device_label));
         if reporter.cancelled() {
             return Err("Note extraction cancelled".into());
@@ -723,7 +844,59 @@ pub fn extract_notes(
             return Err("The audio selection is empty".into());
         }
         log("game-a2s", &format!("stage prepare: {:.0} ms | samples={} rate={} language_id={}", prep_start.elapsed().as_secs_f64() * 1000.0, mono.len(), config.samplerate, config.language_id(options.language)));
-        let output = backend.run(&mono, &config, options, &mut reporter)?;
+        let output = match backend.run(&mono, &config, options, &mut reporter) {
+            Ok(output) => output,
+            Err(error) if backend.name() == onnx_backend::backend_name(GameBackend::DirectMl)
+                && is_gpu_memory_error(&error) =>
+            {
+                log("game-a2s", &format!("DirectML GPU out of memory: {error}; retrying on the GPU with low-memory settings"));
+                debug_assert_eq!(next_gpu_oom_step(0, cpu_supported), GpuOomStep::RetryLowMemoryGpu);
+                drop(backend);
+                reporter.last_percent = -1.0;
+                let retry = onnx_backend::Backend::load_with_profile(
+                    &folder,
+                    &config,
+                    GameBackend::DirectMl,
+                    onnx_backend::MemoryProfile::LowMemory,
+                )
+                .and_then(|mut low_backend| {
+                    let output = low_backend.run(&mono, &config, options, &mut reporter)?;
+                    Ok((low_backend, output))
+                });
+                match retry {
+                    Ok((low_backend, output)) => {
+                        backend = low_backend;
+                        output
+                    }
+                    Err(retry_error) if !is_gpu_memory_error(&retry_error) => {
+                        log("game-a2s", &format!("DirectML low-memory retry failed: {retry_error}"));
+                        return Err(retry_error);
+                    }
+                    Err(retry_error) => {
+                        log("game-a2s", &format!("DirectML low-memory retry out of memory: {retry_error}"));
+                        match next_gpu_oom_step(1, cpu_supported) {
+                            GpuOomStep::RetryCpu => {
+                                notice = Some(GPU_OOM_FALLBACK_TO_CPU_MESSAGE);
+                                reporter.notice = notice;
+                                reporter.last_percent = -1.0;
+                                log("game-a2s", "DirectML low-memory retry still ran out of memory; retrying on CPU");
+                                let mut cpu = onnx_backend::Backend::load(&folder, &config, GameBackend::Cpu)?;
+                                let output = cpu.run(&mono, &config, options, &mut reporter)?;
+                                backend = cpu;
+                                output
+                            }
+                            GpuOomStep::FailNoCpu | GpuOomStep::RetryLowMemoryGpu => {
+                                log("game-a2s", "DirectML low-memory retry still ran out of memory; this CPU cannot run GAME");
+                                return Err(gpu_oom_message(options.model, false));
+                            }
+                        }
+                    }
+                }
+            }
+            Err(error) => return Err(error),
+        };
+        let backend_log_name = backend.name();
+        backend_device_label = backend.device_label().to_string();
         if reporter.cancelled() {
             return Err("Note extraction cancelled".into());
         }
@@ -1060,5 +1233,69 @@ mod tests {
         assert_eq!(old.game_model, GameModelVariant::Medium);
         assert!((old.game_presence_threshold - DEFAULT_PRESENCE_THRESHOLD).abs() < 1e-6);
         assert_eq!(old.game_device, GameDevice::Gpu);
+    }
+
+    #[test]
+    fn maps_directml_out_of_memory_errors() {
+        for error in [
+            "GAME encoder failed: Non-zero status code returned while running MatMul node. Name:'/encoder/layers.0/attn/attn/MatMul' Status Message: DmlExecutionProvider Exception(3) tid(24fc) 8007000E Not enough memory resources are available to complete this operation.",
+            "E_OUTOFMEMORY",
+            "Not enough memory resources are available to complete this operation.",
+            "out of memory",
+        ] {
+            assert!(is_gpu_memory_error(error), "{error}");
+        }
+        for error in [
+            "GAME encoder failed: invalid input shape",
+            "0x80070057 The parameter is incorrect",
+            "Note extraction cancelled",
+        ] {
+            assert!(!is_gpu_memory_error(error), "{error}");
+        }
+    }
+
+    #[test]
+    fn gpu_oom_message_names_model_and_next_step() {
+        assert_eq!(
+            gpu_oom_message(GameModelVariant::Large, true),
+            "GPU ran out of memory (0x8007000E) · Large model; try the Medium model or Compute = CPU"
+        );
+        assert!(gpu_oom_message(GameModelVariant::Medium, true).contains("Small model"));
+        assert!(gpu_oom_message(GameModelVariant::Small, true).contains("close other GPU apps"));
+        let no_cpu = gpu_oom_message(GameModelVariant::Large, false);
+        assert!(no_cpu.contains("Large model"));
+        assert!(no_cpu.contains("SynthV audio2score"));
+    }
+
+    #[test]
+    fn oom_fallback_retries_gpu_once_then_cpu_or_clear_error() {
+        // First failure always retries once on the GPU with low-memory settings.
+        assert_eq!(next_gpu_oom_step(0, false), GpuOomStep::RetryLowMemoryGpu);
+        assert_eq!(next_gpu_oom_step(0, true), GpuOomStep::RetryLowMemoryGpu);
+        // A second OOM uses the AVX2 CPU when possible, otherwise fails clearly.
+        assert_eq!(next_gpu_oom_step(1, true), GpuOomStep::RetryCpu);
+        assert_eq!(next_gpu_oom_step(1, false), GpuOomStep::FailNoCpu);
+    }
+
+    #[test]
+    fn estimates_peak_gpu_memory_by_model_size() {
+        let small = estimated_gpu_peak_bytes(GameModelVariant::Small, true);
+        let medium = estimated_gpu_peak_bytes(GameModelVariant::Medium, true);
+        let large = estimated_gpu_peak_bytes(GameModelVariant::Large, true);
+        assert!(small < medium && medium < large);
+        assert!(large > GPU_8GB_MEMORY_BUDGET_BYTES, "fused Large: {large}");
+        assert!(medium < GPU_8GB_MEMORY_BUDGET_BYTES, "fused Medium: {medium}");
+        for model in GameModelVariant::ALL {
+            assert!(
+                estimated_gpu_peak_bytes(model, false) < GPU_8GB_MEMORY_BUDGET_BYTES,
+                "{model:?} with fusion disabled"
+            );
+        }
+        assert_eq!(gpu_memory_warning(GameModelVariant::Small), None);
+        assert_eq!(gpu_memory_warning(GameModelVariant::Medium), None);
+        assert_eq!(
+            gpu_memory_warning(GameModelVariant::Large),
+            Some(GPU_LARGE_MODEL_VRAM_WARNING)
+        );
     }
 }
