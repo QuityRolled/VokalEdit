@@ -104,9 +104,9 @@ mod tests {
             assert_ne!(tr, key, "{key} is missing from the Turkish table");
             assert_ne!(en, key, "{key} is missing from the English table");
         }
-        assert_eq!(t(Lang::Tr, "welcome.heading"), "VokalEdit'e hoş geldin");
+        assert_eq!(t(Lang::Tr, "welcome.heading"), "VokalEdit'e Hoş Geldiniz");
         assert_eq!(t(Lang::En, "welcome.heading"), "Welcome to VokalEdit");
-        assert_eq!(t(Lang::Tr, "uninstall.info.linux"), "~/.config/RynthV* klasörlerine dokunulmaz");
+        assert_eq!(t(Lang::Tr, "uninstall.info.linux"), "~/.config/RynthV* klasörlerinize dokunulmaz");
     }
 
     #[test]
