@@ -399,18 +399,34 @@ impl LyricFrontend {
                 // row to the model alphabet once at the end; returning an
                 // already mapped token here caused a second mapping pass and
                 // produced resource errors such as "phoneme:1:hh".
-                let mut chosen = None;
+                let mut chosen: Option<Vec<String>> = None;
                 for candidate in turkish::target_candidates(token, target) {
-                    if self.model_token(target, &candidate, tree).is_ok() {
-                        chosen = Some(candidate);
-                        break;
+                    let parts: Vec<&str> = candidate.split_whitespace().collect();
+                    if parts.is_empty()
+                        || !parts.iter().all(|part| self.model_token(target, part, tree).is_ok())
+                    {
+                        continue;
                     }
+                    let mut expanded = Vec::with_capacity(parts.len());
+                    for part in parts {
+                        // y + ü already starts with y; do not double the y.
+                        if target == Language::Japanese
+                            && part == "y"
+                            && output.last().is_some_and(|last| last.as_str() == "y")
+                        {
+                            continue;
+                        }
+                        expanded.push(part.to_owned());
+                    }
+                    chosen = Some(expanded);
+                    break;
                 }
-                let chosen = chosen.or_else(|| self.nearest_supported_turkish_token(target, token, tree))
+                let chosen = chosen
+                    .or_else(|| self.nearest_supported_turkish_token(target, token, tree).map(|phone| vec![phone]))
                     .ok_or_else(|| VoiceError::new(format!(
                         "{} has no usable phoneme for Turkish {token}", target.label()
                     )))?;
-                output.push(chosen);
+                output.extend(chosen);
             }
             mapped.push(output);
         }

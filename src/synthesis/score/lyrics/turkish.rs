@@ -484,23 +484,30 @@ fn resolve_word_into(
 ///
 /// Japanese banks sing mostly open syllables and a nasal coda. A short
 /// epenthetic vowel is inserted after an internal coda consonant, but a
-/// word-final consonant stays a consonant so no extra syllable is sung
-/// (for example "üç" -> "i-ch", not "u-ch-u"). A coda r/l is dropped.
-/// The result is deterministic and only contains phones for which `supported`
-/// returns true.
+/// word-final consonant stays a consonant so no extra syllable is sung.
+/// Turkish l and r both map to `r` and are never dropped; a coda `r` gets a
+/// `u` vowel when it is not at the end of the word (kalp -> ka-ru-p,
+/// nasılsın -> na-sı-ru-sı-N). A stacked coda after `N` stays consonant-only
+/// (şanslıyım -> sha-N-s-ri-yi-N). The result is deterministic and only
+/// contains phones for which `supported` returns true.
 pub fn realize_japanese<F: Fn(&str) -> bool>(syllables: Vec<Vec<String>>, supported: F) -> Vec<Vec<String>> {
     let total = syllables.len();
     let is_vowel = |token: &str| matches!(token, "a" | "e" | "i" | "o" | "u");
     let epenthetic = |consonant: &str, previous: Option<&str>| -> Vec<&'static str> {
         let defaults: &'static [&'static str] = match consonant {
+            "r" | "l" => &["u", "i", "o", "a", "e"],
             "ch" | "j" | "sh" | "ts" => &["i", "u", "o", "a", "e"],
             "t" | "d" => &["o", "u", "i", "a", "e"],
             _ => &["u", "i", "o", "a", "e"],
         };
-        let previous = previous.and_then(|vowel| match vowel {
-            "a" => Some("a"), "e" => Some("e"), "i" => Some("i"), "o" => Some("o"), "u" => Some("u"),
-            _ => None,
-        });
+        let previous = if matches!(consonant, "r" | "l") {
+            None
+        } else {
+            previous.and_then(|vowel| match vowel {
+                "a" => Some("a"), "e" => Some("e"), "i" => Some("i"), "o" => Some("o"), "u" => Some("u"),
+                _ => None,
+            })
+        };
         previous.into_iter().chain(defaults.iter().copied()).collect()
     };
     syllables.into_iter().enumerate().map(|(syllable_index, syllable)| {
@@ -508,6 +515,9 @@ pub fn realize_japanese<F: Fn(&str) -> bool>(syllables: Vec<Vec<String>>, suppor
         let mut output = Vec::with_capacity(syllable.len());
         let mut last_vowel: Option<&str> = None;
         for (index, token) in syllable.iter().enumerate() {
+            if token == "y" && output.last().is_some_and(|last| last.as_str() == "y") {
+                continue;
+            }
             if is_vowel(token) {
                 last_vowel = Some(token.as_str());
                 output.push(token.clone());
@@ -518,13 +528,11 @@ pub fn realize_japanese<F: Fn(&str) -> bool>(syllables: Vec<Vec<String>>, suppor
                 continue;
             }
             let next = syllable.get(index + 1);
-            if next.is_some_and(|next| is_vowel(next)) {
+            let next_is_vowel = next.is_some_and(|next| is_vowel(next));
+            let next_is_y_vowel = next.is_some_and(|next| next.as_str() == "y")
+                && syllable.get(index + 2).is_some_and(|after| is_vowel(after));
+            if next_is_vowel || next_is_y_vowel {
                 output.push(token.clone());
-                continue;
-            }
-            // Coda r/l (including a sonorant before another coda consonant)
-            // is dropped instead of becoming an extra syllable.
-            if matches!(token.as_str(), "r" | "l") {
                 continue;
             }
             if matches!(token.as_str(), "n" | "m") {
@@ -534,6 +542,10 @@ pub fn realize_japanese<F: Fn(&str) -> bool>(syllables: Vec<Vec<String>>, suppor
             output.push(token.clone());
             // Do not open a new syllable after a word-final consonant.
             if syllable_index + 1 == total && index + 1 == syllable.len() {
+                continue;
+            }
+            // A coda consonant stacked after the nasal N stays consonant-only.
+            if output.len() >= 2 && output[output.len() - 2] == "N" {
                 continue;
             }
             if let Some(vowel) = epenthetic(token, last_vowel).into_iter().find(|vowel| supported(vowel)) {
@@ -602,9 +614,10 @@ pub fn target_candidates(token: &str, target: Language) -> Vec<String> {
         (Language::Japanese, "o.") => &["o"],
         (Language::Japanese, "O.") => &["o"],
         (Language::Japanese, "u.") => &["u"],
-        // Japanese has no rounded front vowel. Use the front vowel "i"
-        // before the unrounded back "u", never plain "u" for Turkish ü.
-        (Language::Japanese, "U.") => &["i", "u"],
+        // Turkish ü is a rounded front vowel. Japanese can approximate it
+        // with the palatalized "y u" sequence ("yu"), then fall back to a
+        // front "y i" or "i"; plain "u" is only the last resort.
+        (Language::Japanese, "U.") => &["y u", "yu", "y i", "i", "u"],
         (Language::Japanese, "b.") => &["b", "p"],
         (Language::Japanese, "c.") => &["j", "z", "sh"],
         (Language::Japanese, "C.") => &["ch", "ts", "s"],
@@ -751,13 +764,23 @@ mod tests {
     }
 
     fn mapped_syllables(lyrics: &str, target: Language) -> Vec<Vec<String>> {
-        let mut syllables: Vec<Vec<String>> = phones(lyrics)
-            .into_iter()
-            .map(|syllable| syllable
-                .into_iter()
-                .map(|token| target_candidates(&token, target).remove(0))
-                .collect())
-            .collect();
+        let mut syllables: Vec<Vec<String>> = Vec::new();
+        for syllable in phones(lyrics) {
+            let mut output = Vec::new();
+            for token in syllable {
+                let candidate = target_candidates(&token, target).remove(0);
+                for part in candidate.split_whitespace() {
+                    if target == Language::Japanese
+                        && part == "y"
+                        && output.last().is_some_and(|last| last.as_str() == "y")
+                    {
+                        continue;
+                    }
+                    output.push(part.to_owned());
+                }
+            }
+            syllables.push(output);
+        }
         if target == Language::Japanese {
             syllables = realize_japanese(syllables, |token| japanese_inventory().contains(&token));
         }
@@ -769,7 +792,7 @@ mod tests {
     }
 
     /// Phoneme inventory used by a typical Japanese voicebank table. It has
-    /// open syllables plus N, and no English-only vowels or l/r coda phones.
+    /// open syllables plus N, and no English-only vowels or Turkish-only phones.
     fn japanese_inventory() -> Vec<&'static str> {
         vec![
             "a", "i", "u", "e", "o", "N", "cl", "sil", "pau", "k", "g", "s", "z", "t", "d",
@@ -842,7 +865,7 @@ mod tests {
         assert_eq!(target_candidates("c.", Language::English)[0], "jh");
         assert_eq!(target_candidates("S.", Language::Japanese)[0], "sh");
         assert_eq!(target_candidates("l.", Language::Japanese)[0], "r");
-        assert_eq!(target_candidates("U.", Language::Japanese)[0], "i");
+        assert_eq!(target_candidates("U.", Language::Japanese)[0], "y u");
         assert_eq!(target_candidates("O.", Language::Japanese)[0], "o");
         assert_eq!(target_candidates("I.", Language::Japanese)[0], "i");
         assert_eq!(target_candidates("U.", Language::English)[0], "uw");
@@ -866,17 +889,17 @@ mod tests {
         assert_eq!(mapped("değil", Language::English), ["d", "eh", "y", "iy", "l"]);
         assert_eq!(mapped("gülümseme", Language::English), ["g", "uw", "l", "uw", "m", "s", "eh", "m", "eh"]);
 
-        // Japanese: open syllables, N coda, coda r/l dropped, epenthetic vowels.
+        // Japanese: open syllables, N coda, r/l kept as r, epenthetic vowels.
         assert_eq!(mapped_syllables("merhaba", Language::Japanese), [
-            vec!["m", "e"], vec!["h", "a"], vec!["b", "a"]
+            vec!["m", "e", "r", "u"], vec!["h", "a"], vec!["b", "a"]
         ]);
-        assert_eq!(mapped("her", Language::Japanese), ["h", "e"]);
+        assert_eq!(mapped("her", Language::Japanese), ["h", "e", "r"]);
         assert_eq!(mapped_syllables("çocuklar", Language::Japanese), [
-            vec!["ch", "o"], vec!["j", "u", "k", "u"], vec!["r", "a"]
+            vec!["ch", "o"], vec!["j", "u", "k", "u"], vec!["r", "a", "r"]
         ]);
         assert_eq!(mapped("çiçek", Language::Japanese), ["ch", "i", "ch", "e", "k"]);
-        assert_eq!(mapped("şarkı", Language::Japanese), ["sh", "a", "k", "i"]);
-        assert_eq!(mapped("güzel", Language::Japanese), ["g", "i", "z", "e"]);
+        assert_eq!(mapped("şarkı", Language::Japanese), ["sh", "a", "r", "u", "k", "i"]);
+        assert_eq!(mapped("güzel", Language::Japanese), ["g", "y", "u", "z", "e", "r"]);
         assert_eq!(mapped("ağaç", Language::Japanese), ["a", "a", "ch"]);
 
         // Every mapped phone must exist in the target bank inventory.
@@ -884,6 +907,8 @@ mod tests {
             "üç", "üçü", "güç", "güneş", "ağaç", "çiçek", "çünkü", "küçük", "üzüm", "yüzük",
             "öğretmen", "değil", "şarkı", "ışık", "göz", "gülümseme", "düğün", "ölçü", "süt",
             "türk", "merhaba", "çocuklar", "annem", "kalem", "top", "kalp", "dert",
+            "nasılsın", "şanslıyım", "ben", "sen", "çok", "çocuk", "çay", "çorba", "çanta",
+            "bir", "gel", "kalabalık", "yalnız", "karlı", "perde",
             "teşekkürler", "yıldız", "ben seni seviyorum", "kendi", "el", "en",
         ] {
             let english = mapped(word, Language::English);
@@ -1232,39 +1257,54 @@ mod tests {
     fn turkish_word_table_matches_expected_english_and_japanese_phones() {
         let flat = |word: &str, language: Language| mapped(word, language).join(" ");
         let table: &[(&str, &str, &str)] = &[
-            ("üç", "uw ch", "i ch"),
-            ("üçü", "uw ch uw", "i ch i"),
-            ("güç", "g uw ch", "g i ch"),
-            ("güneş", "g uw n eh sh", "g i n e sh"),
+            ("nasılsın", "n aa s ax l s ax n", "n a s i r u s i N"),
+            ("şanslıyım", "sh aa n s l ax y ax m", "sh a N s r i y i N"),
+            ("ben", "b ae n", "b e N"),
+            ("sen", "s ae n", "s e N"),
+            ("çok", "ch ow k", "ch o k"),
+            ("çocuk", "ch ow jh uw k", "ch o j u k"),
+            ("çay", "ch aa y", "ch a y"),
+            ("çorba", "ch ow r b aa", "ch o r u b a"),
+            ("çanta", "ch aa n t aa", "ch a N t a"),
+            ("üç", "uw ch", "y u ch"),
+            ("üçü", "uw ch uw", "y u ch y u"),
+            ("güç", "g uw ch", "g y u ch"),
+            ("güneş", "g uw n eh sh", "g y u n e sh"),
             ("ağaç", "aa aa ch", "a a ch"),
             ("çiçek", "ch iy ch eh k", "ch i ch e k"),
-            ("çünkü", "ch uw ng k uw", "ch i N k i"),
-            ("küçük", "k uw ch uw k", "k i ch i k"),
-            ("üzüm", "uw z uw m", "i z i N"),
-            ("yüzük", "y uw z uw k", "y i z i k"),
+            ("çünkü", "ch uw ng k uw", "ch y u N k y u"),
+            ("küçük", "k uw ch uw k", "k y u ch y u k"),
+            ("üzüm", "uw z uw m", "y u z y u N"),
+            ("yüzük", "y uw z uw k", "y u z y u k"),
             ("öğretmen", "er er r eh t m eh n", "o o r e t e m e N"),
-            ("değil", "d eh y iy l", "d e y i"),
-            ("şarkı", "sh aa r k ax", "sh a k i"),
+            ("değil", "d eh y iy l", "d e y i r"),
+            ("şarkı", "sh aa r k ax", "sh a r u k i"),
             ("ışık", "ax sh ax k", "i sh i k"),
             ("göz", "g er z", "g o z"),
-            ("gülümseme", "g uw l uw m s eh m eh", "g i r i N s e m e"),
-            ("düğün", "d uw uw n", "d i i N"),
-            ("ölçü", "er l ch uw", "o ch i"),
-            ("süt", "s uw t", "s i t"),
-            ("türk", "t uw r k", "t i k"),
-            ("merhaba", "m ae r hh aa b aa", "m e h a b a"),
-            ("çocuklar", "ch ow jh uw k l aa r", "ch o j u k u r a"),
+            ("gülümseme", "g uw l uw m s eh m eh", "g y u r y u N s e m e"),
+            ("düğün", "d uw uw n", "d y u y u N"),
+            ("ölçü", "er l ch uw", "o r u ch y u"),
+            ("süt", "s uw t", "s y u t"),
+            ("türk", "t uw r k", "t y u r u k"),
+            ("merhaba", "m ae r hh aa b aa", "m e r u h a b a"),
+            ("çocuklar", "ch ow jh uw k l aa r", "ch o j u k u r a r"),
             ("annem", "aa n n eh m", "a N n e N"),
             ("kalem", "k aa l eh m", "k a r e N"),
             ("top", "t ow p", "t o p"),
-            ("kalp", "k aa l p", "k a p"),
-            ("dert", "d ae r t", "d e t"),
-            ("teşekkürler", "t eh sh eh k k uw r l ae r", "t e sh e k e k i r e"),
-            ("yıldız", "y ax l d ax z", "y i d i z"),
+            ("kalp", "k aa l p", "k a r u p"),
+            ("dert", "d ae r t", "d e r u t"),
+            ("bir", "b iy r", "b i r"),
+            ("gel", "g eh l", "g e r"),
+            ("kalabalık", "k aa l aa b aa l ax k", "k a r a b a r i k"),
+            ("yalnız", "y aa l n ax z", "y a r u n i z"),
+            ("karlı", "k aa r l ax", "k a r u r i"),
+            ("perde", "p ae r d eh", "p e r u d e"),
+            ("teşekkürler", "t eh sh eh k k uw r l ae r", "t e sh e k e k y u r u r e r"),
+            ("yıldız", "y ax l d ax z", "y i r u d i z"),
             ("ben seni seviyorum", "b ae n s eh n iy s eh v iy y ow r uw m", "b e N s e n i s e v i y o r u N"),
-            ("her", "hh ae r", "h e"),
+            ("her", "hh ae r", "h e r"),
             ("kendi", "k eh n d iy", "k e N d i"),
-            ("el", "eh l", "e"),
+            ("el", "eh l", "e r"),
             ("en", "eh n", "e N"),
         ];
         for (word, english, japanese) in table {
@@ -1282,35 +1322,77 @@ mod tests {
             let flat = mapped("üç", target);
             let last = flat.last().expect("üç has phones");
             assert_ne!(phone_class(last), "vowel", "{} ends with a vowel: {flat:?}", target.id());
-            let first_vowel = flat.iter().find(|phone| phone_class(phone) == "vowel")
-                .expect("üç has a vowel");
-            assert_ne!(first_vowel, "u", "{} uses plain u for ü: {flat:?}", target.id());
         }
-        // English uses the rounded "uw"; Japanese has no rounded front vowel
-        // and uses the front vowel "i" instead of plain "u".
+        // English uses the rounded "uw"; Japanese uses the palatalized
+        // "y u" ("yu") sequence instead of plain "i" or "u".
         assert_eq!(mapped("üç", Language::English), ["uw", "ch"]);
-        assert_eq!(mapped("üç", Language::Japanese), ["i", "ch"]);
+        assert_eq!(mapped("üç", Language::Japanese), ["y", "u", "ch"]);
     }
 
     #[test]
     fn turkish_final_consonants_do_not_get_an_extra_vowel() {
         for (word, expected) in [
-            ("üç", "i ch"),
-            ("güç", "g i ch"),
+            ("üç", "y u ch"),
+            ("güç", "g y u ch"),
             ("ağaç", "a a ch"),
             ("top", "t o p"),
-            ("kalp", "k a p"),
-            ("türk", "t i k"),
-            ("dert", "d e t"),
+            ("kalp", "k a r u p"),
+            ("türk", "t y u r u k"),
+            ("dert", "d e r u t"),
             ("çiçek", "ch i ch e k"),
             ("ışık", "i sh i k"),
             ("göz", "g o z"),
-            ("süt", "s i t"),
+            ("süt", "s y u t"),
+            ("bir", "b i r"),
+            ("gel", "g e r"),
         ] {
             let flat = mapped(word, Language::Japanese);
             assert_eq!(flat.join(" "), expected, "{word}");
             let last = flat.last().expect("word has phones");
             assert_ne!(phone_class(last), "vowel", "{word} ended with a vowel: {flat:?}");
+        }
+    }
+
+    #[test]
+    fn turkish_l_and_r_are_never_dropped_in_japanese() {
+        for (word, expected) in [
+            ("nasılsın", "n a s i r u s i N"),
+            ("şanslıyım", "sh a N s r i y i N"),
+            ("kalabalık", "k a r a b a r i k"),
+            ("yalnız", "y a r u n i z"),
+            ("karlı", "k a r u r i"),
+            ("perde", "p e r u d e"),
+            ("kalp", "k a r u p"),
+            ("türk", "t y u r u k"),
+            ("dert", "d e r u t"),
+            ("bir", "b i r"),
+            ("gel", "g e r"),
+            ("şarkı", "sh a r u k i"),
+        ] {
+            let flat = mapped(word, Language::Japanese);
+            assert_eq!(flat.join(" "), expected, "{word}");
+            let l_count = word.chars().filter(|&c| c == 'l').count();
+            let r_count = flat.iter().filter(|phone| phone.as_str() == "r").count();
+            assert!(r_count >= l_count, "{word}: l dropped, phones {flat:?}");
+            if word.chars().any(|c| c == 'r' || c == 'l') {
+                assert!(flat.iter().any(|phone| phone == "r"), "{word}: no r in {flat:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn turkish_ch_words_resolve_to_phones() {
+        for (word, universal, english, japanese) in [
+            ("çok", "C. o. k.", "ch ow k", "ch o k"),
+            ("çocuk", "C. o. c. u. k.", "ch ow jh uw k", "ch o j u k"),
+            ("çiçek", "C. i. C. e. k.", "ch iy ch eh k", "ch i ch e k"),
+            ("çay", "C. a. y.", "ch aa y", "ch a y"),
+            ("çorba", "C. o. r. b. a.", "ch ow r b aa", "ch o r u b a"),
+            ("çanta", "C. a. n. t. a.", "ch aa n t aa", "ch a N t a"),
+        ] {
+            assert_eq!(flattened(word), universal, "{word} universal");
+            assert_eq!(mapped(word, Language::English).join(" "), english, "{word} English");
+            assert_eq!(mapped(word, Language::Japanese).join(" "), japanese, "{word} Japanese");
         }
     }
 
@@ -1362,10 +1444,10 @@ mod tests {
             let phones = displayed(row, &frontend, &tree);
             assert!(phones.iter().all(|phone| japanese_inventory().contains(&phone.as_str())), "invalid Japanese phones: {phones:?}");
         }
-        assert_eq!(displayed(&rows[0], &frontend, &tree), ["h", "e"]);
-        assert_eq!(displayed(&rows[1], &frontend, &tree), ["m", "e", "h", "a", "b", "a"]);
-        assert_eq!(displayed(&rows[2], &frontend, &tree), ["ch", "o", "j", "u", "k", "u", "r", "a"]);
-        assert_eq!(displayed(&rows[3], &frontend, &tree), ["sh", "a", "k", "i"]);
+        assert_eq!(displayed(&rows[0], &frontend, &tree), ["h", "e", "r"]);
+        assert_eq!(displayed(&rows[1], &frontend, &tree), ["m", "e", "r", "u", "h", "a", "b", "a"]);
+        assert_eq!(displayed(&rows[2], &frontend, &tree), ["ch", "o", "j", "u", "k", "u", "r", "a", "r"]);
+        assert_eq!(displayed(&rows[3], &frontend, &tree), ["sh", "a", "r", "u", "k", "i"]);
     }
 
     #[test]
