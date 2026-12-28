@@ -5,6 +5,26 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.96] - 2026-12-28
+
+Release: [v0.1.96](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.96)
+
+### English
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.96
+- Remove Turkish vocal option and adaptation notice
+- Remove Turkish vocal frontend and assets
+
+### Türkçe
+
+#### Değişenler
+
+- RELEASE_TAG v0.1.96 olarak ayarlandı.
+- Türkçe vokal seçeneği, uyarlama bildirimi ve ilgili belgeler kaldırıldı; Türkçe arayüz çevirisi korundu.
+- Eski Türkçe vokal/fonem ön yüzü, sözlük ve ses assetleri tamamen kaldırıldı.
+
 ## [v0.1.95] - 2026-12-28
 
 Release: [v0.1.95](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.95)
