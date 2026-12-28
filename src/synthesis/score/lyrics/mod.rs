@@ -7,7 +7,6 @@ pub(in crate::synthesis) mod spanish;
 pub(in crate::synthesis) use spanish::{dictionary_syllables,spanish_spelling};
 mod standard;
 pub(crate) use standard::StandardLexicon;
-pub(super) mod turkish;
 mod alphabet;
 mod cache;
 mod conversion;
@@ -53,7 +52,6 @@ enum Lexicon {
     Spanish(spanish::Spanish),
     European(european::European),
     Vietnamese,
-    Turkish,
 }
 
 impl LyricFrontend {
@@ -219,7 +217,6 @@ impl LyricFrontend {
             .iter()
             .map(|id| Ok((parse(id)?, OnceLock::new())))
             .collect::<Result<HashMap<_, _>>>()?;
-        dictionaries.entry(Language::Turkish).or_insert_with(OnceLock::new);
         if !dictionaries.contains_key(&default_language) {
             return Err(VoiceError::new("The voice does not declare support for its default language"));
         }
@@ -281,7 +278,6 @@ impl LyricFrontend {
                 Language::French | Language::German | Language::Portuguese | Language::Italian =>
                     european::European::load(&self.directory,language,&self.catalog,legacy).map(Lexicon::European),
                 Language::Vietnamese => Ok(Lexicon::Vietnamese),
-                Language::Turkish => Ok(Lexicon::Turkish),
                 _ => Dictionary::load(&self.directory, language,&self.catalog,legacy).map(Lexicon::Dictionary),
             }})
             .as_ref()
@@ -328,7 +324,6 @@ impl LyricFrontend {
             } else {
                 crate::model::VietnameseDialect::Northern
             }),
-            Lexicon::Turkish => turkish::resolve(lyrics).map_err(VoiceError::new),
         }?;
         if result.is_empty() || result.iter().any(Vec::is_empty) {
             return Err(VoiceError::new(format!(
@@ -337,131 +332,6 @@ impl LyricFrontend {
             )));
         }
         Ok(result)
-    }
-
-    /// Target languages to try for Turkish lyrics. Turkish phoneme rules only
-    /// run when the note language is Turkish; the bank's own default language
-    /// (its phoneme set) always comes first. There is no spelling-based
-    /// language detection here.
-    fn turkish_targets(&self) -> Vec<Language> {
-        let mut targets = Vec::new();
-        if self.default_language != Language::Turkish && self.supports_language(self.default_language) {
-            targets.push(self.default_language);
-        }
-        let preferred = [
-            Language::English,
-            Language::Japanese,
-            Language::Spanish,
-            Language::Mandarin,
-            Language::Cantonese,
-            Language::Korean,
-        ];
-        for language in preferred.into_iter().chain(Language::ALL.iter().copied().collect::<Vec<_>>()) {
-            if language != Language::Turkish
-                && self.supports_language(language)
-                && !targets.contains(&language)
-            {
-                targets.push(language);
-            }
-        }
-        targets
-    }
-
-    /// Target language for a Turkish note: the bank's default phoneme set
-    /// when it supports one, otherwise its first supported language.
-    pub(super) fn turkish_target(&self, _lyrics: &str) -> Language {
-        self.turkish_targets().into_iter().next().unwrap_or(Language::English)
-    }
-
-    fn nearest_supported_turkish_token(&self, target: Language, token: &str,
-        tree: &crate::synthesis::voice::PreparedTree) -> Option<String> {
-        let vowel = matches!(token, "a." | "e." | "E." | "I." | "i." | "o." | "O." | "u." | "U.");
-        let pool: &[&str] = match (target, vowel) {
-            (Language::Japanese, true) => &["a", "e", "i", "o", "u"],
-            (Language::Japanese, false) => &["n", "m", "r", "k", "s", "t", "h", "w", "y", "j", "sh", "ch", "b", "d", "g", "p", "z", "f", "v"],
-            (_, true) => &["ax", "ah", "aa", "eh", "iy", "ih", "ow", "uw", "uh", "a", "e", "i", "o", "u"],
-            (_, false) => &["n", "m", "s", "t", "k", "l", "r", "h", "hh", "w", "y", "b", "d", "g", "p", "f", "v", "z", "sh", "ch", "jh", "zh", "ng"],
-        };
-        pool.iter()
-            .copied()
-            .find(|candidate| self.model_token(target, candidate, tree).is_ok())
-            .map(str::to_owned)
-            .or_else(|| self.model_token(target, "sil", tree).ok().map(|_| "sil".to_owned()))
-    }
-
-    fn turkish_tokens(&self, raw: &[Vec<String>], target: Language,
-        tree: &crate::synthesis::voice::PreparedTree) -> Result<Vec<Vec<String>>> {
-        let mut mapped = Vec::with_capacity(raw.len());
-        for syllable in raw {
-            let mut output: Vec<String> = Vec::with_capacity(syllable.len());
-            for token in syllable {
-                // Keep the selected alphabet token. `resolve_uncached` maps the
-                // row to the model alphabet once at the end; returning an
-                // already mapped token here caused a second mapping pass and
-                // produced resource errors such as "phoneme:1:hh".
-                let mut chosen: Option<Vec<String>> = None;
-                for candidate in turkish::target_candidates(token, target) {
-                    let parts: Vec<&str> = candidate.split_whitespace().collect();
-                    if parts.is_empty()
-                        || !parts.iter().all(|part| self.model_token(target, part, tree).is_ok())
-                    {
-                        continue;
-                    }
-                    let mut expanded = Vec::with_capacity(parts.len());
-                    for part in parts {
-                        // y + ü already starts with y; do not double the y.
-                        if target == Language::Japanese
-                            && part == "y"
-                            && output.last().is_some_and(|last| last.as_str() == "y")
-                        {
-                            continue;
-                        }
-                        expanded.push(part.to_owned());
-                    }
-                    chosen = Some(expanded);
-                    break;
-                }
-                let chosen = chosen
-                    .or_else(|| self.nearest_supported_turkish_token(target, token, tree).map(|phone| vec![phone]))
-                    .ok_or_else(|| VoiceError::new(format!(
-                        "{} has no usable phoneme for Turkish {token}", target.label()
-                    )))?;
-                output.extend(chosen);
-            }
-            mapped.push(output);
-        }
-        if target == Language::Japanese {
-            mapped = turkish::realize_japanese(mapped, |token| {
-                self.model_token(Language::Japanese, token, tree).is_ok()
-            });
-        }
-        Ok(mapped)
-    }
-
-    /// Resolve Turkish lyrics and map them onto the bank's own phoneme set.
-    pub(super) fn resolve_turkish_for_model(&self, lyrics: &str,
-        tree: &crate::synthesis::voice::PreparedTree) -> Result<(Language, Vec<Vec<String>>)> {
-        self.resolve_turkish_for_model_with_context(lyrics, tree, None, None)
-    }
-
-    /// Resolve Turkish lyrics with the adjacent words for ulama and the
-    /// d/t alternation of "de/da".
-    pub(super) fn resolve_turkish_for_model_with_context(&self, lyrics: &str,
-        tree: &crate::synthesis::voice::PreparedTree,
-        previous: Option<&str>, next: Option<&str>)
-        -> Result<(Language, Vec<Vec<String>>)> {
-        let raw = turkish::resolve_with_context(lyrics, previous, next).map_err(VoiceError::new)?;
-        let mut last_error = None;
-        for target in self.turkish_targets() {
-            match self.turkish_tokens(&raw, target, tree) {
-                Ok(syllables) => return Ok((target, syllables)),
-                Err(error) => last_error = Some(error),
-            }
-        }
-        Err(last_error.unwrap_or_else(|| VoiceError::new(format!(
-            "The current voice does not support a target language for Turkish ({})",
-            self.turkish_target(lyrics).label()
-        ))))
     }
 
     pub(super) fn link_european_words(&self,language:Language,lyrics:&[&str],words:&mut [Vec<Vec<String>>])->Result<()> {
@@ -479,10 +349,6 @@ impl LyricFrontend {
 
     pub fn lexical_model_group(&self,tree:&crate::synthesis::voice::PreparedTree,language:Language,
         lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
-        if language == Language::Turkish {
-            return lyrics.iter().map(|text| self.resolve_turkish_for_model(text, tree)
-                .map(|(_, syllables)| syllables)).collect();
-        }
         let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,regional,tree)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;
         let mut words=words.into_iter().map(|word|word.into_iter().map(|syllable|syllable.iter()

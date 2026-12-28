@@ -85,17 +85,6 @@ impl<T> ResolvedNote<T> {
             kind:self.kind,xsampa:self.xsampa,dictionary_alphabet:self.dictionary_alphabet,dictionary_fallback:self.dictionary_fallback,error:self.error}
     }
 }
-/// Target language for a Turkish marker note: a contiguous marker inherits
-/// the preceding row's target language; otherwise use the fallback target.
-pub(in crate::synthesis::score) fn turkish_marker_target<T>(notes: &[&NoteInput], output: &[ResolvedNote<T>], index: usize, fallback: Language) -> Language {
-    let contiguous = index > 0
-        && notes[index-1].onset.0.checked_add(notes[index-1].duration) == Some(notes[index].onset.0);
-    if contiguous && let Some(row) = output.get(index - 1) {
-        return row.language;
-    }
-    fallback
-}
-
 fn finish<T>(note: &NoteInput, syllables: Vec<Vec<T>>) -> Vec<Vec<T>> {
     if note
         .attributes
@@ -144,12 +133,7 @@ pub(super) fn resolve_owner(notes: &[&NoteInput], inherited: Language,
         }
     }
     let notes = normalized.iter().collect::<Vec<_>>();
-    let has_turkish = notes.iter().any(|note| {
-        note.phonemes.trim().is_empty()
-            && input.voice.advanced_language(&note.attributes).is_none()
-            && frontend.note_language(note, inherited).is_ok_and(|language| language == Language::Turkish)
-    });
-    if frontend.incremental && !has_turkish && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
+    if frontend.incremental && input.voice.dictionary.as_ref().is_none_or(|d| d.target_model().is_none())
         && notes.iter().all(|n| input.voice.advanced_language(&n.attributes).is_none()) {
         incremental::resolve(&notes,inherited,input,frontend,tree,family)
     } else {resolve_uncached(&notes,inherited,input,frontend,tree,family)}
@@ -216,35 +200,6 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             for ((_note, word), original) in block.iter().zip(words).zip(automatic) {
                 let syllables = original.map(|_| word.syllables);
                 output.push(ResolvedNote::new(language, syllables));
-            }
-        } else if language == Language::Turkish {
-            for (offset, note) in block.iter().enumerate() {
-                let index = start + offset;
-                if special::marker(&note.lyrics).is_some() {
-                    let target = turkish_marker_target(&notes, &output, index, frontend.turkish_target(&note.lyrics));
-                    output.push(ResolvedNote::new(target, Ok(vec![vec!["sil".into()]])));
-                } else if let Some(phones) = special::direct(&note.lyrics) {
-                    let target = frontend.turkish_target(&note.lyrics);
-                    let result = split_syllables(phones, target, tree, frontend,
-                        note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
-                    output.push(ResolvedNote::new(target, result));
-                } else {
-                    let neighbor = |index: usize| block.get(index).and_then(|item| {
-                        let lyric = item.lyrics.as_str();
-                        (special::marker(lyric).is_none() && special::direct(lyric).is_none()).then_some(lyric)
-                    });
-                    let previous = offset.checked_sub(1).and_then(neighbor);
-                    let next = neighbor(offset + 1);
-                    match frontend.resolve_turkish_for_model_with_context(&note.lyrics, tree, previous, next) {
-                        Ok((target, syllables)) => output.push(ResolvedNote::new(target, Ok(syllables))),
-                        Err(error) => {
-                            let target = frontend.turkish_target(&note.lyrics);
-                            output.push(ResolvedNote::new(target, Err(VoiceError::new(format!(
-                                "Note {} · Turkish: {error}", note.id
-                            )))));
-                        }
-                    }
-                }
             }
         } else {
             for note in block {
@@ -713,109 +668,6 @@ mod tests {
             assert_eq!(rows[1].error, None, "{phones}");
             assert_syllables(&rows[1].syllables, &[&["r", "t"]]);
         }
-    }
-
-    #[test]
-    fn turkish_word_splits_after_turkish_vowel() {
-        let dir = TempDir::new("turkish");
-        catalog(&dir.0);
-        let frontend = frontend(&dir.0, "english", &["english"]);
-        let tree = test_tree();
-        for (lyric, word, tail) in [
-            ("ev", &["eh"][..], &["v"][..]),
-            ("gel", &["jh", "eh"][..], &["l"][..]),
-        ] {
-            let input = owner(vec![note(1, 0, 480, lyric), note(2, 480, 480, "+")]);
-            let rows = resolve(&input, Language::Turkish, &frontend, &tree);
-            assert_eq!(rows[0].kind, 0, "{lyric}");
-            assert_eq!(rows[0].error, None, "{lyric}");
-            assert_syllables(&rows[0].syllables, &[word]);
-            assert_eq!(rows[1].kind, 0, "{lyric}");
-            assert_eq!(rows[1].error, None, "{lyric}");
-            assert_syllables(&rows[1].syllables, &[tail]);
-        }
-    }
-
-    #[test]
-    fn turkish_rules_survive_dash_and_plus_continuations() {
-        let dir = TempDir::new("turkish-continuations");
-        catalog(&dir.0);
-        let frontend = frontend(&dir.0, "turkish", &["turkish", "english"]);
-        let tree = test_tree();
-        let score = |notes: Vec<NoteInput>| {
-            let input = owner(notes);
-            let rows = resolve(&input, Language::Turkish, &frontend, &tree);
-            for row in &rows {
-                assert_eq!(row.error, None, "row error: {:?}", row.error);
-            }
-            rows
-        };
-
-        // The v0.1.72/v0.1.75 sequence must keep resolving, now with the new
-        // Turkish phones in the word and on the "+" continuation.
-        let rows = score(vec![
-            note(1, 0, 480, "unutma"),
-            note(2, 480, 240, "-"),
-            note(3, 720, 240, "+"),
-            note(4, 960, 480, "küçüğüm"),
-            note(5, 1440, 240, "-"),
-        ]);
-        assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0, 0, 2]);
-        assert!(rows[1].syllables.iter().all(Vec::is_empty));
-        assert!(rows[4].syllables.iter().all(Vec::is_empty));
-        assert_syllables(&rows[0].syllables, &[&["uw"]]);
-        assert_syllables(&rows[2].syllables, &[&["n", "uw", "t"], &["m", "aa"]]);
-        assert_syllables(&rows[3].syllables, &[&["k", "uw"], &["ch", "uw"], &["uw", "m"]]);
-
-        // A closed final syllable moves its tail to "+" once, without an extra schwa.
-        let rows = score(vec![
-            note(1, 0, 480, "kalp"),
-            note(2, 480, 240, "-"),
-            note(3, 720, 240, "+"),
-        ]);
-        assert_eq!(rows.iter().map(|row| row.kind).collect::<Vec<_>>(), vec![0, 2, 0]);
-        assert_syllables(&rows[0].syllables, &[&["k", "aa"]]);
-        assert_syllables(&rows[2].syllables, &[&["l", "p"]]);
-
-        let rows = score(vec![
-            note(1, 0, 480, "metin"),
-            note(2, 480, 240, "-"),
-            note(3, 720, 240, "+"),
-        ]);
-        assert_syllables(&rows[0].syllables, &[&["m", "eh"]]);
-        assert_syllables(&rows[2].syllables, &[&["t", "iy", "n"]]);
-
-        // Yumuşak ğ, n -> ng and æ rules on "+" continuations.
-        for (word, owner, tail) in [
-            ("değil", &["d", "eh"][..], &["y", "iy", "l"][..]),
-            ("denk", &["d", "eh"][..], &["ng", "k"][..]),
-            ("ben", &["b", "ae"][..], &["n"][..]),
-        ] {
-            let rows = score(vec![note(1, 0, 480, word), note(2, 480, 240, "+")]);
-            assert_eq!(rows[0].kind, 0, "{word}");
-            assert_eq!(rows[1].kind, 0, "{word}");
-            assert_syllables(&rows[0].syllables, &[owner]);
-            assert_syllables(&rows[1].syllables, &[tail]);
-        }
-
-        // k next to g is a glottal closure on the word and on "+".
-        let rows = score(vec![note(1, 0, 480, "akga"), note(2, 480, 240, "+")]);
-        assert_syllables(&rows[0].syllables, &[&["aa", "cl"]]);
-        assert_syllables(&rows[1].syllables, &[&["g", "aa"]]);
-
-        // Ulama across notes voices a final p; "de" becomes "te" after a voiceless word.
-        let rows = score(vec![
-            note(1, 0, 480, "kitap"),
-            note(2, 480, 480, "aldım"),
-        ]);
-        assert_syllables(&rows[0].syllables, &[&["k", "iy"], &["t", "aa", "b"]]);
-        assert_syllables(&rows[1].syllables, &[&["aa", "l"], &["d", "ax", "m"]]);
-
-        let rows = score(vec![
-            note(1, 0, 480, "kitap"),
-            note(2, 480, 480, "de"),
-        ]);
-        assert_syllables(&rows[1].syllables, &[&["t", "eh"]]);
     }
 
     #[test]

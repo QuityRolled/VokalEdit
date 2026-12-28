@@ -23,7 +23,6 @@ fn tag(language: Language) -> &'static str {
         Language::Portuguese => "pt",
         Language::Italian => "it",
         Language::Vietnamese => "vi",
-        Language::Turkish => "tr",
     }
 }
 
