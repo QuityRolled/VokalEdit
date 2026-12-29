@@ -5,6 +5,42 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-29
+
+Release: [v0.2.0](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.0)
+
+### English
+
+#### Added
+
+- Unify VokalEdit data path and migrate legacy folders
+
+#### Changed
+
+- Prepare v0.2.0
+- Rename visible RynthV references to VokalEdit
+
+#### Fixed
+
+- Limit Unix path tests to Unix
+- Clean only VokalEdit paths and filter no-release notes
+
+### Türkçe
+
+#### Eklenen
+
+- Veri yolu tek VokalEdit klasöründe toplanır; eski RynthV ve RynthVX klasörleri açılışta taşınır.
+
+#### Değişenler
+
+- v0.2.0 sürüm etiketi ayarlanır; geçici uygulama dosyaları kaldırılır.
+- Arayüz, ayar, dosya ilişkilendirme ve paketleme metinleri VokalEdit olur; yasal RynthVX atfı korunur.
+
+#### Düzeltmeler
+
+- Unix varsayılan veri yolu testleri yalnızca Unix'te çalışır; Windows testleri geçer ve tanılama dosyaları kaldırılır.
+- Kaldırma yalnızca yeni VokalEdit verisini temizler; CHANGELOG no-release commit'lerini atlar.
+
 ## [v0.1.99] - 2026-12-29
 
 Release: [v0.1.99](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.99)
