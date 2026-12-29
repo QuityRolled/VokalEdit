@@ -1,0 +1,20 @@
+HTTP:200
+﻿2026-12-29T11:47:28.6664303Z Current runner version: '2.338.2'
+2026-12-29T11:47:28.6692833Z ##[group]Runner Image Provisioner
+2026-12-29T11:47:28.6693960Z Hosted Compute Agent
+2026-12-29T11:47:28.6694825Z Version: 20261111.635
+2026-12-29T11:47:28.6695636Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-29T11:47:28.6696517Z Build Date: 2026-11-11T01:49:01Z
+2026-12-29T11:47:28.6697335Z W
+--- try gh ---
+29T12:08:49.8609603Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/VokalEdit/VokalEdit
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.8644643Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.8676255Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.8929855Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.8971558Z http.https://github.com/.extraheader
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.8981227Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.9018066Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.9255985Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+Linux x64	Post Run actions/checkout@v4	2026-12-29T12:08:49.9294396Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+Linux x64	Complete job	﻿2026-12-29T12:08:49.9687281Z Cleaning up orphan processes
+Linux x64	Complete job	2026-12-29T12:08:50.0099517Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
