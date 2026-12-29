@@ -343,7 +343,6 @@ pub(super) fn run(
             }
             state.preparing = pending.owners();
         }
-        let Some((owner, target, playback)) = state.next_work_detail() else {
         let multiple = state.sessions.len() > 1;
         if !multiple {
             deferred.clear();
@@ -875,6 +874,7 @@ fn advance<'network, 'tree>(
                     );
                 }
             }
+            true
         }
     }
 }
