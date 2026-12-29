@@ -199,6 +199,7 @@ pub(crate) fn resource_directories() -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn linux_default_data_directory_is_dot_config_vokaledit() {
         let root = select_config_root(
@@ -212,6 +213,7 @@ mod tests {
         assert_eq!(root.join(DATA_DIR_NAME), PathBuf::from("/home/quity/.config/VokalEdit"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn linux_respects_xdg_config_home() {
         let root = select_config_root(
@@ -233,6 +235,7 @@ mod tests {
         assert_eq!(root.join(DATA_DIR_NAME), PathBuf::from("C:/Users/Quity/AppData/Roaming/VokalEdit"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn macos_default_data_directory_uses_application_support() {
         let root = select_config_root(
