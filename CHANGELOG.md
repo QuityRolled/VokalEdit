@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.4] - 2026-12-29
+
+Release: [v0.2.4](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.4)
+
+### English
+
+#### Changed
+
+- Set v0.2.4 release tag
+
+#### Fixed
+
+- Fix Turkish short-word timing and phonemes
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.4 sürüm etiketi ayarlandı
+
+#### Düzeltmeler
+
+- Türkçe kısa kelimelerde ünsüz sürelerini kısaltıp ünlüyü erken başlatır; ü sesini y+u, ı sesini banka tablosuna göre eu, e+u, u veya i ile yazar ve yedek bilgisini iki dilli gösterir.
+
 ## [v0.2.3] - 2026-12-29
 
 Release: [v0.2.3](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.3)
