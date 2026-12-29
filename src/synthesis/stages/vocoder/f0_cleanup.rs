@@ -160,14 +160,12 @@ mod tests {
     fn nan_curve_uses_nearest_valid_sample() {
         let mut curve = [220.0_f32, f32::NAN, 224.0, f32::INFINITY, 228.0];
         let notes = [220.0_f32; 5];
-        let before = bits(&curve[..3]);
         let report = clean_f0(&mut curve, &notes);
         assert_eq!(report.replaced_invalid, 2);
         assert_eq!(report.clamped, 0);
-        // NaN sits between two valid samples; infinity uses the last valid sample.
-        assert_eq!(&bits(&curve[..3]), &before);
-        assert_eq!(curve[3], 228.0);
-        assert_eq!(curve[4], 228.0);
+        // Each invalid sample sits between two valid samples, so the nearest
+        // valid sample (the earlier one on a tie) replaces it.
+        assert_eq!(curve, [220.0, 220.0, 224.0, 224.0, 228.0]);
     }
 
     #[test]
