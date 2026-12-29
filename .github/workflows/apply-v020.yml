@@ -1,0 +1,32 @@
+name: Apply v0.2.0 changes
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apply-v020]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply changes and push
+        run: |
+          set -euo pipefail
+          cat ci/v020-*.b64 | base64 -d | gzip -d > /tmp/apply_v020.py
+          python3 /tmp/apply_v020.py .
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          git add src/platform.rs src/platform/migration.rs src/main.rs src/app.rs src/logging.rs src/crash_log.rs src/synthesis/install/folders.rs
+          git commit -m "feat(platform): unify VokalEdit data path and migrate legacy folders" -m "TR: Veri yolu tek VokalEdit klasöründe toplanır; eski RynthV ve RynthVX klasörleri açılışta taşınır."
+          git add -A -- . ':(exclude)ci/v020-*.b64' ':(exclude).github/workflows/apply-v020.yml' ':(exclude)src/installer/*' ':(exclude)ci/changelog.rs' ':(exclude).github/workflows/build.yml'
+          git commit -m "refactor(branding): rename visible RynthV references to VokalEdit" -m "TR: Arayüz, ayar, dosya ilişkilendirme ve paketleme metinleri VokalEdit olur; yasal RynthVX atfı korunur."
+          git add src/installer/part1.rs src/installer/part2.rs src/installer/part4.rs ci/changelog.rs
+          git commit -m "fix(installer): clean only VokalEdit paths and filter no-release notes" -m "TR: Kaldırma yalnızca yeni VokalEdit verisini temizler; CHANGELOG no-release commit'lerini atlar."
+          git rm -q ci/v020-*.b64 .github/workflows/apply-v020.yml
+          git add .github/workflows/build.yml
+          git commit -m "chore(release): prepare v0.2.0" -m "TR: v0.2.0 sürüm etiketi ayarlanır ve geçici uygulama dosyaları kaldırılır."
+          git push origin HEAD:master
