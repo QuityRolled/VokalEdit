@@ -358,7 +358,7 @@ fn load_commits(repo: &str, tag: &str) -> Result<(Vec<Commit>, Option<String>), 
         None => "HEAD".to_string(),
     };
     let format_arg = "--format=%H%x1f%P%x1f%s%x1f%b%x1e";
-    let log = git(repo, &["log", format_arg, &range, "--"])?;
+    let log = git(repo, &["log", "--first-parent", format_arg, &range, "--"])?;
     Ok((parse_commits(&log), previous))
 }
 
