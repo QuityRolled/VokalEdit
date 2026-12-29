@@ -79,9 +79,16 @@ fn updates(app: &mut App, ui: &mut Ui) {
         ui.label(format!("{}%", (fraction * 100.0).round() as u32));
     }
     ui.add_space(6.0);
-    let label = if busy { t("Checking for updates...") } else { t("Check for Updates") };
-    if ui.add_enabled(!busy, eframe::egui::Button::new(label)).clicked() {
-        crate::updater::request_check(automatic);
+    let ready = matches!(phase, Phase::Ready { .. });
+    let label = if busy {
+        t("Checking for updates...")
+    } else if ready {
+        t("Update will be applied on next launch")
+    } else {
+        t("Check for Updates")
+    };
+    if ui.add_enabled(!busy && !ready, eframe::egui::Button::new(label)).clicked() {
+        crate::updater::request_manual_check();
     }
 }
 
@@ -97,8 +104,8 @@ fn status_text(phase: &Phase) -> String {
     match phase {
         Phase::Idle => t("Not checked yet").to_owned(),
         Phase::Checking => t("Checking for updates...").to_owned(),
-        Phase::UpToDate { latest } => format!("{} (v{latest})", t("You are up to date")),
-        Phase::Available { version, writable } => {
+        Phase::UpToDate { latest, .. } => format!("{} (v{latest})", t("You are up to date")),
+        Phase::Available { version, writable, .. } => {
             if *writable {
                 format!("{}: v{version}", t("Update available"))
             } else {

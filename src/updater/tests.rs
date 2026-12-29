@@ -1,6 +1,7 @@
 use super::*;
 use super::apply::{apply_staged_directory, apply_staged_directory_impl};
-use super::state::{load_update_settings, save_update_settings, UpdateSettings};
+use super::state::{download_allowed_on_check, load_update_settings, save_update_settings, UpdateSettings};
+use std::sync::atomic::AtomicBool;
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -46,7 +47,11 @@ use super::state::{load_update_settings, save_update_settings, UpdateSettings};
             dest: &Path,
             _expected_size: u64,
             progress: &mut dyn FnMut(u64, u64),
+            cancel: &AtomicBool,
         ) -> Result<(), String> {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("update download cancelled".into());
+            }
             self.downloads.lock().unwrap().push(url.to_owned());
             let bytes = self
                 .downloaded_bytes
@@ -67,6 +72,7 @@ use super::state::{load_update_settings, save_update_settings, UpdateSettings};
             "tag_name": tag,
             "draft": draft,
             "prerelease": prerelease,
+            "body": "Notes for this release",
             "assets": assets,
         })
         .to_string()
@@ -251,6 +257,65 @@ use super::state::{load_update_settings, save_update_settings, UpdateSettings};
             CheckOutcome::Available { writable: false, downloaded: None, .. }
         ));
         assert_eq!(client.download_count(), 0);
+    }
+
+    #[test]
+    fn manual_check_never_allows_download_before_confirmation() {
+        // Even with automatic updates enabled, a manual check must not download.
+        assert!(!download_allowed_on_check(true, true));
+        assert!(!download_allowed_on_check(true, false));
+        // Automatic startup checks keep the silent download while enabled.
+        assert!(download_allowed_on_check(false, true));
+        assert!(!download_allowed_on_check(false, false));
+
+        let asset_url = "https://example.test/VokalEdit-linux-x64.tar.gz";
+        let sums_url = "https://example.test/SHA256SUMS";
+        let assets = [("VokalEdit-linux-x64.tar.gz", asset_url), ("SHA256SUMS", sums_url)];
+        let payload = b"fake archive".to_vec();
+        let mut hasher = Sha256::new();
+        hasher.update(&payload);
+        let hash: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let client = FakeClient::new()
+            .with(RELEASES_URL, release_json("v0.1.99", false, false, &assets))
+            .with(sums_url, format!("{hash} *VokalEdit-linux-x64.tar.gz\n").into_bytes())
+            .file(asset_url, payload);
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        // Check only: no download call yet, but the prompt has all details.
+        let outcome = perform_update_check(
+            &client,
+            "0.1.98",
+            Platform::Linux,
+            &work,
+            false,
+            dir.path(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(client.download_count(), 0);
+        match outcome {
+            CheckOutcome::Available { version, asset_name, notes, downloaded, .. } => {
+                assert_eq!(version, "0.1.99");
+                assert_eq!(asset_name, "VokalEdit-linux-x64.tar.gz");
+                assert_eq!(notes, "Notes for this release");
+                assert!(downloaded.is_none());
+            }
+            other => panic!("expected Available, got {other:?}"),
+        }
+        assert_eq!(client.download_count(), 0);
+        // "Update now": only now does the download call run.
+        let cancel = AtomicBool::new(false);
+        download_and_verify(&client, "VokalEdit-linux-x64.tar.gz", asset_url, 4, sums_url, &work, &mut |_, _| {}, &cancel).unwrap();
+        assert_eq!(client.download_count(), 1);
+    }
+
+    #[test]
+    fn progress_percent_covers_known_partial_full_and_unknown_sizes() {
+        assert_eq!(progress_percent(0, 0), None);
+        assert_eq!(progress_percent(0, 100), Some(0));
+        assert_eq!(progress_percent(62, 100), Some(62));
+        assert_eq!(progress_percent(100, 100), Some(100));
+        assert_eq!(progress_percent(120, 100), Some(100));
     }
 
     #[test]

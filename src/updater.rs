@@ -58,9 +58,21 @@ impl Platform {
 pub enum Phase {
     Idle,
     Checking,
-    UpToDate { latest: String },
-    Available { version: String, writable: bool },
-    Downloading { version: String, downloaded: u64, total: u64 },
+    UpToDate { latest: String, manual: bool },
+    Available {
+        version: String,
+        writable: bool,
+        asset_name: String,
+        asset_size: u64,
+        notes: String,
+    },
+    Downloading {
+        version: String,
+        asset_name: String,
+        downloaded: u64,
+        total: u64,
+        started: Instant,
+    },
     Ready { version: String },
     Error(String),
 }
@@ -68,13 +80,18 @@ pub enum Phase {
 impl Phase {
     pub fn version(&self) -> Option<&str> {
         match self {
-            Self::UpToDate { latest } => Some(latest),
+            Self::UpToDate { latest, .. } => Some(latest),
             Self::Available { version, .. }
             | Self::Downloading { version, .. }
             | Self::Ready { version } => Some(version),
             _ => None,
         }
     }
+}
+
+/// The share of the download completed, or None when the total size is unknown.
+pub fn progress_percent(downloaded: u64, total: u64) -> Option<u32> {
+    (total > 0).then(|| ((downloaded.min(total) as f64 / total as f64) * 100.0).round() as u32)
 }
 
 #[derive(Debug, PartialEq)]
@@ -86,6 +103,7 @@ pub enum ReleaseDecision {
         asset_url: String,
         asset_size: u64,
         sums_url: String,
+        notes: String,
     },
     MissingAsset,
     MissingChecksums,
@@ -103,6 +121,11 @@ pub enum CheckOutcome {
         version: String,
         writable: bool,
         downloaded: Option<Downloaded>,
+        asset_name: String,
+        asset_url: String,
+        asset_size: u64,
+        sums_url: String,
+        notes: String,
     },
     Skipped,
 }
@@ -115,6 +138,7 @@ pub trait HttpClient: Send + Sync {
         dest: &Path,
         expected_size: u64,
         progress: &mut dyn FnMut(u64, u64),
+        cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), String>;
 }
 
@@ -149,6 +173,7 @@ impl HttpClient for CurlClient {
         dest: &Path,
         expected_size: u64,
         progress: &mut dyn FnMut(u64, u64),
+        cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(), String> {
         let mut command = Command::new("curl");
         command
@@ -172,6 +197,12 @@ impl HttpClient for CurlClient {
                     return Ok(());
                 }
                 Ok(None) => {
+                    if cancel.load(Ordering::Relaxed) {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = fs::remove_file(dest);
+                        return Err("update download cancelled".into());
+                    }
                     let size = fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
                     progress(size, expected_size.max(size));
                     thread::sleep(Duration::from_millis(150));
@@ -274,12 +305,18 @@ pub fn release_decision(
         .ok_or("SHA256SUMS has no download URL")?
         .to_owned();
     let asset_size = asset.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let notes = release
+        .get("body")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     Ok(ReleaseDecision::Available {
         version: latest.to_string(),
         asset_name: asset_name.to_owned(),
         asset_url,
         asset_size,
         sums_url,
+        notes,
     })
 }
 
@@ -335,6 +372,7 @@ pub fn download_and_verify(
     sums_url: &str,
     work_root: &Path,
     progress: &mut dyn FnMut(u64, u64),
+    cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<PathBuf, String> {
     let sums = client.get(sums_url)?;
     let sums_text = String::from_utf8_lossy(&sums);
@@ -342,7 +380,7 @@ pub fn download_and_verify(
         .ok_or_else(|| format!("SHA256SUMS has no entry for {asset_name}"))?;
     fs::create_dir_all(work_root).map_err(|e| e.to_string())?;
     let dest = work_root.join(asset_name);
-    if let Err(error) = client.download(asset_url, &dest, asset_size, progress) {
+    if let Err(error) = client.download(asset_url, &dest, asset_size, progress, cancel) {
         let _ = fs::remove_file(&dest);
         return Err(error);
     }
@@ -373,6 +411,7 @@ pub fn perform_update_check(
             asset_url,
             asset_size,
             sums_url,
+            notes,
         } => {
             let writable = check_target_writable(target);
             if !allow_download || !writable {
@@ -380,8 +419,14 @@ pub fn perform_update_check(
                     version,
                     writable,
                     downloaded: None,
+                    asset_name,
+                    asset_url,
+                    asset_size,
+                    sums_url,
+                    notes,
                 });
             }
+            let cancel = std::sync::atomic::AtomicBool::new(false);
             let archive = download_and_verify(
                 client,
                 &asset_name,
@@ -390,11 +435,17 @@ pub fn perform_update_check(
                 &sums_url,
                 work_root,
                 progress,
+                &cancel,
             )?;
             Ok(CheckOutcome::Available {
                 version,
                 writable: true,
                 downloaded: Some(Downloaded { archive }),
+                asset_name,
+                asset_url,
+                asset_size,
+                sums_url,
+                notes,
             })
         }
     }
@@ -406,4 +457,4 @@ mod state;
 mod tests;
 
 pub use apply::{parse_apply_update_args, run_apply_update, ApplyUpdateArgs};
-pub use state::{auto_update_enabled, current, request_check, set_auto_update, start_auto_check};
+pub use state::{auto_update_enabled, cancel_download, current, dismiss, request_check, request_manual_check, set_auto_update, start_auto_check, start_download};

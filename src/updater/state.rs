@@ -1,6 +1,9 @@
 use super::*;
 use serde::{Deserialize, Serialize};
-use std::sync::{atomic::{AtomicU64, Ordering}, Mutex, OnceLock};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Arc, Mutex, OnceLock,
+};
 
 enum Event {
     Progress { downloaded: u64, total: u64 },
@@ -9,19 +12,40 @@ enum Event {
 
 enum Done {
     UpToDate { latest: String },
-    Available { version: String, writable: bool },
+    Available {
+        version: String,
+        writable: bool,
+        asset_name: String,
+        asset_url: String,
+        asset_size: u64,
+        sums_url: String,
+        notes: String,
+    },
     Ready { version: String, archive: PathBuf },
     Skipped,
 }
 
-pub struct State {
+#[derive(Clone, Debug)]
+struct PendingUpdate {
+    version: String,
+    writable: bool,
+    asset_name: String,
+    asset_url: String,
+    asset_size: u64,
+    sums_url: String,
+}
+
+pub(super) struct State {
     phase: Phase,
     rx: Option<Receiver<Event>>,
     manual: bool,
+    auto_download: bool,
     auto_started: bool,
     started_at: Option<Instant>,
     work_root: Option<PathBuf>,
     target: Option<PathBuf>,
+    pending: Option<PendingUpdate>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl Default for State {
@@ -30,12 +54,35 @@ impl Default for State {
             phase: Phase::Idle,
             rx: None,
             manual: false,
+            auto_download: false,
             auto_started: false,
             started_at: None,
             work_root: None,
             target: None,
+            pending: None,
+            cancel: None,
         }
     }
+}
+
+/// A manual check never downloads. Only an automatic check may download
+/// without asking, and only while the automatic update setting is enabled.
+pub(super) fn download_allowed_on_check(manual: bool, auto_update: bool) -> bool {
+    !manual && auto_update
+}
+
+fn next_work_root() -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let stamp = format!(
+        "{}-{}-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis(),
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    );
+    std::env::temp_dir().join("VokalEdit-update").join(stamp)
 }
 
 impl State {
@@ -51,7 +98,14 @@ impl State {
         if matches!(self.phase, Phase::Ready { .. }) {
             return;
         }
-        self.start(true, auto_update);
+        self.start(false, auto_update);
+    }
+
+    pub fn request_manual_check(&mut self) {
+        if matches!(self.phase, Phase::Ready { .. }) {
+            return;
+        }
+        self.start(true, false);
     }
 
     /// Called once per frame. Starts the delayed automatic check and collects
@@ -70,11 +124,19 @@ impl State {
         loop {
             match rx.try_recv() {
                 Ok(Event::Progress { downloaded, total }) => {
-                    if let Phase::Downloading { version, .. } = &self.phase {
+                    if let Phase::Downloading {
+                        version,
+                        asset_name,
+                        started,
+                        ..
+                    } = &self.phase
+                    {
                         self.phase = Phase::Downloading {
                             version: version.clone(),
+                            asset_name: asset_name.clone(),
                             downloaded,
                             total,
+                            started: *started,
                         };
                     }
                 }
@@ -93,7 +155,7 @@ impl State {
         }
     }
 
-    fn start(&mut self, manual: bool, allow_download: bool) {
+    fn start(&mut self, manual: bool, auto_update: bool) {
         if self.rx.is_some() {
             return;
         }
@@ -109,17 +171,7 @@ impl State {
             }
             return;
         };
-        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-        let stamp = format!(
-            "{}-{}-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis(),
-            std::process::id(),
-            SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        );
-        let work_root = std::env::temp_dir().join("VokalEdit-update").join(stamp);
+        let work_root = next_work_root();
         if let Err(error) = fs::create_dir_all(&work_root) {
             if manual {
                 self.phase = Phase::Error(error.to_string());
@@ -129,6 +181,9 @@ impl State {
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         self.manual = manual;
+        self.auto_download = download_allowed_on_check(manual, auto_update);
+        self.pending = None;
+        self.cancel = None;
         self.work_root = Some(work_root.clone());
         self.target = Some(target.clone());
         self.phase = Phase::Checking;
@@ -138,36 +193,116 @@ impl State {
             .name("vokaledit-updater".into())
             .spawn(move || {
                 let client = CurlClient;
+                // Checks never download. Downloads start only in begin_download()
+                // after the prompt is confirmed, or from an automatic check when
+                // the automatic update setting is enabled.
                 let result = perform_update_check(
                     &client,
                     &current,
                     platform,
                     &work_root,
-                    allow_download,
+                    false,
                     &target,
-                    &mut |downloaded, total| {
-                        let _ = tx.send(Event::Progress { downloaded, total });
-                    },
+                    &mut |_, _| {},
                 );
                 let done = match result {
                     Ok(CheckOutcome::UpToDate { latest }) => Ok(Done::UpToDate { latest }),
                     Ok(CheckOutcome::Skipped) => Ok(Done::Skipped),
                     Ok(CheckOutcome::Available {
                         version,
-                        writable: _,
-                        downloaded: Some(downloaded),
-                    }) => Ok(Done::Ready {
-                        version,
-                        archive: downloaded.archive,
-                    }),
-                    Ok(CheckOutcome::Available {
+                        writable,
+                        asset_name,
+                        asset_url,
+                        asset_size,
+                        sums_url,
+                        notes,
+                        ..
+                    }) => Ok(Done::Available {
                         version,
                         writable,
-                        downloaded: None,
-                    }) => Ok(Done::Available { version, writable }),
+                        asset_name,
+                        asset_url,
+                        asset_size,
+                        sums_url,
+                        notes,
+                    }),
                     Err(error) => Err(error),
                 };
                 let _ = tx.send(Event::Done(done));
+            })
+            .ok();
+    }
+
+    /// Starts the verified download for the version that the last check found.
+    /// This is the only path that starts a download after a manual check.
+    fn begin_download(&mut self) {
+        if self.rx.is_some() {
+            return;
+        }
+        let Some(pending) = self.pending.clone() else {
+            return;
+        };
+        if !pending.writable {
+            self.phase = Phase::Error(
+                "Install folder is not writable. Move VokalEdit to a folder you can write to, then try again."
+                    .into(),
+            );
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else {
+            self.phase = Phase::Error("Cannot locate the running executable".into());
+            return;
+        };
+        let Some(target) = exe.parent().map(Path::to_path_buf) else {
+            self.phase = Phase::Error("Cannot locate the install folder".into());
+            return;
+        };
+        if !check_target_writable(&target) {
+            self.phase = Phase::Error(
+                "Install folder is not writable. Move VokalEdit to a folder you can write to, then try again."
+                    .into(),
+            );
+            return;
+        }
+        let work_root = next_work_root();
+        if let Err(error) = fs::create_dir_all(&work_root) {
+            self.phase = Phase::Error(error.to_string());
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.rx = Some(rx);
+        self.cancel = Some(Arc::clone(&cancel));
+        self.work_root = Some(work_root.clone());
+        self.target = Some(target);
+        self.phase = Phase::Downloading {
+            version: pending.version.clone(),
+            asset_name: pending.asset_name.clone(),
+            downloaded: 0,
+            total: pending.asset_size,
+            started: Instant::now(),
+        };
+        thread::Builder::new()
+            .name("vokaledit-updater-download".into())
+            .spawn(move || {
+                let client = CurlClient;
+                let result = download_and_verify(
+                    &client,
+                    &pending.asset_name,
+                    &pending.asset_url,
+                    pending.asset_size,
+                    &pending.sums_url,
+                    &work_root,
+                    &mut |downloaded, total| {
+                        let _ = tx.send(Event::Progress { downloaded, total });
+                    },
+                    &cancel,
+                )
+                .map(|archive| Done::Ready {
+                    version: pending.version.clone(),
+                    archive,
+                });
+                let _ = tx.send(Event::Done(result));
             })
             .ok();
     }
@@ -176,29 +311,60 @@ impl State {
         let manual = self.manual;
         let work_root = self.work_root.take();
         let target = self.target.take();
+        self.cancel = None;
         match result {
             Ok(Done::UpToDate { latest }) => {
                 crate::logging::log("updater", &format!("up to date (latest v{latest})"));
-                self.phase = Phase::UpToDate { latest };
+                self.pending = None;
+                self.phase = Phase::UpToDate { latest, manual };
                 if let Some(root) = work_root {
                     let _ = fs::remove_dir_all(root);
                 }
             }
             Ok(Done::Skipped) => {
                 crate::logging::log("updater", "latest release has no usable asset; skipped");
+                self.pending = None;
                 self.phase = Phase::Idle;
                 if let Some(root) = work_root {
                     let _ = fs::remove_dir_all(root);
                 }
             }
-            Ok(Done::Available { version, writable }) => {
+            Ok(Done::Available {
+                version,
+                writable,
+                asset_name,
+                asset_url,
+                asset_size,
+                sums_url,
+                notes,
+            }) => {
                 crate::logging::log(
                     "updater",
                     &format!("update v{version} available (writable={writable})"),
                 );
-                self.phase = Phase::Available { version, writable };
+                self.pending = writable.then(|| PendingUpdate {
+                    version: version.clone(),
+                    writable,
+                    asset_name: asset_name.clone(),
+                    asset_url,
+                    asset_size,
+                    sums_url,
+                });
+                self.phase = Phase::Available {
+                    version,
+                    writable,
+                    asset_name,
+                    asset_size,
+                    notes,
+                };
                 if let Some(root) = work_root {
                     let _ = fs::remove_dir_all(root);
+                }
+                // Automatic startup checks keep the existing silent download
+                // behaviour while the automatic update setting is enabled.
+                // Manual checks always stop at the confirmation prompt.
+                if !manual && self.auto_download && writable {
+                    self.begin_download();
                 }
             }
             Ok(Done::Ready { version, archive }) => {
@@ -221,11 +387,11 @@ impl State {
                         if let Some(root) = root {
                             let _ = fs::remove_dir_all(root);
                         }
-                        if manual {
-                            self.phase = Phase::Error(error);
+                        self.phase = if manual {
+                            Phase::Error(error)
                         } else {
-                            self.phase = Phase::Idle;
-                        }
+                            Phase::Idle
+                        };
                     }
                 }
             }
@@ -284,34 +450,111 @@ fn state() -> &'static Mutex<State> {
     STATE.get_or_init(|| Mutex::new(State::default()))
 }
 
+fn spawn_poller() {
+    thread::Builder::new()
+        .name("vokaledit-update-poller".into())
+        .spawn(|| loop {
+            thread::sleep(Duration::from_millis(100));
+            let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+            state.tick(false, false);
+            if !state.busy() {
+                break;
+            }
+        })
+        .ok();
+}
+
 /// Current phase and busy flag for the Settings UI.
 pub fn current() -> (Phase, bool) {
     let state = state().lock().unwrap_or_else(|error| error.into_inner());
     (state.phase.clone(), state.busy())
 }
 
-/// Starts a background check. Safe to call from the UI thread.
+/// Starts a background automatic check. Safe to call from the UI thread.
+/// New versions download without a prompt only when `auto_update` is enabled.
 pub fn request_check(auto_update: bool) {
     let started = {
         let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
         if matches!(state.phase, Phase::Ready { .. }) || state.busy() {
             false
         } else {
-            state.start(true, auto_update);
+            state.request_check(auto_update);
             true
         }
     };
-    if !started {
+    if started {
+        spawn_poller();
+    }
+}
+
+/// Manual "Check for Updates": checks only and never downloads before the user
+/// confirms the update prompt with "Update now".
+pub fn request_manual_check() {
+    let started = {
+        let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+        if matches!(state.phase, Phase::Ready { .. }) || state.busy() {
+            false
+        } else {
+            state.request_manual_check();
+            true
+        }
+    };
+    if started {
+        spawn_poller();
+    }
+}
+
+/// Starts the download after the user pressed "Update now".
+pub fn start_download() {
+    let started = {
+        let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+        if state.busy() {
+            false
+        } else if matches!(state.phase, Phase::Available { writable: true, .. })
+            && state.pending.is_some()
+        {
+            state.manual = true;
+            state.begin_download();
+            state.busy()
+        } else {
+            false
+        }
+    };
+    if started {
+        spawn_poller();
+    }
+}
+
+/// Cancels an active download and closes the update window.
+pub fn cancel_download() {
+    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+    if !matches!(state.phase, Phase::Downloading { .. }) {
         return;
     }
-    thread::spawn(|| loop {
-        thread::sleep(Duration::from_millis(100));
-        let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
-        state.tick(false, false);
-        if !state.busy() {
-            break;
-        }
-    });
+    if let Some(cancel) = state.cancel.take() {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    state.rx = None;
+    state.pending = None;
+    if let Some(root) = state.work_root.take() {
+        let _ = fs::remove_dir_all(root);
+    }
+    state.target = None;
+    state.phase = Phase::Idle;
+    crate::logging::log("updater", "update download cancelled");
+}
+
+/// Closes the prompt, up-to-date or error window without changing the setting.
+pub fn dismiss() {
+    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+    if matches!(
+        state.phase,
+        Phase::Available { .. } | Phase::UpToDate { .. } | Phase::Error(_) | Phase::Idle
+    ) {
+        state.phase = Phase::Idle;
+        state.pending = None;
+        state.cancel = None;
+    }
 }
 
 /// Schedules the quiet startup check a few seconds after launch.
@@ -323,4 +566,3 @@ pub fn start_auto_check() {
             request_check(auto_update_enabled());
         });
 }
-
