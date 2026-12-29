@@ -3540,7 +3540,6 @@
     "(Default)": "(Default)",
     "1/{} triplet": "1/{} triplet",
     "A MIDI name or lyric exceeds {} bytes": "A MIDI name or lyric exceeds {} bytes",
-    "About VokalEdit": "About VokalEdit",
     "Accept any DNNI v4 signature": "Accept any DNNI v4 signature",
     "Accuracy": "Accuracy",
     "Add Instrumental Track...": "Add Instrumental Track...",
@@ -3788,7 +3787,6 @@
     "Resize the group": "Resize the group",
     "Resize the note": "Resize the note",
     "Resize without snapping": "Resize without snapping",
-    "Restart VokalEdit to apply the graphics backend change.": "Restart VokalEdit to apply the graphics backend change.",
     "Restart VokalEdit to apply the renderer change.": "Restart VokalEdit to apply the renderer change.",
     "Restore": "Restore",
     "Restore Autosaved Project": "Restore Autosaved Project",
@@ -31244,7 +31242,6 @@
       "You can add them later in {}.": "You can add them later in {}.",
       "You can change these later in {}.": "You can change these later in {}.",
       "You can switch themes or make your own later in {}.": "You can switch themes or make your own later in {}.",
-      "About VokalEdit": "About VokalEdit",
       "Accuracy": "Accuracy",
       "Apply GAME result": "Apply GAME result",
       "Apply SynthV result": "Apply SynthV result",
@@ -31355,7 +31352,6 @@
       "Render Mode": "Render Mode",
       "Render Speed": "Render Speed",
       "Renderer / Device": "Renderer / Device",
-      "Restart VokalEdit to apply the graphics backend change.": "Restart VokalEdit to apply the graphics backend change.",
       "Restart VokalEdit to apply the renderer change.": "Restart VokalEdit to apply the renderer change.",
       "Restore": "Restore",
       "Restore Autosaved Project": "Restore Autosaved Project",
@@ -31626,7 +31622,17 @@
       "Note group {} was rendered as silence: {}": "Note group {} was rendered as silence: {}",
       "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}": "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}",
       "pitch data for this group had no usable F0": "pitch data for this group had no usable F0",
-      "Synthesis Warnings": "Synthesis Warnings"
+      "Synthesis Warnings": "Synthesis Warnings",
+      "Add Group to Selection": "Add Group to Selection",
+      "Box-select Control Points": "Box-select Control Points",
+      "Box-select Time Range": "Box-select Time Range",
+      "Deselect Group": "Deselect Group",
+      "Duplicate and Move Group": "Duplicate and Move Group",
+      "Extend Selection to This Group": "Extend Selection to This Group",
+      "Move Control Points Horizontally": "Move Control Points Horizontally",
+      "Move Control Points Slowly": "Move Control Points Slowly",
+      "Move Control Points Vertically": "Move Control Points Vertically",
+      "Move without snapping": "Move without snapping"
     }
   }
 }

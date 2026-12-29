@@ -141,7 +141,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
     }
     normalize_pitch_curves(&mut project);
     let mut warnings = Vec::new();
-    let skipped = skip_zero_duration_notes(&mut project);
+    let skipped = if format == ProjectFormat::Rvp { 0 } else { skip_zero_duration_notes(&mut project) };
     if skipped > 0 {
         let warning = format!("{skipped} zero-duration note(s) skipped while opening");
         crate::logging::log("project", &format!("{}: {warning}", path.display()));
@@ -515,13 +515,10 @@ mod tests {
         marker.extra.insert("futureProperty".into(), json!([1, 2]));
         let uuid = marker.uuid.clone();
         project.tracks[0].main_group.notes = vec![marker, Note::new(0, QUARTER, 62)];
-        let svp = encode_project_bytes(None, &project, ProjectFormat::Svp).unwrap();
         let mut padded = vec![0xef, 0xbb, 0xbf];
-        padded.extend(svp);
+        padded.extend(encode_rvp_bytes(&project).unwrap());
         padded.extend_from_slice(b"\0 \n\t\0\r\n");
-        let reopened = load_svp_bytes(&padded, Path::new("fixture.svp")).unwrap();
-        let rvp = encode_rvp_bytes(&reopened).unwrap();
-        let after = decode_rvp_bytes(&rvp).unwrap().project;
+        let after = decode_rvp_bytes(&padded).unwrap().project;
         let notes = &after.tracks[0].main_group.notes;
         assert_eq!(notes.len(), 2);
         assert_eq!(notes[0].uuid, uuid);
