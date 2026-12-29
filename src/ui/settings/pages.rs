@@ -52,6 +52,8 @@ pub(crate) fn language_row(app: &mut App, ui: &mut Ui) {
                         crate::i18n::set_language(language);
                         ui.ctx().request_repaint();
                         app.persist_layout();
+                        #[cfg(any(target_os = "macos", target_os = "linux"))]
+                        if let Err(error) = crate::ui::theme::fonts(ui.ctx()) { app.status = error; }
                     }
                 }
             });

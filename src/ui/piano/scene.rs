@@ -343,6 +343,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
     let track = app.editor.track;
     let colors = TrackColors::new(app.editor.current_track());
     let drawing_pitch = app.piano_tool.is_pitch();
+    let linked_groups = app.editor.selected_group_link_ids();
     for g in groups {
         let r = group_rect(&g.reference, canvas, &app.view.piano);
         let border = if app.editor.reference == Some(g.reference.id) {
@@ -379,6 +380,8 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
         let ink = ON_PRIMARY();
         let name = name.into_owned();
         let text = painter.layout_no_wrap(name.clone(), FontId::proportional(12.0), ink);
+        let linked = linked_groups.contains(&g.reference.group_id);
+        let icon_offset = if linked { 14.0 } else { 0.0 };
         let label_bounds = Rect::from_min_max(
             r.min,
             pos2(
@@ -386,7 +389,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                 r.bottom(),
             ),
         );
-        if let Some(tag) = label_rect(label_bounds, canvas, text.size().x + 12.0) {
+        if let Some(tag) = label_rect(label_bounds, canvas, text.size().x + 12.0 + icon_offset) {
             painter.rect_filled(
                 tag,
                 CornerRadius {
@@ -441,17 +444,28 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                     GroupEdit::Move,
                     app.view.piano.beat_width,
                     false,
+                    ui.input(|i| i.modifiers),
                 );
             }
             response
                 .context_menu(|ui| group_edit::context_menu(app, ui, track, &g.reference, None));
+            let tag_clip = tag.intersect(header_clip);
+            let text_left = tag.left() + 6.0 + icon_offset;
+            let edit_left = if linked { text_left - 3.0 } else { tag.left() };
             let edit_rect = Rect::from_min_size(
-                tag.min,
+                pos2(edit_left, tag.top()),
                 vec2(
-                    label_bounds.right().min(canvas.right()) - tag.left(),
+                    (label_bounds.right().min(canvas.right()) - edit_left).max(0.0),
                     tag.height(),
                 ),
             );
+            if linked {
+                let icon_rect = Rect::from_min_size(
+                    pos2(tag.left() + 6.0, tag.center().y - 5.5),
+                    Vec2::splat(11.0),
+                );
+                crate::ui::icons::Icon::Link.paint_clipped(ui, tag_clip, icon_rect, ink);
+            }
             if !crate::ui::rename::group_field(
                 app,
                 ui,
@@ -460,8 +474,8 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                 FontId::proportional(12.0),
                 ink,
             ) {
-                painter.with_clip_rect(tag.intersect(header_clip)).galley(
-                    pos2(tag.left() + 6.0, tag.center().y - text.size().y / 2.0),
+                painter.with_clip_rect(tag_clip).galley(
+                    pos2(text_left, tag.center().y - text.size().y / 2.0),
                     text,
                     ink,
                 );
@@ -496,6 +510,7 @@ pub fn headers(app: &mut App, ui: &mut Ui, canvas: Rect, groups: &[SceneGroup]) 
                         kind,
                         app.view.piano.beat_width,
                         false,
+                        ui.input(|i| i.modifiers),
                     );
                 }
             }

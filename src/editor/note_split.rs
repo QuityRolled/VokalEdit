@@ -2,11 +2,16 @@ use super::Editor;
 use crate::model::{EntityId, pitch::split_curves};
 
 impl Editor {
-    fn split_note_targets(&self, at: i64) -> Vec<EntityId> {
-        let Some(reference) = self.active_ref() else {
-            return Vec::new();
-        };
-        let Some(local) = at.checked_sub(reference.blick_offset) else {
+    fn split_position(&self, at: i64) -> Option<(&crate::model::GroupRef, i64)> {
+        let reference = self.active_ref()?;
+        if at <= reference.blick_absolute_begin || at >= reference.visible_end() {
+            return None;
+        }
+        Some((reference, at.checked_sub(reference.blick_offset)?))
+    }
+
+    fn split_note_targets(&self, at: i64, clicked: Option<EntityId>) -> Vec<EntityId> {
+        let Some((reference, local)) = self.split_position(at) else {
             return Vec::new();
         };
         let Some(group) = self.project.group(&reference.group_id) else {
@@ -15,7 +20,7 @@ impl Editor {
         group
             .notes
             .iter()
-            .filter(|note| self.selected.contains(&note.id))
+            .filter(|note| clicked.map_or_else(|| self.selected.contains(&note.id), |id| note.id == id))
             .filter(|note| {
                 let Some(end) = note.onset.checked_add(note.duration) else {
                     return false;
@@ -30,18 +35,18 @@ impl Editor {
             .collect()
     }
 
-    pub fn can_split_notes_at(&self, at: i64) -> bool {
-        !self.split_note_targets(at).is_empty()
+    pub fn can_split_notes_at(&self, at: i64, clicked: Option<EntityId>) -> bool {
+        !self.split_note_targets(at, clicked).is_empty()
     }
 
-    /// Splits the selected notes at global tick `at`. A split note keeps its
-    /// identity, pitch, lyric, phonemes and start on the left part; the right
-    /// part is a new note that starts at the split point with the same
-    /// properties. Pitch curves crossing the split point are cut into two
-    /// independent curves; pitch points and automation keep their positions
-    /// and values. Nothing is split at or outside a note edge.
-    pub fn split_notes_at(&mut self, at: i64) -> usize {
-        let targets = self.split_note_targets(at);
+    /// Splits the selected notes (or only the clicked note) at global tick
+    /// `at`. A split note keeps its identity, pitch, lyric, phonemes and start
+    /// on the left part; the right part is a new note that starts at the split
+    /// point with the same properties. Pitch curves crossing the split point
+    /// are cut into two independent curves; pitch points and automation keep
+    /// their positions and values. Nothing is split at or outside a note edge.
+    pub fn split_notes_at(&mut self, at: i64, clicked: Option<EntityId>) -> usize {
+        let targets = self.split_note_targets(at, clicked);
         if targets.is_empty() {
             return 0;
         }
@@ -128,8 +133,8 @@ mod tests {
         editor.selected = [left_id, other_id].into_iter().collect();
 
         let at = QUARTER * 2;
-        assert!(editor.can_split_notes_at(at));
-        assert_eq!(editor.split_notes_at(at), 1);
+        assert!(editor.can_split_notes_at(at, None));
+        assert_eq!(editor.split_notes_at(at, None), 1);
 
         let notes = editor.notes();
         assert_eq!(notes.len(), 3);
@@ -223,8 +228,8 @@ mod tests {
             QUARTER - 1,
             QUARTER * 3 + 1,
         ] {
-            assert!(!editor.can_split_notes_at(at));
-            assert_eq!(editor.split_notes_at(at), 0);
+            assert!(!editor.can_split_notes_at(at, None));
+            assert_eq!(editor.split_notes_at(at, None), 0);
         }
         let notes = editor.notes();
         assert_eq!(notes.len(), 1);
@@ -253,7 +258,7 @@ mod tests {
         let mut editor = Editor::new(project);
         editor.selected = [first_id, second_id].into_iter().collect();
         let at = QUARTER * 3 / 2;
-        assert_eq!(editor.split_notes_at(at), 2);
+        assert_eq!(editor.split_notes_at(at, None), 2);
         let notes = editor.notes();
         assert_eq!(notes.len(), 5);
         let unselected = notes.iter().find(|n| n.id == unselected_id).unwrap();
@@ -273,4 +278,24 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn context_split_only_changes_clicked_note_inside_visible_clip() {
+        let mut project = Project::default();
+        let track = &mut project.tracks[0];
+        track.main_ref.blick_absolute_begin = QUARTER;
+        track.main_ref.blick_absolute_end = 3 * QUARTER;
+        let first = Note::new(0, 4 * QUARTER, 60);
+        let second = Note::new(0, 4 * QUARTER, 67);
+        track.main_group.notes = vec![first.clone(), second.clone()];
+        let mut editor = Editor::new(project);
+        editor.selected = [first.id, second.id].into_iter().collect();
+        assert!(!editor.can_split_notes_at(QUARTER, Some(first.id)));
+        assert!(!editor.can_split_notes_at(3 * QUARTER, Some(first.id)));
+        let split = editor.split_notes_at(2 * QUARTER, Some(first.id));
+        assert_eq!(split, 1);
+        let notes = editor.project.tracks[0].main_group.notes;
+        assert_eq!(notes.len(), 3);
+        assert!(notes.iter().any(|note| note.id == second.id && note.duration == 4 * QUARTER));
+    }
+
 }

@@ -250,7 +250,14 @@ impl SingleRender {
         max_frames: usize,
         mut checkpoint: impl FnMut(RenderStage) -> Result<()>,
     ) -> Result<Vec<RenderedAudio>> {
-        self.advance_with_wait(cursor, max_frames, true, &mut checkpoint)
+        self.advance_with_wait_internal(cursor, max_frames, true, &mut checkpoint)
+    }
+
+    pub(super) fn advance_with_wait_internal(
+        &mut self, cursor: &mut SingleCursor<'_, '_>, max_frames: usize, wait: bool,
+        checkpoint: impl FnMut(RenderStage) -> Result<()>,
+    ) -> Result<Vec<RenderedAudio>> {
+        self.advance_with_wait(cursor, max_frames, wait, checkpoint)
     }
 
     pub(super) fn advance_nonblocking(

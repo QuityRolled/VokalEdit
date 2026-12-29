@@ -137,7 +137,7 @@ pub(super) fn start_gesture(
             .filter(|n| app.editor.selected.contains(&n.id))
             .cloned()
             .collect();
-        let duplicating = modifiers.alt && !modifiers.ctrl && matches!(kind, NoteDrag::Move);
+        let duplicating = modifiers.alt && !modifiers.command && matches!(kind, NoteDrag::Move);
         let baseline_neighbors: Vec<_> = app
             .editor
             .notes()
@@ -172,7 +172,7 @@ pub(super) fn start_gesture(
             },
             movement,
         });
-    } else if app.piano_tool == super::Tool::NoteDraw || modifiers.ctrl {
+    } else if app.piano_tool == super::Tool::NoteDraw || modifiers.command {
         app.editor.begin(crate::i18n::t("Create Notes"));
         let beat = beat_at(rect, &app.view.piano, origin.x);
         let at = ticks(if app.view.snap && !(modifiers.ctrl && modifiers.alt) {
@@ -271,7 +271,7 @@ pub(super) fn update_gesture(app: &mut App, ui: &Ui, rect: Rect) {
                 raw
             };
             let mut pitch = ((origin.y - p.y) / app.view.row_height).round() as i32;
-            if modifiers.ctrl && !modifiers.alt {
+            if modifiers.command && !modifiers.alt {
                 if modifiers.shift {
                     delta = 0;
                 } else {

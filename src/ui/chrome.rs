@@ -216,7 +216,7 @@ fn edit_menu_items(app: &mut App, ui: &mut Ui, ctx: &Context) {
         edit::clear(app);
     }
     let selected = edit::selected(app);
-    if item(ui, crate::i18n::t("Delete Selection"), "Delete", selected) {
+    if item(ui, crate::i18n::t("Delete Selection"), super::shortcuts::delete_label(), selected) {
         edit::delete(app);
     }
     ui.separator();
@@ -477,10 +477,10 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     {
         edit::toggle_mute(app);
     }
-    if edit::notes_selected(app)
-        && app.editor.can_split_notes_at(app.editor.transport.position)
-        && command(Key::E, ctrl)
+    if edit::notes_selected(app) && bindings.consume_id(ctx, "split-note")
+        && app.editor.can_split_notes_at(app.editor.transport.position, None)
     {
+        app.commit_lyric();
         edit::split_notes(app, app.editor.transport.position);
         return;
     }
@@ -516,7 +516,7 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
     if command(Key::ArrowDown, ctrl) {
         edit::transpose(app,false);
     }
-    if command(Key::Delete, Modifiers::NONE) {
+    if bindings.consume_id(ctx, "delete") {
         edit::delete(app);
     }
     if command(Key::Escape, Modifiers::NONE) {

@@ -280,6 +280,7 @@ pub(super) fn run(
         "voice {name} version {version} (model {})",
         model_path.display()
     );
+    let mut deferred = std::collections::BTreeSet::new();
     while alive.load(Ordering::Acquire) {
         state.drain(&commands);
         for (job, result) in pending.poll() {
@@ -343,6 +344,17 @@ pub(super) fn run(
             state.preparing = pending.owners();
         }
         let Some((owner, target, playback)) = state.next_work_detail() else {
+        let multiple = state.sessions.len() > 1;
+        if !multiple {
+            deferred.clear();
+        }
+        let selected = if multiple {
+            state.next_work_detail_excluding(&deferred).map(|(owner, target, playback)| (owner, target, playback, true))
+                .or_else(|| state.next_work_detail().map(|(owner, target, playback)| (owner, target, playback, false)))
+        } else {
+            state.next_work_detail().map(|(owner, target, playback)| (owner, target, playback, false))
+        };
+        let Some((owner, target, playback, nonblocking)) = selected else {
             let wait = if pending.is_empty() { 100 } else { 5 };
             match commands.recv_timeout(Duration::from_millis(wait)) {
                 Ok(command) => state.apply(command),
@@ -355,7 +367,7 @@ pub(super) fn run(
             std::thread::sleep(Duration::from_millis(1));
             continue;
         }
-        advance(
+        let empty = advance(
             &mut state,
             &network,
             &vocoder,
@@ -368,7 +380,11 @@ pub(super) fn run(
             owner,
             target,
             playback,
+            multiple && nonblocking,
         );
+        if multiple {
+            record_poll(&mut deferred, owner, empty && state.sessions.contains_key(&owner));
+        }
         state.last_advanced.insert(owner, state.tick);
         state.tick = state.tick.wrapping_add(1);
         // Power Save adds a short pause between background render slices;
@@ -428,6 +444,41 @@ fn start_preparation(
                 model_path.display()
             ),
         );
+    }
+}
+
+// Only skip blocked owners for a single no-progress round. As soon as any
+// peer advances, recheck current playhead priorities: a previously busy
+// vocoder may have completed while that peer was running.
+fn record_poll(
+    deferred: &mut std::collections::BTreeSet<crate::synthesis::plan::OwnerId>,
+    owner: crate::synthesis::plan::OwnerId,
+    waiting: bool,
+) {
+    if waiting {
+        deferred.insert(owner);
+    } else {
+        deferred.clear();
+    }
+}
+
+#[cfg(test)]
+mod polling_tests {
+    use super::record_poll;
+    use crate::synthesis::plan::OwnerId;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn waiting_owners_are_reconsidered_after_any_peer_makes_progress() {
+        let a = OwnerId(1, None);
+        let b = OwnerId(2, None);
+        let mut waiting = BTreeSet::new();
+        record_poll(&mut waiting, a, true);
+        assert_eq!(waiting, BTreeSet::from([a]));
+        record_poll(&mut waiting, b, true);
+        assert_eq!(waiting, BTreeSet::from([a, b]));
+        record_poll(&mut waiting, b, false);
+        assert!(waiting.is_empty());
     }
 }
 
@@ -607,9 +658,10 @@ fn advance<'network, 'tree>(
     owner: OwnerId,
     target: f64,
     playback: bool,
-) {
+    nonblocking: bool,
+) -> bool {
     let Some(mut session) = state.sessions.remove(&owner) else {
-        return;
+        return true;
     };
     let _active = control.register(&session.job, state.reset_generation);
     let zero = session.job.request.input.experiments.settings.zero_gru_weights;
@@ -642,9 +694,15 @@ fn advance<'network, 'tree>(
             .is_some_and(|cursor| cursor.covers_demand(&session.prepared, target))
         {
             let cursor = session.cursor.as_mut().expect("background cursor checked above");
-            return session.prepared.advance(cursor, 512, |stage| {
-                checkpoint(state, commands, events, owner, stage)
-            });
+            return if nonblocking {
+                session.prepared.advance_nonblocking(cursor, 128, |stage| {
+                    checkpoint(state, commands, events, owner, stage)
+                })
+            } else {
+                session.prepared.advance(cursor, 512, |stage| {
+                    checkpoint(state, commands, events, owner, stage)
+                })
+            };
         }
         // Playback-critical audio outside the background cursor gets its own
         // cursor beside the paused background cursor.
@@ -669,9 +727,16 @@ fn advance<'network, 'tree>(
                 session.demand = session.prepared.start(network, voice, vocoder, start_at)?;
             }
             let cursor = session.demand.as_mut().expect("playback cursor started above");
-            return session.prepared.advance(cursor, 512, |stage| {
-                checkpoint(state, commands, events, owner, stage)
-            });
+            let block = !playback;
+            return if nonblocking && !block {
+                session.prepared.advance_nonblocking(cursor, 128, |stage| {
+                    checkpoint(state, commands, events, owner, stage)
+                })
+            } else {
+                session.prepared.advance(cursor, 512, |stage| {
+                    checkpoint(state, commands, events, owner, stage)
+                })
+            };
         }
         // Background render: start at the first missing range if there is no
         // cursor, otherwise continue the existing cursor where it stopped.
@@ -680,6 +745,9 @@ fn advance<'network, 'tree>(
             session.cursor = session.prepared.start(network, voice, vocoder, target)?;
         }
         match session.cursor.as_mut() {
+            Some(cursor) if nonblocking => session.prepared.advance_nonblocking(cursor, 128, |stage| {
+                checkpoint(state, commands, events, owner, stage)
+            }),
             Some(cursor) => session.prepared.advance(cursor, 512, |stage| {
                 checkpoint(state, commands, events, owner, stage)
             }),
@@ -691,7 +759,7 @@ fn advance<'network, 'tree>(
     state.drain(commands);
     if session.job.is_cancelled() {
         events.diagnostics.cancelled(owner);
-        return;
+        return true;
     }
     if !session.f0_cleanup_reported {
         let summary = session
@@ -734,6 +802,7 @@ fn advance<'network, 'tree>(
     }
     match result {
         Ok(chunks) => {
+            let empty = chunks.is_empty();
             session.diagnostics.audio(&chunks);
             events.diagnostics.observe(&mut session, target, false);
             let produced = !chunks.is_empty();
@@ -755,6 +824,7 @@ fn advance<'network, 'tree>(
                 }
                 state.sessions.insert(owner, session);
             }
+            empty
         }
         Err(error) => {
             state.clear_progress(owner);

@@ -8,6 +8,8 @@ mod system;
 pub mod file_association;
 #[cfg(not(target_os = "android"))]
 pub mod migration;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(windows)]
 mod windows;
 
