@@ -62,8 +62,10 @@ fn continuations(row: &mut ResolvedNote, pluses: usize) -> std::collections::Vec
     pending
 }
 
-pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote], tree: &PreparedTree, frontend: &super::LyricFrontend, default_language: crate::model::Language) -> Result<()> {
-    distribute_with(notes, rows, default_language,
+pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote],
+    automatic_tails: &mut std::collections::BTreeMap<usize, ResolvedNote>, tree: &PreparedTree,
+    frontend: &super::LyricFrontend, default_language: crate::model::Language) -> Result<()> {
+    distribute_with_tails(notes, rows, Some(automatic_tails), default_language,
         &mut |row| validate(row, tree, frontend),
         &|token, language| {
             let class = match token {
@@ -78,6 +80,12 @@ pub(in crate::synthesis::score) type RowCheck<'a> = &'a mut dyn FnMut(&mut Resol
 pub(in crate::synthesis::score) type VowelCheck<'a> = &'a dyn Fn(&Phone, crate::model::Language) -> Result<bool>;
 
 pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &mut [ResolvedNote], default_language: crate::model::Language, validate_row: RowCheck, is_vowel: VowelCheck) -> Result<()> {
+    distribute_with_tails(notes, rows, None, default_language, validate_row, is_vowel)
+}
+
+fn distribute_with_tails(notes: &[&NoteInput], rows: &mut [ResolvedNote],
+    mut automatic_tails: Option<&mut std::collections::BTreeMap<usize, ResolvedNote>>,
+    default_language: crate::model::Language, validate_row: RowCheck, is_vowel: VowelCheck) -> Result<()> {
 
     let mut pending: std::collections::VecDeque<Continuation> = std::collections::VecDeque::new();
     let mut previous_tail: Option<Vec<Phone>> = None;
@@ -99,10 +107,12 @@ pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &
         }
         let reattack = notes[index].lyrics.trim().starts_with(['\'', '’']);
         let manual = !notes[index].phonemes.trim().is_empty();
+        // An explicit + replaces its allotted syllable (if any); explicit -
+        // is a normal phoneme row, rather than an automatic sustain.
         match marker(&notes[index].lyrics) {
             Some(Marker::Syllable) => {
                 if manual {
-                    // Manually typed phonemes already form a normal row.
+                    pending.pop_front();
                 } else if let Some(part) = pending.pop_front() {
                     let row = &mut rows[index];
                     row.syllables = part.syllables;
@@ -166,7 +176,7 @@ pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &
             }
             Some(Marker::Sustain) => {
                 if manual {
-                    // Manually typed phonemes already form a normal row.
+                    // Keep the explicitly authored row intact.
                 } else if !linked {
                     fail(&mut rows[index],"A sustain note lacks a connected preceding note");
 
@@ -195,7 +205,7 @@ pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &
                 word_owner = None;
                 split_eligible = false;
                 tail_split = false;
-                if reattack && spelling(&notes[index].lyrics).is_empty() {
+                if !manual && reattack && spelling(&notes[index].lyrics).is_empty() {
                     rows[index].syllables=vec![Vec::new()];rows[index].kind=0;rows[index].error=None;
                 }
                 let mut end = index+1;
@@ -208,12 +218,20 @@ pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &
 
                 pending = continuations(&mut rows[index], pluses);
                 split_eligible = pending.is_empty();
+                // A one-syllable override can edit only the current note of
+                // an already split word. Preserve that word's automatic
+                // trailing syllables when the override has none to distribute.
+                if pluses > 0 && pending.is_empty() && rows[index].error.is_none()
+                    && let Some(mut automatic) = automatic_tails.as_mut().and_then(|tails| tails.remove(&index)) {
+                    super::codas::allocate_tail(&mut automatic.syllables, pluses);
+                    pending = continuations(&mut automatic, pluses);
+                }
             }
         }
-        if reattack && rows[index].kind == 0
+        if !manual && reattack && rows[index].kind == 0
             && let Some(first) = rows[index].syllables.first_mut() { first.insert(0,"cl".into()); }
         if rows[index].kind != 2 && rows[index].error.is_none() {
-            if notes[index].lyrics.trim().is_empty() {
+            if !manual && notes[index].lyrics.trim().is_empty() {
                 pending.clear();
                 continue;
             }
