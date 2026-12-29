@@ -79,9 +79,20 @@ pub mod workspace;
 pub mod update_window;
 
 use eframe::egui::*;
+
+const PHONE_LAYOUT_WIDTH: f32 = 700.0;
+
 /// True on Android and on narrow desktop windows: use the touch layout.
+/// The decision uses the full window width, not the width left in a column.
 pub fn phone_mode(ui: &Ui) -> bool {
-    cfg!(target_os = "android") || ui.available_width() < 700.0
+    phone_layout_for(
+        ui.ctx().screen_rect().width(),
+        cfg!(target_os = "android"),
+    )
+}
+
+fn phone_layout_for(window_width: f32, android: bool) -> bool {
+    android || window_width < PHONE_LAYOUT_WIDTH
 }
 
 pub fn parameter_label(parameter: &crate::model::Parameter) -> std::borrow::Cow<'_,str> {
@@ -137,4 +148,32 @@ pub fn section_title(ui: &mut Ui, text: &str, payload: state::DragPayload) -> Re
     );
     response.dnd_set_drag_payload(payload);
     response.on_hover_cursor(CursorIcon::Default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::phone_layout_for;
+
+    #[test]
+    fn wide_window_with_five_open_panels_uses_desktop_layout() {
+        // Five side panels can shrink the editor column below 700 px, but they
+        // must not change the layout decision for a 1400 px window.
+        let editor_column_width = 1400.0 - 5.0 * (234.0 + 5.0);
+        assert!(editor_column_width < 700.0);
+        assert!(!phone_layout_for(1400.0, false));
+    }
+
+    #[test]
+    fn desktop_layout_uses_the_700_pixel_threshold() {
+        assert!(!phone_layout_for(900.0, false));
+        assert!(!phone_layout_for(700.0, false));
+        assert!(phone_layout_for(699.0, false));
+    }
+
+    #[test]
+    fn android_always_uses_phone_layout() {
+        for width in [320.0, 699.0, 700.0, 900.0, 1400.0] {
+            assert!(phone_layout_for(width, true));
+        }
+    }
 }
