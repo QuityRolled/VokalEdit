@@ -293,7 +293,7 @@ mod tests {
         assert!(!editor.can_split_notes_at(3 * QUARTER, Some(first.id)));
         let split = editor.split_notes_at(2 * QUARTER, Some(first.id));
         assert_eq!(split, 1);
-        let notes = editor.project.tracks[0].main_group.notes;
+        let notes = &editor.project.tracks[0].main_group.notes;
         assert_eq!(notes.len(), 3);
         assert!(notes.iter().any(|note| note.id == second.id && note.duration == 4 * QUARTER));
     }
