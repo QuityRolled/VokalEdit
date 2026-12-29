@@ -70,6 +70,10 @@ pub(super) fn menu(app: &mut App, ui: &mut Ui, ctx: &Context) {
     if item(ui, crate::i18n::t("Open Recovery Folder"), "", true) {
         app.open_recovery_folder();
     }
+    ui.separator();
+    if item(ui, crate::i18n::t("Quit..."), "Alt+F4", true) {
+        app.request_file(FileAction::Close, ctx);
+    }
 }
 
 fn export_menu(app: &mut App, ui: &mut Ui) {

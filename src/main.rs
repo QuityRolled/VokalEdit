@@ -88,16 +88,19 @@ fn main() -> eframe::Result {
     {
         gpu.instance_descriptor.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
     }
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_icon(
+        eframe::icon_data::from_png_bytes(include_bytes!(
+            "../assets/branding/vokaledit-icon.png"
+        ))
+        .expect("embedded app icon must be a valid PNG"),
+    );
+    #[cfg(windows)]
+    {
+        // The Windows main window draws its own title bar in `ui::title_bar`.
+        viewport = viewport.with_decorations(false);
+    }
     let options = eframe::NativeOptions {
-        viewport: ui::settings::window_viewport(
-            eframe::egui::ViewportBuilder::default().with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!(
-                    "../assets/branding/vokaledit-icon.png"
-                ))
-                .expect("embedded app icon must be a valid PNG"),
-            ),
-            &preferences.window,
-        ),
+        viewport: ui::settings::window_viewport(viewport, &preferences.window),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
             wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(gpu),

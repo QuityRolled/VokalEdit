@@ -797,10 +797,27 @@ impl App {
         );
         if !self.host.is_plugin() && self.window_title != title {
             self.window_title.clone_from(&title);
-            ctx.send_viewport_cmd(ViewportCommand::Title(title));
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
         }
         let seeked=transport_position!=self.editor.transport.position;
-        self.draw_layout(ui, seeked);
+        let custom_title_bar = ui::title_bar::enabled() && !self.host.is_plugin();
+        let maximized = ctx.input(|input| input.viewport().maximized.unwrap_or(false));
+        if custom_title_bar {
+            if let Some(action) = ui::title_bar::show(ui, &title, &ctx, maximized) {
+                match action.viewport_command(maximized) {
+                    Some(command) => ctx.send_viewport_cmd(command),
+                    None => self.request_file(FileAction::Close, &ctx),
+                }
+            }
+            let content = ui::title_bar::content_rect(ui.max_rect());
+            let mut content_ui = ui::child(ui, content, "main-content");
+            self.draw_layout(&mut content_ui, seeked);
+        } else {
+            self.draw_layout(ui, seeked);
+        }
+        if custom_title_bar {
+            ui::title_bar::resize_handles(ui, &ctx, maximized);
+        }
         ui::instrumental::update_drag(self, &ctx);
         if self.group_gesture.is_some()
             && ctx.input(|i| i.pointer.button_released(PointerButton::Primary))

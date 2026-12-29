@@ -77,6 +77,7 @@ pub mod voice_finetuning;
 pub mod voice_library;
 pub mod workspace;
 pub mod update_window;
+pub(crate) mod title_bar;
 
 use eframe::egui::*;
 
