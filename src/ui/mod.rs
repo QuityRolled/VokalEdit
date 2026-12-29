@@ -86,7 +86,7 @@ const PHONE_LAYOUT_WIDTH: f32 = 700.0;
 /// The decision uses the full window width, not the width left in a column.
 pub fn phone_mode(ui: &Ui) -> bool {
     phone_layout_for(
-        ui.ctx().screen_rect().width(),
+        ui.ctx().content_rect().width(),
         cfg!(target_os = "android"),
     )
 }
