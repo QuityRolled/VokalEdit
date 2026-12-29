@@ -5,6 +5,54 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.99] - 2026-12-29
+
+Release: [v0.1.99](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.99)
+
+### English
+
+#### Added
+
+- Prompt before download and ship v0.1.99
+- Add update confirmation and progress window states
+
+#### Changed
+
+- Record test failure lines [no-release]
+- Read test failure lines 3 [no-release]
+- Record test failure details [no-release]
+- Read test failure details [no-release]
+- Read test failure [no-release]
+- Stage updater patch [no-release]
+
+#### Fixed
+
+- Update stale F0 cleanup test expectation and remove CI diagnostics
+- Check manually without downloading and confirm before download
+- Clean vocoder F0 and fall back to silence per note group [no-release]
+
+### Türkçe
+
+#### Eklenen
+
+- Güncellemeleri kontrol et artık indirmeden önce onay ister; onay penceresi ve ilerleme çubuğu eklendi. Sürüm v0.1.99.
+- Dört durumlu güncelleme penceresi ekle: onay, indirme, kurulum ve güncel.
+
+#### Değişenler
+
+- Test hatası satırları.
+- Test hatası satırları.
+- Test hatası ayrıntıları.
+- Test hatası ayrıntıları.
+- Test hatası kaydı.
+- Güncelleleyici yamasını uygulamak için geçici dosyalar eklendi.
+
+#### Düzeltmeler
+
+- Vocoder F0 temizleme testi beklenen değerleri güncellendi; geçici CI teşhis dosyaları kaldırıldı. v0.1.99 yayınlanır.
+- Manuel güncelleme kontrolü indirme yapmaz; indirme yalnızca Şimdi güncelle onayından sonra başlar.
+- Vocoder F0 verisini temizle ve bozuk nota grubu için sessizlik yedeği ekle
+
 ## [v0.1.98] - 2026-12-29
 
 Release: [v0.1.98](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.98)
