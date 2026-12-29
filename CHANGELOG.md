@@ -5,6 +5,32 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.97] - 2026-12-29
+
+Release: [v0.1.97](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.97)
+
+### English
+
+#### Added
+
+- Restore Turkish in note and voice language lists
+- Add deterministic table-driven Turkish vocal frontend
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.97
+
+### Türkçe
+
+#### Eklenen
+
+- Türkçe nota dili ve ses bankası dili listelerinde ayrı seçenek olarak geri eklendi; dönüşüm yalnızca Türkçe seçilince çalışır.
+- Türkçe vokal/fonem dönüşümü SynthV Flat tablolarına uyan dört katmanlı deterministik sistemle yeniden eklendi; ğ sessiz, e düz e., dil override yok ve tokenler banka tablosundan ad ile okunuyor.
+
+#### Değişenler
+
+- RELEASE_TAG v0.1.97 olarak ayarlandı.
+
 ## [v0.1.96] - 2026-12-28
 
 Release: [v0.1.96](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.96)
