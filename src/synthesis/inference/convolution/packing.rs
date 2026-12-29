@@ -68,6 +68,7 @@ impl PackedWeights {
 
     pub(super) fn block_length(&self) -> usize {
         self.block_length
+    }
 
     pub(super) fn block(&self, index: usize) -> &[f32] {
         let start = index * self.block_length;
@@ -76,6 +77,5 @@ impl PackedWeights {
 
     pub(super) fn block_count(&self) -> usize {
         self.values.len() / self.block_length
-
     }
 }
