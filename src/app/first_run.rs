@@ -59,7 +59,7 @@ pub enum Confirm {
 pub struct AppChoice {
     pub app: FoundApp,
     pub selected: bool,
-    /// The user added it from a folder instead of RynthVX finding it.
+    /// The user added it from a folder instead of VokalEdit finding it.
     pub custom: bool,
     applied: bool,
 }

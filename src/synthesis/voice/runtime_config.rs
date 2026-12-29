@@ -32,7 +32,9 @@ fn invalid() -> VoiceError {
 }
 
 fn load() -> Result<Resources> {
-    let path = match std::env::var_os("RYNTHV_RUNTIME_RESOURCES") {
+    let path = match std::env::var_os("VOKALEDIT_RUNTIME_RESOURCES")
+        .or_else(|| std::env::var_os("RYNTHV_RUNTIME_RESOURCES"))
+    {
         Some(path) if !path.is_empty() => PathBuf::from(path),
         Some(_) => return Err(invalid()),
         None => crate::platform::config_directory()

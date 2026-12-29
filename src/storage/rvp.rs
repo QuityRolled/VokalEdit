@@ -21,7 +21,7 @@ pub(super) fn validate_version(project: &Project) -> Result<(), String> {
         // Some writers retain the SVP data version and declare RVP separately.
         if project.version != RVP_VERSION && !(113..=SVP_VERSION).contains(&project.version) {
             return Err(crate::lformat!(
-                "This project uses data version {}, which this version of RynthVX cannot open.",
+                "This project uses data version {}, which this version of VokalEdit cannot open.",
                 project.version
             ));
         }
@@ -31,7 +31,7 @@ pub(super) fn validate_version(project: &Project) -> Result<(), String> {
     };
     if version != RVP_VERSION {
         return Err(crate::lformat!(
-            "This file uses RVP version {}. This version of RynthVX supports RVP version {}.",
+            "This file uses RVP version {}. This version of VokalEdit supports RVP version {}.",
             version,
             RVP_VERSION
         ));

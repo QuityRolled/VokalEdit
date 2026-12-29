@@ -10,7 +10,7 @@ pub fn directory() -> Result<PathBuf, String> {
     crate::platform::config_directory().map(|root| root.join("models").join("duration"))
 }
 
-/// Every folder that can hold shared duration models: the RynthVX data folder
+/// Every folder that can hold shared duration models: the VokalEdit data folder
 /// and the user's shared models folder (chosen in Settings or auto-found).
 pub fn search_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();

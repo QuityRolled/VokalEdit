@@ -6,8 +6,8 @@ use std::{
     ptr,
 };
 
-const BUNDLE_ID: &str = "io.github.rynthvx.project-launcher";
-const CONTENT_TYPE: &str = "io.github.rynthvx.project";
+const BUNDLE_ID: &str = "io.github.vokaledit.project-launcher";
+const CONTENT_TYPE: &str = "io.github.vokaledit.project";
 const PLIST: &str = include_str!("macos.plist");
 
 pub(super) fn register(executable: &Path) -> Result<(), String> {
@@ -33,7 +33,7 @@ end open
 "#
     );
     let directory = crate::platform::settings_directory()?.join("file-association");
-    let bundle = directory.join("RynthVX.app");
+    let bundle = directory.join("VokalEdit.app");
     let stamp = directory.join("registration");
     let identity = format!("{source}\n{PLIST}");
     if std::fs::read(&stamp).ok().as_deref() == Some(identity.as_bytes())

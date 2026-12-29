@@ -16,7 +16,7 @@ pub(super) fn show(app: &App, ctx: &Context, confirm: Confirm) -> Option<Action>
         Confirm::NoApps => (
             t("Continue without official apps?"),
             vec![crate::lformat!(
-                "RynthVX won't work properly without the official apps. You can add them manually later in {}.",
+                "VokalEdit won't work properly without the official apps. You can add them manually later in {}.",
                 settings_location("Resources")
             )],
             None,

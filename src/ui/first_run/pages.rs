@@ -42,7 +42,7 @@ pub(super) fn start(app: &mut App, ui: &mut Ui) -> Option<Action> {
     };
     let cards = [
         (Icon::Plus, "Start a new project", new_detail, FileAction::New),
-        (Icon::Folder, "Open a project…", "RynthVX (.rvp) and Synthesizer V Studio (.svp) projects.", FileAction::Open),
+        (Icon::Folder, "Open a project…", "VokalEdit (.rvp) and Synthesizer V Studio (.svp) projects.", FileAction::Open),
         (
             Icon::Swap,
             "Import a project or MIDI file…",

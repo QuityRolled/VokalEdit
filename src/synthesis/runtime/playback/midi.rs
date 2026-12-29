@@ -14,7 +14,7 @@ use std::{
 
 const NO_NOTE: u8 = u8::MAX;
 
-const CLIENT: &str = "RynthV";
+const CLIENT: &str = "VokalEdit";
 
 /// Names of the MIDI input ports currently connected.
 pub fn ports() -> Result<Vec<String>, String> {
@@ -70,7 +70,7 @@ pub(super) fn connect(
     let connection = input
         .connect(
             &port,
-            "rynthv-input",
+            "vokaledit-input",
             move |_, message, _| {
                 if let Ok(recording) = recording.lock()
                     && *recording

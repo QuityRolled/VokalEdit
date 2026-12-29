@@ -16,7 +16,7 @@ const RENDERER_MAGIC: [u8; 4] = [0xcf, 0xfa, 0xed, 0xfe];
 fn file(path: &Path) -> Result<PathBuf> {
     if !path.is_file() {
         return Err(VoiceError::new(format!(
-            "STD resource missing: {}. Install the matching std-resources bundle beside the RynthVX executable, then rescan voices.",
+            "STD resource missing: {}. Install the matching std-resources bundle beside the VokalEdit executable, then rescan voices.",
             path.display()
         )));
     }
@@ -29,7 +29,7 @@ fn resource_root() -> Result<PathBuf> {
             let exe = std::env::current_exe()?;
             let parent = exe
                 .parent()
-                .ok_or_else(|| VoiceError::new("RynthVX executable has no resource directory"))?;
+                .ok_or_else(|| VoiceError::new("VokalEdit executable has no resource directory"))?;
             #[cfg(target_os = "macos")]
             if parent.ends_with("Contents/MacOS") {
                 parent.join("../Resources/std-resources")

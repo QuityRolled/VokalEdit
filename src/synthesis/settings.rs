@@ -93,7 +93,7 @@ impl SynthesisSettings {
     }
 
     /// The shared models folder chosen by the user, or an existing folder found
-    /// automatically from the legacy Flat models path, the RynthVX data folder,
+    /// automatically from the legacy Flat models path, the VokalEdit data folder,
     /// voice folder parents, or the usual Synthesizer V Studio locations.
     pub fn resolved_models_folder(&self) -> Option<PathBuf> {
         if let Some(path) = self.models_folder.as_deref()
@@ -168,7 +168,7 @@ impl SynthesisSettings {
         .chain(self.voice_sources.iter().map(|path|("",path.as_path())))
     }
 
-    /// Every voice root to scan: RynthVX's default voices folder plus user-added folders.
+    /// Every voice root to scan: VokalEdit's default voices folder plus user-added folders.
     pub fn scan_roots(&self) -> Vec<(&'static str, PathBuf)> {
         let mut roots = Vec::new();
         if let Ok(default_root) = super::install::voices_root() {

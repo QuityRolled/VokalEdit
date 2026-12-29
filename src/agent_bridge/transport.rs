@@ -48,7 +48,7 @@ impl Host {
             .truncate(false)
             .open(lock_path)?;
         lock.try_lock()
-            .map_err(|_| io::Error::other("Another RynthVX window owns the agent bridge"))?;
+            .map_err(|_| io::Error::other("Another VokalEdit window owns the agent bridge"))?;
         for child in ["requests", "responses"] {
             private_dir(&root.join(child))?;
         }

@@ -1,4 +1,4 @@
-//! Vietnamese singing data. No voice ships Vietnamese phones, so RynthVX
+//! Vietnamese singing data. No voice ships Vietnamese phones, so VokalEdit
 //! spells Vietnamese with its own phoneme set and sings each phone with the
 //! nearest phone of a language the voice already knows.
 mod phonemes;

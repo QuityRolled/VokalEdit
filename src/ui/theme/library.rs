@@ -71,7 +71,7 @@ impl ThemeFile {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
-        let invalid = || -> String { crate::i18n::t("Not a valid RynthVX theme file.").into() };
+        let invalid = || -> String { crate::i18n::t("Not a valid VokalEdit theme file.").into() };
         let rest = bytes.strip_prefix(MAGIC.as_slice()).ok_or_else(invalid)?;
         let (version, rest) = take_u32(rest).ok_or_else(invalid)?;
         if version != VERSION {

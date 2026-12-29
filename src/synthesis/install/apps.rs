@@ -1,5 +1,5 @@
 //! Finds installed external vocal and instrument host apps, the voices and instruments in
-//! their libraries, and the phoneme data and room models that come with them. RynthVX either
+//! their libraries, and the phoneme data and room models that come with them. VokalEdit either
 //! reads these from where they are or copies them into its own library.
 
 use super::{copy_dir, folders, is_installed, place, staged};
@@ -15,7 +15,7 @@ const STUDIO_2_PHONEMES: &str = "clf-data2";
 const STUDIO_PHONEMES: &str = "clf-data";
 const ROOM_PACK: &str = "rooms.drirpack";
 
-/// Installation folder names of the official editions RynthVX reads from.
+/// Installation folder names of the official editions VokalEdit reads from.
 const OFFICIAL_INSTALLS: &[(&str, Family)] = &[
     ("Synthesizer V Studio 2 Pro", Family::Studio2),
     ("Synthesizer V Studio Pro", Family::Studio1),

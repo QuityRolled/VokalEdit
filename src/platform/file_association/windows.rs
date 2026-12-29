@@ -50,42 +50,42 @@ pub(super) fn register(executable: &Path) -> Result<(), String> {
     let icon = format!("\"{executable}\",0");
     let mut changed = false;
     for (key, name, value) in [
-        (r"Software\Classes\.rvp", "", "RynthVX.Project"),
+        (r"Software\Classes\.rvp", "", "VokalEdit.Project"),
         (
             r"Software\Classes\.rvp\OpenWithProgids",
-            "RynthVX.Project",
+            "VokalEdit.Project",
             "",
         ),
-        (r"Software\Classes\RynthVX.Project", "", "RynthVX Project"),
+        (r"Software\Classes\VokalEdit.Project", "", "VokalEdit Project"),
         (
-            r"Software\Classes\RynthVX.Project\DefaultIcon",
+            r"Software\Classes\VokalEdit.Project\DefaultIcon",
             "",
             icon.as_str(),
         ),
         (
-            r"Software\Classes\RynthVX.Project\shell\open\command",
+            r"Software\Classes\VokalEdit.Project\shell\open\command",
             "",
             command.as_str(),
         ),
         (
-            r"Software\RynthVX\Capabilities",
+            r"Software\VokalEdit\Capabilities",
             "ApplicationName",
-            "RynthVX",
+            "VokalEdit",
         ),
         (
-            r"Software\RynthVX\Capabilities",
+            r"Software\VokalEdit\Capabilities",
             "ApplicationDescription",
-            "RynthVX singing synthesis editor",
+            "VokalEdit singing synthesis editor",
         ),
         (
-            r"Software\RynthVX\Capabilities\FileAssociations",
+            r"Software\VokalEdit\Capabilities\FileAssociations",
             ".rvp",
-            "RynthVX.Project",
+            "VokalEdit.Project",
         ),
         (
             r"Software\RegisteredApplications",
-            "RynthVX",
-            r"Software\RynthVX\Capabilities",
+            "VokalEdit",
+            r"Software\VokalEdit\Capabilities",
         ),
     ] {
         changed |= set_string(key, name, value)?;

@@ -5,7 +5,7 @@ plugins="$HOME/.vst3"
 mode=${1:-}
 if [[ -z $mode ]]; then
     if command -v zenity >/dev/null && [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; then
-        choice=$(zenity --list --checklist --title="Install RynthVX" --text="Select components for this user" --column=Install --column=Component TRUE Standalone TRUE VST3) || exit 0
+        choice=$(zenity --list --checklist --title="Install VokalEdit" --text="Select components for this user" --column=Install --column=Component TRUE Standalone TRUE VST3) || exit 0
         case "$choice" in
             Standalone) mode=--standalone ;;
             VST3) mode=--vst3 ;;
@@ -13,7 +13,7 @@ if [[ -z $mode ]]; then
             *) exit 0 ;;
         esac
     else
-        read -rp 'Install RynthVX [1] Standalone [2] VST3 [3] Both: ' choice
+        read -rp 'Install VokalEdit [1] Standalone [2] VST3 [3] Both: ' choice
         case "$choice" in
             1) mode=--standalone ;;
             2) mode=--vst3 ;;
@@ -24,7 +24,7 @@ if [[ -z $mode ]]; then
 fi
 if [[ $mode == --update ]]; then
     mode=--standalone
-    if [[ -d "$plugins/RynthVX Plugin.vst3" || -d "$plugins/RynthVX ARA.vst3" ]]; then mode=--both; fi
+    if [[ -d "$plugins/VokalEdit Plugin.vst3" || -d "$plugins/VokalEdit ARA.vst3" ]]; then mode=--both; fi
 fi
 case "$mode" in
     --standalone|--vst3|--both) ;;
@@ -41,7 +41,7 @@ if [[ $mode != --vst3 ]]; then
     cat > "$HOME/.local/share/applications/rynthvx.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=RynthVX
+Name=VokalEdit
 Exec="$app/rynthvx" %f
 Icon=$app/app-icon.png
 Categories=AudioVideo;Audio;Music;
@@ -52,6 +52,6 @@ if [[ $mode != --standalone ]]; then
     mkdir -p "$plugins"
     cp -R --remove-destination "$stage/vst3/." "$plugins/"
 fi
-echo "RynthVX installed."
+echo "VokalEdit installed."
 exit 0
 __ARCHIVE__

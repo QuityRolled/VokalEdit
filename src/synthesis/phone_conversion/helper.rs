@@ -59,7 +59,7 @@ fn native_command(path: &Path) -> Result<Command> {
         {
             let root = std::env::var_os("LOCALAPPDATA")
                 .ok_or_else(|| VoiceError::new("LOCALAPPDATA unavailable"))?;
-            Path::new(&root).join("Programs/RynthVX/rynthvx.exe")
+            Path::new(&root).join("Programs/VokalEdit/vokaledit.exe")
         }
         #[cfg(unix)]
         return Err(VoiceError::new("Installed conversion data is unavailable"));

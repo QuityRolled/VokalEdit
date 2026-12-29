@@ -199,7 +199,7 @@ pub fn parse_path(path: &Path, vocals_only: bool) -> Result<NativeParsed, String
 pub fn extract_assets(source: &Path, destination: &Path, assets: &mut [Asset]) -> Result<PathBuf, String> {
     let bytes = read(source)?;
     let entries = if bytes.starts_with(b"PK") { unzip(&bytes)? } else { return Err("The project does not contain archived audio".into()); };
-    let folder = destination.join(format!("RynthVX-import-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]));
+    let folder = destination.join(format!("VokalEdit-import-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]));
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let mut total = 0usize;
     for (i, asset) in assets.iter_mut().enumerate() {

@@ -1,4 +1,4 @@
-//! The voices and instruments page: the official apps RynthVX found or the user added.
+//! The voices and instruments page: the official apps VokalEdit found or the user added.
 
 use super::{
     Action,
@@ -33,7 +33,7 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) -> Option<Action> {
         return none_found(ui, setup);
     }
     ui.add(Label::new(t(
-        "RynthVX found these apps on this computer. Select the apps whose voices and instruments you want to use in RynthVX.",
+        "VokalEdit found these apps on this computer. Select the apps whose voices and instruments you want to use in VokalEdit.",
     )).wrap());
     ui.add_space(8.0);
     let mut action = None;
@@ -75,9 +75,9 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) -> Option<Action> {
 
 /// The page when no official app was found: a warning and a field to choose the install folder.
 fn none_found(ui: &mut Ui, setup: &FirstRun) -> Option<Action> {
-    ui.add(Label::new(t("RynthVX didn't find any official apps on this computer.")).wrap());
+    ui.add(Label::new(t("VokalEdit didn't find any official apps on this computer.")).wrap());
     ui.add_space(8.0);
-    warning_box(ui, t("RynthVX won't work properly without the official apps installed."));
+    warning_box(ui, t("VokalEdit won't work properly without the official apps installed."));
     ui.add_space(14.0);
     ui.label(RichText::new(t("Installed them somewhere else?")).color(crate::ui::theme::TEXT()));
     ui.add_space(2.0);
@@ -151,7 +151,7 @@ fn status_row(ui: &mut Ui, label: &str, status: Status) {
 fn placement(ui: &mut Ui, setup: &mut FirstRun) {
     let copy_size = size_label(setup.selected_bytes());
     ui.radio_value(&mut setup.copy, false, t("Read them from their current folders"));
-    ui.radio_value(&mut setup.copy, true, crate::lformat!("Copy them into RynthVX ({})", copy_size));
+    ui.radio_value(&mut setup.copy, true, crate::lformat!("Copy them into VokalEdit ({})", copy_size));
     if setup.copy {
         muted(ui, t("Use this if you plan to uninstall those apps. Anything you install in them afterwards isn't copied."));
     }

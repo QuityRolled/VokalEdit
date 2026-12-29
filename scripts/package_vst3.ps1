@@ -50,7 +50,7 @@ IconResource=$BundleName,0
   "Name": "$ModuleName",
   "Version": "$version",
   "Factory Info": {
-    "Vendor": "RynthV",
+    "Vendor": "VokalEdit",
     "URL": "https://github.com/ItsPoofy/rynthvx",
     "E-Mail": "support@rynthv.local",
     "Flags": {
@@ -71,8 +71,8 @@ $pluginClasses = @"
     {
       "CID": "52594E54485650318F1A4B2C90010001",
       "Category": "Audio Module Class",
-      "Name": "RynthVX Plugin",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit Plugin",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Instrument", "Synth"]
@@ -80,16 +80,16 @@ $pluginClasses = @"
     {
       "CID": "52594E54485643318F1A4B2C90010002",
       "Category": "Component Controller Class",
-      "Name": "RynthVX Plugin Controller",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit Plugin Controller",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
       "CID": "52594E5448564D318F1A4B2C90010003",
       "Category": "Plugin Compatibility Class",
-      "Name": "RynthVX Plugin Compatibility",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit Plugin Compatibility",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     }
@@ -101,8 +101,8 @@ $araClasses = @"
     {
       "CID": "52594E54485641319E2B5C3DA0010001",
       "Category": "Audio Module Class",
-      "Name": "RynthVX ARA",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit ARA",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9",
       "Sub Categories": ["Fx", "Tools"]
@@ -110,29 +110,29 @@ $araClasses = @"
     {
       "CID": "52594E54485641329E2B5C3DA0010002",
       "Category": "Component Controller Class",
-      "Name": "RynthVX ARA Controller",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit ARA Controller",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
       "CID": "52594E54485641339E2B5C3DA0010003",
       "Category": "ARA Main Factory Class",
-      "Name": "RynthVX ARA Main Factory",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit ARA Main Factory",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     },
     {
       "CID": "52594E54485641349E2B5C3DA0010004",
       "Category": "Plugin Compatibility Class",
-      "Name": "RynthVX ARA Compatibility",
-      "Vendor": "RynthV",
+      "Name": "VokalEdit ARA Compatibility",
+      "Vendor": "VokalEdit",
       "Version": "$version",
       "SDKVersion": "VST 3.7.9"
     }
   ]
 "@
 
-Write-Bundle -DllName "rynthv_plugin_vst3.dll" -BundleName "RynthVX Plugin.vst3" -ModuleName "RynthVX Plugin" -FactoryClassesJson $pluginClasses
-Write-Bundle -DllName "rynthv_ara_vst3.dll" -BundleName "RynthVX ARA.vst3" -ModuleName "RynthVX ARA" -FactoryClassesJson $araClasses
+Write-Bundle -DllName "rynthv_plugin_vst3.dll" -BundleName "VokalEdit Plugin.vst3" -ModuleName "VokalEdit Plugin" -FactoryClassesJson $pluginClasses
+Write-Bundle -DllName "rynthv_ara_vst3.dll" -BundleName "VokalEdit ARA.vst3" -ModuleName "VokalEdit ARA" -FactoryClassesJson $araClasses

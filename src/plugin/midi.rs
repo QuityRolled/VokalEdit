@@ -65,7 +65,7 @@ impl VirtualMidiEvent {
     }
 }
 
-/// Lock-tolerant virtual MIDI & CC queue bridged between DAW `process()` and RynthV editor.
+/// Lock-tolerant virtual MIDI & CC queue bridged between DAW `process()` and VokalEdit editor.
 pub struct VirtualMidiQueue {
     editor_events: Mutex<VecDeque<(u32, [u8; 3])>>,
     audio_events: Mutex<VecDeque<VirtualMidiEvent>>,

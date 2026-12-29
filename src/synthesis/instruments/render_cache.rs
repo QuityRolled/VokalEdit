@@ -3,7 +3,7 @@
 //!
 //! Keys cover every render input except per-session note ids, plus [`RENDER_VERSION`] and the
 //! identity of the performance controller module, so a hit is always exactly the audio this
-//! build would render again. Rebuilding RynthVX keeps the cache; changing what a render sounds
+//! build would render again. Rebuilding VokalEdit keeps the cache; changing what a render sounds
 //! like must bump [`RENDER_VERSION`].
 
 use super::{EffectiveNote, mixing::Source};

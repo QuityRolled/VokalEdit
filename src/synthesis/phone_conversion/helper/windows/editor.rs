@@ -118,7 +118,7 @@ fn error() -> Error {
 }
 
 pub(super) fn extract(path: &Path) -> Result<Vec<u8>> {
-    let name = format!("RynthVX-resource-{}", uuid::Uuid::new_v4());
+    let name = format!("VokalEdit-resource-{}", uuid::Uuid::new_v4());
     let mut desktop_name = wide(std::ffi::OsStr::new(&name));
     let desktop = Desktop(unsafe {
         CreateDesktopW(

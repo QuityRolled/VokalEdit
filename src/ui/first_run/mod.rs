@@ -179,7 +179,7 @@ fn nav(ui: &mut Ui, step: Step, reached: Step, busy: bool) -> Option<Step> {
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.horizontal(|ui| {
         ui.add_space(18.0);
-        ui.label(RichText::new(t("RynthVX setup")).strong().color(TEXT()));
+        ui.label(RichText::new(t("VokalEdit setup")).strong().color(TEXT()));
     });
     ui.add_space(10.0);
     let accent = accent(ui);

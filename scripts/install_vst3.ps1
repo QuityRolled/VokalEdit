@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Installs the built RynthVX VST3 and ARA2 bundles into C:\Program Files\Common Files\VST3.
+Installs the built VokalEdit VST3 and ARA2 bundles into C:\Program Files\Common Files\VST3.
 Run from an elevated (Administrator) PowerShell prompt after building release VST3 bundles.
 #>
 param(
@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$bundles = @("RynthVX Plugin.vst3", "RynthVX ARA.vst3")
+$bundles = @("VokalEdit Plugin.vst3", "VokalEdit ARA.vst3")
 foreach ($bundle in $bundles) {
     $src = Join-Path $SourceDir $bundle
     if (-not (Test-Path $src)) {

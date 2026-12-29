@@ -111,7 +111,7 @@ impl Pack {
     }
 }
 
-/// The room model pack in RynthVX's library, or else the one in the Instrument X install.
+/// The room model pack in VokalEdit's library, or else the one in the Instrument X install.
 pub fn installed_path() -> Option<PathBuf> {
     crate::synthesis::install::room_pack().ok()
         .into_iter()

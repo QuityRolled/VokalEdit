@@ -176,7 +176,7 @@ fn panel_hint(panel: Column, instrument: bool) -> Hint {
         ),
         (_, Column::Script) => hint(
             "Scripts Panel",
-            "Add your own or community scripts to the script folder to extend RynthVX.",
+            "Add your own or community scripts to the script folder to extend VokalEdit.",
         ),
         (_, Column::Editor) => hint("Editor", ""),
     }

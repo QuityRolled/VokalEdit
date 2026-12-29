@@ -16,7 +16,7 @@ pub struct Product {
     pub roots: Vec<PathBuf>,
 }
 
-/// Library folders scanned for voices and instruments, including RynthVX's own.
+/// Library folders scanned for voices and instruments, including VokalEdit's own.
 pub fn library_roots(configured: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = configured.into_iter().collect();
     roots.extend(super::root());

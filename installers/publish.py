@@ -10,10 +10,10 @@ import tomllib
 
 repo = os.environ["GITHUB_REPOSITORY"]
 files = {
-    "windows-2025": "RynthVX-windows-x86_64.exe",
-    "ubuntu-24.04": "RynthVX-linux-x86_64.run",
-    "macos-x86_64": "RynthVX-macos-x86_64.pkg",
-    "macos-arm64": "RynthVX-macos-arm64.pkg",
+    "windows-2025": "VokalEdit-windows-x86_64.exe",
+    "ubuntu-24.04": "VokalEdit-linux-x86_64.run",
+    "macos-x86_64": "VokalEdit-macos-x86_64.pkg",
+    "macos-arm64": "VokalEdit-macos-arm64.pkg",
 }
 
 
@@ -67,7 +67,7 @@ def main():
             stream.seek(0)
             digests[path.name] = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
 
-    title = f"RynthVX {version}"
+    title = f"VokalEdit {version}"
     releases = api("releases?per_page=100")
     draft = next((r for r in releases if r["tag_name"] == tag), None)
     if draft:
@@ -77,7 +77,7 @@ def main():
         notes = api("releases/generate-notes", "POST", tag_name=tag, target_commitish=sha)
         intro = ("Choose standalone, VST3 (instrument and ARA), or both. Close your DAW first. "
                  "Windows and macOS installers are unsigned. On Linux run "
-                 "`bash RynthVX-linux-x86_64.run`.\n\n")
+                 "`bash VokalEdit-linux-x86_64.run`.\n\n")
         draft = api("releases", "POST", tag_name=tag, target_commitish=sha,
                     name=title, draft=True, body=intro + notes["body"])
 

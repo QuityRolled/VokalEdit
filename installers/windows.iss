@@ -1,10 +1,10 @@
 [Setup]
-AppId=ItsPoofy.RynthVX
-AppName=RynthVX
+AppId=ItsPoofy.VokalEdit
+AppName=VokalEdit
 AppVersion={#AppRelease}
 AppPublisher=ItsPoofy
 AppSupportURL=https://github.com/ItsPoofy/rynthvx/issues
-DefaultDirName={commonpf64}\RynthVX
+DefaultDirName={commonpf64}\VokalEdit
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -14,7 +14,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\assets\branding\app-icon.ico
 LicenseFile=..\LICENSE
 OutputDir=..\dist
-OutputBaseFilename=RynthVX-windows-x86_64
+OutputBaseFilename=VokalEdit-windows-x86_64
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
@@ -25,7 +25,7 @@ Name: full; Description: "Standalone and VST3"
 Name: custom; Description: "Custom"; Flags: iscustom
 
 [Components]
-Name: standalone; Description: "RynthVX standalone"; Types: full
+Name: standalone; Description: "VokalEdit standalone"; Types: full
 Name: vst3; Description: "VST3 instrument and ARA plug-ins"; Types: full
 
 [Files]
@@ -35,7 +35,7 @@ Source: "..\target\vst3\*"; DestDir: "{commoncf64}\VST3"; Components: vst3; Flag
 Source: "..\LICENSE"; DestDir: "{app}"
 
 [Icons]
-Name: "{commonprograms}\RynthVX"; Filename: "{app}\rynthvx.exe"; Components: standalone
+Name: "{commonprograms}\VokalEdit"; Filename: "{app}\rynthvx.exe"; Components: standalone
 
 [Code]
 function NextButtonClick(CurPageID: Integer): Boolean;

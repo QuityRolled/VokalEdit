@@ -1,4 +1,4 @@
-//! Installs dropped voice and instrument banks into RynthVX's library folders.
+//! Installs dropped voice and instrument banks into VokalEdit's library folders.
 //!
 //! Voicebanks install without Dreamtonics Studio: `.svpk`, `.sfpk`, `.zip` packages,
 //! `.sfpks` bundles and extracted voicebank folders are detected by their contents.
@@ -51,7 +51,7 @@ pub fn install(path: &Path) -> Result<Installed, String> {
     }
     first.ok_or_else(|| {
         if errors.is_empty() {
-            crate::lformat!("{} did not contain a voicebank or model RynthVX can install.", file_name(path))
+            crate::lformat!("{} did not contain a voicebank or model VokalEdit can install.", file_name(path))
         } else {
             errors.join("\n")
         }
@@ -96,7 +96,7 @@ pub fn install_many(
             path.display()
         ))],
         _ => vec![Err(crate::lformat!(
-            "{} is not a voice package, voicebank folder, or model RynthVX can install (checked {}).",
+            "{} is not a voice package, voicebank folder, or model VokalEdit can install (checked {}).",
             file_name(path),
             path.display()
         ))],

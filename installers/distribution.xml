@@ -1,12 +1,12 @@
 <installer-gui-script minSpecVersion="2">
-  <title>RynthVX</title>
+  <title>VokalEdit</title>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <options customize="always" require-scripts="false"/>
   <choices-outline>
     <line choice="standalone"/>
     <line choice="vst3"/>
   </choices-outline>
-  <choice id="standalone" title="RynthVX standalone" start_selected="true">
+  <choice id="standalone" title="VokalEdit standalone" start_selected="true">
     <pkg-ref id="com.itspoofy.rynthvx.standalone"/>
   </choice>
   <choice id="vst3" title="VST3 instrument and ARA plug-ins" start_selected="true">

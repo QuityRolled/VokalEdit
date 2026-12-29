@@ -48,7 +48,7 @@ pub(super) fn cached_conversion(directory: &Path) -> Option<PathBuf> {
     let prefix = prefix_for(directory)
         .map(Path::to_owned)
         .or_else(default_prefix)?;
-    Some(app_data(&prefix)?.join("Local/RynthV/models/phoneme-conversion.bin"))
+    Some(app_data(&prefix)?.join("Local/VokalEdit/models/phoneme-conversion.bin"))
 }
 
 pub(crate) fn installs() -> Vec<PathBuf> {

@@ -19,7 +19,7 @@ acoustic-diagnostic = []
 game-onnx = ["dep:ort"]
 
 [[bin]]
-name = "rynthvx-synth"
+name = "vokaledit-synth"
 path = "src/synthesis_cli.rs"
 
 [[bin]]
