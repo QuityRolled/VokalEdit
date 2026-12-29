@@ -360,7 +360,6 @@ enum Action {
     UpdateNow,
     Cancel,
     Restart,
-    RestartApp,
     Retry,
 }
 
@@ -441,7 +440,15 @@ pub fn show(ctx: &egui::Context) {
     );
     let textures = textures(ctx);
     let mut action: Option<Action> = None;
+    if show_close
+        && ctx.input_mut(|input| {
+            input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+        })
+    {
+        action = Some(Action::Dismiss);
+    }
     egui::Window::new(t("VokalEdit updates"))
+        .order(egui::Order::Tooltip)
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
@@ -742,12 +749,12 @@ pub fn show(ctx: &egui::Context) {
                         FontId::proportional(12.5),
                         MUTED,
                     );
-                    let restart_rect = Rect::from_min_size(
-                        Pos2::new(right - 132.0, rect.bottom() - 30.0 - 36.0),
-                        Vec2::new(132.0, 36.0),
+                    let done_rect = Rect::from_min_size(
+                        Pos2::new(right - 104.0, rect.bottom() - 30.0 - 36.0),
+                        Vec2::new(104.0, 36.0),
                     );
-                    if button(ui, restart_rect, text("Yeniden başlat", "Restart"), true, false, true) {
-                        action = Some(Action::RestartApp);
+                    if button(ui, done_rect, text("Tamam", "Done"), true, false, true) {
+                        action = Some(Action::Dismiss);
                     }
                 }
                 Screen::Error(error) => {
@@ -791,13 +798,6 @@ pub fn show(ctx: &egui::Context) {
         Some(Action::Restart) => {
             // The apply helper waits for this process to exit, then replaces
             // the files and relaunches VokalEdit.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        Some(Action::RestartApp) => {
-            crate::updater::dismiss();
-            if let Ok(exe) = std::env::current_exe() {
-                let _ = std::process::Command::new(exe).spawn();
-            }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         Some(Action::Retry) => crate::updater::request_manual_check(),

@@ -23,6 +23,85 @@ pub(super) const PHONEME_NAMES: [&str; 45] = [
     "my.", "ny.", "py.", "ry.", "ty.",
 ];
 
+/// Canonical token of each Turkish phoneme in the unified bank catalogue.
+const TOKENS: &[(&str, &str, &str)] = &[
+    ("a.", "a", "vowel"), ("e.", "e", "vowel"), ("E.", "ARP_ae", "vowel"),
+    ("I.", "i\\", "vowel"), ("i.", "i", "vowel"), ("o.", "o", "vowel"),
+    ("O.", "9", "vowel"), ("u.", "u", "vowel"), ("U.", "y", "vowel"),
+    ("b.", "p", "stop"), ("c.", "ts`", "affricate"), ("C.", "ts\\h", "affricate"),
+    ("d.", "t", "stop"), ("f.", "f", "fricative"), ("g.", "k", "stop"),
+    ("h.", "x", "aspirate"), ("j.", "ARP_zh", "fricative"), ("k.", "kh", "stop"),
+    ("l.", "l", "liquid"), ("m.", "m", "nasal"), ("n.", "n", "nasal"),
+    ("ng.", "N", "nasal"), ("p.", "ph", "stop"), ("r.", "r", "liquid"),
+    ("rr.", "rr", "trill"), ("s.", "s", "fricative"), ("S.", "s\\", "fricative"),
+    ("t.", "th", "stop"), ("th.", "ARP_th", "fricative"), ("ts.", "tsh", "affricate"),
+    ("v.", "ARP_v", "semivowel"), ("w.", "w", "semivowel"), ("y.", "j", "semivowel"),
+    ("z.", "ts", "affricate"), ("by.", "ROM_by", "stop"), ("dy.", "ROM_dy", "stop"),
+    ("gy.", "ROM_gy", "stop"), ("hy.", "ROM_hy", "aspirate"), ("ky.", "ROM_ky", "stop"),
+    ("ly.", "ROM_ry", "liquid"), ("my.", "ROM_my", "nasal"), ("ny.", "ROM_ny", "nasal"),
+    ("py.", "ROM_py", "stop"), ("ry.", "ROM_ry", "liquid"), ("ty.", "ROM_ty", "stop"),
+];
+
+fn canonical_token(name: &str) -> Option<&'static str> {
+    TOKENS
+        .iter()
+        .find(|&&(phoneme, _, _)| phoneme == name)
+        .map(|&(_, token, _)| token)
+}
+
+/// Nearest system symbols when the canonical token is absent from a bank.
+/// Japanese first, then English ARPAbet equivalents.
+fn fallback_symbols(name: &str) -> &'static [&'static str] {
+    match name {
+        "a." => &["a", "aa", "ah"],
+        "e." => &["e", "eh"],
+        "i." => &["i", "ih", "iy"],
+        "o." => &["o", "ow", "ao"],
+        "u." => &["u", "uw"],
+        "E." => &["ae", "e"],
+        "I." => &["i", "ih", "iy"],
+        "O." => &["o", "ow", "ao"],
+        "U." => &["u", "uw", "uh"],
+        "b." => &["b"],
+        "c." => &["j", "jh"],
+        "C." => &["ch", "c"],
+        "d." => &["d"],
+        "f." => &["f"],
+        "g." => &["g"],
+        "h." => &["h", "hh"],
+        "j." => &["j", "zh", "jh"],
+        "k." => &["k"],
+        "l." => &["l", "r"],
+        "m." => &["m"],
+        "n." => &["n"],
+        "ng." => &["N", "ng"],
+        "p." => &["p"],
+        "r." => &["r", "l"],
+        "rr." => &["r", "rr"],
+        "s." => &["s"],
+        "S." => &["sh", "s"],
+        "t." => &["t"],
+        "th." => &["s", "th"],
+        "ts." => &["ts", "ch", "t"],
+        "v." => &["v"],
+        "w." => &["w"],
+        "y." => &["y", "j"],
+        "z." => &["z", "ts"],
+        "by." => &["by", "b"],
+        "dy." => &["dy", "d"],
+        "gy." => &["gy", "g"],
+        "hy." => &["hy", "h", "hh"],
+        "ky." => &["ky", "k"],
+        "ly." => &["ly", "l", "r"],
+        "my." => &["my", "m"],
+        "ny." => &["ny", "n"],
+        "py." => &["py", "p"],
+        "ry." => &["ry", "r"],
+        "ty." => &["ty", "t"],
+        _ => &[],
+    }
+}
+
 const GRAPHEMES: &[(&str, &str)] = &[
     ("a", "a."), ("e", "e."), ("i", "i."), ("o", "o."), ("u", "u."), ("E", "E."),
     ("ae", "E."), ("eu", "I."), ("oe", "O."), ("ue", "U."),
@@ -247,6 +326,35 @@ impl Table {
         Self::from_entries(entries)
     }
 
+    fn by_token(&self, token: &str) -> Option<&Entry> {
+        let mut matches: Vec<&Entry> = self
+            .entries
+            .values()
+            .filter(|entry| entry.token == token)
+            .collect();
+        matches.sort_by(|left, right| left.name.cmp(&right.name));
+        matches.into_iter().next()
+    }
+
+    fn by_bank_equivalent(&self, token: &str) -> Option<&Entry> {
+        for prefix in ["ARP_", "ROM_"] {
+            let Some(symbol) = token.strip_prefix(prefix) else {
+                continue;
+            };
+            if let Some(entry) = self.entries.get(symbol) {
+                return Some(entry);
+            }
+            if let Some(entry) = self
+                .entries
+                .values()
+                .find(|entry| entry.name.eq_ignore_ascii_case(symbol))
+            {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
     fn lookup(&self, name: &str) -> Option<&Entry> {
         if let Some(entry) = self.entries.get(name) {
             return Some(entry);
@@ -261,7 +369,16 @@ impl Table {
                 return Some(entry);
             }
         }
-        None
+        let token = canonical_token(name)?;
+        if let Some(entry) = self.by_token(token) {
+            return Some(entry);
+        }
+        if let Some(entry) = self.by_bank_equivalent(token) {
+            return Some(entry);
+        }
+        fallback_symbols(name)
+            .iter()
+            .find_map(|symbol| self.entries.get(*symbol))
     }
 
     pub(super) fn token(&self, name: &str) -> Option<&str> {
@@ -357,8 +474,7 @@ impl Turkish {
         &self.table
     }
 
-    /// Resolve to the bank's own system names (the table `name` column).
-    pub(super) fn resolve_symbols(&self, lyrics: &str) -> Result<Vec<Vec<String>>, String> {
+    fn resolve_with(&self, lyrics: &str, field: fn(&Entry) -> &str) -> Result<Vec<Vec<String>>, String> {
         let mut output = Vec::new();
         for word in lyrics.split_whitespace() {
             let names = phonemes(&key(word));
@@ -371,7 +487,7 @@ impl Turkish {
                             self.target.label()
                         )
                     })?;
-                    mapped.push(entry.name.clone());
+                    mapped.push(field(entry).to_owned());
                 }
                 output.push(mapped);
             }
@@ -382,53 +498,20 @@ impl Turkish {
         Ok(output)
     }
 
+    /// Resolve to the bank's own system names (the table `name` column).
+    pub(super) fn resolve_symbols(&self, lyrics: &str) -> Result<Vec<Vec<String>>, String> {
+        self.resolve_with(lyrics, |entry| entry.name.as_str())
+    }
+
     /// Resolve to the bank table's token column.
     pub(super) fn resolve_tokens(&self, lyrics: &str) -> Result<Vec<Vec<String>>, String> {
-        let mut output = Vec::new();
-        for word in lyrics.split_whitespace() {
-            let names = phonemes(&key(word));
-            for syllable in syllables(&names) {
-                let mut mapped = Vec::with_capacity(syllable.len());
-                for name in syllable {
-                    let entry = self.table.lookup(name).ok_or_else(|| {
-                        format!(
-                            "Turkish phoneme {name} is missing from the {} phone table",
-                            self.target.label()
-                        )
-                    })?;
-                    mapped.push(entry.token.clone());
-                }
-                output.push(mapped);
-            }
-        }
-        if output.is_empty() {
-            return Err("Turkish lyrics contain no synthesizable phonemes".into());
-        }
-        Ok(output)
+        self.resolve_with(lyrics, |entry| entry.token.as_str())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const TOKENS: &[(&str, &str, &str)] = &[
-        ("a.", "a", "vowel"), ("e.", "e", "vowel"), ("E.", "ARP_ae", "vowel"),
-        ("I.", "i\\", "vowel"), ("i.", "i", "vowel"), ("o.", "o", "vowel"),
-        ("O.", "9", "vowel"), ("u.", "u", "vowel"), ("U.", "y", "vowel"),
-        ("b.", "p", "stop"), ("c.", "ts`", "affricate"), ("C.", "ts\\h", "affricate"),
-        ("d.", "t", "stop"), ("f.", "f", "fricative"), ("g.", "k", "stop"),
-        ("h.", "x", "aspirate"), ("j.", "ARP_zh", "fricative"), ("k.", "kh", "stop"),
-        ("l.", "l", "liquid"), ("m.", "m", "nasal"), ("n.", "n", "nasal"),
-        ("ng.", "N", "nasal"), ("p.", "ph", "stop"), ("r.", "r", "liquid"),
-        ("rr.", "rr", "trill"), ("s.", "s", "fricative"), ("S.", "s\\", "fricative"),
-        ("t.", "th", "stop"), ("th.", "ARP_th", "fricative"), ("ts.", "tsh", "affricate"),
-        ("v.", "ARP_v", "semivowel"), ("w.", "w", "semivowel"), ("y.", "j", "semivowel"),
-        ("z.", "ts", "affricate"), ("by.", "ROM_by", "stop"), ("dy.", "ROM_dy", "stop"),
-        ("gy.", "ROM_gy", "stop"), ("hy.", "ROM_hy", "aspirate"), ("ky.", "ROM_ky", "stop"),
-        ("ly.", "ROM_ry", "liquid"), ("my.", "ROM_my", "nasal"), ("ny.", "ROM_ny", "nasal"),
-        ("py.", "ROM_py", "stop"), ("ry.", "ROM_ry", "liquid"), ("ty.", "ROM_ty", "stop"),
-    ];
 
     fn table() -> Table {
         Table::from_entries(TOKENS.iter().map(|&(name, token, class)| Entry {
@@ -637,32 +720,219 @@ mod tests {
         }
     }
 
+    const JAPANESE_SYSTEM: &[(&str, &str, &str)] = &[
+        ("a", "a", "vowel"), ("i", "i", "vowel"), ("u", "u", "vowel"),
+        ("e", "e", "vowel"), ("o", "o", "vowel"), ("N", "N", "nasal"),
+        ("ae", "ARP_ae", "vowel"), ("b", "p", "stop"), ("d", "t", "stop"),
+        ("g", "k", "stop"), ("f", "f", "fricative"), ("h", "x", "fricative"),
+        ("k", "kh", "stop"), ("m", "m", "nasal"), ("n", "n", "nasal"),
+        ("p", "ph", "stop"), ("r", "l", "liquid"), ("s", "s", "fricative"),
+        ("sh", "s\\", "fricative"), ("ch", "ts\\h", "affricate"),
+        ("j", "ts\\", "affricate"), ("z", "ts", "affricate"),
+        ("ts", "tsh", "affricate"), ("t", "th", "stop"),
+        ("v", "ARP_v", "fricative"), ("w", "w", "semivowel"),
+        ("y", "j", "semivowel"), ("ky", "ROM_ky", "stop"),
+        ("ry", "ROM_ry", "liquid"), ("cl", "cl", "silence"),
+    ];
+
+    const JAPANESE_EXPECTED: &[(&str, &str, &str)] = &[
+        ("a.", "a", "a"), ("b.", "b", "p"), ("c.", "j", "ts\\"),
+        ("C.", "ch", "ts\\h"), ("d.", "d", "t"), ("e.", "e", "e"),
+        ("E.", "ae", "ARP_ae"), ("f.", "f", "f"), ("g.", "g", "k"),
+        ("h.", "h", "x"), ("I.", "i", "i"), ("i.", "i", "i"),
+        ("j.", "j", "ts\\"), ("k.", "k", "kh"), ("l.", "r", "l"),
+        ("m.", "m", "m"), ("n.", "n", "n"), ("ng.", "N", "N"),
+        ("o.", "o", "o"), ("O.", "o", "o"), ("p.", "p", "ph"),
+        ("r.", "r", "l"), ("rr.", "r", "l"), ("s.", "s", "s"),
+        ("S.", "sh", "s\\"), ("t.", "t", "th"), ("th.", "s", "s"),
+        ("ts.", "ts", "tsh"), ("u.", "u", "u"), ("U.", "u", "u"),
+        ("v.", "v", "ARP_v"), ("w.", "w", "w"), ("y.", "y", "j"),
+        ("z.", "z", "ts"), ("by.", "b", "p"), ("dy.", "d", "t"),
+        ("gy.", "g", "k"), ("hy.", "h", "x"), ("ky.", "ky", "ROM_ky"),
+        ("ly.", "ry", "ROM_ry"), ("my.", "m", "m"), ("ny.", "n", "n"),
+        ("py.", "p", "ph"), ("ry.", "ry", "ROM_ry"), ("ty.", "t", "th"),
+    ];
+
+    const ENGLISH_ARPABET: &[(&str, &str, &str)] = &[
+        ("aa", "ARP_aa", "vowel"), ("ae", "ARP_ae", "vowel"),
+        ("ah", "ARP_ah", "vowel"), ("ao", "ARP_ao", "vowel"),
+        ("aw", "ARP_aw", "diphthong"), ("ay", "ARP_ay", "diphthong"),
+        ("b", "ARP_b", "stop"), ("ch", "ARP_ch", "affricate"),
+        ("d", "ARP_d", "stop"), ("dh", "ARP_dh", "fricative"),
+        ("eh", "ARP_eh", "vowel"), ("er", "ARP_er", "vowel"),
+        ("ey", "ARP_ey", "diphthong"), ("f", "ARP_f", "fricative"),
+        ("g", "ARP_g", "stop"), ("hh", "ARP_hh", "fricative"),
+        ("ih", "ARP_ih", "vowel"), ("iy", "ARP_iy", "vowel"),
+        ("jh", "ARP_jh", "affricate"), ("k", "ARP_k", "stop"),
+        ("l", "ARP_l", "liquid"), ("m", "ARP_m", "nasal"),
+        ("n", "ARP_n", "nasal"), ("ng", "ARP_ng", "nasal"),
+        ("ow", "ARP_ow", "diphthong"), ("oy", "ARP_oy", "diphthong"),
+        ("p", "ARP_p", "stop"), ("r", "ARP_r", "liquid"),
+        ("s", "ARP_s", "fricative"), ("sh", "ARP_sh", "fricative"),
+        ("t", "ARP_t", "stop"), ("th", "ARP_th", "fricative"),
+        ("uh", "ARP_uh", "vowel"), ("uw", "ARP_uw", "vowel"),
+        ("v", "ARP_v", "fricative"), ("w", "ARP_w", "semivowel"),
+        ("y", "ARP_y", "semivowel"), ("z", "ARP_z", "fricative"),
+        ("zh", "ARP_zh", "fricative"), ("cl", "ARP_cl", "stop"),
+    ];
+
+    const ENGLISH_EXPECTED: &[(&str, &str, &str)] = &[
+        ("a.", "aa", "ARP_aa"), ("b.", "b", "ARP_b"),
+        ("c.", "jh", "ARP_jh"), ("C.", "ch", "ARP_ch"),
+        ("d.", "d", "ARP_d"), ("e.", "eh", "ARP_eh"),
+        ("E.", "ae", "ARP_ae"), ("f.", "f", "ARP_f"),
+        ("g.", "g", "ARP_g"), ("h.", "hh", "ARP_hh"),
+        ("I.", "ih", "ARP_ih"), ("i.", "ih", "ARP_ih"),
+        ("j.", "zh", "ARP_zh"), ("k.", "k", "ARP_k"),
+        ("l.", "l", "ARP_l"), ("m.", "m", "ARP_m"),
+        ("n.", "n", "ARP_n"), ("ng.", "ng", "ARP_ng"),
+        ("o.", "ow", "ARP_ow"), ("O.", "ow", "ARP_ow"),
+        ("p.", "p", "ARP_p"), ("r.", "r", "ARP_r"),
+        ("rr.", "r", "ARP_r"), ("s.", "s", "ARP_s"),
+        ("S.", "sh", "ARP_sh"), ("t.", "t", "ARP_t"),
+        ("th.", "th", "ARP_th"), ("ts.", "ch", "ARP_ch"),
+        ("u.", "uw", "ARP_uw"), ("U.", "uw", "ARP_uw"),
+        ("v.", "v", "ARP_v"), ("w.", "w", "ARP_w"),
+        ("y.", "y", "ARP_y"), ("z.", "z", "ARP_z"),
+        ("by.", "b", "ARP_b"), ("dy.", "d", "ARP_d"),
+        ("gy.", "g", "ARP_g"), ("hy.", "hh", "ARP_hh"),
+        ("ky.", "k", "ARP_k"), ("ly.", "l", "ARP_l"),
+        ("my.", "m", "ARP_m"), ("ny.", "n", "ARP_n"),
+        ("py.", "p", "ARP_p"), ("ry.", "r", "ARP_r"),
+        ("ty.", "t", "ARP_t"),
+    ];
+
+    fn catalogue_dir(tag: &str, language: &str, rows: &[(&str, &str, &str)]) -> PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("vokaledit-turkish-{tag}-{unique}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut tsv = String::from("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\n");
+        for &(symbol, token, class) in rows {
+            tsv.push_str(&format!("{language}\t{symbol}\t{token}\t{class}\n"));
+        }
+        tsv.push_str(&format!("{language}\tsil\tsil\tsilence\n"));
+        std::fs::write(dir.join("phoneme-table.tsv"), tsv).unwrap();
+        dir
+    }
+
+    fn flat_syllables(syllables: Vec<Vec<String>>) -> String {
+        syllables.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+
     #[test]
-    fn every_expected_word_resolves_through_a_bank_catalogue() {
+    fn japanese_system_table_resolves_all_45_phonemes() {
+        let dir = catalogue_dir("jp-45", "japanese", JAPANESE_SYSTEM);
+        let catalog = PhonemeCatalog::load(&dir).unwrap();
+        let turkish = Turkish::load(&dir, Language::Japanese, &catalog);
+        assert_eq!(PHONEME_NAMES.len(), 45);
+        assert_eq!(JAPANESE_EXPECTED.len(), 45);
+        for &(name, symbol, token) in JAPANESE_EXPECTED {
+            let entry = turkish.table().lookup(name).unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(entry.name, symbol, "symbol {name}");
+            assert_eq!(entry.token, token, "token {name}");
+        }
+        let map = |name: &str| {
+            JAPANESE_EXPECTED
+                .iter()
+                .find(|&&(phoneme, _, _)| phoneme == name)
+                .map(|&(_, symbol, token)| (symbol, token))
+                .unwrap()
+        };
+        for &(word, _, _, _) in WORDS {
+            let expected_tokens = phonemes(&key(word))
+                .into_iter()
+                .map(|name| map(name).1)
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(
+                flat_syllables(turkish.resolve_tokens(word).unwrap()),
+                expected_tokens,
+                "tokens {word}"
+            );
+            assert!(
+                turkish.resolve_symbols(word).is_ok(),
+                "symbols {word}"
+            );
+        }
+        for &(word, expected_symbols, expected_tokens) in &[
+            ("can", "j a n", "ts\\ a n"),
+            ("dayanıca", "d a y a n i j a", "t a j a n i ts\\ a"),
+            ("çocuk", "ch o j u k", "ts\\h o ts\\ u kh"),
+            ("ışık", "i sh i k", "i s\\ i kh"),
+            ("şarkı", "sh a r k i", "s\\ a l kh i"),
+            ("çiçek", "ch i ch e k", "ts\\h i ts\\h e kh"),
+            ("göz", "g o z", "k o ts"),
+            ("süt", "s u t", "s u th"),
+            ("ağaç", "a a ch", "a a ts\\h"),
+        ] {
+            assert_eq!(
+                flat_syllables(turkish.resolve_symbols(word).unwrap()),
+                expected_symbols,
+                "symbols {word}"
+            );
+            assert_eq!(
+                flat_syllables(turkish.resolve_tokens(word).unwrap()),
+                expected_tokens,
+                "tokens {word}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn english_arpabet_table_resolves_all_45_phonemes_and_words() {
+        let dir = catalogue_dir("en-45", "english", ENGLISH_ARPABET);
+        let catalog = PhonemeCatalog::load(&dir).unwrap();
+        let turkish = Turkish::load(&dir, Language::English, &catalog);
+        assert_eq!(ENGLISH_EXPECTED.len(), 45);
+        for &(name, symbol, token) in ENGLISH_EXPECTED {
+            let entry = turkish.table().lookup(name).unwrap_or_else(|| panic!("missing {name}"));
+            assert_eq!(entry.name, symbol, "symbol {name}");
+            assert_eq!(entry.token, token, "token {name}");
+        }
+        for &(word, _, _, _) in WORDS {
+            let symbols = turkish.resolve_symbols(word).unwrap();
+            let tokens = turkish.resolve_tokens(word).unwrap();
+            assert_eq!(symbols.iter().flatten().count(), phonemes(&key(word)).len(), "{word}");
+            assert_eq!(tokens.iter().flatten().count(), phonemes(&key(word)).len(), "{word}");
+        }
+        for word in ["can", "dayanıca", "çocuk", "ışık", "şarkı", "çiçek", "göz", "süt", "ağaç"] {
+            assert!(turkish.resolve_symbols(word).is_ok(), "symbols {word}");
+            assert!(turkish.resolve_tokens(word).is_ok(), "tokens {word}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn assert_catalogue_resolution(
+        tag: &str,
+        language: &str,
+        target: Language,
+        rows: &[(&str, &str, &str)],
+        expected: &[(&str, &str, &str)],
+    ) {
         use crate::model::PhonemeFormat;
         use crate::synthesis::score::pronunciation::Phone;
         use crate::synthesis::score::LyricFrontend;
         use crate::synthesis::voice::{PreparedTree, VoiceFamily};
 
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("vokaledit-turkish-{unique}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut tsv = String::from("Language\tPhoneme (System)\tPhoneme (XSAMPA)\tSys. Category\n");
-        for &(name, token, class) in TOKENS {
-            tsv.push_str(&format!("english\t{name}\t{token}\t{class}\n"));
-        }
-        tsv.push_str("english\tsil\tsil\tsilence\n");
-        std::fs::write(dir.join("phoneme-table.tsv"), tsv).unwrap();
-        let frontend = LyricFrontend::with_format(&dir, "english", &["english".into()], PhonemeFormat::System).unwrap();
-        let entries: Vec<(&str, &str)> = TOKENS
+        let dir = catalogue_dir(tag, language, rows);
+        let frontend = LyricFrontend::with_format(
+            &dir,
+            language,
+            &[language.to_owned()],
+            PhonemeFormat::System,
+        )
+        .unwrap();
+        let list: Vec<(&str, &str)> = rows
             .iter()
-            .map(|&(name, _, class)| (name, class))
+            .map(|&(symbol, _, class)| (symbol, class))
             .chain(std::iter::once(("sil", "silence")))
             .collect();
-        let tree = PreparedTree::test_phone_tree(&[("english-phones", &entries)], &entries);
+        let set_name = format!("{language}-phones");
+        let tree = PreparedTree::test_phone_tree(&[(&set_name, &list)], &list);
         let notes: Vec<_> = WORDS
             .iter()
             .enumerate()
@@ -683,10 +953,17 @@ mod tests {
             VoiceFamily::Sv2,
         )
         .unwrap();
-        for (row, &(word, _, _, expected_tokens)) in rows.iter().zip(WORDS) {
+        let map = |name: &str| {
+            expected
+                .iter()
+                .find(|&&(phoneme, _, _)| phoneme == name)
+                .map(|&(_, _, token)| token)
+                .unwrap()
+        };
+        for (row, &(word, _, _, _)) in rows.iter().zip(WORDS) {
             assert_eq!(row.kind, 0, "{word}: {:?}", row.error);
             assert_eq!(row.error, None, "{word}");
-            assert_eq!(row.language, Language::English, "{word}");
+            assert_eq!(row.language, target, "{word}");
             let mut shown = Vec::new();
             for syllable in &row.syllables {
                 for phone in syllable {
@@ -698,8 +975,35 @@ mod tests {
                     }
                 }
             }
+            let expected_tokens = phonemes(&key(word))
+                .into_iter()
+                .map(map)
+                .collect::<Vec<_>>()
+                .join(" ");
             assert_eq!(shown.join(" "), expected_tokens, "{word}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_expected_word_resolves_through_a_japanese_system_catalogue() {
+        assert_catalogue_resolution(
+            "jp-owner",
+            "japanese",
+            Language::Japanese,
+            JAPANESE_SYSTEM,
+            JAPANESE_EXPECTED,
+        );
+    }
+
+    #[test]
+    fn every_expected_word_resolves_through_an_english_arpabet_catalogue() {
+        assert_catalogue_resolution(
+            "en-owner",
+            "english",
+            Language::English,
+            ENGLISH_ARPABET,
+            ENGLISH_EXPECTED,
+        );
     }
 }
