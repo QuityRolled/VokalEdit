@@ -2,12 +2,145 @@ use super::{Network, SingleRender, network::Stream, pcm::Segment, pipeline};
 use std::sync::Arc;
 use crate::synthesis::{
     audio::RenderedAudio,
-    engine::{PcmComponents, RenderStage},
+    engine::{PcmComponents, PreparedRenderAcoustics, RenderStage},
+    inference::Sequence,
     score::{FRAME_SECONDS, SAMPLE_RATE},
-    stages::timbre::TimbreOutput,
+    stages::{
+        timbre::TimbreOutput,
+        vocoder::{F0Range, clean_f0_with_range},
+    },
     voice::{PreparedVoice, Result, VoiceError},
 };
 use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct F0CleanupSummary {
+    pub replaced_invalid: usize,
+    pub clamped: usize,
+    pub fallback: usize,
+    pub note_start_seconds: f64,
+    pub note_pitch: f32,
+}
+impl F0CleanupSummary {
+    pub fn changed(&self) -> usize {
+        self.replaced_invalid.saturating_add(self.clamped)
+    }
+}
+
+struct F0CleanupState {
+    note_hz: Vec<f32>,
+    range: F0Range,
+    phrase_start: f64,
+    notes: Vec<(usize, f32)>,
+    report: crate::synthesis::stages::vocoder::f0_cleanup::F0Cleanup,
+    first_frame: Option<usize>,
+}
+
+impl F0CleanupState {
+    fn prepare(acoustic: &PreparedRenderAcoustics) -> Option<Self> {
+        let phrase = &acoustic.prepared.phrase;
+        let total = acoustic.pitch.pitch.len();
+        if total == 0 {
+            return None;
+        }
+        let modulation = acoustic.modulation();
+        let mut note_hz = Vec::with_capacity(total);
+        let mut notes = Vec::new();
+        let mut frame = 0_usize;
+        for (note, modulated) in phrase.notes.iter().zip(&modulation) {
+            let start = frame.min(total);
+            let end = frame.saturating_add(modulated.frames).min(total);
+            let midi = note.pitch + note.pitch_offset;
+            let hz = if midi.is_finite() && (0.0..=127.0).contains(&midi) {
+                (440.0 * 2.0_f64.powf((f64::from(midi) - 69.0) / 12.0)) as f32
+            } else {
+                f32::NAN
+            };
+            note_hz.extend(std::iter::repeat(hz).take(end.saturating_sub(start)));
+            notes.push((start, midi));
+            frame = end;
+        }
+        let fill = note_hz
+            .iter()
+            .rev()
+            .copied()
+            .find(|value| value.is_finite() && *value > 0.0)
+            .unwrap_or(440.0);
+        note_hz.resize(total, fill);
+        notes.retain(|(start, _)| *start < total);
+        let range = F0Range::from_notes(&note_hz).unwrap_or(F0Range {
+            min_hz: 80.0,
+            max_hz: 1_100.0,
+        });
+        Some(Self {
+            note_hz,
+            range,
+            phrase_start: phrase.start_seconds,
+            notes,
+            report: Default::default(),
+            first_frame: None,
+        })
+    }
+
+    fn clean(&mut self, global_start: usize, acoustics: &mut Sequence) {
+        if acoustics.channels < 2 || acoustics.frames == 0 {
+            return;
+        }
+        let mut values: Vec<f32> = acoustics
+            .values
+            .chunks_exact(acoustics.channels)
+            .map(|frame| frame[1])
+            .collect();
+        let before: Vec<u32> = values.iter().map(|value| value.to_bits()).collect();
+        let end = global_start.saturating_add(values.len()).min(self.note_hz.len());
+        let note_slice: &[f32] = if global_start < end {
+            &self.note_hz[global_start..end]
+        } else {
+            &[]
+        };
+        let report = clean_f0_with_range(&mut values, note_slice, self.range);
+        if report.changed() == 0 {
+            return;
+        }
+        let first_changed = values
+            .iter()
+            .zip(&before)
+            .position(|(value, old)| value.to_bits() != *old);
+        for (frame, value) in acoustics
+            .values
+            .chunks_exact_mut(acoustics.channels)
+            .zip(values)
+        {
+            frame[1] = value;
+        }
+        self.report.merge(report);
+        if let Some(index) = first_changed {
+            let frame = global_start.saturating_add(index);
+            self.first_frame = Some(self.first_frame.map_or(frame, |first| first.min(frame)));
+        }
+    }
+
+    fn summary(&self) -> Option<F0CleanupSummary> {
+        if self.report.is_clean() {
+            return None;
+        }
+        let frame = self.first_frame.unwrap_or(0);
+        let (note_start, note_pitch) = self
+            .notes
+            .iter()
+            .rev()
+            .find(|(start, _)| *start <= frame)
+            .copied()
+            .unwrap_or((frame, 0.0));
+        Some(F0CleanupSummary {
+            replaced_invalid: self.report.replaced_invalid,
+            clamped: self.report.clamped,
+            fallback: self.report.fallback,
+            note_start_seconds: self.phrase_start + note_start as f64 * FRAME_SECONDS,
+            note_pitch,
+        })
+    }
+}
 
 pub struct SingleCursor<'network, 'tree> {
     timbre: Stream<'network, 'tree>,
@@ -18,6 +151,7 @@ pub struct SingleCursor<'network, 'tree> {
     setup_timbre_ms: f64,
     pending: Option<TimbreOutput>,
     pending_offset: usize,
+    f0: Option<F0CleanupState>,
 }
 
 impl SingleCursor<'_, '_> {
@@ -43,6 +177,10 @@ impl SingleCursor<'_, '_> {
 
     pub fn wait_state(&self) -> pipeline::WaitState {
         self.vocoder.wait_state()
+    }
+
+    pub(super) fn f0_cleanup(&self) -> Option<F0CleanupSummary> {
+        self.f0.as_ref().and_then(F0CleanupState::summary)
     }
 }
 
@@ -92,6 +230,7 @@ impl SingleRender {
         let vocoder = pipeline::Pipeline::new(Arc::clone(vocoder),effects,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv2Compatible,
             voice.family==crate::synthesis::voice::VoiceFamily::Sv1,seeds)?;
+        let f0 = F0CleanupState::prepare(&self.acoustic);
         Ok(Some(SingleCursor {
             timbre,
             vocoder,
@@ -101,6 +240,7 @@ impl SingleRender {
             setup_timbre_ms,
             pending: None,
             pending_offset: 0,
+            f0,
         }))
     }
 
@@ -194,7 +334,8 @@ impl SingleRender {
             let chunk = budget.min(128);
             let end = (cursor.pending_offset + chunk).min(pending.acoustics.frames);
             let frames = cursor.pending_offset..end;
-            let acoustics = pending.acoustics.slice_frames(frames.clone())?;
+            let global_start = pending.first_frame + cursor.pending_offset;
+            let mut acoustics = pending.acoustics.slice_frames(frames.clone())?;
             let controls = pending
                 .controls
                 .as_ref()
@@ -202,6 +343,9 @@ impl SingleRender {
                 .transpose()?;
             let drained = end == pending.acoustics.frames;
             let natural_final = drained && cursor.timbre.is_finished();
+            if let Some(f0) = cursor.f0.as_mut() {
+                f0.clean(global_start, &mut acoustics);
+            }
             cursor.vocoder.submit(acoustics, controls, natural_final)?;
             budget -= end - cursor.pending_offset;
             cursor.pending_offset = end;

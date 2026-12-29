@@ -32,6 +32,12 @@ impl Cursor<'_, '_> {
             Self::Ensemble(cursor) => cursor.wait_state(),
         }
     }
+    pub fn f0_cleanup(&self) -> Option<super::F0CleanupSummary> {
+        match self {
+            Self::Single(cursor) => cursor.f0_cleanup(),
+            Self::Ensemble(_) => None,
+        }
+    }
     pub fn covers_demand(&self, render: &PreparedRender, seconds: f64) -> bool {
         match (self, render) {
             (Self::Single(cursor), PreparedRender::Single(render)) => {
@@ -91,6 +97,20 @@ impl PreparedRender {
         match self {
             Self::Single(r) => r.finish(),
             Self::Ensemble(r) => r.finish(),
+        }
+    }
+    pub fn note_location(&self) -> Option<(f64, f32)> {
+        match self {
+            Self::Single(r) => r.note_location(),
+            Self::Ensemble(r) => r.members.first().and_then(|member| member.render.note_location()),
+        }
+    }
+    pub fn silence(self, message: &str) -> Result<RenderResult> {
+        match self {
+            Self::Single(r) => r.silence(message),
+            Self::Ensemble(_) => Err(crate::synthesis::voice::VoiceError::new(
+                "Choir note group cannot use the single-voice silence fallback",
+            )),
         }
     }
     pub fn start<'network, 'tree>(

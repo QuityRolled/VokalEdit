@@ -15,6 +15,9 @@ pub(super) fn copy_button(app: &App, ui: &mut Ui) {
     for (owner, error) in &app.synthesis.failures {
         errors.push(crate::lformat!("Note group {}: {error}", owner.0));
     }
+    for warning in &app.synthesis.warnings {
+        errors.push(crate::i18n::message(warning));
+    }
     for reference in app.editor.current_track().references() {
         if let Some(error) = app.synthesis.instruments.errors.get(&reference.id) {
             errors.push(crate::i18n::message(error));

@@ -689,6 +689,45 @@ fn advance<'network, 'tree>(
         events.diagnostics.cancelled(owner);
         return;
     }
+    if !session.f0_cleanup_reported {
+        let summary = session
+            .cursor
+            .as_ref()
+            .and_then(progressive::Cursor::f0_cleanup)
+            .or_else(|| {
+                session
+                    .demand
+                    .as_ref()
+                    .and_then(progressive::Cursor::f0_cleanup)
+            })
+            .filter(|summary| summary.changed() > 0);
+        if let Some(summary) = summary {
+            session.f0_cleanup_reported = true;
+            let warning = crate::lformat!(
+                "F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st",
+                voice_context,
+                owner.0,
+                summary.replaced_invalid,
+                summary.clamped,
+                summary.note_start_seconds,
+                summary.note_pitch
+            );
+            eprintln!(
+                "[VokalEdit][f0-cleanup] thread=synthesis-worker module=synthesis/engine/progressive/cursor.rs note_group={} replaced_invalid={} clamped={} fallback={} first_note_seconds={:.3} first_note_pitch={:.2} voice={}",
+                owner.0,
+                summary.replaced_invalid,
+                summary.clamped,
+                summary.fallback,
+                summary.note_start_seconds,
+                summary.note_pitch,
+                voice_context
+            );
+            let _ = events.send(Event::Warning {
+                revision: Some(state.revision),
+                warning,
+            });
+        }
+    }
     match result {
         Ok(chunks) => {
             session.diagnostics.audio(&chunks);
@@ -716,12 +755,52 @@ fn advance<'network, 'tree>(
         Err(error) => {
             state.clear_progress(owner);
             events.diagnostics.observe(&mut session, target, true);
-            finish_error(
-                state,
-                events,
-                &session.job,
-                format!("{error} ({voice_context}, note group {})", owner.0),
+            let location = session.prepared.note_location();
+            let location_text = location.map_or_else(String::new, |(seconds, pitch)| {
+                format!(" (first note at {seconds:.3} s, pitch {pitch:.2} st)")
+            });
+            let detailed = format!(
+                "{error}{location_text} ({voice_context}, note group {})",
+                owner.0
             );
+            let note_message = crate::lformat!(
+                "Note group {} was rendered as silence: {}",
+                owner.0,
+                detailed
+            );
+            match session.prepared.silence(&note_message) {
+                Ok(rendered) => {
+                    state.silent_groups.insert(owner);
+                    let skipped = state.silent_groups.len();
+                    let warning = crate::lformat!(
+                        "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}",
+                        owner.0,
+                        skipped,
+                        detailed
+                    );
+                    eprintln!(
+                        "[VokalEdit][render] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs note_group={} rendered_as_silence skipped_groups={} error={}",
+                        owner.0, skipped, detailed
+                    );
+                    let _ = events.send(Event::Warning {
+                        revision: Some(state.revision),
+                        warning,
+                    });
+                    let phonemes = rendered.visuals.phonemes.clone();
+                    let input = Arc::clone(&session.job.request.input);
+                    finish(state, events, &session.job, voice_tag, Ok(rendered));
+                    let mirrors = super::state::equivalent_owners(&state.cache, owner);
+                    super::publication::phonemes(events, state.revision, &mirrors, &input, &phonemes);
+                }
+                Err(fallback_error) => {
+                    finish_error(
+                        state,
+                        events,
+                        &session.job,
+                        format!("{detailed}; silence fallback failed: {fallback_error}"),
+                    );
+                }
+            }
         }
     }
 }
@@ -770,7 +849,7 @@ fn finish(
     if let Completion::Failed(error) = state.cache.finish(job, Ok(clip)) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),
-            error: format!("Note group synthesis failed: {error}"),
+            error: crate::lformat!("Note group synthesis failed: {error}"),
         });
     }
 }
@@ -778,6 +857,12 @@ fn finish(
 fn finish_error(state: &mut WorkState<'_, '_>, events: &Events, job: &RenderJob, error: String) {
     let owner = job.request.owner;
     state.clear_progress(owner);
+    let hint = crate::i18n::t("pitch data for this group had no usable F0");
+    let error = if error.contains("Vocoder LF source inputs") && !error.contains(hint) && !error.contains("pitch data for this group had no usable F0") {
+        format!("{error}; {hint}")
+    } else {
+        error
+    };
     match state
         .cache
         .fail_or_retry(job, error.clone(), MAX_RENDER_ATTEMPTS)
@@ -796,7 +881,7 @@ fn finish_error(state: &mut WorkState<'_, '_>, events: &Events, job: &RenderJob,
             events.diagnostics.finished(owner, Some(&error));
             let _ = events.send(Event::Error {
                 revision: Some(state.revision),
-                error: format!("Note group synthesis failed: {error}"),
+                error: crate::lformat!("Note group synthesis failed: {error}"),
             });
         }
         RetryOutcome::Discarded => {

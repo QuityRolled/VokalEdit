@@ -3,6 +3,8 @@ pub mod condition;
 pub mod configuration;
 pub mod excitation;
 pub mod effects;
+pub mod f0_cleanup;
+pub use f0_cleanup::{F0Cleanup, F0Range, clean_f0, clean_f0_with_range};
 mod excitation_fourier;
 mod excitation_spectrum;
 mod filter_kernel;

@@ -59,6 +59,10 @@ pub(super) enum Event {
         revision: Option<u64>,
         error: String,
     },
+    Warning {
+        revision: Option<u64>,
+        warning: String,
+    },
     Progress {
         revision: u64,
         owner: OwnerId,

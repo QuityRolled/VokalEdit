@@ -4125,7 +4125,12 @@
     "Could not prepare benchmark workload: {}": "Could not prepare benchmark workload: {}",
     "Updates": "Updates",
     "Cannot locate the running executable": "Cannot locate the running executable",
-    "Cannot locate the install folder": "Cannot locate the install folder"
+    "Cannot locate the install folder": "Cannot locate the install folder",
+    "F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st": "F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st",
+    "Note group {} was rendered as silence: {}": "Note group {} was rendered as silence: {}",
+    "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}": "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}",
+    "pitch data for this group had no usable F0": "pitch data for this group had no usable F0",
+    "Synthesis Warnings": "Synthesis Warnings"
   },
   "locales": {
     "de-de": {
@@ -31586,7 +31591,12 @@
       "Could not prepare benchmark workload: {}": "Could not prepare benchmark workload: {}",
       "Updates": "Updates",
       "Cannot locate the running executable": "Cannot locate the running executable",
-      "Cannot locate the install folder": "Cannot locate the install folder"
+      "Cannot locate the install folder": "Cannot locate the install folder",
+      "F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st": "F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st",
+      "Note group {} was rendered as silence: {}": "Note group {} was rendered as silence: {}",
+      "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}": "Note group {} was skipped and rendered as silence ({} groups skipped so far): {}",
+      "pitch data for this group had no usable F0": "pitch data for this group had no usable F0",
+      "Synthesis Warnings": "Synthesis Warnings"
     }
   }
 }

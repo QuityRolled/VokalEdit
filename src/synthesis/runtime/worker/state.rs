@@ -24,6 +24,7 @@ pub(super) struct Session<'network, 'tree> {
     /// background cursor. It is dropped on seek/pause and recreated on demand.
     pub demand: Option<Cursor<'network, 'tree>>,
     pub seek_generation: u64,
+    pub f0_cleanup_reported: bool,
     pub visuals: SessionVisuals,
     pub diagnostics: super::diagnostics::SessionDiagnostics,
 }
@@ -41,6 +42,7 @@ impl<'network, 'tree> Session<'network, 'tree> {
             cursor: None,
             demand: None,
             seek_generation,
+            f0_cleanup_reported: false,
             visuals,
             diagnostics: Default::default(),
         })
@@ -86,6 +88,7 @@ pub(super) struct WorkState<'network, 'tree> {
     pub tick: u64,
     pub seek_generation: u64,
     pub reset_generation: u64,
+    pub silent_groups: BTreeSet<OwnerId>,
     pub(super) solo_tracks: BTreeSet<u64>,
     pub(super) published_revision: u64,
     pub(super) rebuild_source: bool,
@@ -116,6 +119,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
             tick: 0,
             seek_generation: 0,
             reset_generation: 0,
+            silent_groups: BTreeSet::new(),
             solo_tracks: BTreeSet::new(),
             published_revision: 0,
             rebuild_source: false,
@@ -163,6 +167,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                 self.sessions.clear();
                 self.last_advanced.clear();
                 self.progress_at.clear();
+                self.silent_groups.clear();
                 self.plan = RenderPlan::default();
                 self.solo_tracks.clear();
                 self.rebuild_source = true;

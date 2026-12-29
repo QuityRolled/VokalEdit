@@ -42,6 +42,7 @@ pub(super) struct VoiceSlot {
     pub pitch_preview: bool,
     pub stats: CacheStats,
     pub failures: Vec<(crate::synthesis::plan::OwnerId, String)>,
+    pub warnings: Vec<String>,
     pub live: Option<BTreeMap<u64, Arc<LiveAudio>>>,
     pub audio: Option<Arc<RenderedAudio>>,
     pub owners: Vec<PublishedOwner>,
@@ -69,6 +70,7 @@ impl VoiceSlot {
             pitch_preview: false,
             stats: CacheStats::default(),
             failures: Vec::new(),
+            warnings: Vec::new(),
             live: None,
             audio: None,
             owners: Vec::new(),
@@ -189,6 +191,14 @@ impl Runtime {
                 updates.status = true;
                 updates.morph = true;
             }
+            worker::Event::Warning { revision, warning }
+                if revision.is_none_or(|r| r == v.revision) =>
+            {
+                if !v.warnings.iter().any(|old| old == &warning) {
+                    v.warnings.push(warning);
+                }
+                updates.status = true;
+            }
             worker::Event::Progress {
                 revision,
                 owner,
@@ -279,6 +289,7 @@ impl Runtime {
             .iter()
             .map(|(&id, e)| (id, e.clone()))
             .collect();
+        self.warnings.clear();
         self.error = self
             .project_error
             .clone()
@@ -292,6 +303,7 @@ impl Runtime {
             self.stats.current_render_bytes += voice.stats.current_render_bytes;
             self.stats.discarded_completions += voice.stats.discarded_completions;
             self.failures.extend(voice.failures.clone());
+            self.warnings.extend(voice.warnings.clone());
             let name = self
                 .library
                 .entry(key)
@@ -333,6 +345,7 @@ impl Runtime {
         self.stats = CacheStats::default();
         self.error = None;
         self.failures.clear();
+        self.warnings.clear();
         self.progress = None;
         self.last_revision = None;
         self.demand_block = None;

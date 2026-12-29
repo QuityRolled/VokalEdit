@@ -2837,3 +2837,8 @@ language: Türkçe
 "{} · loading..." = "{} · yükleniyor..."
 "{} · {} · Version {}\n{}" = "{} · {} · Sürüm {}\n{}"
 "{}:{}: invalid dictionary pronunciation" = "{}:{}: geçersiz sözlük telaffuzu"
+"F0 pitch data was repaired before the vocoder: {}, note group {}, {} samples replaced, {} samples clamped, first note at {:.3} s, pitch {:.2} st" = "F0 perde verisi vocoder'dan önce onarıldı: {}, nota grubu {}, {} örnek değiştirildi, {} örnek aralığa sıkıştırıldı, ilk nota {:.3} s anında, perde {:.2} st"
+"Note group {} was rendered as silence: {}" = "{} nota grubu sessizlik olarak render edildi: {}"
+"Note group {} was skipped and rendered as silence ({} groups skipped so far): {}" = "{} nota grubu atlandı ve sessizlik olarak render edildi (şimdiye kadar {} grup atlandı): {}"
+"pitch data for this group had no usable F0" = "bu grup için perde verisinde kullanılabilir F0 yok"
+"Synthesis Warnings" = "Sentez Uyarıları"

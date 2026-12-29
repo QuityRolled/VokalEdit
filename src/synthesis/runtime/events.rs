@@ -40,7 +40,7 @@ impl Events {
         {
             return Ok(());
         }
-        let urgent = matches!(&event, Event::Voice { .. } | Event::Ready | Event::Error { .. });
+        let urgent = matches!(&event, Event::Voice { .. } | Event::Ready | Event::Error { .. } | Event::Warning { .. });
         self.sender.send(event)?;
         if urgent { self.wake.repaint.request_repaint_of(egui::ViewportId::ROOT); }
         else { self.wake.request(); }

@@ -81,6 +81,16 @@ fn render_status_contents(app: &mut App, ui: &mut Ui) {
             crate::i18n::message(error),
         );
     }
+    if !app.synthesis.warnings.is_empty() {
+        ui.collapsing(crate::i18n::t("Synthesis Warnings"), |ui| {
+            for warning in &app.synthesis.warnings {
+                ui.colored_label(
+                    Color32::from_rgb(218, 196, 126),
+                    crate::i18n::message(warning),
+                );
+            }
+        });
+    }
     if !app.synthesis.failures.is_empty() {
         ui.collapsing(crate::i18n::t("Error Details"), |ui| {
             for (owner, error) in &app.synthesis.failures {

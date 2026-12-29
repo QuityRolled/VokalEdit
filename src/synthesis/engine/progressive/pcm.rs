@@ -52,6 +52,20 @@ impl PcmStore {
         Self::new_layout(start_seconds, total_samples, ChannelLayout::Mono)
     }
 
+    /// A complete silent store for a note group that fell back to silence.
+    pub(super) fn silent(start_seconds: f64, total_samples: usize) -> Result<Self> {
+        if total_samples == 0 {
+            return Err(VoiceError::new("Silent fallback has no model frames"));
+        }
+        let clock = Clock::new(start_seconds, total_samples)?;
+        Self::with_samples(
+            clock,
+            std::array::from_fn(|_| vec![0.0; total_samples]),
+            true,
+            ChannelLayout::Mono,
+        )
+    }
+
     pub(super) fn new_layout(start_seconds: f64, total_samples: usize, layout: ChannelLayout) -> Result<Self> {
         let clock = Clock::new(start_seconds, total_samples)?;
         Self::with_samples(
