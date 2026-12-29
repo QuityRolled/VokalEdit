@@ -5,6 +5,32 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.2] - 2026-12-29
+
+Release: [v0.2.2](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.2)
+
+### English
+
+#### Changed
+
+- Set v0.2.2 release tag
+
+#### Fixed
+
+- Resolve system phoneme tables and keep update window on top
+- Use first-parent history for merge changelogs
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.2 sürüm etiketi ayarlandı.
+
+#### Düzeltmeler
+
+- Türkçe fonem çözümü sistem sembollü tablolara uyarlandı; güncelleme penceresi Tamam butonu ve üst katman düzeltmesi yapıldı.
+- Birleştirme sonrası değişiklik kaydı yalnızca ana daldaki commitleri listeler.
+
 ## [v0.2.1] - 2026-12-29
 
 Release: [v0.2.1](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.1)
