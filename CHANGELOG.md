@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.3] - 2026-12-29
+
+Release: [v0.2.3](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.3)
+
+### English
+
+#### Added
+
+- Draw custom Windows title bar
+
+#### Changed
+
+- Set v0.2.3 release tag
+
+### Türkçe
+
+#### Eklenen
+
+- Windows'ta sistem başlık çubuğu yerine uygulamanın kendi başlık çubuğu eklendi; sürükleme, küçültme, büyütme, geri yükleme, kapatma ve kenar tutamaçları eklendi.
+
+#### Değişenler
+
+- v0.2.3 sürüm etiketi ayarlandı.
+
 ## [v0.2.2] - 2026-12-29
 
 Release: [v0.2.2](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.2)
