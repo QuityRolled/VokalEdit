@@ -80,6 +80,7 @@ pub struct Preferences {
     pub follow_note_groups: bool,
     pub sync_note_parameters: bool,
     pub auto_detect_tempo: bool,
+    pub audio2score_model_directory: Option<std::path::PathBuf>,
     /// Audio-to-note engine used by Extract Notes from Audio.
     pub extract_engine: crate::audio_analysis::game::ExtractEngine,
     /// GAME ONNX model variant (small, medium or large).
@@ -177,6 +178,7 @@ impl Default for Preferences {
             follow_note_groups: false,
             sync_note_parameters: false,
             auto_detect_tempo: false,
+            audio2score_model_directory: None,
             extract_engine: crate::audio_analysis::game::ExtractEngine::SynthV,
             game_model: crate::audio_analysis::game::GameModelVariant::Medium,
             game_device: crate::audio_analysis::game::GameDevice::Gpu,

@@ -306,6 +306,29 @@ pub fn show(app: &mut App, ctx: &Context) {
                             ui.weak(crate::i18n::t("Download the GAME model to use this engine."));
                         }
                     } else {
+                        ui.label(crate::i18n::t("Audio2Score Model Folder"));
+                        ui.horizontal(|ui| {
+                            if ui.button(crate::i18n::t("Choose Folder")).clicked() {
+                                let mut dialog = rfd::FileDialog::new();
+                                if let Some(path) = &app.preferences.audio2score_model_directory {
+                                    dialog = dialog.set_directory(path);
+                                }
+                                if let Some(path) = dialog.pick_folder() {
+                                    app.preferences.audio2score_model_directory = Some(path);
+                                    state.error = None;
+                                }
+                            }
+                            if app.preferences.audio2score_model_directory.is_some()
+                                && ui.button(crate::i18n::t("Reset")).clicked()
+                            {
+                                app.preferences.audio2score_model_directory = None;
+                                state.error = None;
+                            }
+                        });
+                        ui.weak(app.preferences.audio2score_model_directory.as_deref()
+                            .map(|path| path.display().to_string())
+                            .unwrap_or_else(|| crate::i18n::t("Auto").to_owned()));
+                        ui.weak("audio2score.dnni + audio2score-b.bin");
                         ui.horizontal(|ui| {
                             ui.label(crate::i18n::t("Note Detection Sensitivity"));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

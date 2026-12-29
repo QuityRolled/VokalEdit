@@ -443,6 +443,7 @@ impl App {
             return;
         }
         let options = state.options.clone();
+        let model_directory = self.preferences.audio2score_model_directory.clone();
         let external = state.external.then(|| (state.lyrics.clone(), state.snap));
         let time = self.editor.project.time.clone();
         let origin = clip.onset_seconds;
@@ -545,9 +546,10 @@ impl App {
                 });
             } else {
                 std::thread::spawn(move || {
-                    let result = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
+                    let result = rynthvx::audio_analysis::extract_notes_from_audio_with_progress_and_model_directory(
                         &audio,
                         &options,
+                        model_directory.as_deref(),
                         Some(cancel.as_ref()),
                         Some(&on_update),
                     );
@@ -771,6 +773,7 @@ impl App {
             audio = shifted;
         }
         let options = state.options.clone();
+        let model_directory = self.preferences.audio2score_model_directory.clone();
         let game_options = rynthvx::audio_analysis::game::GameOptions {
             model: state.game_model,
             language: options.language,
@@ -808,9 +811,10 @@ impl App {
         let done_tx = Arc::clone(&tx);
         std::thread::spawn(move || {
             let synthv_start = std::time::Instant::now();
-            let synthv = rynthvx::audio_analysis::extract_notes_from_audio_with_progress(
+            let synthv = rynthvx::audio_analysis::extract_notes_from_audio_with_progress_and_model_directory(
                 &audio,
                 &options,
+                model_directory.as_deref(),
                 Some(cancel.as_ref()),
                 Some(&synthv_cb),
             );

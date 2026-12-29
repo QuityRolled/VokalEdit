@@ -306,6 +306,16 @@ pub fn extract_notes_from_audio(
     extract_notes_from_audio_with_progress(audio, options, None, None)
 }
 
+pub fn extract_notes_from_audio_with_model_directory(
+    audio: &RenderedAudio,
+    options: &ExtractNotesOptions,
+    model_directory: Option<&std::path::Path>,
+) -> Result<ExtractedScore, String> {
+    extract_notes_from_audio_with_progress_and_model_directory(
+        audio, options, model_directory, None, None,
+    )
+}
+
 /// Runs `audio2score` transcription with live progress updates and optional cancellation.
 /// `on_update` is called from worker threads; `cancel` stops the run at the next checkpoint.
 pub fn extract_notes_from_audio_with_progress(
@@ -314,8 +324,20 @@ pub fn extract_notes_from_audio_with_progress(
     cancel: Option<&AtomicBool>,
     on_update: Option<&(dyn Fn(ExtractUpdate) + Sync)>,
 ) -> Result<ExtractedScore, String> {
+    extract_notes_from_audio_with_progress_and_model_directory(
+        audio, options, None, cancel, on_update,
+    )
+}
+
+pub fn extract_notes_from_audio_with_progress_and_model_directory(
+    audio: &RenderedAudio,
+    options: &ExtractNotesOptions,
+    model_directory: Option<&std::path::Path>,
+    cancel: Option<&AtomicBool>,
+    on_update: Option<&(dyn Fn(ExtractUpdate) + Sync)>,
+) -> Result<ExtractedScore, String> {
     let run = ExtractRun::new(cancel, on_update);
-    let result = extract_inner(audio, options, &run);
+    let result = extract_inner(audio, options, model_directory, &run);
     let elapsed_ms = run.elapsed_seconds() * 1000.0;
     match &result {
         Ok(score) => crate::logging::log(
@@ -384,17 +406,19 @@ fn log_stage(stage: &str, started: Instant, detail: &str) {
 fn extract_inner(
     audio: &RenderedAudio,
     options: &ExtractNotesOptions,
+    model_directory: Option<&std::path::Path>,
     run: &ExtractRun<'_>,
 ) -> Result<ExtractedScore, String> {
     run.report(0.5, "Loading model", 0, None, true);
     let model_start = Instant::now();
-    let model = match Audio2ScoreModel::global() {
+    let model = match Audio2ScoreModel::for_directory(model_directory) {
         Ok(model) => model,
         Err(error) => {
             crate::logging::log("audio2score", &format!("model load failed: {error}"));
             return Err(error);
         }
     };
+    let model = model.as_ref();
     let threads = rayon::current_num_threads();
     let gpu_backend = crate::synthesis::gpu::engine_status();
     log_stage(
