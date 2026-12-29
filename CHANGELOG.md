@@ -5,6 +5,32 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.1.98] - 2026-12-29
+
+Release: [v0.1.98](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.98)
+
+### English
+
+#### Changed
+
+- Set RELEASE_TAG to v0.1.98
+
+#### Fixed
+
+- Use egui content rect for phone layout
+- Decide phone layout from full window width
+
+### Türkçe
+
+#### Değişenler
+
+- RELEASE_TAG v0.1.98 olarak ayarlandı.
+
+#### Düzeltmeler
+
+- Telefon yerleşimi için egui içerik alanı genişliği kullanılıyor.
+- Telefon yerleşimi kararı tam pencere genişliğine göre veriliyor.
+
 ## [v0.1.97] - 2026-12-29
 
 Release: [v0.1.97](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.1.97)
