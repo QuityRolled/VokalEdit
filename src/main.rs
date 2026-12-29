@@ -30,7 +30,21 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     if synthesis::phone_conversion::run_extraction_helper() { return Ok(()); }
+    let migration = rynthvx::platform::migrate_legacy_data();
     rynthvx::logging::init();
+    if migration.migrated || migration.has_problems() {
+        rynthvx::logging::log(
+            "migration",
+            &format!(
+                "legacy data migration: copied={} skipped={} removed={:?} backups={:?} errors={:?}",
+                migration.copied_files,
+                migration.skipped_existing,
+                migration.removed,
+                migration.backups,
+                migration.errors
+            ),
+        );
+    }
     crash_log::install();
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--register-rvp") {
         let result = std::env::current_exe().map_err(|error| error.to_string())

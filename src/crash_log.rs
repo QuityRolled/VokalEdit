@@ -1,4 +1,4 @@
-//! Writes panics to `crash.log` in the RynthVX settings folder. Release builds have no console,
+//! Writes panics to `crash.log` in the VokalEdit settings folder. Release builds have no console,
 //! so without this a panic closes the app without saying where it happened.
 
 use std::io::Write;

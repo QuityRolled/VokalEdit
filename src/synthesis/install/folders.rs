@@ -1,4 +1,4 @@
-//! RynthVX's own install folders inside its data folder. They are scanned alongside the
+//! VokalEdit's own install folders inside its data folder. They are scanned alongside the
 //! voice and instrument folders the user configures.
 
 use std::path::PathBuf;
@@ -79,7 +79,7 @@ pub fn models_root() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// RynthVX's single default voices folder (`Library/Voices`), created on demand.
+/// VokalEdit's single default voices folder (`Library/Voices`), created on demand.
 pub fn voices_root() -> Result<PathBuf, String> {
     let path = root()?.join("Voices");
     std::fs::create_dir_all(&path)
@@ -87,12 +87,12 @@ pub fn voices_root() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// RynthVX's phoneme data folder (`Library/Phonemes`), which may not exist yet.
+/// VokalEdit's phoneme data folder (`Library/Phonemes`), which may not exist yet.
 pub fn phonemes_folder() -> Result<PathBuf, String> {
     root().map(|root| root.join("Phonemes"))
 }
 
-/// RynthVX's phoneme data folder (`Library/Phonemes`), created on demand.
+/// VokalEdit's phoneme data folder (`Library/Phonemes`), created on demand.
 pub fn phonemes_root() -> Result<PathBuf, String> {
     let path = phonemes_folder()?;
     std::fs::create_dir_all(&path)
@@ -108,7 +108,7 @@ pub fn pronunciation_models_root() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Where RynthVX keeps its room model pack (`Library/rooms.drirpack`).
+/// Where VokalEdit keeps its room model pack (`Library/rooms.drirpack`).
 pub fn room_pack() -> Result<PathBuf, String> {
     root().map(|root| root.join("rooms.drirpack"))
 }
@@ -127,4 +127,28 @@ pub(super) fn staging() -> Result<PathBuf, String> {
     std::fs::create_dir_all(&path)
         .map_err(|error| format!("Cannot create staging folder {}: {error}", path.display()))?;
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn library_and_scan_roots_use_the_vokaledit_data_folder() {
+        let library = root().unwrap();
+        let normalized = library.to_string_lossy().replace('\\', "/");
+        assert!(
+            normalized.ends_with("VokalEdit/Library"),
+            "library root must be under VokalEdit: {}",
+            library.display()
+        );
+        assert!(normalized.ends_with("Library"));
+        let voices = root().unwrap().join("Voices");
+        assert!(voices.to_string_lossy().replace('\\', "/").ends_with("VokalEdit/Library/Voices"));
+        let scan = crate::synthesis::settings::SynthesisSettings::default().scan_roots();
+        assert!(
+            scan.iter().any(|(_, path)| path.to_string_lossy().replace('\\', "/").ends_with("VokalEdit/Library/Voices")),
+            "default voice scan root must be VokalEdit/Library/Voices"
+        );
+    }
 }

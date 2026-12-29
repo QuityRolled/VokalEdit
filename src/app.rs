@@ -242,6 +242,9 @@ impl App {
         egui_extras::install_image_loaders(egui_ctx);
         ui::theme::install(egui_ctx);
         let mut error = ui::theme::fonts(egui_ctx).err();
+        if error.is_none() {
+            error = rynthvx::platform::take_migration_notice();
+        }
         let settings_path = match rynthvx::settings_store::path("workspace.json") {
             Ok(path) => Some(path),
             Err(message) => {

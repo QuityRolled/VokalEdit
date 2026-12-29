@@ -1,7 +1,7 @@
 //! Diagnostic log for the editor and audio analysis.
 //!
 //! Every line goes to stderr without buffering and to a log file
-//! (`<config>/RynthV/logs/vokaledit.log`). This works in release builds too,
+//! (`<config>/VokalEdit/logs/vokaledit.log`). This works in release builds too,
 //! where the console is not visible.
 
 use std::fs::{File, OpenOptions};
@@ -26,7 +26,7 @@ fn sink() -> &'static Mutex<Sink> {
 fn log_directory() -> PathBuf {
     crate::platform::config_directory()
         .or_else(|_| crate::platform::settings_directory())
-        .unwrap_or_else(|_| std::env::temp_dir().join("RynthV"))
+        .unwrap_or_else(|_| std::env::temp_dir().join("VokalEdit"))
         .join("logs")
 }
 
