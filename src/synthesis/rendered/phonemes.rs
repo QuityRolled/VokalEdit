@@ -22,6 +22,7 @@ pub struct RenderedPhone {
     pub has_activity: bool,
     pub strength: f32,
     pub error: Option<Arc<str>>,
+    pub info: Option<Arc<str>>,
     pub predicted_activity: Option<f64>,
     pub predicted_position: f64,
 }
@@ -78,6 +79,8 @@ impl PhonemeTrack {
                         source,
                         error: source.and_then(|s| phrase.note_errors.get(&s.note_id))
                             .map(|error| Arc::from(error.as_str())),
+                        info: source.and_then(|s| phrase.note_notices.get(&s.note_id))
+                            .map(|notice| Arc::from(notice.as_str())),
                         predicted_activity: duration.prediction.impulse_values.get(index).copied().filter(|v|*v>0.0),
                         predicted_position: duration.prediction.impulse_positions.get(index).copied().map_or(0.0,f64::from),
                         boundary_strength: activity.unwrap_or(0.0),

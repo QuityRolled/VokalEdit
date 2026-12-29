@@ -315,6 +315,8 @@ mod tests {
             dictionary_alphabet: None,
             dictionary_fallback: false,
             error: None,
+            notices: Vec::new(),
+            turkish: false,
         }
     }
 

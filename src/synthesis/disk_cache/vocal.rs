@@ -30,7 +30,7 @@ use std::{
 
 const MAGIC: &[u8; 4] = b"RVV1";
 // Bump when cached render behavior or the stored representation changes.
-const VOCAL_CACHE_VERSION: u32 = 21;
+const VOCAL_CACHE_VERSION: u32 = 22;
 
 #[derive(Debug)]
 pub(crate) enum VocalCacheHit {
@@ -132,6 +132,8 @@ struct CachedPhone {
     has_activity: bool,
     strength: f32,
     error: Option<String>,
+    #[serde(default)]
+    info: Option<String>,
     predicted_activity: Option<f64>,
     predicted_position: f64,
     #[serde(default)]
@@ -325,6 +327,7 @@ fn load_file(
                 dictionary_timing: p.dictionary_timing,
                 dictionary_pitch: p.dictionary_pitch,
                 error: p.error.map(|e| Arc::from(e.as_str())),
+                info: p.info.map(|e| Arc::from(e.as_str())),
                 predicted_activity: p.predicted_activity,
                 predicted_position: p.predicted_position,
             })
@@ -456,6 +459,7 @@ pub(crate) fn enqueue_write(key: u64, input: &OwnerInput, clip: &RenderedClip) {
                 has_activity: p.has_activity,
                 strength: p.strength,
                 error: p.error.as_deref().map(str::to_owned),
+                info: p.info.as_deref().map(str::to_owned),
                 predicted_activity: p.predicted_activity,
                 predicted_position: p.predicted_position,
                 dictionary_selected: p.dictionary_selected,
@@ -576,6 +580,7 @@ mod tests {
                 has_activity: true,
                 strength: 0.1,
                 error: None,
+                info: None,
                 predicted_activity: Some(0.5),
                 predicted_position: 0.5,
                 dictionary_selected: false,

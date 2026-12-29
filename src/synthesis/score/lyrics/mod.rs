@@ -378,16 +378,27 @@ impl LyricFrontend {
     }
 
     /// Resolve Turkish lyrics to bank-table system names plus the target
-    /// language whose phone table will synthesize them.
+    /// language whose phone table will synthesize them. Also returns
+    /// non-blocking bilingual notices for bank symbol fallbacks.
     pub(super) fn resolve_turkish_for_model(&self, lyrics: &str)
-        -> Result<(Language, Vec<Vec<String>>)> {
+        -> Result<(Language, Vec<Vec<String>>, Vec<String>)> {
         let target = self.turkish_target();
         let Lexicon::Turkish(frontend) = self.dictionary(Language::Turkish)? else {
             return Err(VoiceError::new("Turkish pronunciation frontend is unavailable"));
         };
-        frontend.resolve_symbols(lyrics)
-            .map(|syllables| (target, syllables))
+        frontend.resolve_symbols_detailed(lyrics)
+            .map(|resolved| (target, resolved.syllables, resolved.notices))
             .map_err(VoiceError::new)
+    }
+
+    /// Rewrite manual Turkish system phonemes to symbols that exist in the
+    /// selected bank table, with bilingual fallback notices.
+    pub(super) fn map_turkish_manual(&self, phones: &str)
+        -> Result<(String, Vec<String>)> {
+        let Lexicon::Turkish(frontend) = self.dictionary(Language::Turkish)? else {
+            return Err(VoiceError::new("Turkish pronunciation frontend is unavailable"));
+        };
+        Ok(frontend.map_manual(phones))
     }
 
     pub(super) fn link_european_words(&self,language:Language,lyrics:&[&str],words:&mut [Vec<Vec<String>>])->Result<()> {
@@ -407,7 +418,7 @@ impl LyricFrontend {
         lyrics:&[&str],regional:bool)->Result<Vec<Vec<Vec<String>>>> {
         if language == Language::Turkish {
             return lyrics.iter().map(|text| self.resolve_turkish_for_model(text)
-                .map(|(_, syllables)| syllables)).collect();
+                .map(|(_, syllables, _)| syllables)).collect();
         }
         let mut words=lyrics.iter().map(|text|self.resolve_for_model(language,text,regional,tree)).collect::<Result<Vec<_>>>()?;
         self.link_european_words(language,lyrics,&mut words)?;

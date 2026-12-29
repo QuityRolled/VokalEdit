@@ -137,6 +137,7 @@ mod host_pitch_tests {
             unison_notes: Vec::new(),
             unison: Default::default(),
             note_errors: Default::default(),
+            note_notices: Default::default(),
             phone_labels: Default::default(),
             vocoder_phone_labels: Default::default(),
             automation: None,

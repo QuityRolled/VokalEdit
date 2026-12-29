@@ -201,6 +201,7 @@ mod tests {
             unison_notes: notes.to_vec(),
             unison: Default::default(),
             note_errors: Default::default(),
+            note_notices: Default::default(),
             phone_labels: Default::default(),
             vocoder_phone_labels: Default::default(),
             automation: None,

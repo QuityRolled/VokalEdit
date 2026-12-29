@@ -87,12 +87,14 @@ pub(super) struct ResolvedNote<T=Phone> {
     pub dictionary_alphabet:Option<bool>,
     pub dictionary_fallback: bool,
     pub error: Option<String>,
+    pub notices: Vec<String>,
+    pub turkish: bool,
 }
 impl ResolvedNote<String> {
     fn new(language: Language, result: Result<Vec<Vec<String>>>) -> Self {
         match result {
-            Ok(syllables) => Self {language, placeholder_language: None, syllables, vietnamese: Vec::new(), kind: 0, xsampa:false,dictionary_alphabet:None, dictionary_fallback:false, error: None},
-            Err(error) => Self {language, placeholder_language: None, syllables: vec![vec!["sil".into()]], vietnamese: Vec::new(), kind: 1, xsampa:false,dictionary_alphabet:None, dictionary_fallback:false, error: Some(error.to_string())},
+            Ok(syllables) => Self {language, placeholder_language: None, syllables, vietnamese: Vec::new(), kind: 0, xsampa:false,dictionary_alphabet:None, dictionary_fallback:false, error: None, notices: Vec::new(), turkish: false},
+            Err(error) => Self {language, placeholder_language: None, syllables: vec![vec!["sil".into()]], vietnamese: Vec::new(), kind: 1, xsampa:false,dictionary_alphabet:None, dictionary_fallback:false, error: Some(error.to_string()), notices: Vec::new(), turkish: false},
         }
     }
 }
@@ -102,7 +104,8 @@ impl<T> ResolvedNote<T> {
         ResolvedNote {language:self.language,placeholder_language:self.placeholder_language,
             syllables:self.syllables.into_iter().map(|v|v.into_iter().map(&mut map).collect()).collect(),
             vietnamese:self.vietnamese,
-            kind:self.kind,xsampa:self.xsampa,dictionary_alphabet:self.dictionary_alphabet,dictionary_fallback:self.dictionary_fallback,error:self.error}
+            kind:self.kind,xsampa:self.xsampa,dictionary_alphabet:self.dictionary_alphabet,dictionary_fallback:self.dictionary_fallback,error:self.error,
+            notices:self.notices,turkish:self.turkish}
     }
 }
 
@@ -239,20 +242,31 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
                 let index = start + offset;
                 if special::marker(&note.lyrics).is_some() {
                     let target = turkish_marker_target(&notes, &output, index, frontend.turkish_target());
-                    output.push(ResolvedNote::new(target, Ok(vec![vec!["sil".into()]])));
+                    let mut row = ResolvedNote::new(target, Ok(vec![vec!["sil".into()]]));
+                    row.turkish = true;
+                    output.push(row);
                 } else if let Some(phones) = special::direct(&note.lyrics) {
                     let target = frontend.turkish_target();
                     let result = split_syllables(phones, target, tree, frontend,
                         note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
-                    output.push(ResolvedNote::new(target, result));
+                    let mut row = ResolvedNote::new(target, result);
+                    row.turkish = true;
+                    output.push(row);
                 } else {
                     match frontend.resolve_turkish_for_model(&note.lyrics) {
-                        Ok((target, syllables)) => output.push(ResolvedNote::new(target, Ok(syllables))),
+                        Ok((target, syllables, notices)) => {
+                            let mut row = ResolvedNote::new(target, Ok(syllables));
+                            row.notices = notices;
+                            row.turkish = true;
+                            output.push(row);
+                        }
                         Err(error) => {
                             let target = frontend.turkish_target();
-                            output.push(ResolvedNote::new(target, Err(VoiceError::new(format!(
+                            let mut row = ResolvedNote::new(target, Err(VoiceError::new(format!(
                                 "Note {} · Turkish: {error}", note.id
-                            )))));
+                            ))));
+                            row.turkish = true;
+                            output.push(row);
                         }
                     }
                 }
@@ -356,7 +370,17 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
             let normalized=row.syllables.iter().map(|syllable|syllable.iter().map(|token| {
                 frontend.model_token(row.language,token,tree)
             }).collect::<Result<Vec<_>>>()).collect::<Result<Vec<_>>>();
-            *row=ResolvedNote::new(row.language,normalized);
+            match normalized {
+                Ok(syllables) => row.syllables = syllables,
+                Err(error) => {
+                    let language = row.language;
+                    let notices = std::mem::take(&mut row.notices);
+                    let turkish = row.turkish;
+                    *row = ResolvedNote::new(language, Err(error));
+                    row.notices = notices;
+                    row.turkish = turkish;
+                }
+            }
         }
         row.xsampa=frontend.xsampa(note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
         let dictionary = if plan[i].manual { input.voice.dictionary.as_ref() }
@@ -385,7 +409,22 @@ fn resolve_uncached(notes: &[&NoteInput], inherited: Language,
         if !note.phonemes.trim().is_empty() {
             let metadata = row.vietnamese.clone();
             let xsampa=frontend.xsampa(note.attributes.get("phoneset").and_then(serde_json::Value::as_str)==Some("xsampa"));
-            let authored = ResolvedNote::new(row.language,split_syllables(&note.phonemes,row.language,tree,frontend,xsampa)).map(Phone::Stock);
+            let turkish = languages[index] == Language::Turkish;
+            let mut notices = Vec::new();
+            let authored = if turkish && !xsampa {
+                match frontend.map_turkish_manual(note.phonemes.trim()) {
+                    Ok((phones, mapped)) => {
+                        notices = mapped;
+                        ResolvedNote::new(row.language,split_syllables(&phones,row.language,tree,frontend,false))
+                    }
+                    Err(error) => ResolvedNote::new(row.language, Err(error)),
+                }
+            } else {
+                ResolvedNote::new(row.language,split_syllables(&note.phonemes,row.language,tree,frontend,xsampa))
+            };
+            let mut authored = authored.map(Phone::Stock);
+            authored.turkish = turkish;
+            authored.notices = notices;
             let automatic = std::mem::replace(row, authored);
             if automatic.error.is_none() && special::marker(&note.lyrics).is_none() && row.syllables.len() == 1 {
                 automatic_tails.insert(index, automatic);

@@ -16,6 +16,7 @@ mod records;
 pub mod phonemes;
 pub(in crate::synthesis) mod retakes;
 pub(crate) mod vietnamese;
+pub(crate) mod turkish;
 mod types;
 mod voice_binding;
 mod voice_options;

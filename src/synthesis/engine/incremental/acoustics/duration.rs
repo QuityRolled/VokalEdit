@@ -33,6 +33,7 @@ pub(super) fn prepare(
     )?;
     crate::synthesis::score::gaps::publish(phrase, &mut current, voice.phoneme_model()?)?;
     crate::synthesis::score::vietnamese::apply_timing(phrase, &mut current, voice.phoneme_model()?)?;
+    crate::synthesis::score::turkish::apply_timing(phrase, &mut current, voice.phoneme_model()?)?;
     crate::synthesis::score::phonemes::apply(phrase,&mut current)?;
     // Cached rows already carry dictionary timing, so compare after applying it.
     crate::synthesis::advanced_dictionary::prosody::duration(prepared_phrase, &mut current);

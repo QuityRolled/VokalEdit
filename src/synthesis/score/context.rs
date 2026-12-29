@@ -97,6 +97,8 @@ fn silence(edge: &ScoreNote, duration_seconds: f64) -> ScoreNote {
         source_note_id: None,
         dictionary_fallback: false,
         note_error: None,
+        note_notice: None,
+        turkish: false,
         retake_seeds: Default::default(),
         performance: Default::default(),
         duration_seconds,

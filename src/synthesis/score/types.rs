@@ -49,6 +49,10 @@ pub struct ScoreNote {
     pub source_note_id: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note_notice: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub turkish: bool,
     #[serde(default)]
     pub retake_seeds: Option<RetakeSeeds>,
     #[serde(default)]
@@ -134,6 +138,7 @@ pub struct PreparedPhrase {
     pub(crate) unison_notes: Vec<FrontendNote>,
     pub unison: crate::synthesis::unison::UnisonSettings,
     pub note_errors: std::collections::BTreeMap<u64, String>,
+    pub note_notices: std::collections::BTreeMap<u64, String>,
 
     pub phone_labels: std::collections::BTreeMap<PhoneSource,String>,
     pub vocoder_phone_labels: std::collections::BTreeMap<PhoneSource,String>,
@@ -356,6 +361,7 @@ impl ExplicitScore {
             unison_notes,
             unison:Default::default(),
             note_errors: source.iter().filter_map(|n| n.source_note_id.zip(n.note_error.clone())).collect(),
+            note_notices: source.iter().filter_map(|n| n.source_note_id.zip(n.note_notice.clone())).collect(),
             phone_labels,
             vocoder_phone_labels,
             automation: None,

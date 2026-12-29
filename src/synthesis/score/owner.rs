@@ -232,7 +232,7 @@ impl ExplicitScore {
         let mut previous_end_seconds = start_seconds;
         let mut previous_pitch = 60.0;
         for ((note, timing), pronunciation) in notes.into_iter().zip(timed_notes).zip(pronunciations) {
-            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, vietnamese, kind, error, xsampa, dictionary_fallback,.. } = pronunciation;
+            let super::pronunciation::ResolvedNote { language: note_language, placeholder_language, syllables, vietnamese, kind, error, xsampa, dictionary_fallback, notices, turkish, .. } = pronunciation;
             let (begin_seconds, end_seconds, begin_time, end_time) = timing;
             let duration_seconds = end_time - begin_time;
             let gap_seconds = begin_time - previous_time;
@@ -264,6 +264,8 @@ impl ExplicitScore {
                     source_note_id: None,
                     dictionary_fallback: false,
                     note_error: None,
+                    note_notice: None,
+                    turkish: false,
                     retake_seeds: Default::default(),
 
                     performance: crate::model::NotePerformance {
@@ -326,6 +328,8 @@ impl ExplicitScore {
                     source_note_id: Some(note.id),
                     dictionary_fallback: dictionary_fallback && error.is_none(),
                     note_error: error.clone(),
+                    note_notice: if part_index == 0 && !notices.is_empty() { Some(notices.join("\n")) } else { None },
+                    turkish: turkish && kind == 0,
                     retake_seeds: Some(super::retakes::note_seeds(note, &input.voice.instance_options, family)?),
                     performance,
                     duration_seconds,

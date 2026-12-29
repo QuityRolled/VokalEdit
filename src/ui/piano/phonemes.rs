@@ -3,8 +3,8 @@ use crate::{app::App,model::{GroupRef,Note},synthesis::plan::OwnerId,ui::{group_
 use eframe::egui::*;
 use std::collections::BTreeMap;
 
-fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
-    let mut phones=BTreeMap::new();let mut error=None;
+fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>,Option<String>) {
+    let mut phones=BTreeMap::new();let mut error=None;let mut info=None;
     for snapshot in app.synthesis.phonemes(OwnerId::new(reference.id)) {
         let Some(source_note)=snapshot.input.notes.iter().find(|n|crate::ui::phoneme_alphabet::matches(app,reference,note,n,&snapshot.input.voice)) else {continue;};
         for phone in snapshot.phones.for_note(note.id) {
@@ -17,11 +17,14 @@ fn readback(app:&App,reference:&GroupRef,note:&Note)->(String,Option<String>) {
                     && note.pitch==source_note.pitch && note.attributes.get("muted")==source_note.attributes.get("muted") {
                     error=Some(message.to_string());
                 }
+                if let Some(message)=&phone.info {
+                    info.get_or_insert_with(||message.to_string());
+                }
             }
         }
     }
     let text=phones.into_values().collect::<Vec<_>>().join(" ");
-    (text,error)
+    (text,error,info)
 }
 pub(super) fn text(app:&App,ctx:&Context,reference:&GroupRef,note:&Note)->String {
     if !note.phonemes.is_empty() {
@@ -57,18 +60,19 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
             (n.id,n.onset,n.duration,n.pitch.saturating_add(group.reference.pitch_offset),n.muted())),app.editor.current_track().is_instrument());
         for note in &group.notes {
             let Some(label)=label_rect(app,canvas,&group.reference,note) else {continue;};
-            let (computed,error)=readback(app,&group.reference,note);
+            let (computed,error,info)=readback(app,&group.reference,note);
             let error=issues.get(&note.id).cloned().or(error);
             let manual = if note.phonemes.is_empty() { String::new() }
                 else { crate::ui::phoneme_candidates::manual_text(app, ui.ctx(), note).unwrap_or_else(|_| note.phonemes.clone()) };
-            let value=if error.is_some() {"!"} else if !note.phonemes.is_empty() {manual.as_str()}else{&computed};
+            let shown = if error.is_some() {"!".to_owned()} else if !note.phonemes.is_empty() {manual}else{computed};
+            let value=if error.is_none() && info.is_some() { format!("ⓘ {shown}") } else { shown };
             let note_rect = super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
             let color = if error.is_some() {Color32::LIGHT_RED}
                 else if !note.phonemes.trim().is_empty() {GREEN} else {TEXT()};
             let bounds = super::note_label::bounds(Rect::from_min_max(
                 pos2(note_rect.left(), note_rect.top()-18.0), note_rect.right_top(),
             ));
-            if let Some(galley) = super::note_label::fit(&painter, bounds, crate::ui::phoneme_text::display(value).as_ref(), FontId::proportional(12.0), color) {
+            if let Some(galley) = super::note_label::fit(&painter, bounds, crate::ui::phoneme_text::display(&value).as_ref(), FontId::proportional(12.0), color) {
                 painter.with_clip_rect(label).galley(
                     pos2(bounds.left(), bounds.center().y-galley.size().y*0.5), galley, color,
                 );
@@ -77,6 +81,10 @@ pub(super) fn draw(app:&App,ui:&Ui,canvas:Rect,groups:&[SceneGroup]) {
                 let note_rect=super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
                 ui.interact(label.union(note_rect).intersect(canvas),ui.id().with(("note-phoneme-error",group.reference.id,note.id)),Sense::hover())
                     .on_hover_text(crate::i18n::message(&error));
+            } else if let Some(info)=info {
+                let note_rect=super::canvas::note_rect(note,group.reference.blick_offset,group.reference.pitch_offset,canvas,app);
+                ui.interact(label.union(note_rect).intersect(canvas),ui.id().with(("note-phoneme-info",group.reference.id,note.id)),Sense::hover())
+                    .on_hover_text(info);
             }
         }
     }
