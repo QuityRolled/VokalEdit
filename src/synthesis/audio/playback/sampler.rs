@@ -332,10 +332,19 @@ impl<'a> MixSampler<'a> {
         position: f64,
         mut sink: impl FnMut(u64, [f32; 2], [f32; 2]),
     ) -> Option<()> {
+        let frame_idx = position.floor() as usize;
+        // After a render failure, keep the transport moving and let late
+        // channels join at the current playhead as their samples arrive.
+        let play_available = self.source.play_available;
+        if !play_available && self.source.pending.iter().any(|r| r.contains(&frame_idx)) {
+            return None;
+        }
         if let Some(piano) = &self.source.piano {
-            // A missing piano block must not stall the whole mix.
-            let s = piano.sample(position).unwrap_or([0.0; 2]);
-            sink(0, s, [0.0; 2]);
+            if let Some(sample) = piano.sample(position) {
+                sink(0, sample, [0.0; 2]);
+            } else if !play_available {
+                return None;
+            }
         }
         let coeff = self.gain_coeff;
         for (vocal_source, vocal_state) in self.source.vocals.iter().zip(&mut self.state.vocals) {
@@ -347,9 +356,8 @@ impl<'a> MixSampler<'a> {
                 };
                 match sampler.sample(position) {
                     Some(sample) => sample,
-                    // The block for this frame is still rendering; skip it
-                    // for now so playback can continue without waiting.
-                    None => continue,
+                    None if play_available => continue,
+                    None => return None,
                 }
             };
             let target = vocal_source.gains();
@@ -383,25 +391,18 @@ impl<'a> MixSampler<'a> {
                 .as_ref()
                 .is_none_or(|(cached_seq, _)| *cached_seq != seq)
             {
-                match morph.snapshot() {
-                    Some(fresh) => {
-                        if let Some((_, old)) = morph_state.snapshot.replace(fresh) {
-                            let _ = self.drop_tx.try_send(Retired::Morph(old));
-                        }
-                    }
-                    None => continue,
+                let Some(fresh) = morph.snapshot() else {
+                    if play_available { continue; }
+                    return None;
+                };
+                if let Some((_, old)) = morph_state.snapshot.replace(fresh) {
+                    let _ = self.drop_tx.try_send(Retired::Morph(old));
                 }
             }
-            let Some(snapshot) = morph_state
-                .snapshot
-                .as_ref()
-                .map(|(_, snapshot)| snapshot)
-            else {
-                continue;
-            };
+            let snapshot = &morph_state.snapshot.as_ref()?.1;
             let Some((raw, target)) = snapshot.sample(position, morph.live_gains_ref()) else {
-                // The morph block is still rendering; skip this frame.
-                continue;
+                if play_available { continue; }
+                return None;
             };
             let smoothed = morph_state.gains.get_or_insert(target);
             smoothed[0] += (target[0] - smoothed[0]) * coeff;
@@ -413,9 +414,11 @@ impl<'a> MixSampler<'a> {
             );
         }
         for effect in &mut self.state.effects {
-            if let Some((p, a)) = effect.sample_components(position, coeff, self.drop_tx) {
-                sink(effect.source.track_id, p, a);
-            }
+            let Some((p, a)) = effect.sample_components(position, coeff, self.drop_tx) else {
+                if play_available { continue; }
+                return None;
+            };
+            sink(effect.source.track_id, p, a);
         }
         if let Some(metronome) = &mut self.metronome {
             let click = metronome.sample(position);

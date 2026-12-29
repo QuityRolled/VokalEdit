@@ -188,6 +188,7 @@ impl Runtime {
                 if revision.is_none_or(|r| r == v.revision) =>
             {
                 v.error = Some(error);
+                updates.playback = true;
                 updates.status = true;
                 updates.morph = true;
             }
