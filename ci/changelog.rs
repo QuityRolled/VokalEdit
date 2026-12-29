@@ -85,7 +85,7 @@ fn parse_record(record: &str) -> Option<Commit> {
     if parents.split_whitespace().count() > 1 {
         return None;
     }
-    if is_ci_release_commit(&subject) {
+    if is_ci_release_commit(&subject) || subject.to_ascii_lowercase().contains("[no-release]") {
         return None;
     }
 
@@ -617,6 +617,8 @@ mod tests {
             record("r1", "p1", "Update CHANGELOG for v0.1.78 [no-release]", ""),
             record("r2", "p1", "chore: trigger CI build for x [no-release]", ""),
             record("r3", "p1", "ci: apply something [no-release]", ""),
+            record("r4", "p1", "chore: record test failure lines [no-release]", "TR: test satırları\n"),
+            record("r5", "p1", "fix: diagnostic helper [no-release]", ""),
             record("c1", "p1", "feat: real feature", "TR: gerçek özellik\n"),
         ]
         .concat();

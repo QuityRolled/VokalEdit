@@ -106,7 +106,7 @@ mod tests {
         }
         assert_eq!(t(Lang::Tr, "welcome.heading"), "VokalEdit'e Hoş Geldiniz");
         assert_eq!(t(Lang::En, "welcome.heading"), "Welcome to VokalEdit");
-        assert_eq!(t(Lang::Tr, "uninstall.info.linux"), "~/.config/RynthV* klasörlerinize dokunulmaz");
+        assert_eq!(t(Lang::Tr, "uninstall.info.linux"), "~/.config/VokalEdit* klasörlerinize dokunulmaz");
     }
 
     #[test]

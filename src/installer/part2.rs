@@ -499,16 +499,9 @@ fn uninstall_windows(target: &Path, purge: bool) -> Result<(), String> {
         &["delete".into(), UNINSTALL_KEY.into(), "/f".into()],
     );
     if purge {
-        for variable in ["APPDATA", "LOCALAPPDATA"] {
-            if let Some(root) = std::env::var_os(variable).map(PathBuf::from)
-                && let Ok(entries) = fs::read_dir(&root)
-            {
-                for entry in entries.flatten() {
-                    if entry.file_name().to_string_lossy().starts_with("RynthV") {
-                        let _ = fs::remove_dir_all(entry.path());
-                    }
-                }
-            }
+        // Only the new VokalEdit data folder is removed when the user explicitly asks for purge.
+        if let Some(root) = std::env::var_os("APPDATA").map(PathBuf::from) {
+            let _ = fs::remove_dir_all(root.join("VokalEdit"));
         }
     }
     if let Ok(entries) = fs::read_dir(target) {
@@ -548,14 +541,8 @@ fn uninstall_linux(target: &Path, purge: bool) -> Result<(), String> {
         .unwrap_or_else(|| home.join("Desktop"));
     let _ = remove_path(&desktop.join("VokalEdit.desktop"));
     if purge {
-        let config = home.join(".config");
-        if let Ok(entries) = fs::read_dir(&config) {
-            for entry in entries.flatten() {
-                if entry.file_name().to_string_lossy().starts_with("RynthV") {
-                    let _ = fs::remove_dir_all(entry.path());
-                }
-            }
-        }
+        // Only the new VokalEdit data folder is removed when the user explicitly asks for purge.
+        let _ = fs::remove_dir_all(home.join(".config").join("VokalEdit"));
     }
     // Linux allows unlinking a running executable; fall back to a detached
     // cleanup if a filesystem refuses.
