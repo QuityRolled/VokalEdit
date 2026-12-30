@@ -31,7 +31,8 @@ impl Runtime {
                     && voice.stats.queued == 0
                     && voice.error.is_none()
             }) && self.stats.failed == 0))
-            && (!self.export_owners.is_empty() || (audio && !self.recordings.layers.is_empty()))
+            && (!self.export_owners.is_empty()
+                || (audio && (!self.recordings.layers.is_empty() || self.piano.is_some())))
     }
 
     pub fn export_project(&mut self, request: ExportRequest, revision: u64) {

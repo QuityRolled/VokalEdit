@@ -54,6 +54,14 @@ impl ExportSources {
         if !split {
             recordings.extend(runtime.morph_layers());
         }
+        if let Some(piano) = &runtime.piano {
+            recordings.extend(
+                piano
+                    .render_track_layers()
+                    .into_iter()
+                    .filter(|layer| includes_track(layer.track_id)),
+            );
+        }
         recordings.retain(|layer| includes_track(layer.track_id));
         let dry_instruments = if request.bypass_effects {
             let audible: BTreeSet<_> = recordings.iter().map(|layer| layer.track_id).collect();

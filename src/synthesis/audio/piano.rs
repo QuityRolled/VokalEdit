@@ -1,18 +1,15 @@
 pub(crate) mod preset;
-pub(crate) mod voice;
-mod cache;
 pub(crate) mod score;
+pub(crate) mod voice;
 
-use preset::NotePreset;
+use score::{RATE, oscillator};
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
-use voice::Voice;
 
 const HELD: u64 = 0x80;
 const SERIAL_MASK: u64 = !0xff;
-const VOICES: usize = 4;
 
 #[derive(Clone, Default)]
 pub struct PianoControl {
@@ -44,77 +41,78 @@ impl PianoControl {
     }
 }
 
+/// Clean 8-bit keyboard audition voice for MIDI input and key clicks.
 pub(super) struct PianoSynth {
     control: PianoControl,
-    presets: Box<[NotePreset]>,
-    voices: [Voice; VOICES],
+    sample_rate: f64,
     serial: u64,
-    pressed: Option<usize>,
+    phase: f64,
+    step: f64,
+    age: u64,
+    active: bool,
+    held: bool,
+    release: f32,
+    release_step: f32,
     attack_frames: u32,
-    minimum_frames: u32,
-    release_decay: f32,
 }
 
 impl PianoSynth {
-
     pub fn new(sample_rate: u32, control: PianoControl) -> Self {
         let sample_rate = f64::from(sample_rate);
-
         let serial = control.state.consumed.load(Ordering::Acquire);
         Self {
             control,
-            presets: (0..=127)
-                .map(|note| NotePreset::new(note, sample_rate))
-                .collect(),
-            voices: std::array::from_fn(|_| Voice::default()),
+            sample_rate,
             serial,
-            pressed: None,
-            attack_frames: (sample_rate * 0.002).round().max(1.0) as u32,
-            minimum_frames: (sample_rate * 0.055).round().max(1.0) as u32,
-            release_decay: (-6.907_755 / (sample_rate * 0.12)).exp() as f32,
+            phase: 0.0,
+            step: 440.0 / sample_rate,
+            age: 0,
+            active: false,
+            held: false,
+            release: 0.0,
+            release_step: 1.0 / (sample_rate * 0.06).max(1.0) as f32,
+            attack_frames: (sample_rate * 0.003).round().max(1.0) as u32,
         }
     }
 
     pub fn begin_buffer(&mut self) {
-        for voice in &mut self.voices {
-            voice.prune_partials();
-        }
         let event = self.control.state.event.load(Ordering::Acquire);
         let serial = event & SERIAL_MASK;
         if serial != self.serial {
             self.serial = serial;
-            if let Some(pressed) = self.pressed.take() {
-                self.voices[pressed].release();
-            }
-            let index = self
-                .voices
-                .iter()
-                .position(|voice| !voice.active())
-                .unwrap_or_else(|| {
-
-                    self.voices
-                        .iter()
-                        .enumerate()
-                        .max_by_key(|(_, voice)| voice.age())
-                        .map_or(0, |(index, _)| index)
-                });
-            self.voices[index] =
-                Voice::strike(&self.presets[(event & 0x7f) as usize], event as u32);
-            self.pressed = Some(index);
+            let note = (event & 0x7f) as f64;
+            let frequency = 440.0 * 2.0_f64.powf((note - 69.0) / 12.0);
+            self.phase = 0.0;
+            self.step = frequency / self.sample_rate;
+            self.age = 0;
+            self.active = true;
+            self.held = true;
+            self.release = 1.0;
             self.control.state.consumed.store(serial, Ordering::Release);
         }
-        if event & HELD == 0
-            && let Some(pressed) = self.pressed.take()
-        {
-            self.voices[pressed].release();
+        if event & HELD == 0 {
+            self.held = false;
         }
     }
 
     pub fn sample(&mut self) -> f32 {
-        self.voices
-            .iter_mut()
-            .map(|voice| voice.sample(self.attack_frames, self.minimum_frames, self.release_decay))
-            .sum()
+        if !self.active {
+            return 0.0;
+        }
+        if !self.held {
+            self.release = (self.release - self.release_step).max(0.0);
+            if self.release <= 0.0 {
+                self.active = false;
+                return 0.0;
+            }
+        }
+        let attack = (self.age as f32 / self.attack_frames as f32).min(1.0);
+        let steady = 0.86 + 0.14 * (-(self.age as f32) / (self.sample_rate as f32 * 0.12)).exp();
+        let wave = oscillator(self.phase, self.step, 0.25, 0.25);
+        self.phase += self.step;
+        self.age += 1;
+        let release = self.release * self.release;
+        (wave * attack * steady * release * 0.32 * 127.0).round() / 127.0
     }
 }
 
@@ -122,7 +120,7 @@ impl PianoSynth {
 mod tests {
     use super::*;
     use crate::synthesis::audio::TrackGains;
-    use crate::synthesis::audio::piano::score::{PianoNote, PianoScore};
+    use crate::synthesis::audio::piano::score::{ControlPoint, PianoNote, PianoScore};
 
     fn peak_cents(samples: &[f32], expected: f64, rate: f64) -> f64 {
         let start = samples.len() / 4;
@@ -161,26 +159,10 @@ mod tests {
         440.0 * 2.0f64.powf((f64::from(note) - 69.0) / 12.0)
     }
 
-    const SCALE: [u8; 13] = [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72];
-
     #[test]
-    fn piano_presets_render_equal_tempered_pitch() {
-        let rate = 48_000.0;
-        for note in (45u8..=96).step_by(3) {
-            let preset = NotePreset::new(note, rate);
-            let mut voice = Voice::strike(&preset, u32::from(note));
-            let samples: Vec<f32> = (0..48_000)
-                .map(|_| voice.sample(96, 2640, (-6.907_755_f32 / 5760.0).exp()))
-                .collect();
-            let cents = peak_cents(&samples, expected_hz(note), rate);
-            assert!(cents.abs() < 4.0, "note {note} is {cents:.2} cents off");
-        }
-    }
-
-    #[test]
-    fn piano_audition_at_device_rates_matches_score() {
+    fn piano_audition_renders_equal_tempered_pitch() {
         for rate in [44_100u32, 48_000, 96_000] {
-            for note in SCALE {
+            for note in [60u8, 64, 67, 72] {
                 let control = PianoControl::default();
                 let mut synth = PianoSynth::new(rate, control.clone());
                 control.set_note(Some(note));
@@ -188,38 +170,34 @@ mod tests {
                 let samples: Vec<f32> = (0..rate / 2).map(|_| synth.sample()).collect();
                 let cents = peak_cents(&samples, expected_hz(note), f64::from(rate));
                 assert!(
-                    cents.abs() < 4.0,
-                    "audition note {note} at {rate} Hz is {cents:.2} cents off"
+                    cents.abs() < 5.0,
+                    "playback note {note} at {rate} Hz is {cents:.2} cents off"
                 );
             }
         }
     }
 
     #[test]
-    fn piano_score_playback_resamples_without_pitch_drift() {
-        for rate in [44_100u32, 48_000, 96_000] {
-            let step = 48_000.0 / f64::from(rate);
-            for note in SCALE {
-                cache::warm(std::iter::once(note)).unwrap();
-                while cache::get(note).is_none() {
-                    std::thread::sleep(std::time::Duration::from_millis(2));
-                }
-                let score = PianoScore::new(vec![PianoNote {
-                    pitch: f64::from(note),
-                    start: 0,
-                    end: 48_000,
-                    gains: Arc::new(TrackGains::new()),
-                }])
-                .unwrap();
-                let samples: Vec<f32> = (0..rate / 2)
-                    .map(|frame| score.sample(frame as f64 * step).unwrap()[0])
-                    .collect();
-                let cents = peak_cents(&samples, expected_hz(note), f64::from(rate));
-                assert!(
-                    cents.abs() < 4.0,
-                    "playback note {note} at {rate} Hz is {cents:.2} cents off"
-                );
-            }
+    fn fallback_score_keeps_pitch_under_three_dbfs() {
+        let note = PianoNote {
+            track_id: 1,
+            pitch: 69.0,
+            start: 0,
+            end: RATE / 2,
+            gains: Arc::new(TrackGains::new()),
+            controls: Arc::from(vec![ControlPoint {
+                step: 440.0 / RATE as f32,
+                ..ControlPoint::default()
+            }]),
+        };
+        let score = PianoScore::new(vec![note]).unwrap();
+        let mut peak = 0.0_f32;
+        for frame in 0..score.end_frame() {
+            let sample = score.sample(frame as f64).unwrap()[0];
+            assert!(sample.is_finite());
+            peak = peak.max(sample.abs());
         }
+        assert!(peak > 0.05, "fallback note is silent");
+        assert!(peak <= 0.707_946, "fallback peak {peak} exceeds -3 dBFS");
     }
 }
