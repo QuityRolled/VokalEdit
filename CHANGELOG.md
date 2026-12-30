@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.11] - 2026-12-30
+
+Release: [v0.2.11](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.11)
+
+### English
+
+#### Changed
+
+- Set v0.2.11 release tag
+
+#### Fixed
+
+- Move Updates to the bottom of the sidebar
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.11 sürüm etiketini ayarla
+
+#### Düzeltmeler
+
+- Ayarlar kenar çubuğu artık Güncellemeler sekmesini Diagnostics'ten sonra, listenin sonunda gösteriyor. Sayfa içerikleri, open_updates, ikon, etiket ve arama sonuçları değişmedi. Yeni sırayı doğrulayan birim testi eklendi.
+
 ## [v0.2.10] - 2026-12-30
 
 Release: [v0.2.10](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.10)
