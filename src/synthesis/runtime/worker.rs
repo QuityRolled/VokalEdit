@@ -98,6 +98,7 @@ pub(super) enum Event {
         revision: u64,
         stats: CacheStats,
         failures: Vec<(OwnerId, String)>,
+        active: Vec<(OwnerId, String, f64)>,
     },
 }
 

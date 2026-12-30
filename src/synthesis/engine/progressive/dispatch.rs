@@ -69,6 +69,12 @@ impl PreparedRender {
             Self::Ensemble(r) => r.pcm.ready_audio(),
         }
     }
+    pub fn member_count(&self) -> usize {
+        match self {
+            Self::Single(_) => 1,
+            Self::Ensemble(render) => render.members.len(),
+        }
+    }
     pub fn model_samples(&self) -> Range<i64> {
         match self {
             Self::Single(r) => r.model_samples(),

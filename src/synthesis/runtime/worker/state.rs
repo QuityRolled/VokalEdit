@@ -36,6 +36,8 @@ impl<'network, 'tree> Session<'network, 'tree> {
         seek_generation: u64,
     ) -> crate::synthesis::voice::Result<Self> {
         let visuals = SessionVisuals::new(&prepared, Arc::clone(&job.request.input))?;
+        let mut diagnostics = super::diagnostics::SessionDiagnostics::default();
+        diagnostics.reset_start(job.started());
         Ok(Self {
             job,
             prepared,
@@ -44,7 +46,7 @@ impl<'network, 'tree> Session<'network, 'tree> {
             seek_generation,
             f0_cleanup_reported: false,
             visuals,
-            diagnostics: Default::default(),
+            diagnostics,
         })
     }
 
@@ -196,6 +198,31 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
 
     pub fn clear_progress(&mut self, owner: OwnerId) {
         self.progress_at.remove(&owner);
+    }
+
+    /// Current stage and total work of every active note group. The UI uses
+    /// the stage of the group with the most work, so finished groups or a
+    /// stale stage cannot stay in the progress line.
+    pub fn active_progress(&self) -> Vec<(OwnerId, String, f64)> {
+        self.cache
+            .running_jobs()
+            .into_iter()
+            .filter_map(|job| {
+                let owner = job.request.owner;
+                let coverage = &self.plan.requests.get(&owner)?.coverage;
+                let seconds = if coverage.sample_rate == 0 {
+                    0.0
+                } else {
+                    coverage.sample_end.0.saturating_sub(coverage.sample_start.0) as f64
+                        / f64::from(coverage.sample_rate)
+                };
+                let stage = self
+                    .progress_at
+                    .get(&owner)
+                    .map_or_else(|| "Preparing score".to_owned(), |(_, stage)| stage.clone());
+                Some((owner, stage, seconds))
+            })
+            .collect()
     }
 
     /// Snapshot written to the pipeline diagnostics log. It records where the

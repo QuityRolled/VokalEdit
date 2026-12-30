@@ -241,6 +241,7 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
             revision: self.revision,
             stats,
             failures,
+            active: self.active_progress(),
         });
     }
 }

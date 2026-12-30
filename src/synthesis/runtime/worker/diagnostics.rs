@@ -53,6 +53,7 @@ pub(super) struct SessionDiagnostics {
     started: Instant,
     last_snapshot: Option<Instant>,
     last_audio: Instant,
+    first_audio: Option<Instant>,
     pub advances: u64,
     pub cursor_starts: u64,
     pub restarts: BTreeMap<&'static str, u64>,
@@ -66,6 +67,7 @@ impl Default for SessionDiagnostics {
             started: Instant::now(),
             last_snapshot: None,
             last_audio: Instant::now(),
+            first_audio: None,
             advances: 0,
             cursor_starts: 0,
             restarts: BTreeMap::new(),
@@ -80,15 +82,35 @@ impl SessionDiagnostics {
         *self.restarts.entry(reason).or_default() += 1;
     }
 
-    pub fn audio(&mut self, chunks: &[crate::synthesis::audio::RenderedAudio]) {
-        if !chunks.is_empty() {
-            self.last_audio = Instant::now();
-            self.chunks += chunks.len() as u64;
-            self.samples += chunks
-                .iter()
-                .map(|audio| audio.frames() as u64)
-                .sum::<u64>();
+    /// Record published audio and return the time of the first audio chunk
+    /// when this call produced it.
+    pub fn audio(&mut self, chunks: &[crate::synthesis::audio::RenderedAudio]) -> Option<Instant> {
+        if chunks.is_empty() {
+            return None;
         }
+        self.last_audio = Instant::now();
+        self.chunks += chunks.len() as u64;
+        self.samples += chunks
+            .iter()
+            .map(|audio| audio.frames() as u64)
+            .sum::<u64>();
+        if self.first_audio.is_none() {
+            self.first_audio = Some(self.last_audio);
+            return self.first_audio;
+        }
+        None
+    }
+
+    /// Job start is preparation start, so first-sound and total times include
+    /// acoustic preparation.
+    pub fn reset_start(&mut self, started: Instant) {
+        self.started = started;
+        self.last_audio = started;
+    }
+
+    pub fn first_audio_seconds(&self) -> Option<f64> {
+        self.first_audio
+            .map(|at| at.duration_since(self.started).as_secs_f64())
     }
 }
 

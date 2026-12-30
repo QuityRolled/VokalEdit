@@ -41,6 +41,10 @@ impl Queue {
         self.pending.is_empty()
     }
 
+    pub fn len(&self) -> usize {
+        self.pending.len()
+    }
+
     pub fn owners(&self) -> Vec<crate::synthesis::plan::OwnerId> {
         self.pending.values().map(|job| job.request.owner).collect()
     }

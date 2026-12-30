@@ -45,6 +45,22 @@ impl WorkState<'_, '_> {
         self.next_work_selection(allow_preparation, excluded).map(|(owner, target, _)| (owner, target))
     }
 
+    /// Picks the next queued owner for a free preparation slot. Owners that
+    /// already started preparation are not in `queued_owners()`, so a demand
+    /// or priority change can only reorder groups that have not started yet.
+    pub fn next_preparation_owner(&self, excluded: &BTreeSet<OwnerId>) -> Option<OwnerId> {
+        let mut owners = self.cache.queued_owners();
+        if self.pitch_preview {
+            owners.retain(|owner| self.plan.changes.iter()
+                .any(|change| change.owner == *owner && change.new.is_some()));
+        }
+        owners.retain(|owner| !excluded.contains(owner));
+        if owners.is_empty() {
+            return None;
+        }
+        self.select_owner(owners).map(|(owner, _, _)| owner)
+    }
+
     fn next_work_selection(
         &self, allow_preparation: bool, excluded: Option<&BTreeSet<OwnerId>>,
     ) -> Option<(OwnerId, f64, bool)> {
@@ -64,6 +80,10 @@ impl WorkState<'_, '_> {
                 return None;
             }
         }
+        self.select_owner(owners)
+    }
+
+    fn select_owner(&self, owners: Vec<OwnerId>) -> Option<(OwnerId, f64, bool)> {
         let lookahead = if self.playing { 4 } else { 1 };
         let upcoming = self.next_upcoming_target(&owners);
         let mut targets: Vec<_> = (0..lookahead)

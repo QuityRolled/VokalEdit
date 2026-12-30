@@ -9,6 +9,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::Instant,
 };
 
 #[derive(Debug)]
@@ -22,6 +23,8 @@ pub struct RenderJob {
     pub request: Arc<OwnerRequest>,
 
     pub base: Option<Arc<CompletedOwner>>,
+    /// When the worker started this job (preparation start).
+    pub(super) started: Instant,
     pub(super) generation: u64,
     pub(super) serial: u64,
     pub(super) cancelled: Arc<AtomicBool>,
@@ -34,6 +37,10 @@ impl RenderJob {
 
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn started(&self) -> Instant {
+        self.started
     }
 
     pub(crate) fn cancellation_flag(&self) -> &AtomicBool { &self.cancelled }

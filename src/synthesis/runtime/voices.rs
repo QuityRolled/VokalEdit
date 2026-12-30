@@ -34,7 +34,10 @@ pub(super) struct VoiceSlot {
     /// Per-job stage text keyed by owner. Several note groups can render at
     /// the same time, so the displayed line is rebuilt from this map instead
     /// of following whichever stage event arrived last.
-    progress_owners: BTreeMap<crate::synthesis::plan::OwnerId, String>,
+    pub(super) progress_owners: BTreeMap<crate::synthesis::plan::OwnerId, String>,
+    /// Total work in seconds per active note group, used to pick which group's
+    /// current stage is shown in the progress line.
+    pub(super) progress_work: BTreeMap<crate::synthesis::plan::OwnerId, f64>,
     pub revision: u64,
     pub plan: RenderPlan,
     pub solo: BTreeSet<u64>,
@@ -63,6 +66,7 @@ impl VoiceSlot {
             error: None,
             progress: None,
             progress_owners: BTreeMap::new(),
+            progress_work: BTreeMap::new(),
             revision: 0,
             plan: RenderPlan::default(),
             solo: BTreeSet::new(),
@@ -78,16 +82,24 @@ impl VoiceSlot {
         }
     }
 }
-fn progress_line(owners: &BTreeMap<crate::synthesis::plan::OwnerId, String>) -> String {
-    let mut iter = owners.iter();
-    let Some((first, display)) = iter.next() else {
+fn progress_line(
+    owners: &BTreeMap<crate::synthesis::plan::OwnerId, String>,
+    work: &BTreeMap<crate::synthesis::plan::OwnerId, f64>,
+) -> String {
+    // Show the current stage of the active group with the most work. Ties go
+    // to the lower owner id so the line stays stable.
+    let Some((main, display)) = owners.iter().max_by(|(a, _), (b, _)| {
+        let wa = work.get(a).copied().unwrap_or(0.0);
+        let wb = work.get(b).copied().unwrap_or(0.0);
+        wa.total_cmp(&wb).then_with(|| b.cmp(a))
+    }) else {
         return String::new();
     };
-    let rest = iter.count();
+    let rest = owners.len().saturating_sub(1);
     if rest == 0 {
-        format!("Note group {} · {display}", first.0)
+        format!("Note group {} · {display}", main.0)
     } else {
-        format!("Note group {} + {rest} more · {display}", first.0)
+        format!("Note group {} + {rest} more · {display}", main.0)
     }
 }
 
@@ -138,6 +150,7 @@ impl Runtime {
                         v.stats.running = 0;
                         v.progress = None;
                         v.progress_owners.clear();
+                        v.progress_work.clear();
                         v.ready = false;
                         v.live = None;
                         v.audio = None;
@@ -205,14 +218,8 @@ impl Runtime {
                 owner,
                 stage,
             } if revision == v.revision => {
-                // Streaming synthesis alternates both stages for each chunk.
-                // Keep the normal status stable; diagnostics retain raw stages.
-                let display = match stage.as_str() {
-                    "Timbre" | "Vocoder" => crate::i18n::t("Rendering audio"),
-                    _ => stage.as_str(),
-                };
-                v.progress_owners.insert(owner, display.to_string());
-                v.progress = Some(progress_line(&v.progress_owners));
+                v.progress_owners.insert(owner, stage);
+                v.progress = Some(progress_line(&v.progress_owners, &v.progress_work));
                 updates.status = true;
             }
             worker::Event::Publication {
@@ -257,16 +264,24 @@ impl Runtime {
                 revision,
                 stats,
                 failures,
+                active,
             } if revision == v.revision => {
                 v.stats = stats;
                 v.waiting = false;
                 updates.morph |= v.failures != failures;
                 updates.playback |= v.failures != failures;
                 v.failures = failures;
-                if stats.running == 0 {
-                    v.progress_owners.clear();
-                    v.progress = None;
+                v.progress_owners.clear();
+                v.progress_work.clear();
+                for (owner, stage, seconds) in active {
+                    v.progress_owners.insert(owner, stage);
+                    v.progress_work.insert(owner, seconds);
                 }
+                v.progress = if v.progress_owners.is_empty() {
+                    None
+                } else {
+                    Some(progress_line(&v.progress_owners, &v.progress_work))
+                };
                 updates.status = true;
             }
             _ => {}
@@ -352,5 +367,31 @@ impl Runtime {
         self.demand_block = None;
         self.request_serial = self.request_serial.wrapping_add(1);
         self.playback.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::progress_line;
+    use crate::synthesis::plan::OwnerId;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn progress_line_uses_stage_of_largest_active_group() {
+        let mut owners = BTreeMap::new();
+        owners.insert(OwnerId(1, None), "Pitch".to_owned());
+        owners.insert(OwnerId(2, None), "Phoneme Duration".to_owned());
+        let mut work = BTreeMap::new();
+        work.insert(OwnerId(1, None), 10.0);
+        work.insert(OwnerId(2, None), 40.0);
+        assert_eq!(
+            progress_line(&owners, &work),
+            "Note group 2 + 1 more · Phoneme Duration"
+        );
+    }
+
+    #[test]
+    fn progress_line_is_empty_without_active_groups() {
+        assert_eq!(progress_line(&BTreeMap::new(), &BTreeMap::new()), "");
     }
 }

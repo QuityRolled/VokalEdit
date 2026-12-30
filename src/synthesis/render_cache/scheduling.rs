@@ -1,5 +1,8 @@
 use super::{OwnerId, RenderCache, RenderJob, State};
-use std::sync::{Arc, atomic::AtomicBool};
+use std::{
+    sync::{Arc, atomic::AtomicBool},
+    time::Instant,
+};
 
 impl RenderCache {
     pub fn reuse_queued(&mut self) {
@@ -65,6 +68,7 @@ impl RenderCache {
         let job = RenderJob {
             request: Arc::clone(&owner.request),
             base: owner.committed.clone(),
+            started: Instant::now(),
             generation: self.generation,
             serial: self.next_serial,
             cancelled: Arc::new(AtomicBool::new(false)),

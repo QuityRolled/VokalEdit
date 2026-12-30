@@ -96,10 +96,10 @@ fn stall_verdict(
     }
 }
 
-/// One preparation job at a time keeps the shared compute pool available for
-/// the single vocoder worker and live audio; queued groups wait in the cache.
-fn preparation_concurrency(_threads: usize) -> usize {
-    1
+/// Keep 2-4 note groups preparing in parallel on the shared compute pool,
+/// scaled by the pool size, while leaving workers for live audio.
+fn preparation_concurrency(threads: usize) -> usize {
+    threads.clamp(1, 4)
 }
 
 #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
@@ -325,14 +325,16 @@ pub(super) fn run(
         };
         state.preparing = pending.owners();
         state.preparation_limit = limit;
-        // Start every queued note group that fits the preparation limit so
-        // independent regions prepare side by side instead of waiting in a
-        // single queue behind the first one.
-        if !state.pitch_preview && state.preparing.len() < limit {
-            for owner in state.cache.queued_owners() {
-                if state.preparing.len() >= limit {
+        // Fill free preparation slots from the queued groups in playback
+        // priority order. Preparation that already started stays running; a
+        // priority change only picks which queued group starts next.
+        if !state.pitch_preview && pending.len() < limit {
+            let mut attempted = std::collections::BTreeSet::new();
+            while pending.len() < limit {
+                let Some(owner) = state.next_preparation_owner(&attempted) else {
                     break;
-                }
+                };
+                attempted.insert(owner);
                 if state.sessions.contains_key(&owner) || state.preparing.contains(&owner) {
                     continue;
                 }
@@ -348,8 +350,8 @@ pub(super) fn run(
                     voice_tag.as_deref(),
                     owner,
                 );
+                state.preparing = pending.owners();
             }
-            state.preparing = pending.owners();
         }
         let multiple = state.sessions.len() > 1;
         if !multiple {
@@ -811,7 +813,15 @@ fn advance<'network, 'tree>(
     match result {
         Ok(chunks) => {
             let empty = chunks.is_empty();
-            session.diagnostics.audio(&chunks);
+            let first_audio = session.diagnostics.audio(&chunks);
+            if first_audio.is_some() {
+                eprintln!(
+                    "[VokalEdit][render-perf] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs note_group={} members={} event=first_audio first_audio_seconds={:.3}",
+                    owner.0,
+                    session.prepared.member_count(),
+                    session.diagnostics.first_audio_seconds().unwrap_or(0.0),
+                );
+            }
             events.diagnostics.observe(&mut session, target, false);
             let produced = !chunks.is_empty();
             if let Err(error) = state.publish_chunks(&mut session, chunks, events) {
@@ -825,7 +835,10 @@ fn advance<'network, 'tree>(
             } else if session.prepared.is_complete() {
                 state.clear_progress(owner);
                 events.diagnostics.observe(&mut session, target, true);
-                finish(state, events, &session.job, voice_tag, session.prepared.finish());
+                let members = session.prepared.member_count();
+                let first_audio_seconds = session.diagnostics.first_audio_seconds();
+                let result = session.prepared.finish();
+                finish(state, events, &session.job, voice_tag, members, first_audio_seconds, result);
             } else {
                 if produced {
                     state.touch_progress(owner, "rendering audio");
@@ -850,6 +863,8 @@ fn advance<'network, 'tree>(
                 owner.0,
                 detailed
             );
+            let members = session.prepared.member_count();
+            let first_audio_seconds = session.diagnostics.first_audio_seconds();
             match session.prepared.silence(&note_message) {
                 Ok(rendered) => {
                     state.silent_groups.insert(owner);
@@ -870,7 +885,7 @@ fn advance<'network, 'tree>(
                     });
                     let phonemes = rendered.visuals.phonemes.clone();
                     let input = Arc::clone(&session.job.request.input);
-                    finish(state, events, &session.job, voice_tag, Ok(rendered));
+                    finish(state, events, &session.job, voice_tag, members, first_audio_seconds, Ok(rendered));
                     let mirrors = super::state::equivalent_owners(&state.cache, owner);
                     super::publication::phonemes(events, state.revision, &mirrors, &input, &phonemes);
                 }
@@ -912,6 +927,8 @@ fn finish(
     events: &Events,
     job: &RenderJob,
     voice_tag: Option<&str>,
+    members: usize,
+    first_audio_seconds: Option<f64>,
     result: voice::Result<engine::RenderResult>,
 ) {
     let result = match result {
@@ -921,6 +938,20 @@ fn finish(
             return;
         }
     };
+    let total_seconds = job.started().elapsed().as_secs_f64();
+    let timings = &result.timings;
+    eprintln!(
+        "[VokalEdit][render-perf] thread=synthesis-worker module=synthesis/runtime/worker/runner.rs note_group={} members={} event=complete first_audio_seconds={:.3} total_seconds={:.3} stage_timings_ms=duration:{:.1},pitch:{:.1},timbre:{:.1},vocoder:{:.1},visuals:{:.1}",
+        job.request.owner.0,
+        members,
+        first_audio_seconds.unwrap_or(-1.0),
+        total_seconds,
+        timings.duration_ms,
+        timings.pitch_ms,
+        timings.timbre_ms,
+        timings.vocoder_ms,
+        timings.visuals_ms,
+    );
     let clip = Arc::new(RenderedClip {
         audio: Arc::new(result.audio),
         visuals: Arc::new(result.visuals),
@@ -981,9 +1012,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preparation_concurrency_is_one_for_every_pool_size() {
-        for threads in [1, 2, 8, 16, 64] {
-            assert_eq!(preparation_concurrency(threads), 1);
+    fn preparation_concurrency_scales_with_pool_size_up_to_four() {
+        assert_eq!(preparation_concurrency(0), 1);
+        assert_eq!(preparation_concurrency(1), 1);
+        assert_eq!(preparation_concurrency(2), 2);
+        assert_eq!(preparation_concurrency(3), 3);
+        for threads in [4, 8, 16, 64] {
+            assert_eq!(preparation_concurrency(threads), 4);
         }
     }
 

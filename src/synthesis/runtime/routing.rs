@@ -322,6 +322,8 @@ impl Runtime {
                 voice.failures.clear();
                 voice.stats = Default::default();
                 voice.progress = None;
+                voice.progress_owners.clear();
+                voice.progress_work.clear();
             }
             if voice.ready {
                 voice.error = None;
