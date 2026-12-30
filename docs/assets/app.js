@@ -9,6 +9,10 @@
   var root = document.querySelector('[data-release]');
   if (!root) return;
 
+  /* Tag of the static fallback notes that are already in the HTML. */
+  var versionEl = document.querySelector('.release-version');
+  var fallbackTag = versionEl ? versionEl.textContent.trim() : '';
+
   var DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
   var SHIELD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>';
 
@@ -118,7 +122,8 @@
     renderFiles(assets);
     var notes = notesFromBody(rel.body);
     var ul = document.querySelector('[data-rel="notes"]');
-    if (ul && notes.length >= 3) {
+    /* Keep the richer static v0.2.12 notes for that tag only; for any other release use the live body. */
+    if (ul && notes.length && !(tag === fallbackTag && notes.length < 3)) {
       ul.innerHTML = notes.map(function (t) { return '<li>' + inline(t) + '</li>'; }).join('');
     }
     root.setAttribute('data-live', '1');
