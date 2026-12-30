@@ -17,6 +17,8 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Changed
 
+- Add approved VE logo and VokalEdit wordmark to website assets
+- Add website stylesheet, script and voicebank pages
 - Set v0.2.13 release tag
 
 ### Türkçe
@@ -27,6 +29,8 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Değişenler
 
+- Add approved VE logo and VokalEdit wordmark to website assets
+- Add website stylesheet, script and voicebank pages
 - v0.2.13 sürüm etiketini ayarla
 
 ## [v0.2.12] - 2026-12-30
