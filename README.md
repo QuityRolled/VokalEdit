@@ -15,6 +15,8 @@
 
 [Download](#download) · [Features](#features) · [Changelog](CHANGELOG.md)
 
+**Website:** [quityrolled.github.io/VokalEdit](https://quityrolled.github.io/VokalEdit/) · [Türkçe](https://quityrolled.github.io/VokalEdit/tr/)
+
 </div>
 
 ## Overview
