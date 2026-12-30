@@ -44,6 +44,7 @@ VokalEdit is a project editor for vocal synthesis. It gives lyrics, notes, pitch
 - If a GPU shader is rejected, the engine falls back to its CPU path. You can choose the compute device in settings.
 - Neural Engine Tuner measures real synthesis stages on the current PC and helps choose a fast backend, thread count and tile profile.
 - Background rendering keeps audio and editing responsive while a job runs.
+- Set `VOKALEDIT_RENDER_PROFILE=1` to log render stage timings (model load, acoustic inference, vocoder, post-process, file write) to stderr. The log stays silent by default.
 - Discord Rich Presence (RPC) integration.
 
 ### Projects and tools
