@@ -74,10 +74,10 @@ impl Page {
         Self::Recording,
         Self::Rendering,
         Self::Shortcuts,
-        Self::Updates,
         Self::Resources,
         Self::Experiments,
         Self::Diagnostics,
+        Self::Updates,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -291,4 +291,15 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
         WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, page.label())
     });
     response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Page;
+
+    #[test]
+    fn updates_is_the_last_settings_page() {
+        assert_eq!(Page::ALL.last(), Some(&Page::Updates));
+        assert_eq!(Page::ALL[Page::ALL.len() - 2], Page::Diagnostics);
+    }
 }
