@@ -7,7 +7,8 @@
   var LANG = (document.documentElement.lang || 'en').toLowerCase().indexOf('tr') === 0 ? 'tr' : 'en';
 
   var root = document.querySelector('[data-release]');
-  if (!root) return;
+  /* The download page has the full release card; the home page only has tag, size and link hooks. */
+  if (!root && !document.querySelector('[data-rel], [data-asset], [data-asset-size]')) return;
 
   /* Tag of the static fallback notes that are already in the HTML. */
   var versionEl = document.querySelector('.release-version');
@@ -126,7 +127,7 @@
     if (ul && notes.length && !(tag === fallbackTag && notes.length < 3)) {
       ul.innerHTML = notes.map(function (t) { return '<li>' + inline(t) + '</li>'; }).join('');
     }
-    root.setAttribute('data-live', '1');
+    if (root) root.setAttribute('data-live', '1');
   }
 
   fetch(API, { headers: { 'Accept': 'application/vnd.github+json' } })
