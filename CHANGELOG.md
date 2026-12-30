@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.6] - 2026-12-30
+
+Release: [v0.2.6](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.6)
+
+### English
+
+#### Added
+
+- Polish panels, note menu, adapters and updates
+
+#### Changed
+
+- Set v0.2.6 release tag
+
+### Türkçe
+
+#### Eklenen
+
+- Sağ panel bölümlerini hatırla, aktif sekmeyi, seçili notayı, aktif parçayı ve odaklanan alanı belirginleştir, durum çubuğu ipuçlarını kısalt, nota menüsüne devam notu ve Shift+F10 ekle, Vulkan adaptörlerini DX12'den ayrı listele ve eski seçimi temizle, güncelleme denetimini görünür Güncellemeler sayfasına ve üst çubuk göstergesine taşı.
+
+#### Değişenler
+
+- v0.2.6 sürüm etiketi ayarlandı
+
 ## [v0.2.5] - 2026-12-30
 
 Release: [v0.2.5](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.5)
