@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.9] - 2026-12-30
+
+Release: [v0.2.9](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.9)
+
+### English
+
+#### Changed
+
+- Set v0.2.9 release tag
+
+#### Fixed
+
+- Lay out release notes without overlap and describe the ready state truthfully
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.9 sürüm etiketini ayarla
+
+#### Düzeltmeler
+
+- Güncelleme penceresinde sürüm notları artık gerçek kırılma yüksekliğine göre yer kaplıyor; uzun kelime ve URL'ler kutu genişliğinde kırılıyor, kısa notlarda pencere içeriğe göre küçülüyor, uzun notlar fare tekerleğiyle kaydırılıyor. ##/###/#### başlıkları işaretsiz, daha kalın ve üstünde boşlukla çiziliyor; madde işaretleri kalıyor, Release bağlantıları okunur metne sadeleşiyor. Kuruluyor ekranındaki sahte %80 ve ilerleme çubuğu kaldırıldı; ekran artık "Güncelleme hazır" diyor, indirme ve SHA256 doğrulaması tikli, dosyaların yeniden başlatınca değiştirileceği beklemede görünüyor ve Yeniden başlat tek vurgulu eylem olarak kalıyor. Güncelleme akışı, indirme, Şimdi güncelle, Tamam, hata ekranı ve marka değişmedi; davranış aynı.
+
 ## [v0.2.8] - 2026-12-30
 
 Release: [v0.2.8](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.8)
