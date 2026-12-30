@@ -70,6 +70,7 @@ impl Queue {
                 execution::render_scope(job.cancellation(), zero, || {
                     execution::checkpoint()?;
                     progressive::duration_preview::listen(|| {
+                        let _prepare_profile=crate::synthesis::render_profile::stage("render.prepare");
                         progressive::prepare(
                             &context.voice,
                             context.identity,

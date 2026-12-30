@@ -97,7 +97,10 @@ fn run_with_settings(
     }
     let output = output?;
     let started = Instant::now();
-    save_wav(&args.wav, &output.audio).map_err(|error| error.to_string())?;
+    {
+        let _profile = rynthvx::synthesis::render_profile::stage("file_write");
+        save_wav(&args.wav, &output.audio).map_err(|error| error.to_string())?;
+    }
     let wav_write_ms = started.elapsed().as_secs_f64() * 1000.0;
     let peak = output
         .audio

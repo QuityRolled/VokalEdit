@@ -284,3 +284,119 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
 pub(super) fn equivalent_owners(cache: &RenderCache, owner: OwnerId) -> Vec<OwnerId> {
     cache.equivalent_owners(owner).to_vec()
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::synthesis::plan::{
+        Coverage, DependencyPolicy, GlobalBlick, LocalBlick, NoteInput, OwnerInput,
+        OwnerOutputControls, OwnerRequest, ProjectRevision, RunEpoch, SampleFrame, TempoMapping,
+        TempoPoint, VoiceInput,
+    };
+    use std::collections::BTreeMap;
+
+    fn request(group: &str, onset: i64) -> Arc<OwnerRequest> {
+        Arc::new(OwnerRequest {
+            owner: OwnerId(if group == "a" { 1 } else { 2 }, None),
+            source_revision: ProjectRevision(1),
+            epoch: RunEpoch(1),
+            input: Arc::new(OwnerInput {
+                experiments: Default::default(),
+                group_id: group.into(),
+                content_offset: GlobalBlick(0),
+                visible_begin: GlobalBlick(0),
+                visible_end: None,
+                section_bounds: None,
+                pitch_offset: 0,
+                notes: vec![NoteInput {
+                    id: 1,
+                    onset: LocalBlick(onset),
+                    duration: 480,
+                    pitch: 60,
+                    lyrics: "la".into(),
+                    phonemes: String::new(),
+                    musical_type: "singing".into(),
+                    attributes: Default::default(),
+                    extensions: Default::default(),
+                }],
+                automation: BTreeMap::new(),
+                pitch_controls: Vec::new(),
+                system_pitch_delta: None,
+                group_options: Default::default(),
+                voice: VoiceInput {
+                    auto_pronunciation_adjustments: false,
+                    track_default_is_self: true,
+                    model_source_identity: Some("test".into()),
+                    database: serde_json::json!({}),
+                    instance_options: Default::default(),
+                    track_default_database: serde_json::json!({}),
+                    track_default_options: Default::default(),
+                    track_options: Default::default(),
+                    dictionary: None,
+                },
+                tempo: TempoMapping {
+                    origin_seconds: 0.0,
+                    points: vec![TempoPoint { position: GlobalBlick(0), bpm: 120.0 }],
+                    extensions: Default::default(),
+                    event_extensions: Vec::new(),
+                },
+                sample_rate: 44_100,
+                output_options: Default::default(),
+                project_options: Default::default(),
+            }),
+            coverage: Coverage {
+                start: GlobalBlick(0),
+                end: GlobalBlick(480),
+                sample_start: SampleFrame(0),
+                sample_end: SampleFrame(44_100),
+                sample_rate: 44_100,
+            },
+            dependency_policy: DependencyPolicy::ConservativeWholeOwner,
+        })
+    }
+
+    #[test]
+    fn playback_demand_does_not_cancel_or_reorder_background_render() {
+        let mut state: WorkState<'static, 'static> = WorkState::new();
+        let a = OwnerId(1, None);
+        let b = OwnerId(2, None);
+        let mut plan = RenderPlan::default();
+        for (id, req) in [(a, request("a", 0)), (b, request("b", 480))] {
+            plan.requests.insert(id, req);
+            plan.output_controls.insert(
+                id,
+                OwnerOutputControls {
+                    track_id: id.0,
+                    reference_muted: false,
+                    mixer: Default::default(),
+                    rocoflex: false,
+                },
+            );
+        }
+        state.apply(Command::Plan {
+            plan,
+            revision: 1,
+            solo_tracks: Default::default(),
+            pitch_preview: false,
+        });
+        let first = state.cache.take_next().unwrap();
+        assert_eq!(first.request.owner, a);
+        assert_eq!(state.cache.stats().queued, 1);
+        assert_eq!(state.cache.stats().running, 1);
+
+        // While the render job runs, playback issues a demand command. The
+        // background job and the queued second request must stay intact.
+        state.apply(Command::Demand {
+            seconds: 2.0,
+            playing: true,
+            seek: true,
+        });
+        assert_eq!(state.cache.stats().running, 1);
+        assert_eq!(state.cache.stats().queued, 1);
+        assert!(!first.is_cancelled());
+        assert_eq!(state.cache.running_jobs().len(), 1);
+        assert_eq!(state.cache.running_jobs()[0].request.owner, a);
+        assert_eq!(state.tick, 0);
+    }
+}

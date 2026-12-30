@@ -459,6 +459,7 @@ fn process_job(
         return true;
     };
     let started = Instant::now();
+    let _vocoder_profile = crate::synthesis::render_profile::stage("vocoder.batch");
     state.begin_job(job.pipeline, job.cancellation.clone());
     job.progress.phase("Generating vocoder PCM");
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

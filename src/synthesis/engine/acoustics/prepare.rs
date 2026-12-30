@@ -52,6 +52,7 @@ pub(super) fn prepare_acoustics_with_host(
     let dds_pitch_seeds: Vec<_> = pitch_seeds.iter().map(|seed| seed.unwrap_or(0)).collect();
     checkpoint(RenderStage::Duration)?;
     let started = Instant::now();
+    let _render_profile = crate::synthesis::render_profile::stage("acoustic.duration");
     #[cfg(feature = "synth-profile")]
     let profile = crate::synthesis::profiling::span("stage.duration");
     let mut duration = match voice.family {
@@ -132,8 +133,10 @@ pub(super) fn prepare_acoustics_with_host(
         ));
     }
     super::super::progressive::duration_preview::capture(&prepared_phrase, &duration);
+    drop(_render_profile);
     checkpoint(RenderStage::Pitch)?;
     let started = Instant::now();
+    let _render_profile = crate::synthesis::render_profile::stage("acoustic.pitch");
     #[cfg(feature = "synth-profile")]
     let profile = crate::synthesis::profiling::span("stage.pitch");
     let (mut pitch, pitch_features) = match voice.family {
@@ -249,8 +252,10 @@ pub(super) fn prepare_acoustics_with_host(
     #[cfg(feature = "synth-profile")]
     drop(profile);
 
+    drop(_render_profile);
     checkpoint(RenderStage::Timbre)?;
     let started = Instant::now();
+    let _render_profile = crate::synthesis::render_profile::stage("acoustic.timbre_features");
     #[cfg(feature = "synth-profile")]
     let _profile = crate::synthesis::profiling::span("stage.timbre");
     let (features, timbre_context) = match pitch_features {

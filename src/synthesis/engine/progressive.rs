@@ -77,6 +77,7 @@ impl SingleRender {
     }
 
     pub fn finish(self) -> Result<RenderResult> {
+        let _profile = crate::synthesis::render_profile::stage("post_process.finish");
         let components = self.pcm.into_components()?;
         let phrase = &self.acoustic.prepared.phrase;
         let audio = components.publish(phrase.visible_begin_seconds, phrase.visible_end_seconds)?;

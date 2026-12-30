@@ -1267,6 +1267,16 @@ pub fn configure(choice: ComputeDevice) {
     }
 }
 
+/// Stable identity of the selected compute device for model cache keys.
+pub fn device_key() -> String {
+    let guard = lock_cache();
+    let selected = format!("{:?}", guard.selection);
+    match &guard.engine {
+        Some(engine) => format!("{selected}|{}", engine.label()),
+        None => selected,
+    }
+}
+
 /// Runs a closure with the engine GPU ready, or returns `None` when the CPU must run.
 fn with_engine<T>(
     min_ok: bool,

@@ -59,16 +59,20 @@ impl Runtime {
                 let _wake = WakeOnExit(repaint);
                 let sender = tx;
                 let result = (|| {
-
+                    let _profile=crate::synthesis::render_profile::stage("export.render");
+                    let _instruments=crate::synthesis::render_profile::stage("export.instruments");
                     snapshot.render_instruments(&request)?;
+                    drop(_instruments);
                     let split = request.audio.as_ref().is_some_and(|audio| {
                         audio.components != format::ComponentExport::Combined
                     });
+                    let _post=crate::synthesis::render_profile::stage("post_process.export");
                     let components = if split {
                         Some(components::Components::prepare(&snapshot, &solo)?)
                     } else {
                         None
                     };
+                    drop(_post);
                     let owners = snapshot.owners;
                     let recordings = snapshot.recordings;
                     let mut sources = Vec::new();
@@ -115,6 +119,7 @@ impl Runtime {
                     }
                     let mut written = Vec::new();
                     for (path, _, audio) in sources {
+                        let _write=crate::synthesis::render_profile::stage("file_write");
                         let settings = request.audio.as_ref().ok_or("Audio output has no format settings")?;
                         settings.file_format.save(&path, &audio, settings.format, settings.converter.as_deref())
                             .map_err(|e| format!("{e} ({} files completed earlier)", written.len()))?;

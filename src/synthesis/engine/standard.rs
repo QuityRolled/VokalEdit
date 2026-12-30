@@ -59,6 +59,7 @@ impl StandardRenderer {
         }
         let mut clean=crate::synthesis::plan::note_issues::muted(input,&errors);
         clean.notes.sort_by_key(|note|(note.onset.0,note.id));
+        let _render_profile = crate::synthesis::render_profile::stage("render.standard");
         let mut sink=stream::Sink::new(input,errors.clone(),emit);
         let mut observer=|event:stream::NativeEvent<'_>|sink.update(event);
         let mut audio=if clean.notes.iter().all(|note|note.attributes.get("muted").and_then(serde_json::Value::as_bool)==Some(true)) {
@@ -68,9 +69,14 @@ impl StandardRenderer {
             let count=((end-origin)*f64::from(input.sample_rate)).ceil().max(1.0) as usize;
             if count>32*1024*1024 {return Err(crate::synthesis::voice::VoiceError::new("Audio range is too long"));}
             NativeAudio {samples:vec![0.0;count],rate:input.sample_rate,origin,pitch_origin:origin,pitch_hop:0.005,pitch:Vec::new(),phones:Vec::new(),note_errors:Default::default()}
-        }else{match &mut self.backend {Backend::R1(bank)=>r1_sections::render(bank,&clean,cancel,&mut observer)?,Backend::R2(renderer)=>r2::render(renderer,&clean,cancel,&mut observer)?}};
+        }else{
+            let _backend_profile = crate::synthesis::render_profile::stage(match &self.backend {Backend::R1(_)=>"render.standard.r1", Backend::R2(_)=>"render.standard.r2"});
+            match &mut self.backend {Backend::R1(bank)=>r1_sections::render(bank,&clean,cancel,&mut observer)?,Backend::R2(renderer)=>r2::render(renderer,&clean,cancel,&mut observer)?}
+        };
         audio.note_errors.extend(errors);
         execution::checkpoint()?;
+        drop(_render_profile);
+        let _post_profile = crate::synthesis::render_profile::stage("post_process.standard");
         let streamed=sink.finish()?;
         output::clip(audio,input,cancel,streamed)
     }

@@ -71,6 +71,7 @@ pub(super) fn publish_acoustic(voice:&PreparedVoice,phrase:&PreparedPhrase,acous
     let started = Instant::now();
     #[cfg(feature = "synth-profile")]
     let profile = crate::synthesis::profiling::span("stage.vocoder");
+    let _render_profile = crate::synthesis::render_profile::stage("vocoder");
     let vocoder_tree = voice.shared_model("vocoder")?;
     let mut vocoder = VocoderStage::from_program(&vocoder_tree, voice.vocoder_program()?.as_ref());
     let origin = phrase.start_seconds
@@ -97,6 +98,8 @@ pub(super) fn publish_acoustic(voice:&PreparedVoice,phrase:&PreparedPhrase,acous
     drop(profile);
     #[cfg(feature = "synth-profile")]
     let profile = crate::synthesis::profiling::span("stage.pcm_publication");
+    drop(_render_profile);
+    let _render_profile = crate::synthesis::render_profile::stage("post_process");
     let components = PcmComponents::new(origin, output)?;
     let audio = components.publish(phrase.visible_begin_seconds, phrase.visible_end_seconds)?;
     #[cfg(feature = "synth-profile")]

@@ -198,6 +198,7 @@ impl SingleRender {
             return Ok(None);
         };
         let started = Instant::now();
+        let _render_profile = crate::synthesis::render_profile::stage("render.cursor.start");
         let prepared = &self.acoustic.prepared;
         let phrase = &prepared.phrase;
         let requested_frame = if voice.family == crate::synthesis::voice::VoiceFamily::Sv1 {
@@ -303,7 +304,10 @@ impl SingleRender {
                 }
                 checkpoint(RenderStage::Timbre)?;
                 let started = Instant::now();
-                cursor.pending = Some(cursor.timbre.next(budget)?);
+                cursor.pending = Some({
+                    let _profile = crate::synthesis::render_profile::stage("acoustic.timbre_stream");
+                    cursor.timbre.next(budget)?
+                });
                 cursor.pending_offset = 0;
                 self.acoustic.timings.timbre_ms += started.elapsed().as_secs_f64() * 1000.0;
             }

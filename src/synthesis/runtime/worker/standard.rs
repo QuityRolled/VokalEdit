@@ -1,6 +1,6 @@
 use std::{sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::{Receiver,RecvTimeoutError}},time::{Instant,Duration}};
 use super::{Command,Event,state::WorkState,visuals::{self,DiskLookup}};
-use crate::synthesis::{disk_cache,voice::VoiceInventory,runtime::{VoiceState,events::Events,control::Control},render_cache::Completion,rendered::PhonemeSnapshot,execution,engine::standard::StandardRenderer};
+use crate::synthesis::{disk_cache,voice::VoiceInventory,runtime::{VoiceState,events::Events,control::Control},render_cache::Completion,rendered::PhonemeSnapshot,execution};
 
 pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events:Events,alive:Arc<AtomicBool>,control:Arc<Control>,started:Instant) {
     let descriptor=inventory.standard.as_ref().expect("STD inventory").clone();
@@ -9,7 +9,7 @@ pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events
         format!("std:{}:{}:{}:{}", descriptor.database_id, descriptor.configuration.name, descriptor.configuration.version, identity)
     });
     if !alive.load(Ordering::Acquire) { return; }
-    let mut renderer=match StandardRenderer::from_voice(descriptor) {Ok(renderer)=>renderer,Err(error)=>{let _=events.send(Event::Voice {state:VoiceState::Failed(error.to_string()),elapsed:started.elapsed()});return;}};
+    let renderer=match crate::synthesis::model_cache::standard_renderer(&descriptor) {Ok(renderer)=>renderer,Err(error)=>{let _=events.send(Event::Voice {state:VoiceState::Failed(error),elapsed:started.elapsed()});return;}};
     if !alive.load(Ordering::Acquire) { return; }
     if events.send(Event::Voice {state:VoiceState::Loaded(Box::new(inventory)),elapsed:started.elapsed()}).is_err(){return;}
     let _=events.send(Event::Ready);
@@ -34,6 +34,7 @@ pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events
         let _=events.send(Event::Progress {revision:state.revision,owner,stage:crate::i18n::t("Synthesizing voice").into()});
         let zero = job.request.input.experiments.settings.zero_gru_weights;
         let rendered=execution::render_scope(job.cancellation(),zero,||{
+            let _job_profile=crate::synthesis::render_profile::stage("render.standard.job");
             execution::checkpoint()?;
             let mut emit=|event| {
                 state.drain(&commands);
@@ -80,12 +81,14 @@ pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events
                 }
                 Ok(())
             };
+            let mut renderer=renderer.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             renderer.render_stream(&job.request.input,job.cancellation_flag(),&mut emit)
         });
         state.drain(&commands);
         if !job.is_cancelled() {
             events.diagnostics.finished(owner, rendered.as_ref().err().map(|error| error.to_string()).as_deref());
             if let Ok(clip) = &rendered {
+                let _profile=crate::synthesis::render_profile::stage("file_write.disk_cache");
                 visuals::persist_disk_cache(disk_key, &job.request.input, clip);
             }
             let phones=rendered.as_ref().ok().map(|clip|clip.visuals.phonemes.clone());

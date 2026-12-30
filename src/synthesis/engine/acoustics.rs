@@ -64,6 +64,7 @@ pub(super) fn synthesize_acoustics_with_host(
     let started = Instant::now();
     #[cfg(feature = "synth-profile")]
     let _profile = crate::synthesis::profiling::span("stage.timbre");
+    let _render_profile = crate::synthesis::render_profile::stage("acoustic.inference");
     let modulation = render.modulation();
     let impulses = render.impulses();
     let frame_controls=render.frame_controls();

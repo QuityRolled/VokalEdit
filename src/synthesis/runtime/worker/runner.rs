@@ -129,6 +129,7 @@ pub(super) fn run(
         }
     };
     let started = Instant::now();
+    let _inventory_profile=crate::synthesis::render_profile::stage("model.load.inventory");
     let inventory=match VoiceInventory::load_with_vocoder(&path, r2_vocoder_required, r2_vocoder_source.as_ref(), duration_model) {
         Ok(inventory)=>inventory,
         Err(error)=>{
@@ -147,6 +148,7 @@ pub(super) fn run(
     }
     let loaded = Ok::<_,VoiceError>(inventory).and_then(|inventory| {
         loading_checkpoint()?;
+        let _prepare_profile=crate::synthesis::render_profile::stage("model.load.voice_prepare");
         events.diagnostics.phase("Preparing voice model");
         let prepared = inventory.prepare()?;
         if let Some(error) = &prepared.summary().stage_preparation_error {
@@ -221,11 +223,17 @@ pub(super) fn run(
         };
         loading_checkpoint()?;
         events.diagnostics.phase("Preparing acoustic networks");
-        let network = progressive::Network::prepare(&voice)?;
+        let network = {
+            let _profile=crate::synthesis::render_profile::stage("model.load.acoustic_network");
+            progressive::Network::prepare(&voice)?
+        };
         events.diagnostics.phase("Preparing vocoder programs");
-        let vocoder = voice
-            .shared_model("vocoder")
-            .and_then(progressive::VocoderTemplate::prepare)?;
+        let vocoder = {
+            let _profile=crate::synthesis::render_profile::stage("model.load.vocoder_program");
+            voice
+                .shared_model("vocoder")
+                .and_then(progressive::VocoderTemplate::prepare)?
+        };
         Ok((lexicon, identity, network, Arc::new(vocoder)))
     });
     if !alive.load(Ordering::Acquire) {
@@ -669,6 +677,7 @@ fn advance<'network, 'tree>(
     let seek_generation = state.seek_generation;
     session.diagnostics.advances += 1;
     let result = execution::render_scope(session.job.cancellation(), zero, || {
+        let _advance_profile=crate::synthesis::render_profile::stage("render.advance");
         execution::checkpoint()?;
         // A seek repositions only the playback cursor. The background cursor
         // keeps its position so nothing already rendered is thrown away.
@@ -919,7 +928,10 @@ fn finish(
     });
     events.diagnostics.finished(job.request.owner, None);
     let key = crate::synthesis::disk_cache::vocal::cache_key(voice_tag, &job.request.input);
-    visuals::persist_disk_cache(key, &job.request.input, &clip);
+    {
+        let _profile=crate::synthesis::render_profile::stage("file_write.disk_cache");
+        visuals::persist_disk_cache(key, &job.request.input, &clip);
+    }
     if let Completion::Failed(error) = state.cache.finish(job, Ok(clip)) {
         let _ = events.send(Event::Error {
             revision: Some(state.revision),

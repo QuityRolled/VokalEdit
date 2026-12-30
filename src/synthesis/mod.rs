@@ -21,6 +21,8 @@ pub mod phone_conversion;
 #[cfg(feature = "synth-profile")]
 pub mod profiling;
 pub mod render_cache;
+pub mod render_profile;
+pub mod model_cache;
 pub mod rendered;
 pub mod rocoflex;
 pub mod runtime;
