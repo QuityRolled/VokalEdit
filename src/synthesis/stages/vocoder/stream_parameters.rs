@@ -23,6 +23,7 @@ pub(crate) struct ParameterStream<'a> {
     heads: SpectralHeads,
     input_frames: usize,
     output_frames: usize,
+    source_frames: usize,
     finished: bool,
     physical: FrameQueue,
     logits: FrameQueue,
@@ -51,6 +52,7 @@ impl<'a> ParameterStream<'a> {
             heads,
             input_frames: 0,
             output_frames: 0,
+            source_frames: 0,
             finished: false,
             physical: FrameQueue::new(CHANNELS),
             logits: FrameQueue::new(1),
@@ -157,11 +159,17 @@ impl<'a> ParameterStream<'a> {
         let source_frames = self.physical.frames().min(self.logits.frames());
         let physical = self.physical.take(source_frames)?;
         let logits = self.logits.take(source_frames)?;
-        self.excitation.extend(source::excitation_frames(
+        let (frames, _repair) = source::excitation_frames_report(
             &physical,
             &logits,
             &vec![0.0; source_frames],
-        )?);
+            self.source_frames,
+        )?;
+        self.source_frames = self
+            .source_frames
+            .checked_add(source_frames)
+            .ok_or_else(|| VoiceError::new("Vocoder source frame count overflows"))?;
+        self.excitation.extend(frames);
         let output = self.take_ready(final_batch)?;
         self.finished = final_batch;
         Ok(output)

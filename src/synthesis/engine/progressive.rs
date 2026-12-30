@@ -103,9 +103,7 @@ impl SingleRender {
         })
     }
 
-    /// Render this note group as complete silence and mark every note with
-    /// the supplied error, so one degenerate group does not stop the project.
-    pub fn silence(mut self, message: &str) -> Result<RenderResult> {
+    pub(super) fn silence_in_place(&mut self, message: &str) -> Result<()> {
         let range = self.pcm.model_samples();
         let samples = usize::try_from(range.end.saturating_sub(range.start))
             .map_err(|_| crate::synthesis::voice::VoiceError::new("Silent fallback frame count overflow"))?;
@@ -117,6 +115,13 @@ impl SingleRender {
             phrase.note_errors.entry(*note_id).or_insert_with(|| message.to_owned());
         }
         self.pcm = PcmStore::silent(range.start as f64 / f64::from(crate::synthesis::score::SAMPLE_RATE), samples)?;
+        Ok(())
+    }
+
+    /// Render this note group as complete silence and mark every note with
+    /// the supplied error, so one degenerate group does not stop the project.
+    pub fn silence(mut self, message: &str) -> Result<RenderResult> {
+        self.silence_in_place(message)?;
         self.finish()
     }
 

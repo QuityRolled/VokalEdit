@@ -54,16 +54,28 @@ impl PcmStore {
 
     /// A complete silent store for a note group that fell back to silence.
     pub(super) fn silent(start_seconds: f64, total_samples: usize) -> Result<Self> {
+        Self::silent_layout(start_seconds, total_samples, ChannelLayout::Mono)
+    }
+
+    pub(super) fn silent_layout(
+        start_seconds: f64,
+        total_samples: usize,
+        layout: ChannelLayout,
+    ) -> Result<Self> {
         if total_samples == 0 {
             return Err(VoiceError::new("Silent fallback has no model frames"));
         }
         let clock = Clock::new(start_seconds, total_samples)?;
         Self::with_samples(
             clock,
-            std::array::from_fn(|_| vec![0.0; total_samples]),
+            std::array::from_fn(|_| vec![0.0; total_samples * layout.channels()]),
             true,
-            ChannelLayout::Mono,
+            layout,
         )
+    }
+
+    pub(super) fn layout(&self) -> ChannelLayout {
+        self.layout
     }
 
     pub(super) fn new_layout(start_seconds: f64, total_samples: usize, layout: ChannelLayout) -> Result<Self> {
@@ -271,5 +283,23 @@ impl PcmStore {
         .and_then(|audio|audio.with_components(self.samples[0][source.clone()].into(),self.samples[1][source].into(),0))
         .map(Some)
         .map_err(|error| VoiceError::new(error.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choir_silent_fallback_keeps_the_group_length_and_layout() {
+        let store = PcmStore::silent_layout(2.0, 480, ChannelLayout::Stereo).unwrap();
+        assert_eq!(store.layout(), ChannelLayout::Stereo);
+        assert_eq!(store.model_samples(), 96_000..96_480);
+        let components = store.into_components().unwrap();
+        assert_eq!(components.layout, ChannelLayout::Stereo);
+        assert_eq!(components.primary.len(), 960);
+        assert_eq!(components.secondary.len(), 960);
+        assert!(components.primary.iter().all(|&sample| sample == 0.0));
+        assert!(components.secondary.iter().all(|&sample| sample == 0.0));
     }
 }

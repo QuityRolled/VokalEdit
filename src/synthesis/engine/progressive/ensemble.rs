@@ -142,6 +142,27 @@ impl EnsembleRender {
             changed,
         )
     }
+    /// Render every choir member as complete silence for this group, marking
+    /// all notes with the error, so one bad group does not fail the project.
+    pub fn silence(mut self, message: &str) -> Result<RenderResult> {
+        let range = self.pcm.model_samples();
+        let samples = usize::try_from(range.end.saturating_sub(range.start))
+            .map_err(|_| VoiceError::new("Silent fallback frame count overflow"))?;
+        if samples == 0 {
+            return Err(VoiceError::new("Silent fallback has no model frames"));
+        }
+        let layout = self.pcm.layout();
+        for member in &mut self.members {
+            member.render.silence_in_place(message)?;
+        }
+        self.pcm = PcmStore::silent_layout(
+            range.start as f64 / f64::from(crate::synthesis::score::SAMPLE_RATE),
+            samples,
+            layout,
+        )?;
+        self.finish()
+    }
+
     pub fn finish(self) -> Result<RenderResult> {
         let components = self.pcm.into_components()?;
         let mut timings = StageTimings::default();

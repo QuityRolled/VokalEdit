@@ -108,9 +108,7 @@ impl PreparedRender {
     pub fn silence(self, message: &str) -> Result<RenderResult> {
         match self {
             Self::Single(r) => r.silence(message),
-            Self::Ensemble(_) => Err(crate::synthesis::voice::VoiceError::new(
-                "Choir note group cannot use the single-voice silence fallback",
-            )),
+            Self::Ensemble(r) => r.silence(message),
         }
     }
     pub fn start<'network, 'tree>(
