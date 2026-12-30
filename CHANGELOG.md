@@ -5,6 +5,34 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.7] - 2026-12-30
+
+Release: [v0.2.7](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.7)
+
+### English
+
+#### Changed
+
+- Document render profiling flag
+- Keep synthetic load work in release builds
+- Set v0.2.7 release tag
+
+#### Performance
+
+- Profile stages, cache models and reuse unchanged groups
+
+### Türkçe
+
+#### Değişenler
+
+- Document render profiling flag
+- Performans oran testindeki sentetik yükü release derlemesinde de koru.
+- Set v0.2.7 release tag
+
+#### Performans
+
+- VOKALEDIT_RENDER_PROFILE=1 ile model yükleme, akustik çıkarım, vocoder, son işlem ve dosya yazma aşamalarını zamanla. Standart renderer'ı banka, sürüm, dil ve cihaza göre önbelleğe al (son iki model), değişmeyen nota gruplarında önceki çıktıyı kullan ve render kuyruğunu çalmadan bağımsız tut. Önbellek kullanımı, değişmeyen gruplar, kuyruk sırası, çalma isteği, performans oranı ve bit-birebir çıktı için testler ekle.
+
 ## [v0.2.6] - 2026-12-30
 
 Release: [v0.2.6](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.6)
