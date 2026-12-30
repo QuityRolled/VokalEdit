@@ -247,10 +247,10 @@ mod tests {
     fn cached_model_lookup_is_faster_than_cold_load() {
         fn synthetic_load() -> Result<u64, &'static str> {
             let mut acc = 0u64;
-            for value in 0..2_000_000u64 {
-                acc = acc.wrapping_add(value.rotate_left(7));
+            for value in 0..1_000_000u64 {
+                acc = acc.wrapping_add(std::hint::black_box(value).rotate_left(7));
             }
-            Ok(acc)
+            Ok(std::hint::black_box(acc))
         }
         let mut cache = ModelCache::<u64>::new(2);
         let cold_key = key("bank", "1", "turkish", "Vulkan");
