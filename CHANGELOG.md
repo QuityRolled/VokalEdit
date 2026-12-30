@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.5] - 2026-12-30
+
+Release: [v0.2.5](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.5)
+
+### English
+
+#### Added
+
+- Add expressive 8-bit fallback voice
+
+#### Changed
+
+- Set v0.2.5 release tag
+
+### Türkçe
+
+#### Eklenen
+
+- Ses bankası yokken ve notaya ses atanmamışken pitch, timbre, gürlük, nefes ve growl ifadelerine göre bükülen temiz 8-bit MIDI sentezi çalar.
+
+#### Değişenler
+
+- v0.2.5 sürüm etiketi ayarlandı
+
 ## [v0.2.4] - 2026-12-29
 
 Release: [v0.2.4](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.4)
