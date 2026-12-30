@@ -657,6 +657,59 @@ mod tests {
     }
 
     #[test]
+    fn english_always_dash_plus_meant_has_no_error() {
+        let dir = TempDir::new("always-meant");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        let input = owner(vec![
+            note(1, 0, 480, "always"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+            note(4, 960, 480, "meant"),
+        ]);
+        let rows = resolve(&input, Language::English, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[1].error, None);
+        assert_ne!(rows[2].kind, 1);
+        assert_eq!(rows[2].error, None);
+        assert_eq!(rows[3].kind, 0);
+        assert_eq!(rows[3].error, None);
+        let plus_phones: Vec<String> = rows[2].syllables.iter().flatten().map(|phone| match phone {
+            Phone::Stock(token) => token.clone(),
+            Phone::Selected(phone) => phone.token.clone(),
+        }).collect();
+        assert!(!plus_phones.is_empty(), "the plus note must keep synthesizable phones");
+    }
+
+    #[test]
+    fn english_single_syllable_through_dash_plus_sustains() {
+        let dir = TempDir::new("see-meant");
+        catalog(&dir.0);
+        let frontend = frontend(&dir.0, "english", &["english"]);
+        let tree = test_tree();
+        let input = owner(vec![
+            note(1, 0, 480, "see"),
+            note(2, 480, 240, "-"),
+            note(3, 720, 240, "+"),
+            note(4, 960, 480, "meant"),
+        ]);
+        let rows = resolve(&input, Language::English, &frontend, &tree);
+        assert_eq!(rows[0].kind, 0);
+        assert_eq!(rows[0].error, None);
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[1].error, None);
+        assert_eq!(rows[2].kind, 2);
+        assert_eq!(rows[2].error, None);
+        assert!(rows[2].syllables.iter().all(Vec::is_empty));
+        assert_eq!(rows[3].kind, 0);
+        assert_eq!(rows[3].error, None);
+        assert_syllables(&rows[0].syllables, &[&["s", "iy"]]);
+    }
+
+    #[test]
     fn closed_last_syllables_split_at_their_own_vowel() {
         let dir = TempDir::new("closed");
         catalog(&dir.0);

@@ -1421,6 +1421,67 @@ mod tests {
     }
 
     #[test]
+    fn turkish_continuation_notes_resolve_and_split_syllables() {
+        use crate::model::PhonemeFormat;
+        use crate::synthesis::score::LyricFrontend;
+        use crate::synthesis::voice::{PreparedTree, VoiceFamily};
+
+        let dir = catalogue_dir("jp-continuation", "japanese", JAPANESE_SYSTEM);
+        let frontend = LyricFrontend::with_format(
+            &dir,
+            "japanese",
+            &["japanese".to_owned()],
+            PhonemeFormat::System,
+        )
+        .unwrap();
+        let list: Vec<(&str, &str)> = JAPANESE_SYSTEM
+            .iter()
+            .map(|&(symbol, _, class)| (symbol, class))
+            .chain(std::iter::once(("sil", "silence")))
+            .collect();
+        let tree = PreparedTree::test_phone_tree(&[("japanese-phones", &list)], &list);
+        let resolve_notes = |notes: Vec<crate::synthesis::plan::NoteInput>| {
+            let input = test_owner(notes);
+            let refs: Vec<&crate::synthesis::plan::NoteInput> = input.notes.iter().collect();
+            crate::synthesis::score::pronunciation::resolve_owner(
+                &refs,
+                Language::Japanese,
+                &input,
+                &frontend,
+                &tree,
+                VoiceFamily::Sv2,
+            )
+            .unwrap()
+        };
+        let turkish_note = |id: u64, onset: i64, duration: i64, lyrics: &str| {
+            let mut note = test_note(id, onset, duration, lyrics);
+            note.attributes.insert("languageOverride".into(), "turkish".into());
+            note
+        };
+        let rows = resolve_notes(vec![
+            turkish_note(1, 0, 480, "unutma"),
+            test_note(2, 480, 240, "-"),
+            test_note(3, 720, 240, "+"),
+            turkish_note(4, 960, 960, "küçüğüm"),
+            test_note(5, 1920, 240, "-"),
+        ]);
+        let reference = resolve_notes(vec![turkish_note(1, 0, 480, "unutma")]);
+        let expected = reference[0].syllables.clone();
+        assert!(expected.len() >= 2, "unutma must have at least two syllables");
+        for (index, row) in rows.iter().enumerate() {
+            assert_eq!(row.error, None, "row {index}: {:?}", row.error);
+            assert_ne!(row.kind, 1, "row {index} must not be invalid");
+            assert_eq!(row.language, Language::Japanese, "row {index}");
+        }
+        assert_eq!(rows[1].kind, 2);
+        assert_eq!(rows[4].kind, 2);
+        assert_eq!(rows[0].syllables, expected[..1].to_vec());
+        assert_eq!(rows[2].syllables, expected[1..].to_vec());
+        assert_eq!(rows[3].kind, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn dotless_i_falls_back_to_u_then_i_when_glide_is_unavailable() {
         let plain = |rows: &[(&str, &str, &str)]| {
             let mut table = Table::from_entries(rows.iter().map(|&(name, token, class)| Entry {
