@@ -583,3 +583,40 @@ use super::*;
         assert!(root.join("Voices").join("R2 AI Flat").join("Reupload Singer").join("info.nofs").is_file());
         let _ = fs::remove_dir_all(&root);
     }
+
+
+#[test]
+fn installs_extracted_utau_folder_and_catalog_detects_it() {
+    let root = temp_dir("utau-root");
+    let _guard = super::super::folders::test_root(&root);
+    let source = temp_dir("utau-source").join("UTAU Test");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("oto.ini"), "a.wav=a,0,10,-10,20,5\n").unwrap();
+    fs::write(source.join("a.wav"), b"RIFF").unwrap();
+
+    assert!(super::super::package::contains_voicebank(&source));
+    let outcomes = crate::synthesis::install::install_many(
+        &source,
+        InstallOptions::default(),
+        &mut |_| {},
+    );
+    assert_eq!(outcomes.len(), 1);
+    let installed = outcomes[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(installed.name, "UTAU Test");
+    assert_eq!(installed.kind, Kind::UtauVoice);
+    let target = root.join("Voices").join("UTAU").join("UTAU Test");
+    assert!(target.join("oto.ini").is_file());
+    assert!(target.join("a.wav").is_file());
+
+    let catalog = crate::synthesis::voice::VoiceCatalog::scan(&root).unwrap();
+    assert!(
+        catalog.entries.iter().any(|entry| {
+            entry.display_name == "UTAU Test"
+                && entry.family == Some(crate::synthesis::voice::VoiceFamily::Utau)
+        }),
+        "{:?}",
+        catalog.entries
+    );
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(source.parent().unwrap());
+}

@@ -160,7 +160,7 @@ impl PreparedVoice {
             return Ok(());
         }
         match self.family {
-            VoiceFamily::R1Std | VoiceFamily::R2Std => return Err(VoiceError::new("STD banks do not use neural stage preparation")),
+            VoiceFamily::R1Std | VoiceFamily::R2Std | VoiceFamily::Utau => return Err(VoiceError::new("STD banks do not use neural stage preparation")),
             VoiceFamily::Sv1 => {
                 crate::synthesis::stages::sv1_duration::Sv1DurationStage::prepare(self.model("duration")?)?;
                 Sv1F0Stage::prepare_native_with_features(

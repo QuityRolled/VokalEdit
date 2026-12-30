@@ -15,9 +15,10 @@ pub(crate) const PROFILE_NAME:&str="std-voice.json";
 pub(crate) enum StdResources {
     R1 {metadata:PathBuf,data:PathBuf,language_directory:PathBuf,renderer_library:PathBuf},
     R2 {bank:PathBuf,classifier_directory:PathBuf,f0_model:Option<PathBuf>},
+    Utau {bank:super::utau::UtauBank},
 }
 impl StdResources {
-    pub fn family(&self)->VoiceFamily {match self {Self::R1{..}=>VoiceFamily::R1Std,Self::R2{..}=>VoiceFamily::R2Std}}
+    pub fn family(&self)->VoiceFamily {match self {Self::R1{..}=>VoiceFamily::R1Std,Self::R2{..}=>VoiceFamily::R2Std,Self::Utau{..}=>VoiceFamily::Utau}}
 }
 
 #[derive(Clone,Debug)]
@@ -44,16 +45,18 @@ pub(crate) fn is_profile(path:&Path)->bool {
 }
 
 pub(crate) fn native_entry(path:&Path)->Result<Option<(VoiceCatalogEntry,Vec<String>)>> {
+    if let Some(entry)=super::utau::catalog_entry(path)? {return Ok(Some(entry));}
     Ok(discovery::inspect(path)?.map(|bank|{let entry=bank.entry();(entry,bank.warnings)}))
 }
 pub(crate) fn native_voice(path:&Path)->Result<Option<StdVoice>> {
+    if let Some(voice)=super::utau::load_voice(path)? {return Ok(Some(voice));}
     discovery::inspect(path)?.map(|bank|bank.voice()).transpose()
 }
 
 impl StdVoice {
     pub fn load(path:&Path)->Result<Self> {
         if !is_profile(path) {
-            return native_voice(path)?.ok_or_else(||VoiceError::new("Select an original R1 master.s5l/master.s5d bank directory, an R2 STD NOFS file, or an explicit std-voice.json profile"));
+            return native_voice(path)?.ok_or_else(||VoiceError::new("Select a UTAU bank folder with oto.ini, an R1 master.s5l/master.s5d bank directory, an R2 STD NOFS file, or an explicit std-voice.json profile"));
         }
         let path=profile_path(path).canonicalize()?;
         if fs::metadata(&path)?.len()>131072 {return Err(VoiceError::new("STD voice profile is too large"));}
@@ -93,6 +96,7 @@ impl StdVoice {
         match &mut resources {
             StdResources::R1{language_directory,..}=>*language_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R1Std).map_err(VoiceError::new)?,
             StdResources::R2{classifier_directory,..}=>*classifier_directory=settings.require_phoneme_directory(crate::synthesis::settings::PhonemeVersion::R2Std).map_err(VoiceError::new)?,
+            StdResources::Utau{..}=>{},
         }
         let family=resources.family();
         Ok(Self {profile:path,database_id:format!("{}-std:{}",profile.generation,profile.id),

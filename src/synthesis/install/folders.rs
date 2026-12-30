@@ -11,18 +11,21 @@ pub enum Kind {
     R2Voice,
     /// Legacy custom-edition AI voices from `.sfpk` packages: `<voice name>/info.nofs`.
     R2FlatVoice,
+    /// UTAU voicebanks: a folder with `oto.ini` and `.wav` samples.
+    UtauVoice,
     /// Instruments: `<instrument id>/<revision>/*.dnni`.
     Instrument,
 }
 
 impl Kind {
-    pub const VOICES: [Self; 3] = [Self::R3Voice, Self::R2Voice, Self::R2FlatVoice];
+    pub const VOICES: [Self; 4] = [Self::R3Voice, Self::R2Voice, Self::R2FlatVoice, Self::UtauVoice];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::R3Voice => "R3 AI 2",
             Self::R2Voice => "R2 AI",
             Self::R2FlatVoice => "R2 AI Flat",
+            Self::UtauVoice => "UTAU",
             Self::Instrument => "Instruments",
         }
     }
@@ -36,6 +39,7 @@ impl Kind {
             Kind::R3Voice => "Voices/R3 AI 2",
             Kind::R2Voice => "Voices/R2 AI",
             Kind::R2FlatVoice => "Voices/R2 AI Flat",
+            Kind::UtauVoice => "Voices/UTAU",
             Kind::Instrument => "Instruments",
         }
     }

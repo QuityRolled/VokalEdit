@@ -13,7 +13,7 @@ mod conversion;
 mod validation;
 pub(super) mod european;
 pub(in crate::synthesis::score) mod vietnamese;
-pub(super) mod turkish;
+pub(in crate::synthesis) mod turkish;
 
 use crate::{
     model::Language,

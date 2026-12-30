@@ -21,7 +21,7 @@ pub fn library_roots(configured: impl IntoIterator<Item = PathBuf>) -> Vec<PathB
     let mut roots: Vec<PathBuf> = configured.into_iter().collect();
     roots.extend(super::root());
     roots.extend(super::voices_root());
-    roots.extend([super::Kind::R3Voice, super::Kind::R2Voice, super::Kind::R2FlatVoice, super::Kind::Instrument]
+    roots.extend([super::Kind::R3Voice, super::Kind::R2Voice, super::Kind::R2FlatVoice, super::Kind::UtauVoice, super::Kind::Instrument]
         .into_iter()
         .filter_map(|kind| super::folder(kind).ok()));
     roots

@@ -6,6 +6,7 @@ mod r2;
 mod r2_timing;
 mod output;
 mod stream;
+mod utau;
 pub use stream::StreamEvent;
 
 use std::{path::Path,sync::{Arc,atomic::AtomicBool}};
@@ -14,7 +15,7 @@ use crate::synthesis::{voice::{Result,standard::{StdVoice,StdResources}},plan::O
 #[derive(Clone)]
 struct NativePhone {note_id:Option<u64>,token_index:usize,symbol:String,start:f64,end:f64,strength:f32}
 struct NativeAudio {samples:Vec<f32>,rate:u32,origin:f64,pitch_origin:f64,pitch_hop:f64,pitch:Vec<(f64,f64)>,phones:Vec<NativePhone>,note_errors:std::collections::BTreeMap<u64,String>}
-enum Backend {R1(Box<crate::synthesis::r1_std::pipeline::StdBank>),R2(Box<crate::synthesis::r2_std::NativeRenderer>)}
+enum Backend {R1(Box<crate::synthesis::r1_std::pipeline::StdBank>),R2(Box<crate::synthesis::r2_std::NativeRenderer>),Utau(Box<crate::synthesis::voice::utau::UtauBank>)}
 
 /// A bank-bound offline renderer shared by editor scheduling and CLI export.
 pub struct StandardRenderer {descriptor:StdVoice,backend:Backend}
@@ -24,6 +25,7 @@ impl StandardRenderer {
         let backend=match descriptor.resources.clone() {
             StdResources::R1 {metadata,data,language_directory,renderer_library}=>Backend::R1(Box::new(r1::open(metadata,data,language_directory,renderer_library)?)),
             StdResources::R2 {bank,classifier_directory,f0_model}=>Backend::R2(Box::new(r2::open(bank,classifier_directory,f0_model)?)),
+            StdResources::Utau {bank}=>Backend::Utau(Box::new(bank)),
         };
         Ok(Self {descriptor,backend})
     }
@@ -70,8 +72,8 @@ impl StandardRenderer {
             if count>32*1024*1024 {return Err(crate::synthesis::voice::VoiceError::new("Audio range is too long"));}
             NativeAudio {samples:vec![0.0;count],rate:input.sample_rate,origin,pitch_origin:origin,pitch_hop:0.005,pitch:Vec::new(),phones:Vec::new(),note_errors:Default::default()}
         }else{
-            let _backend_profile = crate::synthesis::render_profile::stage(match &self.backend {Backend::R1(_)=>"render.standard.r1", Backend::R2(_)=>"render.standard.r2"});
-            match &mut self.backend {Backend::R1(bank)=>r1_sections::render(bank,&clean,cancel,&mut observer)?,Backend::R2(renderer)=>r2::render(renderer,&clean,cancel,&mut observer)?}
+            let _backend_profile = crate::synthesis::render_profile::stage(match &self.backend {Backend::R1(_)=>"render.standard.r1", Backend::R2(_)=>"render.standard.r2", Backend::Utau(_)=>"render.standard.utau"});
+            match &mut self.backend {Backend::R1(bank)=>r1_sections::render(bank,&clean,cancel,&mut observer)?,Backend::R2(renderer)=>r2::render(renderer,&clean,cancel,&mut observer)?,Backend::Utau(bank)=>utau::render(bank,&clean,cancel,&mut observer)?}
         };
         audio.note_errors.extend(errors);
         execution::checkpoint()?;

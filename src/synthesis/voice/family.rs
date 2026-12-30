@@ -7,6 +7,7 @@ pub enum VoiceFamily {
     Sv1,
     Sv2Compatible,
     Sv2,
+    Utau,
 }
 
 impl VoiceFamily {
@@ -20,6 +21,7 @@ impl VoiceFamily {
             Self::R2Std => 2,
             Self::Sv1 | Self::Sv2Compatible => 1,
             Self::Sv2 => 2,
+            Self::Utau => 1,
         }
     }
 
@@ -27,5 +29,5 @@ impl VoiceFamily {
         matches!(self, Self::Sv2Compatible | Self::Sv2)
     }
 
-    pub fn is_standard(self) -> bool { matches!(self, Self::R1Std | Self::R2Std) }
+    pub fn is_standard(self) -> bool { matches!(self, Self::R1Std | Self::R2Std | Self::Utau) }
 }

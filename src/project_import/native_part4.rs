@@ -230,6 +230,20 @@ mod tests {
     }
 
     #[test]
+    fn existing_ust_and_ustx_imports_keep_tempo_meter_and_note_durations() {
+        for name in ["sample.ust", "sample.ustx"] {
+            let project = parsed(name);
+            let tempo = project.time.tempo.first().unwrap_or_else(|| panic!("{name}: no tempo"));
+            assert!(tempo.bpm > 0.0, "{name}: tempo");
+            let meter = project.time.meter.first().unwrap_or_else(|| panic!("{name}: no meter"));
+            assert_eq!((meter.numerator, meter.denominator), (4, 4), "{name}: 4/4 meter");
+            let notes = &project.tracks[0].main_group.notes;
+            assert_eq!(notes.len(), 2, "{name}: notes");
+            assert!(notes.iter().all(|note| note.duration > 0), "{name}: note durations");
+        }
+    }
+
+    #[test]
     fn unsupported_or_corrupt_data_has_clear_error() {
         let dir = std::env::temp_dir().join(format!("vokaledit-native-err-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&dir).unwrap();

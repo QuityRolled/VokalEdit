@@ -169,6 +169,10 @@ pub(crate) fn standard(voice: &StdVoice) -> Result<String> {
                 resource(&mut hash, path)?;
             }
         }
+        StdResources::Utau { bank } => {
+            hash.update(b"utau-single-sample-v1");
+            resource(&mut hash, &bank.root)?;
+        }
     }
     Ok(super::hex(&hash.finalize()))
 }

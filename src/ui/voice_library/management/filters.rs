@@ -48,7 +48,7 @@ fn kind(entry: &VoiceCatalogEntry) -> &'static str {
         .is_some_and(|configuration| !configuration.speakers.is_empty())
     {
         "Choir"
-    } else if matches!(entry.family, Some(VoiceFamily::R1Std | VoiceFamily::R2Std)) {
+    } else if matches!(entry.family, Some(VoiceFamily::R1Std | VoiceFamily::R2Std | VoiceFamily::Utau)) {
         "Standard"
     } else if entry.family.is_some() {
         "AI"
@@ -60,6 +60,7 @@ fn generation(entry: &VoiceCatalogEntry) -> &'static str {
     match entry.family {
         Some(VoiceFamily::R1Std) => "R1",
         Some(VoiceFamily::Sv2) => "R3",
+        Some(VoiceFamily::Utau) => "UTAU",
         Some(_) => "R2",
         None => "Unknown",
     }

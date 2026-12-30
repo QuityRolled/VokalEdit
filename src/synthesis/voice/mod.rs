@@ -33,6 +33,7 @@ pub mod session_identity;
 pub(crate) mod speakers;
 mod stream;
 pub(crate) mod standard;
+pub(crate) mod utau;
 mod tensor;
 mod tree;
 

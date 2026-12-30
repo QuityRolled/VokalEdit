@@ -39,7 +39,7 @@ impl PhonemeVersion {
         VoiceFamily::Sv2 if revision==VoiceRevision::beta(205,2)=>Some(Self::R3Ai2Beta2052),
         VoiceFamily::Sv2 if revision<VoiceRevision::beta(204,1)=>Some(Self::R3Ai2Earlier),
         VoiceFamily::Sv2 if revision>=VoiceRevision::release(205)=>Some(Self::R3Ai2),
-        VoiceFamily::Sv2=>None}}
+        VoiceFamily::Sv2=>None,VoiceFamily::Utau=>None}}
 }
 #[derive(Clone,Debug,Default,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(default,deny_unknown_fields)]

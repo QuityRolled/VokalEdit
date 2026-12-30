@@ -278,8 +278,9 @@ fn base_name(name: &str) -> &str {
 }
 
 fn is_voice_marker(path: &Path) -> bool {
-    path.is_file()
-        && (path.join("info.nofs").is_file()
+    path.is_dir()
+        && (path.join("oto.ini").is_file()
+            || path.join("info.nofs").is_file()
             || path.join("voice.nofs").is_file()
             || path
                 .join("manifest.json")
@@ -345,7 +346,7 @@ pub(super) fn install_many_folder(
     let roots = voice_roots(path);
     if roots.is_empty() {
         return vec![Err(crate::lformat!(
-            "Unsupported voicebank folder {}: no voicebank was found (checked {} for info.nofs, voice.nofs or a Flat manifest.json).",
+            "Unsupported voicebank folder {}: no voicebank was found (checked {} for oto.ini, info.nofs, voice.nofs or a Flat manifest.json).",
             file_name(path),
             path.display()
         ))];
@@ -638,7 +639,9 @@ fn settle(
             voice.display()
         ));
     }
-    let kind = if entry.database_id.starts_with("flat:") {
+    let kind = if entry.family == Some(crate::synthesis::voice::VoiceFamily::Utau) {
+        Kind::UtauVoice
+    } else if entry.database_id.starts_with("flat:") {
         Kind::R2FlatVoice
     } else {
         Kind::R2Voice
@@ -678,7 +681,9 @@ pub(super) fn is_installed(path: &Path) -> bool {
     };
     let Ok(catalog) = VoiceCatalog::scan(path) else { return false };
     catalog.entries.first().is_some_and(|entry| {
-        let kind = if entry.database_id.starts_with("flat:") { Kind::R2FlatVoice } else { Kind::R2Voice };
+        let kind = if entry.family == Some(crate::synthesis::voice::VoiceFamily::Utau) {
+            Kind::UtauVoice
+        } else if entry.database_id.starts_with("flat:") { Kind::R2FlatVoice } else { Kind::R2Voice };
         folders::folder(kind).is_ok_and(|library| library.join(&name).exists())
     })
 }

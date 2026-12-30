@@ -13,7 +13,7 @@ pub(super) struct ContextNotes {
 
 pub(super) fn padded(score: &ExplicitScore, family: VoiceFamily, default_language: &str) -> Result<ContextNotes> {
     let mut context = match family {
-        VoiceFamily::R1Std | VoiceFamily::R2Std => return Err(VoiceError::new("STD banks use their dedicated score frontend")),
+        VoiceFamily::R1Std | VoiceFamily::R2Std | VoiceFamily::Utau => return Err(VoiceError::new("STD banks use their dedicated score frontend")),
         VoiceFamily::Sv1 => padded_sv1(score),
         VoiceFamily::Sv2Compatible | VoiceFamily::Sv2 => padded_sv2(score),
     };

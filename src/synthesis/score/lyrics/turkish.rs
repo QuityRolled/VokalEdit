@@ -213,7 +213,7 @@ fn syllables(phonemes: &[&'static str]) -> Vec<Vec<&'static str>> {
 }
 
 /// Convert one word or lyric to dotted phoneme syllables.
-pub(super) fn resolve(lyrics: &str) -> Result<Vec<Vec<String>>, String> {
+pub(crate) fn resolve(lyrics: &str) -> Result<Vec<Vec<String>>, String> {
     let mut output = Vec::new();
     for word in lyrics.split_whitespace() {
         let names = phonemes(&key(word));
