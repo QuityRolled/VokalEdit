@@ -1,0 +1,24 @@
+name: tmp-sync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Apply v0.2.10 synthesis fix
+        run: |
+          set -euo pipefail
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          base64 -d .github/tmp-patch.b64 | gunzip > /tmp/f0.patch
+          git am /tmp/f0.patch
+          git push origin HEAD:master
