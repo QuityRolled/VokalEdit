@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.8] - 2026-12-30
+
+Release: [v0.2.8](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.8)
+
+### English
+
+#### Changed
+
+- Set v0.2.8 release tag
+
+#### Fixed
+
+- Fix "-" and "+" continuation notes in Turkish and English
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.8 sürüm etiketini ayarla
+
+#### Düzeltmeler
+
+- Türkçe vokallerde "-" ve "+" devam notaları bitişik önceki notanın hedef dilini devralır; "-" önceki heceyi uzatır, "+" sonraki heceyi alır ve kırmızı "!" göstermez. Tek heceli kelimeden sonra doğrudan ya da "-" üzerinden gelen ve hecesi kalmayan "+" notası da hata vermek yerine "-" gibi önceki heceyi uzatır; bağlantısız "+" yine açık hata verir, heceli kelimelerin bölünmesi değişmez. Regresyon testleri Türkçe "unutma", "-", "+", "küçüğüm", "-" ve İngilizce "always", "-", "+", "meant" dizilerini kapsar.
+
 ## [v0.2.7] - 2026-12-30
 
 Release: [v0.2.7](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.7)
