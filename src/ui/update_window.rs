@@ -1,5 +1,5 @@
 //! Frameless update window with the four approved states:
-//! update available, downloading, installing and up to date.
+//! update available, downloading, ready to install and up to date.
 //! It uses the same dark installer tokens and branding as the installer.
 
 use crate::{
@@ -303,21 +303,157 @@ fn draw_title_bar(
     close_resp.clicked()
 }
 
-fn note_lines(notes: &str) -> Vec<String> {
-    notes
-        .lines()
-        .map(|line| {
-            line.trim()
-                .trim_start_matches(['-', '*', '#', '•'])
-                .trim()
-                .to_owned()
-        })
-        .filter(|line| !line.is_empty() && !line.starts_with("TR:"))
-        .take(8)
-        .collect()
+const NOTES_PAD_X: f32 = 14.0;
+const NOTES_PAD_Y: f32 = 12.0;
+const NOTES_BULLET_INDENT: f32 = 14.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoteKind {
+    Heading,
+    Bullet,
+    Plain,
 }
 
-fn draw_notes(painter: &egui::Painter, rect: Rect, notes: &str) {
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NoteBlock {
+    kind: NoteKind,
+    text: String,
+}
+
+fn strip_bullet_marker(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix(['-', '*', '•'])?;
+    rest.as_bytes()
+        .first()
+        .is_some_and(|byte| byte.is_ascii_whitespace())
+        .then(|| rest.trim_start())
+}
+
+fn strip_inline_markdown(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < line.len() {
+        if bytes[i] == b'[' {
+            if let Some(close_rel) = line[i + 1..].find(']') {
+                let label_end = i + 1 + close_rel;
+                if bytes.get(label_end + 1) == Some(&b'(') {
+                    if let Some(end_rel) = line[label_end + 2..].find(')') {
+                        out.push_str(&line[i + 1..label_end]);
+                        i = label_end + 2 + end_rel + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        if bytes[i] == b'`' {
+            i += 1;
+            continue;
+        }
+        if line[i..].starts_with("**") {
+            i += 2;
+            continue;
+        }
+        let ch = line[i..].chars().next().expect("valid UTF-8 boundary");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out.trim().to_owned()
+}
+
+fn note_blocks(notes: &str) -> Vec<NoteBlock> {
+    let mut blocks = Vec::new();
+    for raw in notes.lines() {
+        let line = raw.trim();
+        if line.is_empty()
+            || line.starts_with("TR:")
+            || (line.len() >= 3 && line.bytes().all(|byte| byte == b'-'))
+        {
+            continue;
+        }
+        let hashes = line.bytes().take_while(|byte| *byte == b'#').count();
+        if (1..=6).contains(&hashes)
+            && line.as_bytes().get(hashes).is_some_and(|byte| byte.is_ascii_whitespace())
+        {
+            let text = strip_inline_markdown(line[hashes..].trim());
+            if !text.is_empty() {
+                blocks.push(NoteBlock { kind: NoteKind::Heading, text });
+            }
+            continue;
+        }
+        let (kind, source) = match strip_bullet_marker(line) {
+            Some(rest) => (NoteKind::Bullet, rest),
+            None => (NoteKind::Plain, line),
+        };
+        let text = strip_inline_markdown(source);
+        if !text.is_empty() {
+            blocks.push(NoteBlock { kind, text });
+        }
+    }
+    blocks
+}
+
+struct NoteLine {
+    kind: NoteKind,
+    galley: Arc<egui::Galley>,
+    gap_before: f32,
+}
+
+fn note_style(kind: NoteKind) -> (FontId, Color32, f32, f32) {
+    match kind {
+        NoteKind::Heading => (
+            FontId::proportional(14.0),
+            Color32::WHITE,
+            0.25,
+            10.0,
+        ),
+        NoteKind::Bullet | NoteKind::Plain => (FontId::proportional(12.5), TEXT, 0.0, 3.0),
+    }
+}
+
+fn layout_notes(
+    fonts: &mut egui::epaint::text::FontsView<'_>,
+    notes: &str,
+    inner_width: f32,
+) -> Vec<NoteLine> {
+    let mut lines = Vec::new();
+    for block in note_blocks(notes) {
+        let (font, color, spacing, gap) = note_style(block.kind);
+        let indent = if block.kind == NoteKind::Bullet {
+            NOTES_BULLET_INDENT
+        } else {
+            0.0
+        };
+        let width = (inner_width - indent).max(32.0);
+        let mut job = egui::text::LayoutJob::simple(block.text, font, color, width);
+        job.sections[0].format.extra_letter_spacing = spacing;
+        job.wrap.max_width = width;
+        job.wrap.max_rows = usize::MAX;
+        job.wrap.break_anywhere = true;
+        let galley = fonts.layout_job(job);
+        let gap_before = if lines.is_empty() { 0.0 } else { gap };
+        lines.push(NoteLine {
+            kind: block.kind,
+            galley,
+            gap_before,
+        });
+    }
+    lines
+}
+
+fn notes_content_height(lines: &[NoteLine]) -> f32 {
+    lines
+        .iter()
+        .map(|line| line.gap_before + line.galley.size().y)
+        .sum()
+}
+
+fn draw_notes(
+    painter: &egui::Painter,
+    rect: Rect,
+    lines: &[NoteLine],
+    scroll: f32,
+    max_scroll: f32,
+) {
     painter.rect_filled(rect, 10.0, SURFACE);
     painter.rect_stroke(
         rect,
@@ -325,8 +461,7 @@ fn draw_notes(painter: &egui::Painter, rect: Rect, notes: &str) {
         Stroke::new(1.0, BORDER),
         egui::StrokeKind::Inside,
     );
-    let lines = note_lines(notes);
-    let inner = rect.shrink2(Vec2::new(14.0, 12.0));
+    let inner = rect.shrink2(Vec2::new(NOTES_PAD_X, NOTES_PAD_Y));
     let clipped = painter.with_clip_rect(inner);
     if lines.is_empty() {
         clipped.text(
@@ -338,20 +473,55 @@ fn draw_notes(painter: &egui::Painter, rect: Rect, notes: &str) {
         );
         return;
     }
-    let mut y = inner.top();
+    let mut y = inner.top() - scroll;
     for line in lines {
-        let galley = clipped.layout(
-            line,
-            FontId::proportional(12.5),
-            TEXT,
-            inner.width().max(32.0),
-        );
-        if y + galley.size().y > inner.bottom() {
-            break;
+        let row_y = y + line.gap_before;
+        let height = line.galley.size().y;
+        let row_bottom = row_y + height;
+        y = row_bottom;
+        if row_bottom < inner.top() || row_y > inner.bottom() {
+            continue;
         }
-        clipped.circle_filled(Pos2::new(inner.left() + 3.0, y + 9.0), 2.0, PRIMARY);
-        clipped.galley(Pos2::new(inner.left() + 14.0, y), galley, TEXT);
-        y += 22.0;
+        let text_x = inner.left()
+            + if line.kind == NoteKind::Bullet {
+                NOTES_BULLET_INDENT
+            } else {
+                0.0
+            };
+        if line.kind == NoteKind::Bullet {
+            let first_line_center = line
+                .galley
+                .rows
+                .first()
+                .map(|row| row.rect().center().y)
+                .unwrap_or(height * 0.5);
+            clipped.circle_filled(
+                Pos2::new(inner.left() + 3.0, row_y + first_line_center),
+                2.0,
+                PRIMARY,
+            );
+        }
+        clipped.galley(Pos2::new(text_x, row_y), line.galley.clone(), TEXT);
+    }
+    if max_scroll > 0.0 {
+        let track = Rect::from_min_size(
+            Pos2::new(rect.right() - 7.0, inner.top()),
+            Vec2::new(3.0, inner.height()),
+        );
+        painter.rect_filled(track, 1.5, TRACK);
+        let visible = inner.height() / (inner.height() + max_scroll);
+        let thumb_h = (inner.height() * visible).max(18.0);
+        let travel = (inner.height() - thumb_h).max(0.0);
+        let offset = if max_scroll > 0.0 {
+            (scroll / max_scroll).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let thumb = Rect::from_min_size(
+            Pos2::new(track.left(), inner.top() + travel * offset),
+            Vec2::new(track.width(), thumb_h),
+        );
+        painter.rect_filled(thumb, 1.5, PRIMARY.gamma_multiply(0.8));
     }
 }
 
@@ -378,7 +548,7 @@ enum Screen {
         total: u64,
         started: Instant,
     },
-    Installing {
+    Ready {
         version: String,
     },
     UpToDate {
@@ -417,7 +587,7 @@ pub fn show(ctx: &egui::Context) {
             total: *total,
             started: *started,
         },
-        Phase::Ready { version } => Screen::Installing {
+        Phase::Ready { version } => Screen::Ready {
             version: version.clone(),
         },
         Phase::UpToDate { latest, manual: true } => Screen::UpToDate {
@@ -429,9 +599,24 @@ pub fn show(ctx: &egui::Context) {
     if matches!(&screen, Screen::Downloading { .. }) {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
+    let notes_inner_width = WIDTH - 64.0 - NOTES_PAD_X * 2.0;
+    let mut notes_lines = Vec::new();
+    let mut notes_viewport_h = 150.0;
     let height = match &screen {
-        Screen::Available { .. } | Screen::Downloading { .. } => 420.0,
-        Screen::Installing { .. } | Screen::Error(_) => 360.0,
+        Screen::Available { notes, writable, .. } => {
+            notes_lines = ctx.fonts_mut(|fonts| layout_notes(fonts, notes, notes_inner_width));
+            let content_h = notes_content_height(&notes_lines);
+            let notes_h = (content_h + NOTES_PAD_Y * 2.0).max(44.0);
+            let extra_footer = if *writable { 0.0 } else { 22.0 };
+            let desired = 178.0 + notes_h + 26.0 + 36.0 + 30.0 + extra_footer;
+            let max_height = (ctx.content_rect().height() - 24.0).max(300.0);
+            let height = desired.min(max_height);
+            notes_viewport_h = (height - 178.0 - 26.0 - 36.0 - 30.0 - extra_footer).max(44.0);
+            height
+        }
+        Screen::Downloading { .. } => 420.0,
+        Screen::Ready { .. } => 372.0,
+        Screen::Error(_) => 360.0,
         Screen::UpToDate { .. } => 300.0,
     };
     let show_close = matches!(
@@ -479,7 +664,7 @@ pub fn show(ctx: &egui::Context) {
                     writable,
                     asset_name: _,
                     asset_size,
-                    notes,
+                    notes: _,
                 } => {
                     // Branding banner above the heading, same asset as the installer.
                     let banner_w = 160.0;
@@ -521,9 +706,25 @@ pub fn show(ctx: &egui::Context) {
                     );
                     let notes_rect = Rect::from_min_size(
                         Pos2::new(x, rect.top() + 178.0),
-                        Vec2::new(content_w, 150.0),
+                        Vec2::new(content_w, notes_viewport_h),
                     );
-                    draw_notes(&painter, notes_rect, notes);
+                    let content_h = notes_content_height(&notes_lines);
+                    let max_scroll = (content_h - notes_viewport_h + NOTES_PAD_Y * 2.0).max(0.0);
+                    let scroll_id = ui.make_persistent_id(("update-notes-scroll", version.as_str()));
+                    let scroll_delta = if ui.rect_contains_pointer(notes_rect) {
+                        ui.input(|input| input.smooth_scroll_delta.y)
+                    } else {
+                        0.0
+                    };
+                    let mut scroll = ui
+                        .ctx()
+                        .data_mut(|data| *data.get_temp_mut_or_default::<f32>(scroll_id));
+                    if scroll_delta != 0.0 {
+                        scroll = (scroll - scroll_delta).clamp(0.0, max_scroll);
+                    }
+                    scroll = scroll.clamp(0.0, max_scroll);
+                    ui.ctx().data_mut(|data| data.insert_temp(scroll_id, scroll));
+                    draw_notes(&painter, notes_rect, &notes_lines, scroll, max_scroll);
                     let button_y = rect.bottom() - 30.0 - 36.0;
                     if !*writable {
                         painter.text(
@@ -660,11 +861,11 @@ pub fn show(ctx: &egui::Context) {
                         action = Some(Action::Cancel);
                     }
                 }
-                Screen::Installing { version } => {
+                Screen::Ready { version } => {
                     painter.text(
                         Pos2::new(x, rect.top() + 68.0),
                         Align2::LEFT_TOP,
-                        text("Güncelleme kuruluyor…", "Installing update..."),
+                        text("Güncelleme hazır", "Update ready"),
                         FontId::proportional(22.0),
                         TEXT,
                     );
@@ -675,19 +876,7 @@ pub fn show(ctx: &egui::Context) {
                         FontId::proportional(12.5),
                         MUTED,
                     );
-                    let bar_rect = Rect::from_min_size(
-                        Pos2::new(x, rect.top() + 136.0),
-                        Vec2::new(content_w, 10.0),
-                    );
-                    draw_progress_bar(&painter, bar_rect, Some(0.8), 0.0);
-                    painter.text(
-                        Pos2::new(x, rect.top() + 160.0),
-                        Align2::LEFT_TOP,
-                        "%80",
-                        FontId::proportional(16.0),
-                        PRIMARY,
-                    );
-                    let steps_y = rect.top() + 202.0;
+                    let steps_y = rect.top() + 148.0;
                     draw_step(
                         &painter,
                         Pos2::new(x, steps_y),
@@ -697,26 +886,26 @@ pub fn show(ctx: &egui::Context) {
                     draw_step(
                         &painter,
                         Pos2::new(x, steps_y + 30.0),
-                        text("Dosyalar yerine yazılıyor", "Files are being replaced"),
-                        1,
-                    );
-                    draw_step(
-                        &painter,
-                        Pos2::new(x, steps_y + 60.0),
-                        text("VokalEdit yeniden başlatılacak", "VokalEdit will restart"),
+                        text(
+                            "Yeniden başlatınca dosyalar değiştirilecek",
+                            "Files will be replaced when you restart",
+                        ),
                         0,
                     );
                     let footer_y = rect.bottom() - 30.0 - 36.0;
-                    painter.text(
-                        Pos2::new(x, footer_y + 11.0),
-                        Align2::LEFT_TOP,
+                    let footer_w = (right - x - 148.0 - 16.0).max(120.0);
+                    let footer = painter.layout(
                         text(
-                            "Pencereyi kapatma, güncelleme tamamlanıyor",
-                            "Do not close this window, the update is finishing",
-                        ),
+                            "Yeniden başlat'a bastığında VokalEdit kapanır, dosyalar yeni sürümle değiştirilir ve VokalEdit yeniden açılır.",
+                            "When you press Restart, VokalEdit closes, its files are replaced with the new version, and VokalEdit opens again.",
+                        )
+                        .to_owned(),
                         FontId::proportional(11.5),
                         MUTED,
+                        footer_w,
                     );
+                    let footer_text_y = footer_y + (36.0 - footer.size().y) * 0.5;
+                    painter.galley(Pos2::new(x, footer_text_y), footer, MUTED);
                     let restart_rect = Rect::from_min_size(
                         Pos2::new(right - 148.0, footer_y),
                         Vec2::new(148.0, 36.0),
@@ -802,5 +991,155 @@ pub fn show(ctx: &egui::Context) {
         }
         Some(Action::Retry) => crate::updater::request_manual_check(),
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const V027_BODY: &str = r##"VokalEdit cloud build from run 194 (commit 943de09cf3eec2277835a38eeef481becf557bb3).
+VokalEdit bulut derlemesi: çalıştırma 194 (commit 943de09cf3eec2277835a38eeef481becf557bb3).
+
+## [v0.2.7] - 2026-12-30
+
+Release: [v0.2.7](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.7)
+
+### English
+
+#### Changed
+
+- Document render profiling flag
+- Keep synthetic load work in release builds
+- Set v0.2.7 release tag
+
+#### Performance
+
+- Profile stages, cache models and reuse unchanged groups
+
+### Türkçe
+
+#### Değişenler
+
+- Document render profiling flag
+- Performans oran testindeki sentetik yükü release derlemesinde de koru.
+- Set v0.2.7 release tag
+
+#### Performans
+
+- VOKALEDIT_RENDER_PROFILE=1 ile model yükleme, akustik çıkarım, vocoder, son işlem ve dosya yazma aşamalarını zamanla. Standart renderer'ı banka, sürüm, dil ve cihaza göre önbelleğe al (son iki model), değişmeyen nota gruplarında önceki çıktıyı kullan ve render kuyruğunu çalmadan bağımsız tut. Önbellek kullanımı, değişmeyen gruplar, kuyruk sırası, çalma isteği, performans oranı ve bit-birebir çıktı için testler ekle.
+
+### Downloads / İndirmeler
+
+- Windows x64: VokalEdit-win-x64.zip is the main download. Unpack the archive and run vokaledit.exe.
+- Windows x64: VokalEdit-win-x64.zip ana indirmedir. Arşivi açıp vokaledit.exe dosyasını çalıştırın.
+- Windows installer: vokaledit-setup.exe installs for the current user only. Silent mode: vokaledit-setup.exe /S (optional /D=Folder).
+- Windows kurucu: vokaledit-setup.exe yalnızca mevcut kullanıcı için kurar. Sessiz mod: vokaledit-setup.exe /S (isteğe bağlı /D=Klasör).
+- Linux x64: unpack VokalEdit-linux-x64.tar.gz and run ./install.sh, or run ./vokaledit directly.
+- Linux x64: VokalEdit-linux-x64.tar.gz arşivini açıp ./install.sh betiğini çalıştırın ya da doğrudan ./vokaledit dosyasını açın.
+- Checksums: SHA256SUMS (used by the built-in updater).
+- Sağlama toplamları: SHA256SUMS (uygulamanın kendi güncelleyicisi kullanır).
+
+Keep the std-resources folder next to the app. Voice banks, models and phoneme data are not included; add your own resources.
+std-resources klasörünü uygulamanın yanında tutun. Ses bankaları, modeller ve fonem verileri pakete dahil değildir; kendi kaynaklarınızı ekleyin.
+
+VokalEdit is a fork of RynthVX (MIT). See LICENSE and NOTICE in the package.
+VokalEdit, RynthVX (MIT) projesinin bir çatalıdır. LICENSE ve NOTICE dosyaları paketin içindedir."##;
+
+    fn layout(body: &str) -> Vec<NoteLine> {
+        let ctx = egui::Context::default();
+        let mut frame = ctx.run_ui(Default::default(), |_| {});
+        frame.textures_delta.clear();
+        ctx.fonts_mut(|fonts| layout_notes(fonts, body, 468.0))
+    }
+
+    #[test]
+    fn markdown_headings_bullets_and_links_are_clean() {
+        let blocks = note_blocks(
+            "VokalEdit cloud build from run 194 (commit 943de09cf3eec2277835a38eeef481becf557bb3).\n\n\
+             ## [v0.2.7] - 2026-12-30\n\n\
+             Release: [v0.2.7](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.7)\n\n\
+             ### English\n\n#### Changed\n\n\
+             - Document `render` profiling flag\n* Keep synthetic load work\n• Bullet item\n\n\
+             TR: gizli çeviri satırı",
+        );
+        assert!(!blocks.is_empty());
+        for block in &blocks {
+            assert!(!block.text.contains('#'), "markdown heading leaked: {:?}", block.text);
+            assert!(!block.text.contains('`'), "markdown code leaked: {:?}", block.text);
+            assert!(!block.text.starts_with("- "), "markdown bullet leaked: {:?}", block.text);
+            assert!(!block.text.starts_with("* "), "markdown bullet leaked: {:?}", block.text);
+        }
+        assert!(blocks.iter().all(|block| !block.text.starts_with("TR:")));
+        assert_eq!(blocks[0].kind, NoteKind::Plain);
+        assert_eq!(blocks[1].kind, NoteKind::Heading);
+        assert_eq!(blocks[2].text, "Release: v0.2.7");
+        assert_eq!(blocks[3].text, "English");
+        assert_eq!(blocks[3].kind, NoteKind::Heading);
+        assert_eq!(blocks[4].text, "Changed");
+        assert_eq!(blocks[4].kind, NoteKind::Heading);
+        assert_eq!(blocks[5].text, "Document render profiling flag");
+        assert_eq!(blocks[5].kind, NoteKind::Bullet);
+        assert_eq!(blocks[6].kind, NoteKind::Bullet);
+        assert_eq!(blocks[7].kind, NoteKind::Bullet);
+        assert_eq!(blocks[7].text, "Bullet item");
+    }
+
+    #[test]
+    fn long_release_body_wraps_without_overlap_or_clipping() {
+        let lines = layout(V027_BODY);
+        assert!(lines.len() > 25, "expected all non-empty markdown lines, got {}", lines.len());
+        let max_width = 468.0;
+        let mut total_height = 0.0;
+        let mut total_rows = 0;
+        for line in &lines {
+            let width = line.galley.size().x;
+            let height = line.galley.size().y;
+            assert!(height > 0.0, "empty galley for {:?}", line.kind);
+            assert!(
+                width <= max_width + 0.5,
+                "text wider than the notes box: {width} > {max_width}"
+            );
+            let rows = line.galley.rows.len();
+            assert!(rows >= 1);
+            let expected_min = rows as f32 * 10.0;
+            assert!(height >= expected_min, "galley height does not cover its rows");
+            total_rows += rows;
+            total_height += line.gap_before + height;
+            assert!(line.gap_before >= 0.0);
+        }
+        assert!(total_rows > lines.len(), "long lines must wrap, got {total_rows} rows for {} blocks", lines.len());
+        assert!(total_rows >= 45, "expected the full release body rows, got {total_rows}");
+        assert!(total_height > 700.0, "long notes should be scrollable, got {total_height}");
+        let blocks = note_blocks(V027_BODY);
+        assert!(blocks.iter().any(|block| block.text == "Release: v0.2.7"));
+        assert!(blocks.iter().any(|block| block.text == "Downloads / İndirmeler"));
+        assert!(blocks.iter().all(|block| !block.text.starts_with('#')));
+        assert!(blocks.iter().all(|block| !block.text.starts_with("- ")));
+    }
+
+    #[test]
+    fn short_notes_stay_compact() {
+        let short = "## [v0.2.9] - 2026-12-30\n\n### English\n\n- First item\n- Second item\n- Third item";
+        let lines = layout(short);
+        let height = notes_content_height(&lines);
+        assert_eq!(lines.len(), 5);
+        assert!(height < 150.0, "short notes should not leave a huge blank area: {height}");
+        assert!(height > 40.0);
+        let long_height = notes_content_height(&layout(V027_BODY));
+        assert!(long_height > height * 4.0);
+    }
+
+    #[test]
+    fn long_unbroken_url_breaks_inside_the_notes_box() {
+        let long = format!(
+            "https://github.com/QuityRolled/VokalEdit/releases/tag/{}",
+            "v0.2.9-".repeat(30)
+        );
+        let lines = layout(&long);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].galley.rows.len() > 1, "the long URL must wrap");
+        assert!(lines[0].galley.size().x <= 468.5);
+        assert!(lines[0].galley.size().y > 20.0);
     }
 }
