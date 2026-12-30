@@ -1,0 +1,35 @@
+name: tmp-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prep:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Prepare v0.2.9 release commit
+        run: |
+          set -euo pipefail
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('.github/workflows/build.yml')
+          s = p.read_text()
+          s = s.replace('  RELEASE_TAG: v0.2.8\n', '  RELEASE_TAG: v0.2.9\n')
+          s = s.replace("if: github.event_name == 'push' && github.ref == 'refs/heads/master'", "if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'")
+          p.write_text(s)
+          PY
+          grep -n 'RELEASE_TAG: v0.2.9' .github/workflows/build.yml
+          grep -n 'workflow_dispatch.*github.ref' .github/workflows/build.yml
+          rm -f .github/workflows/tmp-sync.yml .github/tmp-patch.b64
+          git add -A
+          git commit -m "chore(release): set v0.2.9 release tag" -m "TR: v0.2.9 sürüm etiketini ayarla"
+          git push origin HEAD:master
