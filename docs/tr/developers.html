@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geliştiriciler için — VokalEdit</title>
+<meta name="description" content="VokalEdit MIT lisanslıdır ve GitHub'da herkese açık geliştirilir. Mimari, derleme, katkı ve lisans.">
+<meta name="theme-color" content="#0e1320">
+<link rel="icon" type="image/png" href="../assets/ve-256.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><img src="../assets/ve-256.png" alt="" width="32" height="32"><span>VokalEdit</span></a>
+    <nav class="nav-links" aria-label="Ana menü">
+      <a href="index.html#features">Özellikler</a>
+      <a href="voicebanks.html">Ses bankaları</a>
+      <a href="download.html">İndir</a>
+      <a href="faq.html">SSS</a>
+      <a class="active" href="developers.html">Geliştiriciler için</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="lang-pill" href="../developers.html" hreflang="en" lang="en">English</a>
+      <a class="btn btn-primary btn-md" href="download.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>İndir</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="page-head">
+    <div class="wrap">
+      <span class="caption">GELİŞTİRİCİLER İÇİN</span>
+      <h1>Açıkta geliştiriliyor</h1>
+      <p>VokalEdit MIT lisanslıdır ve GitHub'da herkese açık geliştirilir.</p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="wrap">
+      <div class="cards-2">
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/></svg></span>
+          <h3>Rust masaüstü çekirdeği</h3>
+          <p>Düzenleyici, sentez hattı ve dosya okuyucuları Rust ile yazıldı. Tek kod tabanı Windows x64 ve Linux x64 için derlenir.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
+          <h3>GPU sentezi</h3>
+          <p>Windows'ta DirectML, Linux'ta Vulkan şarkı modellerini çalıştırır. Bellek yetmezse motor CPU'ya düşer.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></span>
+          <h3>Tek depo</h3>
+          <p>Kaynak, fonem verisi, çeviriler, kurucu betikleri ve CI iş akışları <a href="https://github.com/QuityRolled/VokalEdit">github.com/QuityRolled/VokalEdit</a> adresinde birlikte durur.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18H7z"/></svg></span>
+          <h3>Bulutta derleme</h3>
+          <p>GitHub Actions her değişikliği derler. Her sürüm Windows zip, setup exe, Linux tar.gz ve SHA256SUMS ekler.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-3-5.2"/></svg></span>
+          <h3>Katkı</h3>
+          <p>Issue ve pull request açabilirsin. İngilizce ve Türkçe metni eşit tut, ses bankası paketleme, sürüm notlarını iki dilde yaz.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <h3>Lisans ve emeği geçenler</h3>
+          <p>MIT lisanslı. VokalEdit, RynthVX'in çatalıdır ve LICENSE ile NOTICE dosyalarında listelenen açık kaynak kütüphaneleri kullanır.</p>
+        </article>
+      </div>
+
+      <div class="card note-card">
+        <h3>Kaynaktan derleme</h3>
+        <ul class="note-list">
+          <li>Rust araç zincirini ve git'i kur, sonra depoyu klonla.</li>
+          <li>Cargo ile derle. Aynı kod Windows ve Linux için derlenir.</li>
+          <li>master üzerinde vX.Y.Z etiketi at, iş akışı sürümü ve güncelleyici beslemesini yayınlar.</li>
+          <li><a href="https://github.com/QuityRolled/VokalEdit">Depo</a> · <a href="https://github.com/QuityRolled/VokalEdit/releases">Releases</a> · <a href="https://github.com/QuityRolled/VokalEdit/issues">Issue</a> · <a href="https://github.com/QuityRolled/VokalEdit/blob/master/CHANGELOG.md">Değişiklik kaydı</a>: <a href="https://github.com/QuityRolled/VokalEdit">github.com/QuityRolled/VokalEdit</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <img src="../assets/ve-256.png" alt="" width="24" height="24">
+      <span>© 2026-2027 QuityRolled · MIT lisansı · RynthVX çatalı</span>
+    </div>
+    <nav class="footer-links" aria-label="Alt bağlantılar">
+      <a href="https://github.com/QuityRolled/VokalEdit">GitHub</a>
+      <a href="https://github.com/QuityRolled/VokalEdit/releases">Releases</a>
+      <a href="https://github.com/QuityRolled/VokalEdit/blob/master/CHANGELOG.md">Değişiklik kaydı</a>
+      <a class="lang-alt" href="../developers.html" hreflang="en" lang="en">English</a>
+      <a href="licence.html">Lisans</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/app.js"></script>
+</body>
+</html>
