@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.10] - 2026-12-30
+
+Release: [v0.2.10](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.10)
+
+### English
+
+#### Changed
+
+- Set v0.2.10 release tag
+
+#### Fixed
+
+- Repair R3 vocoder source frames and silence-fallback choir groups
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.10 sürüm etiketini ayarla
+
+#### Düzeltmeler
+
+- R3 (SV2) vocoder gruplarında şekil logiti ya da F0 sınır karesinde sonlu değilse veya pozitif değilse "Vocoder LF source inputs are not finite or F0 is nonpositive" hatası oluşabiliyordu. Kaynak aşaması artık bu kareleri yerinde onarıyor (sonsuz logitleri doyuruyor, geçersiz F0 ve voiced değerlerini en yakın geçerli kareden dolduruyor) ve tam kare indeksi ile değerleri logluyor; böylece grup sessizliğe düşmek yerine gerçek ses üretiyor. Koro (ensemble) gruplarına da sessizlik yedeği eklendi: bozuk bir grup aynı uzunluk ve kanal düzeninde sıfır PCM ile dolduruluyor, notaları işaretleniyor ve render'ın geri kalanı devam ediyor. Tek sesli yedek davranışı değişmedi.
+
 ## [v0.2.9] - 2026-12-30
 
 Release: [v0.2.9](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.9)
