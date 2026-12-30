@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.12] - 2026-12-30
+
+Release: [v0.2.12](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.12)
+
+### English
+
+#### Changed
+
+- Set v0.2.12 release tag
+
+#### Fixed
+
+- Parallelize choir preparation, stabilize queue, show real stage and log timings
+
+### Türkçe
+
+#### Değişenler
+
+- v0.2.12 sürüm etiketini ayarla
+
+#### Düzeltmeler
+
+- Akustik hazırlık artık hesaplama havuzu boyutuna göre 2-4 grubu paralel çalıştırıyor ve boş yuvaları oynatma önceliğine göre sıradaki gruplardan dolduruyor; başlamış hazırlık iptal edilmiyor, yalnızca sıradaki gruplar yeniden sıralanıyor. İlerleme yazısı en çok işi olan etkin grubun güncel aşamasını gösteriyor ve biten gruplar listeden düşüyor; böylece eski Timbre yazısı takılı kalmıyor. Her nota grubu ilk ses ve toplam süreyi aşama süreleriyle logluyor; koro açık ve kapalı ölçümler karşılaştırılabiliyor. Akustik ve PCM çıktısı değişmedi.
+
 ## [v0.2.11] - 2026-12-30
 
 Release: [v0.2.11](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.11)
