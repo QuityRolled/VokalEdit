@@ -129,25 +129,17 @@ fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 12.0;
-            if title == crate::i18n::t("Vocal Mode") {
-                let mut toggle = false;
-                let mut header = collapsing_header::CollapsingState::load_with_default_open(
-                    ui.ctx(),ui.make_persistent_id(("voice-section",title)),true)
-                    .show_header(ui,|ui| {
-                        toggle = ui.add(Label::new(RichText::new(title).font(section_title_font()))
-                            .sense(Sense::click())).clicked();
+            let vocal_mode = title == crate::i18n::t("Vocal Mode");
+            crate::ui::panels::controls::collapsing(
+                ui,
+                title,
+                title,
+                |ui| {
+                    if vocal_mode {
                         super::mode_controls::snap_button(ui);
-                    });
-                if toggle {header.toggle();}
-                header.body_unindented(|ui| {ui.set_width(ui.available_width());content(ui);});
-            } else {
-                CollapsingHeader::new(RichText::new(title).font(section_title_font()))
-                .id_salt(("voice-section", title))
-                .default_open(true)
-                .show_unindented(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    content(ui);
-                });
-            }
+                    }
+                },
+                content,
+            );
         });
 }

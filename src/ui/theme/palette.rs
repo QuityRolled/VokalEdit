@@ -640,6 +640,9 @@ mod tests {
         }
         assert!(contrast(t.on_primary, t.primary) >= 4.5);
         assert!(contrast(t.on_primary, t.accent) >= 4.5);
+        assert!(contrast(crate::ui::theme::ACTIVE_TRACK, t.panel) >= 4.5);
+        assert!(contrast(crate::ui::theme::ACTIVE_TRACK, t.background) >= 4.5);
+        assert!(contrast(crate::ui::theme::FOCUS_LINE, t.panel) >= 4.5);
     }
 
     #[test]

@@ -47,29 +47,30 @@ fn show(app: &mut App, ui: &mut Ui) -> Response {
         &Column::PANELS
     };
     for &panel in panels {
-        if content
-            .add(
-                button(
-                    if instrument {
-                        super::instruments::icon(panel)
-                    } else {
-                        panel.icon()
-                    },
-                    if instrument {
-                        super::instruments::label(panel)
-                    } else {
-                        panel.label()
-                    },
-                )
-                .control_hint(panel_hint(panel, instrument))
-                .selected(if instrument && panel == Column::Dictionary {
-                    app.instrument_mixer && !app.settings
-                } else {
-                    app.view.columns.contains(&panel) && !app.view.auto_hidden.contains(&panel)
-                }),
-            )
-            .clicked()
-        {
+        let selected = if instrument && panel == Column::Dictionary {
+            app.instrument_mixer && !app.settings
+        } else {
+            app.view.columns.contains(&panel) && !app.view.auto_hidden.contains(&panel)
+        };
+        let button = button(
+            if instrument {
+                super::instruments::icon(panel)
+            } else {
+                panel.icon()
+            },
+            if instrument {
+                super::instruments::label(panel)
+            } else {
+                panel.label()
+            },
+        )
+        .control_hint(panel_hint(panel, instrument));
+        let button = if selected {
+            button.selected(true).tint(FOCUS_LINE)
+        } else {
+            button.selected(false).tint(MUTED())
+        };
+        if content.add(button).clicked() {
             if instrument && panel == Column::Dictionary {
                 app.instrument_mixer = !app.instrument_mixer;
             } else {

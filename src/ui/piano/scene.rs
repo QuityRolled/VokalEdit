@@ -230,13 +230,20 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 color
             };
             let outline_color = if selected {
-                colors.highlight
+                FOCUS_LINE
             } else if app.preferences.use_theme_note_colors {
                 NOTE_BORDER()
             } else {
                 colors.accent.gamma_multiply(if active { 0.7 } else { 0.35 })
             };
-            let outline = Stroke::new(if app.preferences.use_theme_note_colors { border_width } else { 0.7 }, outline_color);
+            let outline_width = if selected {
+                2.0
+            } else if app.preferences.use_theme_note_colors {
+                border_width
+            } else {
+                0.7
+            };
+            let outline = Stroke::new(outline_width, outline_color);
             let auditioned = super::keyboard::is_auditioned(audition, note.pitch + g.reference.pitch_offset);
             let gradient_end = (app.preferences.use_theme_note_colors
                 && !note.muted()
@@ -250,7 +257,7 @@ pub fn draw_notes(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
                 if auditioned { paint(colors.highlight.gamma_multiply(0.5), Stroke::new(1.5, colors.highlight)); }
             } else {
                 let fill = color;
-                paint_note_shape(&painter, r, shape, roundness, sharpness, fill, gradient_end, if border && !drawing_pitch { outline } else { Stroke::NONE });
+                paint_note_shape(&painter, r, shape, roundness, sharpness, fill, gradient_end, if (border || selected) && !drawing_pitch { outline } else { Stroke::NONE });
                 if auditioned {
                     paint_note_shape(
                         &painter,

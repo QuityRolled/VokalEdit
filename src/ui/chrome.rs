@@ -146,6 +146,13 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 super::scripts::menu(app, ui);
             });
             menu::button(ui, crate::i18n::t("Help"), |ui| {
+                if item(ui, crate::i18n::t("Check for Updates"), "", true) {
+                    crate::updater::request_manual_check();
+                }
+                if item(ui, crate::i18n::t("Updates"), "", true) {
+                    crate::ui::settings::open_updates(app, ui.ctx());
+                }
+                ui.separator();
                 if item(ui, crate::i18n::t("Neural Engine Tuner"), "", true) {
                     app.neural_tuner.open = true;
                 }
@@ -180,6 +187,13 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
                 ui.menu_button(crate::i18n::t("Scripts"), |ui| {
                     super::scripts::menu(app, ui);
                 });
+                if item(ui, crate::i18n::t("Check for Updates"), "", true) {
+                    crate::updater::request_manual_check();
+                }
+                if item(ui, crate::i18n::t("Updates"), "", true) {
+                    crate::ui::settings::open_updates(app, ui.ctx());
+                }
+                ui.separator();
                 if item(ui, crate::i18n::t("Neural Engine Tuner"), "", true) {
                     app.neural_tuner.open = true;
                 }
@@ -190,6 +204,7 @@ pub fn menus(app: &mut App, ui: &mut Ui) {
             });
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            update_badge(app, ui);
             super::plugin_bar::show(app, ui);
         });
     });
@@ -563,5 +578,45 @@ pub fn shortcuts(app: &mut App, ctx: &Context) {
         if command(key, Modifiers::NONE) {
             app.editor.move_playhead_measure(direction);
         }
+    }
+}
+
+/// Visible top-bar indicator while an update is available, downloading or ready.
+fn update_badge(app: &mut App, ui: &mut Ui) {
+    use crate::updater::Phase;
+    let (phase, _) = crate::updater::current();
+    let (text, urgent) = match &phase {
+        Phase::Available { version, .. } => (
+            format!("{} · v{version}", crate::i18n::t("Update available")),
+            true,
+        ),
+        Phase::Downloading { version, .. } => (
+            format!("{} · v{version}", crate::i18n::t("Downloading update")),
+            true,
+        ),
+        Phase::Ready { version } => (
+            format!("{} · v{version}", crate::i18n::t("Restart and update")),
+            false,
+        ),
+        _ => return,
+    };
+    let button = Button::new(RichText::new(text).color(if urgent {
+        super::theme::ON_PRIMARY()
+    } else {
+        super::theme::TEXT()
+    }))
+    .fill(if urgent {
+        super::theme::PRIMARY()
+    } else {
+        super::theme::SURFACE_2()
+    })
+    .stroke(Stroke::new(1.0, super::theme::PRIMARY()))
+    .corner_radius(super::theme::PILL_RADIUS);
+    if ui
+        .add(button)
+        .on_hover_text(crate::i18n::t("Check for Updates"))
+        .clicked()
+    {
+        crate::ui::settings::open_updates(app, ui.ctx());
     }
 }

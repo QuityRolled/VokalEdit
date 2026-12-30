@@ -351,6 +351,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // The scrollbar fills belong below the card/lane divider and panel outline.
     ui.painter()
         .vline(ruler.left(), rect.y_range(), Stroke::new(1.0, EDGE()));
+    if ui.rect_contains_pointer(body) && !app.view_pan.is_active() {
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            4,
+            Stroke::new(1.0, FOCUS_LINE.gamma_multiply(0.55)),
+            StrokeKind::Inside,
+        );
+    }
     super::card::finish(ui, rect);
 }
 

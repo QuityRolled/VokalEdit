@@ -9,6 +9,7 @@ mod pages;
 mod executables;
 mod experiments;
 mod diagnostics;
+mod updates;
 mod override_controls;
 mod vocoder;
 mod waveform;
@@ -60,11 +61,12 @@ enum Page {
     Shortcuts,
     Experiments,
     Diagnostics,
+    Updates,
     Resources,
 }
 
 impl Page {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::General,
         Self::Appearance,
         Self::Audio,
@@ -72,6 +74,7 @@ impl Page {
         Self::Recording,
         Self::Rendering,
         Self::Shortcuts,
+        Self::Updates,
         Self::Resources,
         Self::Experiments,
         Self::Diagnostics,
@@ -87,6 +90,7 @@ impl Page {
             Self::Rendering => crate::i18n::t("Rendering"),
             Self::Experiments => crate::i18n::t("Experimental"),
             Self::Diagnostics => crate::i18n::t("Diagnostics"),
+            Self::Updates => crate::i18n::t("Updates"),
             Self::Shortcuts => crate::i18n::t("Shortcuts"),
         }
     }
@@ -97,6 +101,12 @@ const PAGE_ID: &str = "settings-page";
 /// Opens Settings on the Resources page.
 pub fn open_resources(app: &mut App, ctx: &Context) {
     ctx.data_mut(|data| data.insert_temp(Id::new(PAGE_ID), Page::Resources));
+    app.settings = true;
+}
+
+/// Opens Settings on the Updates page.
+pub fn open_updates(app: &mut App, ctx: &Context) {
+    ctx.data_mut(|data| data.insert_temp(Id::new(PAGE_ID), Page::Updates));
     app.settings = true;
 }
 
@@ -240,6 +250,7 @@ impl Page {
             Page::Rendering => pages::rendering(app, ui),
             Page::Experiments => experiments::show(app, ui),
             Page::Diagnostics => diagnostics::show(app, ui),
+            Page::Updates => updates::show(app, ui),
             Page::Shortcuts => shortcuts::show(app, ui),
         }
     }
@@ -259,6 +270,7 @@ fn navigation(ui: &mut Ui, page: Page, selected: bool) -> Response {
         Page::Resources => Icon::Resources.paint(ui, icon, MUTED()),
         Page::Experiments => Icon::Experiments.paint(ui, icon, MUTED()),
         Page::Diagnostics => Icon::Diagnostics.paint(ui, icon, MUTED()),
+        Page::Updates => Icon::Product.paint(ui, icon, MUTED()),
         Page::General => Icon::Settings.paint(ui, icon, MUTED()),
         Page::Appearance => Icon::Palette.paint(ui, icon, MUTED()),
         Page::Editing => Icon::Notes.paint(ui, icon, MUTED()),

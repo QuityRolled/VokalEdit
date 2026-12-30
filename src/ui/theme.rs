@@ -15,6 +15,10 @@ pub const PILL_RADIUS: u8 = 255;
 
 /// Success check marks use the site accent color.
 pub const GREEN: Color32 = Color32::from_rgb(0xff, 0x9f, 0x5a);
+/// Vivid green that marks the active track in the arrangement.
+pub const ACTIVE_TRACK: Color32 = Color32::from_rgb(0x35, 0xe0, 0x8a);
+/// Thin focus outline for the focused panel, piano roll or arrangement.
+pub const FOCUS_LINE: Color32 = Color32::from_rgb(0xff, 0x7a, 0xb6);
 
 macro_rules! tokens {
     ($($name:ident => $field:ident),* $(,)?) => {

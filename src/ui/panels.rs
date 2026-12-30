@@ -16,6 +16,7 @@ use eframe::egui::*;
 pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
     let instrument=app.editor.current_track().is_instrument();
     let rect = ui.max_rect();
+    let focused = app.view.focused_panel == Some(column);
     ui.painter().rect_filled(rect, 4, PANEL());
     let instrument_notes = instrument && column == Column::Note;
     let header_height = if instrument_notes {
@@ -39,10 +40,17 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
             (if instrument{super::instruments::icon(column)}else{column.icon()}).paint(
                 ui,
                 Rect::from_center_size(icon.center(), Vec2::splat(20.0)),
-                MUTED(),
+                if focused { FOCUS_LINE } else { MUTED() },
             );
             super::section_title(ui, if instrument{super::instruments::label(column)}else{column.label()}, DragPayload::Column(column));
         });
+        if focused {
+            ui.painter().rect_filled(
+                Rect::from_min_size(pos2(rect.left() + 2.0, header.top() + 10.0), vec2(3.0, header.height() - 20.0)),
+                2,
+                FOCUS_LINE,
+            );
+        }
     }
     if !instrument_notes {
         ui.interact(header,Id::new(("panel-header-drag",column)),Sense::drag())
@@ -92,5 +100,13 @@ pub fn show(app: &mut App, ui: &mut Ui, column: Column) {
                 Column::Editor => {}
             }
         });
+    if focused {
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            4,
+            Stroke::new(1.0, FOCUS_LINE),
+            StrokeKind::Inside,
+        );
+    }
     super::card::finish(ui, rect);
 }

@@ -168,6 +168,7 @@ impl App {
     /// theme thumbnails into an offscreen context.
     pub fn draw_layout(&mut self, ui: &mut Ui, seeked: bool) {
         let rect = ui.max_rect();
+        ui::panels::controls::seed_collapsed(ui.ctx(), &self.preferences.collapsed_sections);
         let phone = ui::phone_mode(ui);
         ui.painter().rect_filled(rect, 0, ui::theme::BACKGROUND());
         let hero = Rect::from_min_size(rect.min, vec2(rect.width(), 140.0));
@@ -575,6 +576,9 @@ impl App {
 
     pub(crate) fn persist_layout(&mut self) {
         self.last_persist = Instant::now();
+        if let Some(collapsed) = ui::panels::controls::collapsed_state(&self.context) {
+            self.preferences.collapsed_sections = collapsed;
+        }
         let Some(settings_path) = self.settings_path.as_ref() else {
             return;
         };

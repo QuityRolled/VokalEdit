@@ -15,11 +15,24 @@ pub(super) fn prepare(
     response: &Response,
     canvas: Rect,
     groups: &[super::scene::SceneGroup],
+    keyboard: bool,
 ) {
-    if !response.secondary_clicked() {
+    if !response.secondary_clicked() && !keyboard {
         return;
     }
-    let Some(pointer) = response.interact_pointer_pos() else {
+    let pointer = response.interact_pointer_pos().or_else(|| {
+        keyboard.then(|| {
+            pos2(
+                crate::ui::timeline::x_at(
+                    canvas,
+                    &app.view.piano,
+                    crate::model::beats(app.editor.transport.position),
+                ),
+                canvas.center().y,
+            )
+        })
+    });
+    let Some(pointer) = pointer else {
         return;
     };
     app.commit_lyric();
@@ -118,6 +131,19 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         app.commit_lyric();
         app.editor.mute_selected();
         ui.close();
+    }
+    if !app.editor.current_track().is_instrument() {
+        let remove = app.editor.selected_notes_all_continuation();
+        let text = if remove {
+            crate::i18n::t("Remove Continuation")
+        } else {
+            crate::i18n::t("Convert to Continuation Note")
+        };
+        if ui.add_enabled(selected, Button::new(text)).clicked() {
+            app.commit_lyric();
+            app.editor.toggle_continuation_selected();
+            ui.close();
+        }
     }
     let enabled = match context.note {
         Some(note) => app.editor.can_split_notes_at(context.split_at, Some(note)),

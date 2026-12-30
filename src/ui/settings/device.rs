@@ -199,16 +199,67 @@ pub fn adapter_selector(
     })
 }
 
-/// Adapters that wgpu enumerated for the running window, for the Settings list.
+/// Merges the UI renderer adapters with the synthesis engine adapters without
+/// duplicates. Entries stay distinct by backend/device type, so a GPU exposed on
+/// both DirectX 12 and Vulkan appears as two clear, selectable choices.
+pub fn merge_adapters(ui: Vec<AdapterChoice>, synthesis: Vec<AdapterChoice>) -> Vec<AdapterChoice> {
+    let mut merged = Vec::new();
+    for adapter in ui.into_iter().chain(synthesis) {
+        if !merged.contains(&adapter) {
+            merged.push(adapter);
+        }
+    }
+    merged
+}
+
+/// Adapters that wgpu enumerated for the running window plus the synthesis
+/// engine's hardware adapters (including Vulkan), for the Settings list.
 pub fn available_adapters(gpu: Option<&eframe::egui_wgpu::RenderState>) -> Vec<AdapterChoice> {
-    gpu.map(|state| {
-        state
-            .available_adapters
-            .iter()
-            .map(|adapter| AdapterChoice::from_info(&adapter.get_info()))
-            .collect()
-    })
-    .unwrap_or_default()
+    let ui: Vec<AdapterChoice> = gpu
+        .map(|state| {
+            state
+                .available_adapters
+                .iter()
+                .map(|adapter| AdapterChoice::from_info(&adapter.get_info()))
+                .collect()
+        })
+        .unwrap_or_default();
+    merge_adapters(ui, crate::synthesis::gpu::adapter_choices())
+}
+
+/// The adapter that Automatic (or any resolved choice) uses from `adapters`.
+pub fn resolved_adapter(choice: &ComputeDevice, adapters: &[AdapterChoice]) -> Option<AdapterChoice> {
+    if adapters.is_empty() {
+        return None;
+    }
+    match resolve_device_selection(choice, adapters) {
+        DeviceSelection::Automatic => {
+            preferred_fallback(adapters).and_then(|index| adapters.get(index).cloned())
+        }
+        DeviceSelection::Index(index) | DeviceSelection::Fallback { index, .. } => {
+            adapters.get(index).cloned()
+        }
+    }
+}
+
+/// Clears a saved fixed adapter that is not in the current list. Returns the
+/// removed choice so the caller can show a notice.
+pub fn sanitize_selection(
+    choice: &mut ComputeDevice,
+    adapters: &[AdapterChoice],
+) -> Option<AdapterChoice> {
+    if adapters.is_empty() {
+        return None;
+    }
+    let ComputeDevice::Adapter(saved) = choice else {
+        return None;
+    };
+    if adapters.contains(saved) {
+        return None;
+    }
+    let removed = saved.clone();
+    *choice = ComputeDevice::Automatic;
+    Some(removed)
 }
 
 /// Speed / quality preset. The synthesis engine has no quality knob, so this only
@@ -245,6 +296,10 @@ impl RenderSpeed {
 
 pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
     let adapters = available_adapters(app.gpu.as_ref());
+    let removed = sanitize_selection(&mut app.preferences.compute_device, &adapters);
+    let automatic_text = resolved_adapter(&ComputeDevice::Automatic, &adapters)
+        .map(|adapter| adapter.label())
+        .unwrap_or_else(|| crate::i18n::t("Unavailable").to_string());
     super::widgets::section(ui, crate::i18n::t("Renderer / Device"));
     super::widgets::row_with_hint(
         ui,
@@ -254,7 +309,11 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
         )),
         |ui| {
             let selected_text = match &app.preferences.compute_device {
-                ComputeDevice::Automatic => crate::i18n::t("Automatic").to_string(),
+                ComputeDevice::Automatic => format!(
+                    "{} · {}",
+                    crate::i18n::t("Automatic"),
+                    automatic_text
+                ),
                 ComputeDevice::CpuOnly => crate::i18n::t("CPU only").to_string(),
                 ComputeDevice::Adapter(choice) => choice.label(),
             };
@@ -266,7 +325,7 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
                     ui.selectable_value(
                         &mut app.preferences.compute_device,
                         ComputeDevice::Automatic,
-                        crate::i18n::t("Automatic"),
+                        format!("{} · {}", crate::i18n::t("Automatic"), automatic_text),
                     );
                     ui.selectable_value(
                         &mut app.preferences.compute_device,
@@ -298,6 +357,15 @@ pub(super) fn show(app: &mut crate::app::App, ui: &mut eframe::egui::Ui) {
     }
     if let Some(note) = &app.graphics.device_notice {
         super::widgets::commentary(ui, note);
+    }
+    if let Some(removed) = removed {
+        super::widgets::commentary(
+            ui,
+            &crate::lformat!(
+                "Saved renderer \"{}\" was not found and was reset to Automatic.",
+                removed.label()
+            ),
+        );
     }
 }
 
@@ -391,4 +459,59 @@ mod tests {
         assert!(fast.0 < balanced.0 && balanced.0 < high.0);
         assert!(fast.1 < balanced.1 && balanced.1 < high.1);
     }
+    #[test]
+    fn vulkan_and_dx12_entries_for_the_same_gpu_stay_distinct() {
+        let ui = vec![
+            adapter("NVIDIA GeForce RTX 4070", "Dx12", "DiscreteGpu"),
+            adapter("Microsoft Basic Render Driver", "Dx12", "Cpu"),
+        ];
+        let synthesis = vec![
+            adapter("NVIDIA GeForce RTX 4070", "Vulkan", "DiscreteGpu"),
+            adapter("AMD Radeon RX 7800 XT", "Vulkan", "DiscreteGpu"),
+        ];
+        let merged = merge_adapters(ui, synthesis);
+        assert_eq!(merged.len(), 4);
+        assert_eq!(merged[0].backend, "Dx12");
+        assert_eq!(merged[2].backend, "Vulkan");
+        assert_eq!(merged[2].name, "NVIDIA GeForce RTX 4070");
+
+        let vulkan = ComputeDevice::Adapter(adapter("NVIDIA GeForce RTX 4070", "Vulkan", "DiscreteGpu"));
+        assert_eq!(resolve_device_selection(&vulkan, &merged), DeviceSelection::Index(2));
+        assert_eq!(resolved_adapter(&vulkan, &merged).unwrap().backend, "Vulkan");
+    }
+
+    #[test]
+    fn automatic_shows_the_adapter_it_uses_from_mixed_list() {
+        let adapters = [
+            adapter("CPU renderer", "Vulkan", "Cpu"),
+            adapter("Integrated GPU", "Dx12", "IntegratedGpu"),
+            adapter("Discrete GPU", "Vulkan", "DiscreteGpu"),
+        ];
+        let automatic = resolved_adapter(&ComputeDevice::Automatic, &adapters).unwrap();
+        assert_eq!(automatic.name, "Discrete GPU");
+        assert_eq!(automatic.backend, "Vulkan");
+        assert!(automatic.label().contains("Vulkan"));
+    }
+
+    #[test]
+    fn stale_fixed_selection_is_cleared_but_present_one_is_kept() {
+        let adapters = [
+            adapter("CPU renderer", "Vulkan", "Cpu"),
+            adapter("GPU", "Vulkan", "DiscreteGpu"),
+            adapter("WARP", "Dx12", "Cpu"),
+        ];
+        let mut stale = ComputeDevice::Adapter(adapter("Removed GPU", "Vulkan", "DiscreteGpu"));
+        let removed = sanitize_selection(&mut stale, &adapters).unwrap();
+        assert_eq!(removed.name, "Removed GPU");
+        assert_eq!(stale, ComputeDevice::Automatic);
+
+        let mut valid = ComputeDevice::Adapter(adapter("GPU", "Vulkan", "DiscreteGpu"));
+        assert_eq!(sanitize_selection(&mut valid, &adapters), None);
+        assert_eq!(valid, ComputeDevice::Adapter(adapter("GPU", "Vulkan", "DiscreteGpu")));
+
+        let mut cpu = ComputeDevice::CpuOnly;
+        assert_eq!(sanitize_selection(&mut cpu, &adapters), None);
+        assert_eq!(cpu, ComputeDevice::CpuOnly);
+    }
+
 }

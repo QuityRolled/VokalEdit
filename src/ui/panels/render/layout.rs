@@ -30,13 +30,10 @@ pub(super) fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
     );
     padded(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
-        CollapsingHeader::new(RichText::new(title).font(section_title_font()))
-            .id_salt(("property-section", title))
-            .default_open(true)
-            .show_unindented(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                content(ui);
-            });
+        crate::ui::panels::controls::collapsing(ui, title, title, |_| {}, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            content(ui);
+        });
     });
 }
 

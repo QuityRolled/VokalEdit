@@ -26,15 +26,31 @@ pub fn show(app: &mut App, ui: &mut Ui, timeline_left: f32, scroll: f32) {
         if !head.intersects(rect) {
             continue;
         }
+        let active = track.id == app.editor.track;
         ui.painter().rect_filled(
             head,
             0,
-            if app.editor.selected_tracks.contains(&track.id) {
+            if active {
+                PANEL().lerp_to_gamma(ACTIVE_TRACK, 0.16)
+            } else if app.editor.selected_tracks.contains(&track.id) {
                 crate::ui::theme::BORDER()
             } else {
                 PANEL()
             },
         );
+        if active {
+            ui.painter().rect_filled(
+                Rect::from_min_size(head.min, vec2(3.0, head.height())),
+                0,
+                ACTIVE_TRACK,
+            );
+            ui.painter().rect_stroke(
+                head,
+                0,
+                Stroke::new(1.0, ACTIVE_TRACK.gamma_multiply(0.8)),
+                StrokeKind::Inside,
+            );
+        }
         super::track_header::show(app, ui, head, track);
         if track.is_instrumental() {
             super::instrumental::show(app, ui, body, track);

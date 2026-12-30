@@ -2542,6 +2542,21 @@ pub fn capabilities() -> GpuCapabilities {
     }
 }
 
+/// Hardware adapters the synthesis engine can use, as Settings choices.
+/// Enumerated once per session; Vulkan adapters stay separate from the UI's
+/// DirectX 12 entries even when both describe the same physical GPU.
+pub fn adapter_choices() -> Vec<AdapterChoice> {
+    static CHOICES: OnceLock<Vec<AdapterChoice>> = OnceLock::new();
+    CHOICES
+        .get_or_init(|| {
+            hardware_adapters()
+                .iter()
+                .map(|adapter| AdapterChoice::from_info(&adapter.get_info()))
+                .collect()
+        })
+        .clone()
+}
+
 /// Labels of the hardware graphics adapters the engine can use, for the hardware info panel.
 pub fn available_adapters() -> Vec<String> {
     let adapters = hardware_adapters();

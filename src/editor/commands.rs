@@ -29,6 +29,47 @@ impl Editor {
         self.selected.insert(id);
         Some(id)
     }
+    pub fn selected_notes_all_continuation(&self) -> bool {
+        let mut any = false;
+        for note in self.notes().iter().filter(|n| self.selected.contains(&n.id)) {
+            any = true;
+            if !matches!(note.lyrics.trim(), "+" | "＋") {
+                return false;
+            }
+        }
+        any
+    }
+
+    /// Converts selected vocal notes to continuation notes ("+") or restores
+    /// their previous lyric. The original lyric is kept in the note across undo.
+    pub fn toggle_continuation_selected(&mut self) {
+        let remove = self.selected_notes_all_continuation();
+        self.begin(if remove { "Remove Continuation" } else { "Convert to Continuation Note" });
+        let selected = self.selected.clone();
+        if let Some(group) = self.group_mut() {
+            for note in &mut group.notes {
+                if !selected.contains(&note.id) {
+                    continue;
+                }
+                if remove {
+                    let restored = note
+                        .extra
+                        .remove("continuationLyric")
+                        .and_then(|value| value.as_str().map(str::to_owned))
+                        .filter(|text| !text.trim().is_empty() && !matches!(text.trim(), "+" | "＋"))
+                        .unwrap_or_else(|| "a".to_owned());
+                    note.lyrics = restored;
+                } else if !matches!(note.lyrics.trim(), "+" | "＋") {
+                    let previous = note.lyrics.clone();
+                    note.extra.insert("continuationLyric".into(), previous.into());
+                    note.lyrics = "+".into();
+                    note.phonemes.clear();
+                    note.attributes.remove("phonemes");
+                }
+            }
+        }
+        self.finish();
+    }
     pub fn delete_selected(&mut self) {
         self.begin("Delete Note");
         let selected = self.selected.clone();
@@ -160,4 +201,29 @@ mod tests {
         editor.mute_selected();
         assert!(!editor.selected_notes_all_muted());
     }
+    #[test]
+    fn continuation_toggle_converts_and_restores_selected_notes() {
+        use crate::model::Note;
+        let mut project = Project::default();
+        let note = Note::new(0, QUARTER, 60);
+        let id = note.id;
+        let mut with_lyric = note;
+        with_lyric.lyrics = "la".into();
+        with_lyric.phonemes = "l a".into();
+        project.tracks[0].main_group.notes = vec![with_lyric];
+        let mut editor = Editor::new(project);
+        editor.selected = BTreeSet::from([id]);
+        assert!(!editor.selected_notes_all_continuation());
+        editor.toggle_continuation_selected();
+        assert!(editor.selected_notes_all_continuation());
+        let toggled = editor.notes()[0].clone();
+        assert_eq!(toggled.lyrics, "+");
+        assert!(toggled.phonemes.is_empty());
+        editor.toggle_continuation_selected();
+        assert!(!editor.selected_notes_all_continuation());
+        let restored = editor.notes()[0].clone();
+        assert_eq!(restored.lyrics, "la");
+        assert!(restored.extra.get("continuationLyric").is_none());
+    }
+
 }

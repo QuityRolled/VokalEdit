@@ -56,6 +56,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     app.view.piano.start =
         (app.view.piano.start - pan.x as f64 / app.view.piano.beat_width as f64).max(app.view.piano.min_start);
     let response = ui.interact(canvas, Id::new("piano-canvas"), Sense::click_and_drag());
+    if response.clicked() {
+        response.request_focus();
+    }
+    let keyboard_menu = response.has_focus()
+        && ui.input(|input| {
+            input.modifiers.shift && input.key_pressed(Key::F10)
+        });
+    if keyboard_menu {
+        Popup::open_id(ui.ctx(), Popup::context_menu(&response).get_id());
+    }
     if response.clicked() || response.drag_started() {
         app.editor.track_focus=false;
         crate::ui::lanes::parameter_deactivate(app);
@@ -139,7 +149,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         let erase = instrument && app.piano_tool.erasing();
         let pitch_pencil = instrument && app.piano_tool == super::Tool::PitchDraw;
         if !erase && !pitch_pencil {
-            super::context_menu::prepare(app, ui, &response, canvas, &groups);
+            super::context_menu::prepare(app, ui, &response, canvas, &groups, keyboard_menu);
         }
         if erase && app.piano_tool == super::Tool::NoteErase {
             super::eraser::interaction(app, ui, &response, canvas, &groups);
@@ -147,7 +157,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             super::pitch_edit::interaction(app, ui, &response, canvas);
         } else if app.piano_tool.is_pitch()
             && super::context_menu::is_empty(ui)
-            && (response.secondary_clicked() || response.context_menu_opened())
+            && (response.secondary_clicked() || response.context_menu_opened() || keyboard_menu)
         {
             response.context_menu(|ui| super::context_menu::show(app, ui));
         } else if app.piano_tool == super::Tool::PitchDraw {
@@ -225,6 +235,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         && let Some(reference) = app.editor.active_ref().cloned()
     {
         lyric(app, ui, canvas, &reference);
+    }
+    if ui.rect_contains_pointer(canvas) && !app.view_pan.is_active() {
+        ui.painter().rect_stroke(
+            canvas,
+            4,
+            Stroke::new(1.0, FOCUS_LINE.gamma_multiply(0.55)),
+            StrokeKind::Inside,
+        );
     }
     let viewport_hovered = ui.rect_contains_pointer(all);
     crate::ui::scrollbars::horizontal(

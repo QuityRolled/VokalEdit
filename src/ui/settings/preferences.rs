@@ -33,6 +33,8 @@ pub struct Preferences {
     pub synthesis_logging: bool,
     pub show_status_bar: bool,
     pub show_shortcuts: bool,
+    /// Right-panel section ids the user collapsed; remembered between sessions.
+    pub collapsed_sections: std::collections::BTreeSet<String>,
     pub control_hints: bool,
     pub contextual_tooltips: bool,
     pub snap_graph_points: bool,
@@ -139,6 +141,7 @@ impl Default for Preferences {
             synthesis_logging: false,
             show_status_bar: true,
             show_shortcuts: true,
+            collapsed_sections: Default::default(),
             control_hints: false,
             contextual_tooltips: true,
             snap_graph_points: false,

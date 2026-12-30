@@ -1,10 +1,85 @@
 use crate::ui::{icons::Icon, theme::*};
 use eframe::egui::*;
+use std::collections::BTreeSet;
 
 pub(crate) fn padded(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     Frame::new().inner_margin(16).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 12.0;
+        content(ui);
+    });
+}
+
+const COLLAPSED_KEY: &str = "collapsed-panel-sections";
+
+/// Loads the saved right-panel section state into this frame's temporary memory.
+/// Existing live state wins so a toggle made in this session is never overwritten.
+pub(crate) fn seed_collapsed(ctx: &Context, saved: &BTreeSet<String>) {
+    ctx.data_mut(|data| {
+        let id = Id::new(COLLAPSED_KEY);
+        if data.get_temp::<BTreeSet<String>>(id).is_none() {
+            data.insert_temp(id, saved.clone());
+        }
+    });
+}
+
+/// Current collapsed section ids, for saving into preferences.
+pub(crate) fn collapsed_state(ctx: &Context) -> Option<BTreeSet<String>> {
+    ctx.data(|data| data.get_temp::<BTreeSet<String>>(Id::new(COLLAPSED_KEY)))
+}
+
+pub(crate) fn is_collapsed(ctx: &Context, id: &str) -> bool {
+    ctx.data(|data| {
+        data.get_temp::<BTreeSet<String>>(Id::new(COLLAPSED_KEY))
+            .is_some_and(|set| set.contains(id))
+    })
+}
+
+fn set_collapsed(ctx: &Context, id: &str, collapsed: bool) {
+    ctx.data_mut(|data| {
+        let key = Id::new(COLLAPSED_KEY);
+        let mut set = data.get_temp::<BTreeSet<String>>(key).unwrap_or_default();
+        if collapsed {
+            set.insert(id.to_owned());
+        } else {
+            set.remove(id);
+        }
+        data.insert_temp(key, set);
+    });
+}
+
+/// A section header whose open/closed state is saved in preferences.
+pub(crate) fn collapsing(
+    ui: &mut Ui,
+    id: &str,
+    title: &str,
+    header_extra: impl FnOnce(&mut Ui),
+    content: impl FnOnce(&mut Ui),
+) {
+    let collapsed = is_collapsed(ui.ctx(), id);
+    let persistent_id = ui.make_persistent_id(("panel-section", id));
+    let state =
+        collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), persistent_id, !collapsed);
+    let ctx = ui.ctx().clone();
+    let mut toggle = false;
+    let mut header = state.show_header(ui, |ui| {
+        toggle = ui
+            .add(
+                Label::new(RichText::new(title).font(section_title_font()))
+                    .sense(Sense::click()),
+            )
+            .clicked();
+        header_extra(ui);
+    });
+    if toggle {
+        header.toggle();
+    }
+    let open = header.is_open();
+    if open == collapsed {
+        set_collapsed(&ctx, id, !open);
+    }
+    header.body_unindented(|ui| {
+        ui.set_width(ui.available_width());
         content(ui);
     });
 }
@@ -16,13 +91,7 @@ pub(crate) fn section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
         Stroke::new(1.0, EDGE()),
     );
     padded(ui, |ui| {
-        CollapsingHeader::new(RichText::new(title).font(section_title_font()))
-            .id_salt(("property-section", title))
-            .default_open(true)
-            .show_unindented(ui, |ui| {
-                ui.set_width(ui.available_width());
-                content(ui);
-            });
+        collapsing(ui, title, title, |_| {}, content);
     });
 }
 
@@ -140,4 +209,32 @@ pub(crate) fn disabled_field(ui: &mut Ui, value: &str, dropdown: bool, reason: &
     response
         .on_hover_cursor(CursorIcon::NotAllowed)
         .on_hover_text(crate::i18n::message(reason));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collapsed_section_state_persists_and_survives_language_sessions() {
+        let first = Context::default();
+        let mut saved = BTreeSet::new();
+        saved.insert("Language".to_owned());
+        seed_collapsed(&first, &saved);
+        assert!(is_collapsed(&first, "Language"));
+        assert!(!is_collapsed(&first, "Unison"));
+
+        // Opening a section updates the live set that is written to preferences.
+        set_collapsed(&first, "Language", false);
+        set_collapsed(&first, "Parameters", true);
+        let stored = collapsed_state(&first).unwrap();
+        assert!(!stored.contains("Language"));
+        assert!(stored.contains("Parameters"));
+
+        // A new context (next launch) loads the stored state.
+        let second = Context::default();
+        seed_collapsed(&second, &stored);
+        assert!(!is_collapsed(&second, "Language"));
+        assert!(is_collapsed(&second, "Parameters"));
+    }
 }

@@ -2,12 +2,20 @@ use super::WheelModifier;
 use crate::{i18n, ui::theme};
 use eframe::egui::*;
 
+/// Keep the status bar short: show at most this many shortcut hints.
+const MAX_HINTS: usize = 3;
+
+fn hint_allowed(shown: usize) -> bool {
+    shown < MAX_HINTS
+}
+
 pub(super) struct Bar<'a> {
     ui: &'a Ui,
     cursor: Pos2,
     right: f32,
     show_shortcuts: bool,
     wheel: Option<Modifiers>,
+    hints: usize,
 }
 
 impl<'a> Bar<'a> {
@@ -26,6 +34,7 @@ impl<'a> Bar<'a> {
             show_shortcuts,
             wheel: if show_shortcuts { wheel_gesture(ui) } else { None },
             right: bounds.left() - 12.0,
+            hints: 0,
         }
     }
 
@@ -83,9 +92,14 @@ impl<'a> Bar<'a> {
     }
 
     fn draw_hint(&mut self, keys: &[&str], title: &str, wheel_active: bool) {
-        if !self.show_shortcuts || keys.is_empty() || self.cursor.x >= self.right {
+        if !self.show_shortcuts
+            || keys.is_empty()
+            || self.cursor.x >= self.right
+            || !hint_allowed(self.hints)
+        {
             return;
         }
+        self.hints += 1;
         for (index, &key) in keys.iter().enumerate() {
             if index > 0 {
                 self.text(" + ", theme::MUTED());
@@ -154,5 +168,19 @@ fn pressed(input: &InputState, key: &str) -> bool {
         "Drag (middle button)" => input.pointer.button_down(PointerButton::Middle),
         "Drag (right button)" => input.pointer.secondary_down(),
         _ => Key::from_name(key).is_some_and(|key| input.key_down(key)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_bar_allows_at_most_three_hints() {
+        assert!(hint_allowed(0));
+        assert!(hint_allowed(1));
+        assert!(hint_allowed(2));
+        assert!(!hint_allowed(3));
+        assert!(!hint_allowed(4));
     }
 }
