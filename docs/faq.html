@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — VokalEdit</title>
+<meta name="description" content="Short answers about licences, voicebanks, platforms and updates for VokalEdit.">
+<meta name="theme-color" content="#0e1320">
+<link rel="icon" type="image/png" href="assets/ve-256.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html"><img src="assets/ve-256.png" alt="" width="32" height="32"><span>VokalEdit</span></a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="index.html#features">Features</a>
+      <a href="voicebanks.html">Voicebanks</a>
+      <a href="download.html">Download</a>
+      <a class="active" href="faq.html">FAQ</a>
+      <a href="developers.html">For Developers</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="lang-pill" href="tr/faq.html" hreflang="tr" lang="tr">Türkçe</a>
+      <a class="btn btn-primary btn-sm" href="download.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>Download</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="page-head">
+    <div class="wrap">
+      <span class="caption">FAQ</span>
+      <h1>Questions, answered</h1>
+      <p>Short answers about licences, voicebanks, platforms and updates.</p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="wrap">
+      <div class="faq-cards">
+        <article class="card">
+          <h3>Is VokalEdit free?</h3>
+          <p>Yes. VokalEdit is open source under the MIT licence. There is no paid tier and no account.</p>
+        </article>
+        <article class="card">
+          <h3>Does it come with voicebanks?</h3>
+          <p>No. You bring your own SynthV voicebanks. The app bundles no voices or models.</p>
+        </article>
+        <article class="card">
+          <h3>Do I need SynthV Studio installed?</h3>
+          <p>No. VokalEdit opens projects and loads voicebanks by itself, without a Dreamtonics install.</p>
+        </article>
+        <article class="card">
+          <h3>Which platforms are supported?</h3>
+          <p>Windows x64 and Linux x64. Download the zip or tar.gz from GitHub Releases.</p>
+        </article>
+        <article class="card">
+          <h3>How do updates work?</h3>
+          <p>VokalEdit checks GitHub Releases. When an update exists it shows what's new and asks before downloading. You can install it or wait.</p>
+        </article>
+        <article class="card">
+          <h3>Which GPU does it use?</h3>
+          <p>DirectML on Windows and Vulkan on Linux. When a model does not fit in memory it falls back to the CPU.</p>
+        </article>
+        <article class="card">
+          <h3>Will it change my project files?</h3>
+          <p>It reads your .svp file and saves only when you choose Save. Keep a backup of projects you value.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <img src="assets/ve-256.png" alt="" width="24" height="24">
+      <span>© 2026-2027 QuityRolled · MIT licence · A fork of RynthVX</span>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="https://github.com/QuityRolled/VokalEdit">GitHub</a>
+      <a href="https://github.com/QuityRolled/VokalEdit/releases">Releases</a>
+      <a href="https://github.com/QuityRolled/VokalEdit/blob/master/CHANGELOG.md">Changelog</a>
+      <a class="lang-alt" href="tr/faq.html" hreflang="tr" lang="tr">Türkçe</a>
+      <a href="licence.html">Licence</a>
+    </nav>
+  </div>
+</footer>
+<script src="assets/app.js"></script>
+</body>
+</html>
