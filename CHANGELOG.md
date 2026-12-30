@@ -5,6 +5,30 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
+## [v0.2.13] - 2026-12-30
+
+Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13)
+
+### English
+
+#### Added
+
+- Add UTAU bank support with oto.ini parsing, resampling renderer and import checks
+
+#### Changed
+
+- Set v0.2.13 release tag
+
+### Türkçe
+
+#### Eklenen
+
+- oto.ini içeren UTAU klasörleri artık ses bankası listesinde ve Model Yükle klasör akışında tanınıyor. Ayrıştırıcı UTF-8 ve Shift-JIS/CP932 oto.ini dosyalarını okuyor. Nota başına tek WAV örneği offset, cutoff ve preutterance ile doğrusal ara değerleme kullanılarak yeniden örnekleniyor; eksik alias çökme yerine nota hatası oluyor. Mevcut .ust/.ustx içe aktarma değişmedi ve artık içe aktarma testiyle doğrulanıyor. Türkçe alias dönüşümü yalnızca Türkçe seçiliyken çalışıyor.
+
+#### Değişenler
+
+- v0.2.13 sürüm etiketini ayarla
+
 ## [v0.2.12] - 2026-12-30
 
 Release: [v0.2.12](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.12)
