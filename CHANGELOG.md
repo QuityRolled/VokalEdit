@@ -17,6 +17,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Changed
 
+- Remove secondary Linux build button from hero on EN and TR home pages
 - Point the Turkish hero screenshot at assets/hero.jpg
 - Point the hero screenshot at assets/hero.jpg
 - Set the hero screenshot corner radius to 12px
@@ -39,6 +40,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Other
 
+- Geçici hero yükleme iş akışı kaldırıldı
 - Hero aura daha belirgin (tasarımdaki pembe-turuncu parıltı)
 - Hero görseli eklendi
 - Hero görselini repoya alacak geçici iş akışı
@@ -51,6 +53,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Değişenler
 
+- Remove secondary Linux build button from hero on EN and TR home pages
 - Point the Turkish hero screenshot at assets/hero.jpg
 - Point the hero screenshot at assets/hero.jpg
 - Set the hero screenshot corner radius to 12px
@@ -73,6 +76,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Diğer
 
+- Geçici hero yükleme iş akışı kaldırıldı
 - Hero aura daha belirgin (tasarımdaki pembe-turuncu parıltı)
 - Hero görseli eklendi
 - Hero görselini repoya alacak geçici iş akışı
