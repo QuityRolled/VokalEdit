@@ -17,6 +17,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Changed
 
+- Rewrite README.md and README.tr.md for UTAU support and the live site
 - Update footer copyright year to 2027-2028 on licence pages
 - Update footer copyright year to 2027-2028
 - Update footer copyright year to 2027-2028
@@ -57,6 +58,7 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Değişenler
 
+- Rewrite README.md and README.tr.md for UTAU support and the live site
 - Update footer copyright year to 2027-2028 on licence pages
 - Update footer copyright year to 2027-2028
 - Update footer copyright year to 2027-2028
