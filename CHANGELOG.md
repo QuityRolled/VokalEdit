@@ -17,6 +17,10 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Changed
 
+- Update footer copyright year to 2027-2028 on licence pages
+- Update footer copyright year to 2027-2028
+- Update footer copyright year to 2027-2028
+- Update footer copyright year to 2027-2028
 - Remove secondary Linux build button from hero on EN and TR home pages
 - Point the Turkish hero screenshot at assets/hero.jpg
 - Point the hero screenshot at assets/hero.jpg
@@ -53,6 +57,10 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Değişenler
 
+- Update footer copyright year to 2027-2028 on licence pages
+- Update footer copyright year to 2027-2028
+- Update footer copyright year to 2027-2028
+- Update footer copyright year to 2027-2028
 - Remove secondary Linux build button from hero on EN and TR home pages
 - Point the Turkish hero screenshot at assets/hero.jpg
 - Point the hero screenshot at assets/hero.jpg
