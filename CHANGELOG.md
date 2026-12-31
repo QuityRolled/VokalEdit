@@ -5,7 +5,7 @@ Sürüm numaraları Build çalıştırma numarasına göre ilerler. Bu yüzden b
 
 ## [Unreleased]
 
-## [v0.2.13] - 2026-12-30
+## [v0.2.13] - 2026-12-31
 
 Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13)
 
@@ -17,9 +17,31 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Changed
 
+- Point the Turkish hero screenshot at assets/hero.jpg
+- Point the hero screenshot at assets/hero.jpg
+- Set the hero screenshot corner radius to 12px
+- Mention UTAU bank folders in the formats card
+- Add the UTAU banks question to the Turkish FAQ
+- Mention UTAU bank folders in the Turkish formats card
+- Add the UTAU banks card to the voicebanks page
+- Add the UTAU banks question to the FAQ
+- Add the UTAU banks card to the Turkish voicebanks page
+- Apply the live release data on the home page as well
+- Show live release notes for releases newer than the v0.2.12 fallback
+- Add the website link to README
+- Add download pages with live release data and v0.2.12 fallback
+- Add developers and licence pages in English and Turkish
+- Add voicebanks and FAQ pages in English and Turkish
+- Add English and Turkish home pages for the website
 - Add approved VE logo and VokalEdit wordmark to website assets
 - Add website stylesheet, script and voicebank pages
 - Set v0.2.13 release tag
+
+#### Other
+
+- Hero aura daha belirgin (tasarımdaki pembe-turuncu parıltı)
+- Hero görseli eklendi
+- Hero görselini repoya alacak geçici iş akışı
 
 ### Türkçe
 
@@ -29,9 +51,31 @@ Release: [v0.2.13](https://github.com/QuityRolled/VokalEdit/releases/tag/v0.2.13
 
 #### Değişenler
 
+- Point the Turkish hero screenshot at assets/hero.jpg
+- Point the hero screenshot at assets/hero.jpg
+- Set the hero screenshot corner radius to 12px
+- Mention UTAU bank folders in the formats card
+- Add the UTAU banks question to the Turkish FAQ
+- Mention UTAU bank folders in the Turkish formats card
+- Add the UTAU banks card to the voicebanks page
+- Add the UTAU banks question to the FAQ
+- Add the UTAU banks card to the Turkish voicebanks page
+- Apply the live release data on the home page as well
+- Show live release notes for releases newer than the v0.2.12 fallback
+- Add the website link to README
+- Add download pages with live release data and v0.2.12 fallback
+- Add developers and licence pages in English and Turkish
+- Add voicebanks and FAQ pages in English and Turkish
+- Add English and Turkish home pages for the website
 - Add approved VE logo and VokalEdit wordmark to website assets
 - Add website stylesheet, script and voicebank pages
 - v0.2.13 sürüm etiketini ayarla
+
+#### Diğer
+
+- Hero aura daha belirgin (tasarımdaki pembe-turuncu parıltı)
+- Hero görseli eklendi
+- Hero görselini repoya alacak geçici iş akışı
 
 ## [v0.2.12] - 2026-12-30
 
