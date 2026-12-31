@@ -2,9 +2,11 @@
 
 <img src="assets/branding/vokaledit-banner.png" alt="VokalEdit" width="420">
 
+<img src="docs/assets/ve-256.png" alt="VokalEdit logo" width="96" height="96">
+
 # VokalEdit
 
-**Open-source vocal synth project editor — Windows and Linux, written in Rust with egui.**
+**Independent open-source vocal synth editor — Windows and Linux, written in Rust with egui.**
 
 [![Release](https://img.shields.io/github/v/release/QuityRolled/VokalEdit?label=release&color=FF7AB6&style=flat-square)](https://github.com/QuityRolled/VokalEdit/releases)
 [![Licence](https://img.shields.io/badge/licence-MIT-1A2033?style=flat-square)](LICENSE)
@@ -21,29 +23,37 @@
 
 ## Overview
 
-VokalEdit is a project editor for vocal synthesis. It gives lyrics, notes, pitch and expression a single editing surface, renders audio with its own Rust engine, and runs on Windows x64 and Linux x64. The source is open under the MIT licence.
+VokalEdit is an independent vocal synth editor. It is a free, open-source app for people who tune and render singing voices. You work with lyrics, notes, pitch and expression in one editor window, and the app renders the audio with its own Rust engine. It runs on Windows x64 and Linux x64, works fully offline, and needs no account, cloud or telemetry. The source is open under the MIT licence.
 
 ## Features
 
 ### Editing
 
-- A workspace modelled on Synthesizer V (1, 2 and Flat): piano roll, arrangement, track controls and transport in one window.
-- Split notes at the playhead, show them as sharp or round notes, and adjust corner strength or note borders.
-- Separate snap grids for the arrangement and the piano roll, so each view follows its own timing grid.
-- Take notes from audio with audio2score, and drop WAV, MP3, FLAC, OGG or AIFF files onto the arrangement as backing audio.
+- A piano roll, an arrangement view and track controls in one window, modelled on the workflow of modern singing synthesizers.
+- Split notes at the playhead, choose sharp or round note shapes, and adjust corner strength or note borders.
+- Separate snap grids for the arrangement and the piano roll, so each view keeps its own timing grid.
+- Take notes from audio with the AI note extraction bridge, and drop WAV, MP3, FLAC, OGG or AIFF files onto the arrangement as backing audio.
+- Edit pitch, vibrato, growl, tuning, note timing and time stretch directly in the editor.
 - Undo history, shortcuts, themes and appearance settings.
 
 ### Voices
 
-- Install voicebanks without Dreamtonics Studio: `.svpk`, `.sfpk`, `.sfpks`, `.zip` archives and unpacked voicebank folders.
+- Full UTAU voicebank support: start from a bank folder, and VokalEdit detects CV, VCV and CVVC banks.
+- Built-in `oto.ini` editor, with VCV and CVVC alias mapping to keep recordings aligned.
+- Import and export UTAU sequence files (`.ust`) in UTF-8 or Shift-JIS, including pitch bend data.
+- UTAU flags: `g`, `B`, `Y`, `H` and `h` are read and applied.
+- Voicebank scan checks a bank for missing files and bad entries, and the diagnostics panel shows the results in plain language.
+- Install voicebanks without extra tools: `.svpk`, `.sfpk`, `.sfpks`, `.zip` archives and unpacked voicebank folders.
 - Download voicebanks and models from the internet inside the app.
 - R1, R2, R3 and Flat banks share one library, with pronunciation dictionaries, manual phonemes, presets and growl controls.
-- Interface translations, including Turkish.
+- Turkish phoneme mapping on English and Japanese banks, active only when Turkish is selected.
+- Full English and Turkish interface.
 
 ### Synthesis
 
-- GPU synthesis through Vulkan and WGSL, plus CPU synthesis.
+- GPU synthesis through Vulkan and WGSL on Linux and DirectML on Windows, plus a CPU path.
 - If a GPU shader is rejected, the engine falls back to its CPU path. You can choose the compute device in settings.
+- Parallel rendering uses several voice groups at the same time, and a render cache reuses work that did not change.
 - Neural Engine Tuner measures real synthesis stages on the current PC and helps choose a fast backend, thread count and tile profile.
 - Background rendering keeps audio and editing responsive while a job runs.
 - Set `VOKALEDIT_RENDER_PROFILE=1` to log render stage timings (model load, acoustic inference, vocoder, post-process, file write) to stderr. The log stays silent by default.
@@ -51,9 +61,11 @@ VokalEdit is a project editor for vocal synthesis. It gives lyrics, notes, pitch
 
 ### Projects and tools
 
-- Open Synthesizer V (`.svp`), UTAU (`.ust`), VOCALOID, VoiSona and other common formats. Conversion runs in Rust; no Node.js installation is needed.
-- Export active tracks to UTAU `.ust`.
+- Open Synthesizer V (`.svp`), UTAU (`.ust`), VOCALOID, VoiSona and other common formats. Native Rust converters do the work; no Node.js installation is needed.
+- Export active tracks to UTAU `.ust` or USTX.
+- Import and export UTS (`.uts`) projects.
 - The voicebank installer handles packages, bundles and folders in one place.
+- VokalEdit has its own updater. It reads GitHub Releases and the checksum file, and asks before it downloads or installs an update.
 
 ## Download
 
@@ -69,13 +81,15 @@ All required files are inside the archive. You do not need to install Rust or Vi
 ## First steps
 
 1. Download the archive for your system from Releases and unpack it.
-2. Install a voicebank: give the installer a `.svpk`, `.sfpk`, `.sfpks`, `.zip` or an unpacked voicebank folder, or add a library folder in settings. Voicebank and model downloads also work inside the app.
-3. Open a project (for example a Synthesizer V `.svp` file), pick a voice, then render or play.
+2. Add a voicebank: give the installer a `.svpk`, `.sfpk`, `.sfpks`, `.zip` or an unpacked voicebank folder, point the UTAU bank scanner at an `oto.ini` folder, or add a library folder in settings. Voicebank and model downloads also work inside the app.
+3. Open a project (for example a Synthesizer V `.svp` or UTAU `.ust` file), pick a voice, then render or play.
 
 ## Contributing and licence
 
-Bug reports, fixes, translations and feature ideas are welcome through issues and pull requests. Keep changes focused and try the build before you open a pull request.
+Bug reports, fixes, translations and feature ideas are welcome through issues and pull requests. Keep changes focused and try the build before you open a pull request. Keep English and Turkish text in sync.
 
 VokalEdit is released under the MIT licence; see LICENSE and NOTICE for details.
 
-The project is based on the original RynthVX project. Many thanks to ItsPoofy and the RynthVX contributors for the foundation.
+VokalEdit is a fork of the original RynthVX project. Many thanks to ItsPoofy and the RynthVX contributors for the foundation. The RynthVX fork notice and the NOTICE file stay part of this repository.
+
+© 2027-2028 QuityRolled

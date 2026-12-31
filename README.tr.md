@@ -2,9 +2,11 @@
 
 <img src="assets/branding/vokaledit-banner.png" alt="VokalEdit" width="420">
 
+<img src="docs/assets/ve-256.png" alt="VokalEdit logosu" width="96" height="96">
+
 # VokalEdit
 
-**Açık kaynaklı vokal sentez proje editörü — Windows ve Linux için Rust ve egui ile yazıldı.**
+**Bağımsız açık kaynaklı vokal sentez editörü — Windows ve Linux için Rust ve egui ile yazıldı.**
 
 [![Sürüm](https://img.shields.io/github/v/release/QuityRolled/VokalEdit?label=s%C3%BCr%C3%BCm&color=FF7AB6&style=flat-square)](https://github.com/QuityRolled/VokalEdit/releases)
 [![Lisans](https://img.shields.io/badge/lisans-MIT-1A2033?style=flat-square)](LICENSE)
@@ -15,42 +17,55 @@
 
 [İndirme](#indirme) · [Özellikler](#özellikler) · [Değişiklik kaydı](CHANGELOG.md)
 
+**Site:** [quityrolled.github.io/VokalEdit/tr/](https://quityrolled.github.io/VokalEdit/tr/) · [English](https://quityrolled.github.io/VokalEdit/)
+
 </div>
 
 ## Genel bakış
 
-VokalEdit, vokal sentezi projeleri hazırlamak için bir editördür. Şarkı sözlerini, notaları, perdeyi ve ifadeyi tek bir çalışma alanında toplar; sesi kendi Rust motoruyla üretir ve Windows x64 ile Linux x64 üzerinde çalışır. Kaynak kodu MIT lisansıyla açıktır.
+VokalEdit bağımsız bir vokal sentez editörüdür. Şarkı söyleyen sesleri ayarlayan ve render alan insanlar için ücretsiz, açık kaynak bir uygulamadır. Sözleri, notaları, perdeyi ve ifadeyi tek bir editör penceresinde toplarsınız; uygulama sesi kendi Rust motoruyla üretir. Windows x64 ve Linux x64 üzerinde çalışır, tamamen çevrimdışı kullanılır ve hesap, bulut ya da telemetri gerektirmez. Kaynak kodu MIT lisansıyla açıktır.
 
 ## Özellikler
 
 ### Düzenleme
 
-- Synthesizer V ailesine (1, 2 ve Flat) benzer bir çalışma alanı: piyano rulosu, aranjman, parça denetimleri ve transport bir arada.
-- Çalma çizgisinde notayı ikiye bölme, notaları keskin veya yuvarlak gösterme, köşe yumuşaklığını ya da nota kenarlığını ayarlama.
+- Piyano rulosu, aranjman görünümü ve parça denetimleri tek pencerede; modern şarkı sentezleyicilerin iş akışına uygun bir düzen.
+- Çalma çizgisinde notayı ikiye bölme, keskin veya yuvarlak nota biçimi seçme, köşe yumuşaklığını ya da nota kenarlığını ayarlama.
 - Aranjman ve piyano rulosu için ayrı yapışma ızgaraları; her görünüm kendi zaman ızgarasını izler.
-- audio2score ile sesten nota çıkarma; WAV, MP3, FLAC, OGG ve AIFF dosyalarını aranjmana eşlik sesi olarak bırakma.
+- AI nota çıkarımı köprüsüyle sesten nota alma; WAV, MP3, FLAC, OGG ve AIFF dosyalarını aranjmana eşlik sesi olarak bırakma.
+- Perde, vibrato, growl, akort, nota zamanlaması ve zaman germeyi doğrudan editörde düzenleme.
 - Geri alma geçmişi, kısayollar, temalar ve görünüm ayarları.
 
 ### Sesler
 
-- Dreamtonics Studio gerekmeden ses bankası kurma: `.svpk`, `.sfpk`, `.sfpks` ve `.zip` paketleri ile açılmış ses bankası klasörleri.
+- Tam UTAU ses bankası desteği: bir banka klasöründen başlayın; VokalEdit CV, VCV ve CVVC bankalarını algılar.
+- Yerleşik `oto.ini` düzenleyici ve kayıtları hizada tutan VCV/CVVC takma ad (alias) eşleme.
+- UTAU dizi dosyalarını (`.ust`) UTF-8 veya Shift-JIS kodlamasıyla içe ve dışa aktarma; perde büküm (pitch bend) verisi dahil.
+- UTAU bayrakları: `g`, `B`, `Y`, `H` ve `h` okunur ve uygulanır.
+- Banka tarama, bir bankayı eksik dosya ve bozuk kayıtlar için denetler; teşhis paneli sonuçları sade bir dille gösterir.
+- Ek araç gerekmeden ses bankası kurma: `.svpk`, `.sfpk`, `.sfpks` ve `.zip` paketleri ile açılmış ses bankası klasörleri.
 - Ses bankalarını ve modelleri internetten uygulamanın içinden indirme.
 - R1, R2, R3 ve Flat bankaları aynı kütüphanede; telaffuz sözlükleri, elle fonem düzenleme, hazır ayarlar ve growl denetimleri de yanında.
-- Arayüz çevirileri; Türkçe dahil.
+- İngilizce ve Japonca bankalarda Türkçe fonem eşleme; yalnızca Türkçe seçiliyken çalışır.
+- Tam İngilizce ve Türkçe arayüz.
 
 ### Sentez
 
-- Vulkan ve WGSL ile GPU sentezi, ayrıca CPU sentezi.
+- Linux'ta Vulkan ve WGSL, Windows'ta DirectML ile GPU sentezi; ayrıca CPU yolu.
 - GPU gölgelendiricisi kabul edilmezse motor CPU yoluna döner. Hesaplama aygıtını ayarlardan seçebilirsiniz.
+- Paralel render, birkaç ses grubunu aynı anda çalıştırır; render önbelleği değişmeyen işi yeniden kullanır.
 - Neural Engine Tuner, bu bilgisayarda gerçek sentez adımlarını ölçer ve hızlı arka uç, iş parçacığı sayısı ile döşeme profili seçmeye yardım eder.
 - Arka planda render: iş sürerken düzenleme ve çalma akıcı kalır.
-- Discord Rich Presence (RPC) desteği.
+- Render aşama sürelerini (model yükleme, akustik çıkarım, vocoder, son işleme, dosya yazma) stderr'e yazmak için `VOKALEDIT_RENDER_PROFILE=1` ayarlayın. Günlük varsayılan olarak sessizdir.
+- Discord Rich Presence (RPC) entegrasyonu.
 
 ### Projeler ve araçlar
 
-- Synthesizer V (`.svp`), UTAU (`.ust`), VOCALOID, VoiSona ve diğer yaygın biçimleri açma. Dönüştürme Rust içinde yapılır; Node.js kurmak gerekmez.
-- Etkin parçaları UTAU `.ust` biçiminde dışa aktarma.
+- Synthesizer V (`.svp`), UTAU (`.ust`), VOCALOID, VoiSona ve diğer yaygın biçimleri açma. Dönüştürmeyi yerel Rust dönüştürücüler yapar; Node.js kurmak gerekmez.
+- Etkin parçaları UTAU `.ust` veya USTX biçiminde dışa aktarma.
+- UTS (`.uts`) projelerini içe ve dışa aktarma.
 - Ses bankası kurucusu paketleri, demetleri ve klasörleri tek yerden işler.
+- VokalEdit'in kendi güncelleyicisi vardır. GitHub Releases ve sağlama toplamı dosyasını okur; indirmeden veya kurmadan önce sorar.
 
 ## İndirme
 
@@ -66,13 +81,15 @@ Gerekli tüm dosyalar arşivin içindedir. Rust veya Visual Studio kurmanız ger
 ## İlk adımlar
 
 1. Sisteminize uygun arşivi Releases sayfasından indirin ve açın.
-2. Bir ses bankası kurun: `.svpk`, `.sfpk`, `.sfpks`, `.zip` veya açılmış bir ses bankası klasörünü kurucuya verin ya da ayarlardan bir kütüphane klasörü ekleyin. Ses bankası ve model indirmeleri de uygulama içinden yapılabilir.
-3. Bir proje açın (örneğin Synthesizer V `.svp` dosyası), bir ses seçin, ardından render alın veya çalın.
+2. Bir ses bankası ekleyin: `.svpk`, `.sfpk`, `.sfpks`, `.zip` veya açılmış bir ses bankası klasörünü kurucuya verin, UTAU banka taramasını bir `oto.ini` klasörüne yöneltin ya da ayarlardan bir kütüphane klasörü ekleyin. Ses bankası ve model indirmeleri de uygulama içinden yapılabilir.
+3. Bir proje açın (örneğin Synthesizer V `.svp` veya UTAU `.ust` dosyası), bir ses seçin, ardından render alın veya çalın.
 
 ## Katkı ve lisans
 
-Hata bildirimleri, düzeltmeler, çeviriler ve öneriler issue ve pull request yoluyla memnuniyetle karşılanır. Değişiklikleri dar tutun ve pull request açmadan önce derlemeyi deneyin.
+Hata bildirimleri, düzeltmeler, çeviriler ve öneriler issue ve pull request yoluyla memnuniyetle karşılanır. Değişiklikleri dar tutun ve pull request açmadan önce derlemeyi deneyin. İngilizce ve Türkçe metni eşit tutun.
 
 VokalEdit MIT lisansıyla yayınlanır; ayrıntılar için LICENSE ve NOTICE dosyalarına bakın.
 
-Proje, özgün RynthVX projesine dayanır. Temel için ItsPoofy'ye ve RynthVX katkıcılarına çok teşekkürler.
+VokalEdit, özgün RynthVX projesinin bir çatalıdır. Temel için ItsPoofy'ye ve RynthVX katkıcılarına çok teşekkürler. RynthVX çatal bildirimi ve NOTICE dosyası bu deponun parçası olarak kalır.
+
+© 2027-2028 QuityRolled
