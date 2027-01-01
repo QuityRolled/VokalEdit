@@ -33,6 +33,9 @@ pub(super) fn audio(app: &mut App, ui: &mut Ui) -> Option<Action> {
 }
 
 pub(super) fn start(app: &mut App, ui: &mut Ui) -> Option<Action> {
+    ui.add_space(2.0);
+    ui.add(crate::ui::branding::image(36.0));
+    ui.add_space(10.0);
     ui.label(t("Setup is done. Choose how you want to begin."));
     ui.add_space(10.0);
     let new_detail = if app.preferences.default_instrument_track {

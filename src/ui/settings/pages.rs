@@ -95,6 +95,34 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     use crate::synthesis::disk_cache::{self, MAX_CACHE_GB_SLIDER, MAX_RENDER_THREADS, RenderCacheLevel};
     use std::time::{Duration, Instant};
 
+    section(ui, crate::i18n::t("Synthesis"));
+    row_with_hint(
+        ui,
+        crate::i18n::t("UTAU Resampler Quality"),
+        Some(crate::i18n::t(
+            "Fast resampling uses linear interpolation. High quality uses Lanczos windowed-sinc resampling. This setting applies only to UTAU voices; SV1, SV2 and Flat renders do not change.",
+        )),
+        |ui| {
+            let current = app.synthesis.library.settings.utau_resampler_quality;
+            let response = crate::ui::theme::dropdown("utau-resampler-quality")
+                .width(ui.available_width())
+                .truncate()
+                .selected_text(crate::i18n::t(current.label()))
+                .show_ui(ui, |ui| {
+                    for quality in crate::synthesis::settings::UtauResamplerQuality::ALL {
+                        if ui
+                            .selectable_label(current == quality, crate::i18n::t(quality.label()))
+                            .clicked()
+                        {
+                            app.synthesis.set_utau_resampler_quality(quality);
+                        }
+                    }
+                })
+                .response;
+            Some(response)
+        },
+    );
+
     section(ui, crate::i18n::t("Render Speed"));
     row_with_hint(
         ui,
@@ -118,7 +146,7 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
     );
     commentary(
         ui,
-        crate::i18n::t("This preset controls UI-side live preview only. The engine has no separate render quality knob."),
+        crate::i18n::t("This preset controls UI-side live preview only. UTAU resampler quality is set separately above."),
     );
 
     toggle_hint(

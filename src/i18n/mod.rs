@@ -118,6 +118,7 @@ mod tests {
         "SynthV audio2score", "Take {id}", "Take {}", "Tempo", "Tenor", "Unison",
         "Vibrato", "Vocoder", "YUE", "ZH", "bd2dur", "f0", "model",
         "script_panel_75529e52fcef", "script_panel_bb0644a9c217", "vocoder", "{} / {}",
+        "UTF-8",
     ];
 
     #[test]
@@ -179,6 +180,54 @@ mod tests {
             }
         }
         assert!(unresolved.is_empty(), "unresolved source keys: {unresolved:?}");
+    }
+
+    #[test]
+    fn utau_diagnostic_text_keys_resolve_in_english_and_turkish() {
+        let _guard = LANGUAGE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let before = language();
+        let keys = [
+            "UTAU Bank Info",
+            "Bank name",
+            "Sample (.wav) count",
+            "Alias count (oto.ini)",
+            "Bank type",
+            "Multi sample",
+            "Single sample",
+            "Supported languages",
+            "UTAU Render Diagnosis",
+            "Selected alias",
+            "Applied flags",
+            "Resampler quality",
+            "Warnings",
+            "UTAU alias not found for this lyric and pitch",
+            "UTAU sample file is missing",
+            "UTAU sample could not be decoded",
+            "UTAU sample is silent",
+            "UTAU offset and cutoff leave no audio",
+            "The pitch data (F0) for the note group was missing or invalid, so the vocoder could not produce audio.",
+            "The note group produced no usable audio and was replaced with silence.",
+            "UST",
+            "UTF-8",
+            "Shift-JIS (Classic UTAU)",
+            "Export as UST...",
+            "Some characters cannot be encoded as Shift-JIS. Choose UTF-8 or remove them.",
+        ];
+        set_language(language_by_key("en-us"));
+        for key in keys {
+            assert_eq!(t(key), key, "missing English text for {key:?}");
+        }
+        set_language(language_by_key("tr-tr"));
+        for key in keys {
+            let value = t(key);
+            assert!(!value.is_empty(), "empty Turkish text for {key:?}");
+            if key == "UTF-8" {
+                assert_eq!(value, "UTF-8");
+            } else {
+                assert_ne!(value, key, "untranslated Turkish text for {key:?}");
+            }
+        }
+        set_language(before);
     }
 
     #[test]

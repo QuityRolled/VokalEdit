@@ -46,6 +46,7 @@ pub(super) enum Command {
         seek: bool,
     },
     Reset,
+    Cancel,
     Retry,
 }
 
@@ -114,7 +115,7 @@ impl Worker {
     #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
     pub fn spawn(
         path: PathBuf,
-        dictionaries: PathBuf,
+        dictionaries: Option<PathBuf>,
         phone_conversion: Option<PathBuf>,
         duration_key_override: Option<u64>,
         duration_model: Option<crate::synthesis::settings::DurationModel>,
@@ -162,6 +163,11 @@ impl Worker {
 
     pub fn send(&self, command: Command) -> bool {
         self.control.send(&self.tx, command)
+    }
+
+    pub fn cancel_render(&self) -> bool {
+        self.control.cancel_active();
+        self.send(Command::Cancel)
     }
 }
 

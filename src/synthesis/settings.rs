@@ -26,6 +26,25 @@ pub enum DurationModel {
     Predictor,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UtauResamplerQuality {
+    Fast,
+    #[default]
+    HighQuality,
+}
+
+impl UtauResamplerQuality {
+    pub const ALL: [Self; 2] = [Self::Fast, Self::HighQuality];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fast => "Fast",
+            Self::HighQuality => "High quality",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SynthesisSettings {
@@ -35,6 +54,19 @@ pub struct SynthesisSettings {
     pub instruments: super::instruments::InstrumentSettings,
     #[serde(default)]
     pub experiments: super::experiments::ExperimentalSettings,
+    #[serde(default)]
+    pub utau_resampler_quality: UtauResamplerQuality,
+    /// UTAU banks found by the Sound Banks scanner. Kept between launches so
+    /// the list is not scanned again on startup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub utau_banks: Vec<super::voice::scan::UtauBankRecord>,
+    /// Folders chosen with "Scan UTAU folder". Used by Rescan.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub utau_scan_folders: Vec<PathBuf>,
+    /// Destination folder for "Install bank from ZIP...". Falls back to the
+    /// first UTAU scan folder, then the library UTAU folder, when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub utau_install_folder: Option<PathBuf>,
     pub databases: Option<PathBuf>,
     pub sv1_databases: Option<PathBuf>,
     #[serde(default)]
@@ -81,6 +113,10 @@ impl Default for SynthesisSettings {
         Self {
             instruments: Default::default(),
             experiments: Default::default(),
+            utau_resampler_quality: UtauResamplerQuality::HighQuality,
+            utau_banks: Vec::new(),
+            utau_scan_folders: Vec::new(),
+            utau_install_folder: None,
             databases: None, sv1_databases: None, phoneme_data:Default::default(), phoneme_sources: Vec::new(), r2_ai_flat_databases:None, r2_ai_flat_models:None, models_folder: None, selected_voice: None,
             r2_std_pitch_model: None,
             voice_sources: Vec::new(),
@@ -93,6 +129,22 @@ impl Default for SynthesisSettings {
 }
 
 impl SynthesisSettings {
+    /// Destination folder for ZIP bank installs. Uses the folder chosen in
+    /// Settings, then the first UTAU scan folder, then the library UTAU folder.
+    /// The folder is created when needed.
+    pub fn utau_install_destination(&self) -> Result<PathBuf, String> {
+        let directory = if let Some(path) = self.utau_install_folder.clone() {
+            path
+        } else if let Some(path) = self.utau_scan_folders.first().cloned() {
+            path
+        } else {
+            super::install::folder(super::install::Kind::UtauVoice)?
+        };
+        fs::create_dir_all(&directory)
+            .map_err(|error| format!("Cannot create install folder {}: {error}", directory.display()))?;
+        Ok(directory)
+    }
+
     pub fn duration_model_for(&self, voice: &VoiceSelection) -> Option<&DurationModel> {
         self.duration_models.iter().find(|(key, _)| key == voice).map(|(_, model)| model)
     }
@@ -192,6 +244,9 @@ impl SynthesisSettings {
         for path in self.voice_folders() {
             roots.push(("", path));
         }
+        for bank in &self.utau_banks {
+            roots.push(("", bank.path.clone()));
+        }
         roots
     }
 
@@ -286,6 +341,21 @@ mod tests {
                 .first()
                 .is_some_and(|(_, root)| root.ends_with("Voices"))
         );
+    }
+
+    #[test]
+    fn utau_resampler_quality_defaults_to_high_and_roundtrips() {
+        let settings = SynthesisSettings::default();
+        assert_eq!(settings.utau_resampler_quality, UtauResamplerQuality::HighQuality);
+        let mut value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["utau_resampler_quality"], serde_json::json!("high_quality"));
+        value["utau_resampler_quality"] = serde_json::json!("fast");
+        let parsed: SynthesisSettings = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(parsed.utau_resampler_quality, UtauResamplerQuality::Fast);
+        // Missing fields in an older settings file keep the default quality.
+        value.as_object_mut().unwrap().remove("utau_resampler_quality");
+        let legacy: SynthesisSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(legacy.utau_resampler_quality, UtauResamplerQuality::HighQuality);
     }
 
     #[test]

@@ -30,7 +30,7 @@ use std::{
 
 const MAGIC: &[u8; 4] = b"RVV1";
 // Bump when cached render behavior or the stored representation changes.
-const VOCAL_CACHE_VERSION: u32 = 22;
+const VOCAL_CACHE_VERSION: u32 = 23;
 
 #[derive(Debug)]
 pub(crate) enum VocalCacheHit {
@@ -50,6 +50,7 @@ struct KeyPayload<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     rnni_models: Vec<(String, String, u64, Option<u128>)>,
     voice_tag: &'a str,
+    utau_resampler_quality: crate::synthesis::settings::UtauResamplerQuality,
     experiments: KeyExperiments<'a>,
     content_offset: i64,
     visible_begin: i64,
@@ -163,6 +164,7 @@ pub(crate) fn cache_key(voice_tag: Option<&str>, input: &OwnerInput) -> Option<u
         vietnamese_revision: crate::synthesis::score::vietnamese::cache_revision(input),
         rnni_models: crate::synthesis::advanced_dictionary::cache_identity(input),
         voice_tag,
+        utau_resampler_quality: input.experiments.utau_resampler_quality,
         experiments: KeyExperiments {
             settings: input.experiments.settings,
             sources: input

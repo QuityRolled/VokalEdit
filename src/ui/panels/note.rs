@@ -42,6 +42,18 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
         .filter(|n| app.editor.selected.contains(&n.id))
         .cloned()
         .collect();
+    section(ui, crate::i18n::t("UTAU Note Properties"), |ui| {
+        ui.add_enabled_ui(!notes.is_empty(), |ui| utau_properties(app, ui, &notes));
+        if notes.is_empty() {
+            ui.weak(crate::i18n::t("Select notes in the piano roll"));
+        }
+    });
+    section(ui, crate::i18n::t("Envelope"), |ui| {
+        ui.add_enabled_ui(!notes.is_empty(), |ui| envelope_properties(app, ui, &notes));
+        if notes.is_empty() {
+            ui.weak(crate::i18n::t("Select notes in the piano roll"));
+        }
+    });
     section(ui, crate::i18n::t("Language"), |ui| {
         ui.add_enabled_ui(!notes.is_empty(), |ui| language(app, ui, &notes));
     });
@@ -51,6 +63,222 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
             ui.weak(crate::i18n::t("Select notes in the piano roll"));
         }
     });
+    if crate::ui::utau_diagnostics::available(app) {
+        section(ui, crate::i18n::t("UTAU Render Diagnosis"), |ui| {
+            crate::ui::utau_diagnostics::render_diagnosis(app, ui)
+        });
+    }
+}
+
+fn utau_properties(app: &mut App, ui: &mut Ui, notes: &[Note]) {
+    let first = notes.first();
+    let mut volume = first.map_or(100.0, |note| crate::model::utau_volume(&note.attributes));
+    let mut pan = first.map_or(0.0, |note| crate::model::utau_pan(&note.attributes));
+    let mut velocity = first.map_or(100.0, |note| crate::model::utau_velocity(&note.attributes));
+    let mut modulation = first.map_or(100.0, |note| crate::model::utau_modulation(&note.attributes));
+    let mixed = |read: &dyn Fn(&Note) -> f64, value: f64| {
+        notes.iter().any(|note| (read(note) - value).abs() > 1e-6)
+    };
+    let volume_mixed = mixed(&|note| crate::model::utau_volume(&note.attributes), volume);
+    let pan_mixed = mixed(&|note| crate::model::utau_pan(&note.attributes), pan);
+    let velocity_mixed = mixed(&|note| crate::model::utau_velocity(&note.attributes), velocity);
+    let modulation_mixed = mixed(&|note| crate::model::utau_modulation(&note.attributes), modulation);
+    let row = |ui: &mut Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>, speed: f64, suffix: &str, is_mixed: bool| -> bool {
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let response = ui.add(
+                DragValue::new(value)
+                    .range(range)
+                    .speed(speed)
+                    .suffix(suffix)
+                    .fixed_decimals(0),
+            );
+            if is_mixed && !response.changed() {
+                ui.weak("*");
+                ui.weak(crate::i18n::t("Multiple Values"));
+            }
+            changed = response.changed();
+        });
+        changed
+    };
+    if row(ui, crate::i18n::t("Volume (%)"), &mut volume, 0.0..=200.0, 1.0, "%", volume_mixed) {
+        app.commit_lyric();
+        app.editor.set_utau_volume(volume);
+    }
+    if row(ui, crate::i18n::t("Pan"), &mut pan, -100.0..=100.0, 1.0, "", pan_mixed) {
+        app.commit_lyric();
+        app.editor.set_utau_pan(pan);
+    }
+    if row(ui, crate::i18n::t("Velocity"), &mut velocity, 0.0..=200.0, 1.0, "%", velocity_mixed) {
+        app.commit_lyric();
+        app.editor.set_utau_velocity(velocity);
+    }
+    if row(ui, crate::i18n::t("Modulation"), &mut modulation, 0.0..=200.0, 1.0, "%", modulation_mixed) {
+        app.commit_lyric();
+        app.editor.set_utau_modulation(modulation);
+    }
+    let note_flags = |note: &Note| {
+        note.attributes
+            .get(crate::model::UTAU_FLAGS_KEY)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let project_flags = app
+        .editor
+        .project
+        .extra
+        .get(crate::model::UTAU_FLAGS_KEY)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .unwrap_or_default();
+    let first_flags = notes.first().map(note_flags).unwrap_or_default();
+    let effective_flags = if first_flags.trim().is_empty() {
+        project_flags.clone()
+    } else {
+        first_flags.clone()
+    };
+    let flags_mixed = notes
+        .iter()
+        .any(|note| note_flags(note) != first_flags);
+    ui.horizontal(|ui| {
+        ui.label(crate::i18n::t("Flags"));
+        let mut text = effective_flags.clone();
+        let response = ui.add(
+            TextEdit::singleline(&mut text)
+                .hint_text(if project_flags.is_empty() {
+                    String::new()
+                } else {
+                    project_flags.clone()
+                })
+                .desired_width(120.0),
+        );
+        if response.changed() {
+            app.commit_lyric();
+            app.editor.set_utau_flags(&text);
+        }
+        if flags_mixed && !response.changed() {
+            ui.weak("*");
+            ui.weak(crate::i18n::t("Multiple Values"));
+        }
+    });
+    let parsed = crate::model::parse_utau_flags(&effective_flags);
+    for flag in parsed.iter().filter(|flag| flag.known) {
+        let hint = crate::model::utau_flag_hint_key(flag.letter)
+            .map(crate::i18n::t)
+            .unwrap_or_default();
+        ui.weak(format!("{}: {hint}", flag.raw));
+    }
+    for flag in parsed.iter().filter(|flag| !flag.known) {
+        ui.label(
+            RichText::new(format!(
+                "{}: {}",
+                flag.raw,
+                crate::i18n::t("Not recognized")
+            ))
+            .color(Color32::from_rgb(218, 196, 126)),
+        );
+    }
+}
+
+fn envelope_properties(app: &mut App, ui: &mut Ui, notes: &[Note]) {
+    let envelopes: Vec<crate::model::UtauEnvelope> = notes
+        .iter()
+        .map(|note| crate::model::utau_envelope(&note.attributes))
+        .collect();
+    let current = envelopes.first().copied().unwrap_or_default();
+    let mut times = [current.p1, current.p2, current.p3, current.p4, current.p5];
+    let mut levels = [current.v1, current.v2, current.v3, current.v4, current.v5];
+    let mixed_times: [bool; 5] = std::array::from_fn(|index| {
+        envelopes
+            .iter()
+            .any(|envelope| (envelope_time(envelope, index) - times[index]).abs() > 1e-6)
+    });
+    let mixed_levels: [bool; 5] = std::array::from_fn(|index| {
+        envelopes
+            .iter()
+            .any(|envelope| (envelope_level(envelope, index) - levels[index]).abs() > 1e-6)
+    });
+    let row = |ui: &mut Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>, speed: f64, suffix: &str, mixed: bool| -> bool {
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let response = ui.add(
+                DragValue::new(value)
+                    .range(range)
+                    .speed(speed)
+                    .suffix(suffix)
+                    .fixed_decimals(0),
+            );
+            if mixed && !response.changed() {
+                ui.weak("*");
+                ui.weak(crate::i18n::t("Multiple Values"));
+            }
+            changed = response.changed();
+        });
+        changed
+    };
+    let mut changed = false;
+    let mut reset_clicked = false;
+    ui.horizontal(|ui| {
+        if ui.button(crate::i18n::t("Reset Envelope")).clicked() {
+            reset_clicked = true;
+        }
+    });
+    ui.weak(crate::i18n::t("Points (ms)"));
+    for (index, label) in ["p1", "p2", "p3", "p4", "p5"].into_iter().enumerate() {
+        changed |= row(ui, label, &mut times[index], 0.0..=600_000.0, 1.0, " ms", mixed_times[index]);
+    }
+    ui.weak(crate::i18n::t("Levels (%)"));
+    for (index, label) in ["v1", "v2", "v3", "v4", "v5"].into_iter().enumerate() {
+        changed |= row(ui, label, &mut levels[index], 0.0..=200.0, 1.0, "%", mixed_levels[index]);
+    }
+    let preview_envelope = crate::model::UtauEnvelope {
+        p1: times[0], p2: times[1], p3: times[2], p4: times[3], p5: times[4],
+        v1: levels[0], v2: levels[1], v3: levels[2], v4: levels[3], v5: levels[4],
+    };
+    let width = ui.available_width().max(140.0);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 56.0), Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
+        let baseline = rect.bottom() - 1.0;
+        painter.line_segment(
+            [pos2(rect.left(), baseline), pos2(rect.right(), baseline)],
+            Stroke::new(1.0, ui.visuals().weak_text_color()),
+        );
+        let points: Vec<Pos2> = preview_envelope
+            .preview_points()
+            .into_iter()
+            .map(|(x, gain)| {
+                pos2(
+                    rect.left() + x as f32 * rect.width(),
+                    rect.bottom() - gain * (rect.height() - 2.0),
+                )
+            })
+            .collect();
+        painter.add(Shape::line(
+            points,
+            Stroke::new(1.5, ui.visuals().selection.stroke.color),
+        ));
+    }
+    response.on_hover_text(crate::i18n::t("Envelope preview"));
+    if reset_clicked {
+        app.commit_lyric();
+        app.editor.reset_utau_envelope();
+    } else if changed {
+        app.commit_lyric();
+        app.editor.set_utau_envelope(preview_envelope);
+    }
+}
+
+fn envelope_time(envelope: &crate::model::UtauEnvelope, index: usize) -> f64 {
+    [envelope.p1, envelope.p2, envelope.p3, envelope.p4, envelope.p5][index]
+}
+
+fn envelope_level(envelope: &crate::model::UtauEnvelope, index: usize) -> f64 {
+    [envelope.v1, envelope.v2, envelope.v3, envelope.v4, envelope.v5][index]
 }
 
 fn language(app: &mut App, ui: &mut Ui, notes: &[Note]) {

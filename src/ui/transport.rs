@@ -235,10 +235,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             );
         });
     });
-    Icon::Brand.paint(
-        ui,
-        Rect::from_center_size(pos2(rect.right() - 23.0, rect.center().y), vec2(27.0, 27.0)),
-        TEXT(),
+    let banner = crate::ui::branding::size_for_height(18.0);
+    let banner_rect = Rect::from_center_size(
+        pos2(rect.right() - 12.0 - banner.x * 0.5, rect.center().y),
+        banner,
+    );
+    ui.painter().image(
+        crate::ui::branding::texture(ui.ctx()).id(),
+        banner_rect,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
     );
 }
 

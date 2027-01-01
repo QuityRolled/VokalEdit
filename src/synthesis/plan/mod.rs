@@ -128,6 +128,7 @@ impl Planner {
                 let identity = voice_identity(OwnerId::new(reference.id));
                 let mut input = OwnerInput::new(project, track, reference, group, identity.as_deref());
                 input.experiments.settings=self.experiments.settings;
+                input.experiments.utau_resampler_quality=self.experiments.utau_resampler_quality;
                 input.experiments.settings.extended_expression = false;
                 if self.experiments.settings.enabled
                     && let Ok(controls)=crate::synthesis::experiments::ExperimentControls::from_extra(&reference.extra) {
@@ -248,5 +249,33 @@ impl Planner {
             self.plan.obsolete_clear.insert(owner, old);
         }
         self.plan.changes.push(CoverageChange { owner, old, new });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Note, QUARTER};
+    use crate::synthesis::settings::UtauResamplerQuality;
+
+    #[test]
+    fn changing_utau_quality_invalidates_plan_epoch_and_cache_key() {
+        let mut project = Project::default();
+        project.tracks[0]
+            .main_group
+            .notes
+            .push(Note::new(0, QUARTER, 60));
+        let mut planner = Planner::default();
+        let plan = planner.update(&project, 1, |_| Some("voice".into()));
+        let owner = *plan.requests.keys().next().unwrap();
+        let first = Arc::clone(&plan.requests[&owner]);
+        assert_eq!(first.input.experiments.utau_resampler_quality, UtauResamplerQuality::HighQuality);
+
+        planner.experiments.utau_resampler_quality = UtauResamplerQuality::Fast;
+        let plan = planner.update(&project, 1, |_| Some("voice".into()));
+        let second = Arc::clone(&plan.requests[&owner]);
+        assert_eq!(second.input.experiments.utau_resampler_quality, UtauResamplerQuality::Fast);
+        assert_ne!(first.epoch, second.epoch, "quality change must create a new render request");
+        assert_ne!(first.input, second.input);
     }
 }

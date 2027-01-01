@@ -1,6 +1,6 @@
 use super::worker::Event;
 use eframe::egui;
-use std::{sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{SendError, Sender}}, time::Duration};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{SendError, Sender}};
 
 #[derive(Clone)]
 pub(super) struct RenderWake {
@@ -17,7 +17,9 @@ impl RenderWake {
 
     pub fn request(&self) {
         if !self.pending.swap(true, Ordering::AcqRel) {
-            self.repaint.request_repaint_after_for(Duration::from_millis(33), egui::ViewportId::ROOT);
+            // Wake the UI immediately; the next poll clears `pending`, so a
+            // burst of worker progress events still costs one frame each.
+            self.repaint.request_repaint();
         }
     }
 }

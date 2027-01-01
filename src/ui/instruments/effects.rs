@@ -245,7 +245,6 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.ctx().request_repaint();
     }
     if seconds.is_some() {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(33));
+        crate::ui::frame_pacing::request_next_frame(ui.ctx());
     }
 }

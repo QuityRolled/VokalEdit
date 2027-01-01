@@ -46,6 +46,10 @@ impl State {
         self.requests.clear();
         for job in self.active.values() { job.cancellation().cancel(); }
     }
+
+    fn cancel_active(&mut self) {
+        for job in self.active.values() { job.cancellation().cancel(); }
+    }
 }
 
 impl Control {
@@ -54,10 +58,16 @@ impl Control {
         match &command {
             Command::Plan { plan, .. } => state.update(plan),
             Command::Reset => state.reset(),
+            Command::Cancel => state.cancel_active(),
             Command::Retry | Command::Demand { .. } => {}
         }
 
         sender.send(command).is_ok()
+    }
+
+    pub fn cancel_active(&self) {
+        let mut state = self.0.lock().expect("synthesis submission lock");
+        state.cancel_active();
     }
 
     pub fn register(&self, job: &RenderJob, generation: u64) -> Active<'_> {

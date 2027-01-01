@@ -129,7 +129,7 @@ pub(super) fn render(bank:&StdBank,input:&OwnerInput,cancel:&AtomicBool,emit:&mu
         NativePhone {note_id:sources.get(phone.note_index).copied(),token_index,symbol:phone.symbol,start:phone.start_seconds,end:phone.start_seconds+phone.duration_seconds,strength}
     }).collect();
     let note_errors=output.note_failures.into_iter().filter_map(|error|sources.get(error.note_index).copied().map(|id|(id,error.message))).collect();
-    Ok(NativeAudio {samples,rate:output.sample_rate,origin:output.start_seconds,pitch_origin:output.start_seconds,pitch_hop:hop,pitch:output.pitch,phones,note_errors})
+    Ok(NativeAudio {samples,stereo:None,rate:output.sample_rate,origin:output.start_seconds,pitch_origin:output.start_seconds,pitch_hop:hop,pitch:output.pitch,phones,note_errors})
 }
 
 fn parse_note_phonemes(note:&crate::synthesis::plan::NoteInput)->Result<ParsedNotePhonemes> {

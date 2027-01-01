@@ -59,6 +59,8 @@ impl App {
         }
         let Some(family) = entry.family else { return; };
         let name = entry.display_name.clone();
+        let directory = entry.directory.clone();
+        let is_utau = family == crate::synthesis::voice::VoiceFamily::Utau;
         self.commit_lyric();
         if let Err(error) = self.editor.load_voice_product(
             (&selection.database_id, &name, selection.revision, family),
@@ -66,6 +68,10 @@ impl App {
         ) {
             self.error = Some(error);
             return;
+        }
+        self.editor.set_utau_bank_path(is_utau.then_some(directory.as_path()));
+        if is_utau {
+            self.synthesis.remember_selected_voice(Some(selection.clone()));
         }
         self.language_detection.queue(selection.clone());
         if self.synthesis.voice_error(&selection).is_some() {

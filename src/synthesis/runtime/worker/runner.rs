@@ -105,7 +105,7 @@ fn preparation_concurrency(threads: usize) -> usize {
 #[expect(clippy::too_many_arguments, reason = "Worker boundary forwards separate model resources, event channels and cancellation state")]
 pub(super) fn run(
     path: PathBuf,
-    dictionaries: PathBuf,
+    dictionaries: Option<PathBuf>,
     phone_conversion: Option<PathBuf>,
     duration_key_override: Option<u64>,
     duration_model: Option<crate::synthesis::settings::DurationModel>,
@@ -146,6 +146,13 @@ pub(super) fn run(
         super::standard::run(inventory,commands,events,alive,control,started);
         return;
     }
+    let Some(dictionaries) = dictionaries else {
+        let _ = events.send(Event::Voice {
+            state: VoiceState::Failed(crate::i18n::t("PHONEME_DATA_REQUIRED").into()),
+            elapsed: started.elapsed(),
+        });
+        return;
+    };
     let loaded = Ok::<_,VoiceError>(inventory).and_then(|inventory| {
         loading_checkpoint()?;
         let _prepare_profile=crate::synthesis::render_profile::stage("model.load.voice_prepare");

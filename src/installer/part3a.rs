@@ -19,7 +19,6 @@ struct InstallerApp {
     purge: bool,
     purged: bool,
     banner: egui::TextureHandle,
-    logo: egui::TextureHandle,
 }
 
 impl InstallerApp {
@@ -45,7 +44,6 @@ impl InstallerApp {
             style.spacing.item_spacing = Vec2::splat(8.0);
         });
         let banner = load_texture(&cc.egui_ctx, "installer-banner", BANNER_PNG);
-        let logo = load_texture(&cc.egui_ctx, "installer-logo", LOGO_PNG);
         Self {
             kind,
             lang,
@@ -71,7 +69,6 @@ impl InstallerApp {
             purge: uninstall_mode && purge_arg,
             purged: false,
             banner,
-            logo,
         }
     }
 

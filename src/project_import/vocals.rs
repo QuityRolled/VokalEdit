@@ -14,6 +14,7 @@ pub const FORMATS: &[(&str, &str, &str)] = &[
     ("VPR", "vpr", "vpr"),
     ("VSQ", "vsq", "vsq"),
     ("UST (ZIP)", "ust", "zip"),
+    ("UST", "ust_text", "ust"),
     ("USTX", "ustx", "ustx"),
     ("CCS", "ccs", "ccs"),
     ("MusicXML (ZIP)", "musicxml", "zip"),
@@ -120,14 +121,25 @@ pub fn export(mut project: Project, path: &Path, format: &str) -> Result<(), Str
     {
         return Err(format!("Expected a .{extension} file"));
     }
-    retain_vocals(&mut project)?;
-    if matches!(format, "tlp" | "tlpx") {
-        return storage::save(path, &project);
-    }
     let name = path
         .file_stem()
         .and_then(|name| name.to_str())
         .unwrap_or("Song");
+    if format == "ustx" {
+        return super::ustx_export::export(&project, path, name);
+    }
+    if format == "ust_text" {
+        return storage::ust_export::export_project_ust(
+            path,
+            &project,
+            name,
+            storage::ust_export::UstEncoding::Utf8,
+        );
+    }
+    retain_vocals(&mut project)?;
+    if matches!(format, "tlp" | "tlpx") {
+        return storage::save(path, &project);
+    }
     let document = score::document(&project, name)?;
     if format == "ufdata" {
         let bytes = serde_json::to_vec(&document).map_err(|error| error.to_string())?;

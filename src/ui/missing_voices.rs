@@ -32,6 +32,13 @@ pub fn dialog(ctx: &Context, rows: &mut [Row], candidates: &[&VoiceCatalogEntry]
             ui.label(crate::i18n::t(
                 "This project uses voices that aren't installed on this device. You can open it as is, or choose a replacement.",
             ));
+            ui.label(
+                RichText::new(
+                    "Bu projedeki bazı ses bankaları veya UTAU banka yolları geçersiz. Başka bir banka seçin.\nSome voices or UTAU bank paths in this project are invalid. Select another bank.",
+                )
+                .size(12.0)
+                .color(Color32::from_rgb(240, 192, 132)),
+            );
             ui.add_space(2.0);
             table(ui, rows, candidates);
             ui.add_space(6.0);

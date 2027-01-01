@@ -603,7 +603,13 @@ impl App {
             )
             .max(0.0);
         }
-        self.status = if mark_imported_on_open {
+        let is_uar = source
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("uar"));
+        self.status = if is_uar {
+            rynthvx::project_import::uar_notice().to_owned()
+        } else if mark_imported_on_open {
             crate::lformat!(
                 "Imported {}",
                 source.file_name().unwrap_or_default().to_string_lossy()

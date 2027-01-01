@@ -175,6 +175,15 @@ impl<'network, 'tree> WorkState<'network, 'tree> {
                 self.rebuild_source = true;
                 self.force_publication = true;
             }
+            Command::Cancel => {
+                self.cache.reset();
+                self.sessions.clear();
+                self.last_advanced.clear();
+                self.progress_at.clear();
+                self.silent_groups.clear();
+                self.rebuild_source = true;
+                self.force_publication = true;
+            }
             Command::Retry => {
                 self.rebuild_source = true;
                 self.force_publication = true;

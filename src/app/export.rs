@@ -37,6 +37,92 @@ impl App {
         self.editor.exportable_group_ref().is_some()
     }
 
+    /// Returns whether any vocal track in the project has visible notes to export as UST.
+    pub fn can_export_project_ust(&self) -> bool {
+        self.ust_export_track_index().is_some()
+    }
+
+    fn ust_export_track_index(&self) -> Option<usize> {
+        let project = &self.editor.project;
+        let exportable = |track: &Track| {
+            !track.is_instrumental()
+                && !track.is_instrument()
+                && track.rocoflex.is_none()
+                && track.visible_references().any(|reference| {
+                    project.group(&reference.group_id).is_some_and(|group| {
+                        group
+                            .notes
+                            .iter()
+                            .any(|note| reference.note_range(note).is_some())
+                    })
+                })
+        };
+        let current = self.editor.current_track();
+        project
+            .tracks
+            .iter()
+            .position(|track| track.id == current.id && exportable(track))
+            .or_else(|| project.tracks.iter().position(exportable))
+    }
+
+    /// Exports the project as a `.ust` file with the selected text encoding.
+    pub fn export_project_ust(
+        &mut self,
+        encoding: rynthvx::storage::ust_export::UstEncoding,
+    ) {
+        self.commit_lyric();
+        self.editor.finish();
+        let project = self.project_for_save();
+        let Some(track_index) = self.ust_export_track_index() else {
+            self.error = Some(crate::i18n::t("No exportable notes in current group").into());
+            return;
+        };
+        let default_name = self.default_export_stem();
+        let Some(path) = crate::platform::dialogs::FileDialog::new()
+            .set_title(crate::i18n::t("Export as UST..."))
+            .set_file_name(format!("{default_name}.ust"))
+            .add_filter("UTAU Sequence Text (*.ust)", &["ust"])
+            .save_file()
+        else {
+            return;
+        };
+        let path = if path.extension().is_some() {
+            path
+        } else {
+            path.with_extension("ust")
+        };
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .filter(|stem| !stem.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or(default_name);
+        let result = {
+            let bank = self
+                .voice_selection()
+                .and_then(|selection| self.synthesis.inventory(&selection))
+                .and_then(|inventory| inventory.standard.as_ref())
+                .and_then(|standard| match &standard.resources {
+                    crate::synthesis::voice::standard::StdResources::Utau { bank } => {
+                        Some(bank)
+                    }
+                    _ => None,
+                });
+            rynthvx::storage::ust_export::export_project_track_ust_with_bank(
+                &path,
+                &project,
+                track_index,
+                &name,
+                encoding,
+                bank,
+            )
+        };
+        match result {
+            Ok(()) => self.status = crate::lformat!("Exported UST: {}", path.display()),
+            Err(error) => self.error = Some(error),
+        }
+    }
+
     /// Exports the active (or first non-empty) group on the current track to a `.ust` file.
     pub fn export_current_group_ust(&mut self) {
         self.commit_lyric();

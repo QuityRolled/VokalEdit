@@ -56,17 +56,21 @@ impl ExperimentalSettings {
 #[derive(Clone, Default)]
 pub struct ExperimentalContext {
     pub settings: ExperimentalSettings,
+    /// Kept with the render context because it changes UTAU audio and cache keys.
+    pub utau_resampler_quality: crate::synthesis::settings::UtauResamplerQuality,
     pub sources: Vec<BlendSource>,
 }
 impl std::fmt::Debug for ExperimentalContext {
     fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {
         f.debug_struct("ExperimentalContext").field("settings",&self.settings)
+            .field("utau_resampler_quality",&self.utau_resampler_quality)
             .field("sources",&self.sources.iter().map(|s|(&s.voice,&s.source_identity)).collect::<Vec<_>>()).finish()
     }
 }
 impl PartialEq for ExperimentalContext {
     fn eq(&self,other:&Self)->bool {
-        self.settings==other.settings && self.sources.len()==other.sources.len()
+        self.settings==other.settings && self.utau_resampler_quality==other.utau_resampler_quality
+            && self.sources.len()==other.sources.len()
             && self.sources.iter().zip(&other.sources).all(|(a,b)|a.voice==b.voice
                 && a.source_identity==b.source_identity && a.identity_override==b.identity_override)
     }

@@ -90,13 +90,18 @@ pub fn export_vocals(doc: &Value, format: &str) -> Result<Vec<u8>, String> {
         }
         "ustx" => {
             let mut y = String::new();
-            y.push_str(&format!("name: {}\ncomment: ''\noutput_dir: Vocal\ncache_dir: UCache\nustx_version: 0.6\nbpm: {}\nbeat_per_bar: {}\nbeat_unit: {}\nresolution: 480\n", name, bpm, meters.first().map(|m| inum(m,"numerator",4)).unwrap_or(4), meters.first().map(|m| inum(m,"denominator",4)).unwrap_or(4)));
+            y.push_str(&format!("name: {}\ncomment: ''\noutput_dir: Vocal\ncache_dir: UCache\nustx_version: 0.10\nbpm: {}\nbeat_per_bar: {}\nbeat_unit: {}\nresolution: 480\n", name, bpm, meters.first().map(|m| inum(m,"numerator",4)).unwrap_or(4), meters.first().map(|m| inum(m,"denominator",4)).unwrap_or(4)));
             y.push_str("time_signatures:\n"); for m in &meters { y.push_str(&format!("  - bar_position: {}\n    beat_per_bar: {}\n    beat_unit: {}\n", inum(m,"measurePosition",0), inum(m,"numerator",4), inum(m,"denominator",4))); }
             y.push_str("tempos:\n"); for t in &tempos { y.push_str(&format!("  - position: {}\n    bpm: {}\n", inum(t,"tickPosition",0), fnum(t,"bpm",120.0))); }
             y.push_str("expressions: {}\ntracks:\n"); for t in &tracks { let n = sval(t,"name"); let ph = if voice_of(t).is_empty() { "OpenUtau.Core.DefaultPhonemizer".to_string() } else { voice_of(t) }; y.push_str(&format!("  - phonemizer: {}\n    track_name: {}\n", ph, n)); }
             y.push_str("voice_parts:\n");
             for (i,t) in tracks.iter().enumerate() {
-                y.push_str(&format!("  - name: {}\n    comment: ''\n    track_no: {}\n    position: 0\n    notes:\n", sval(t,"name"), i));
+                let duration = notes_of(t).iter().map(|n| inum(n,"tickOff",0)).max().unwrap_or(0);
+                if notes_of(t).is_empty() {
+                    y.push_str(&format!("  - name: {}\n    comment: ''\n    track_no: {}\n    position: 0\n    duration: {}\n    notes: []\n    curves: []\n", sval(t,"name"), i, duration));
+                    continue;
+                }
+                y.push_str(&format!("  - name: {}\n    comment: ''\n    track_no: {}\n    position: 0\n    duration: {}\n    notes:\n", sval(t,"name"), i, duration));
                 for n in notes_of(t).iter() { let on = inum(n,"tickOn",0); let dur = (inum(n,"tickOff",on+1)-on).max(1); y.push_str(&format!("      - position: {}\n        duration: {}\n        tone: {}\n        lyric: {}\n        pitch:\n          data: []\n          snap_first: true\n        vibrato:\n          length: 0\n          period: 175\n          depth: 25\n          in: 10\n          out: 10\n          shift: 0\n          drift: 0\n", on, dur, inum(n,"key",60), sval(n,"lyric"))); }
                 y.push_str("    curves: []\n");
             }
@@ -226,6 +231,60 @@ mod tests {
             assert_eq!(project.tracks[0].main_group.notes.len(), 2, "roundtrip {f}");
             assert_eq!(project.tracks[0].main_group.notes[0].lyrics, "la", "roundtrip lyric {f}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imports_ust_pitch_bend_curves_and_keeps_them_in_project_data() {
+        let dir = std::env::temp_dir().join(format!("vokaledit-ust-pitch-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mode2 = "[#VERSION]\r\nUST Version1.2\r\n[#SETTING]\r\nTempo=120.00\r\nTracks=1\r\nProjectName=Pitch\r\nMode2=True\r\n[#0000]\r\nLength=480\r\nLyric=a\r\nNoteNum=60\r\nPBS=0;0\r\nPBW=250,250\r\nPBY=0,120\r\nPBM=,s\r\n[#TRACKEND]\r\n";
+        let path = dir.join("mode2.ust");
+        std::fs::write(&path, mode2).unwrap();
+        let parsed = parse_path(&path, false).unwrap();
+        let project = super::super::data::project(parsed.data).unwrap();
+        let curve = project.tracks[0].main_group.pitch_controls.iter().find_map(|control| {
+            match control {
+                crate::model::PitchControl::Curve(curve) => Some(curve),
+                _ => None,
+            }
+        }).expect("mode2 pitch curve");
+        assert_eq!(curve.points.first().map(|point| point.1), Some(60.0));
+        assert_eq!(curve.points.last().map(|point| point.1), Some(72.0));
+        assert!(curve.points.last().unwrap().0 > curve.points.first().unwrap().0);
+        let roundtrip: crate::model::Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
+        assert_eq!(roundtrip.tracks[0].main_group.pitch_controls.len(), project.tracks[0].main_group.pitch_controls.len());
+
+        let mode1 = "[#VERSION]\r\nUST Version1.2\r\n[#SETTING]\r\nTempo=120.00\r\nTracks=1\r\nProjectName=Pitch\r\n[#0000]\r\nLength=480\r\nLyric=a\r\nNoteNum=60\r\nPitchBend=0,100,0\r\nPBStart=0\r\n[#TRACKEND]\r\n";
+        let path = dir.join("mode1.ust");
+        std::fs::write(&path, mode1).unwrap();
+        let parsed = parse_path(&path, false).unwrap();
+        let project = super::super::data::project(parsed.data).unwrap();
+        let curve = project.tracks[0].main_group.pitch_controls.iter().find_map(|control| {
+            match control {
+                crate::model::PitchControl::Curve(curve) => Some(curve),
+                _ => None,
+            }
+        }).expect("mode1 pitch curve");
+        let pitches: Vec<f64> = curve.points.iter().map(|point| point.1).collect();
+        assert_eq!(pitches, vec![60.0, 61.0, 60.0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn imports_ust_flags_and_keeps_them_after_save_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("vokaledit-ust-flags-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ust = "[#VERSION]\r\nUST Version1.2\r\n[#SETTING]\r\nTempo=120.00\r\nTracks=1\r\nProjectName=Flags\r\n[#0000]\r\nLength=480\r\nLyric=a\r\nNoteNum=60\r\nFlags=g-5B20Y10H15h5X99\r\n[#TRACKEND]\r\n";
+        let path = dir.join("flags.ust");
+        std::fs::write(&path, ust).unwrap();
+        let parsed = parse_path(&path, false).unwrap();
+        let project = super::super::data::project(parsed.data).unwrap();
+        let note = &project.tracks[0].main_group.notes[0];
+        assert_eq!(note.attributes.get("utauFlags").and_then(|value| value.as_str()), Some("g-5B20Y10H15h5X99"));
+        let roundtrip: crate::model::Project = serde_json::from_value(serde_json::to_value(&project).unwrap()).unwrap();
+        let note = &roundtrip.tracks[0].main_group.notes[0];
+        assert_eq!(note.attributes.get("utauFlags").and_then(|value| value.as_str()), Some("g-5B20Y10H15h5X99"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

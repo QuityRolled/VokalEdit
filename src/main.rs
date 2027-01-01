@@ -1,3 +1,4 @@
+// © 2027-2028 QuityRolled
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use rynthvx::{app, crash_log, synthesis, ui};
@@ -7,6 +8,7 @@ struct UpdateWindowApp(app::App);
 
 impl eframe::App for UpdateWindowApp {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, frame: &mut eframe::Frame) {
+        ui::window_shape::apply(ui.ctx(), frame);
         self.0.ui(ui, frame);
         ui::update_window::show(ui.ctx());
     }

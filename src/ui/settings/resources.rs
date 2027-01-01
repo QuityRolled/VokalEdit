@@ -3,6 +3,7 @@ mod instruments;
 mod layout;
 mod models;
 mod phoneme;
+mod utau_banks;
 mod voices;
 
 use crate::app::App;
@@ -50,6 +51,17 @@ pub(super) fn show(app: &mut App, ui: &mut Ui) {
     group(ui, &[t("Voices"), add, rescan, "voicebank"], |ui| {
         voices::show(app, ui)
     });
+    group(
+        ui,
+        &[
+            t("Sound Banks"),
+            t("Scan UTAU folder"),
+            t("Install bank from ZIP..."),
+            rescan,
+            t("Remove from list"),
+        ],
+        |ui| utau_banks::show(app, ui),
+    );
     group(ui, &[t("Phoneme Data"), add], |ui| phoneme::show(app, ui));
     group(
         ui,

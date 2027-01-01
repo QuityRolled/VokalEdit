@@ -17,6 +17,7 @@ impl App {
     }
     pub(super) fn project_for_save(&self)->Project {
         let mut project=self.editor.project.clone();
+        project.extra.remove("uar");
         project.extra.insert("loopEnabled".into(),self.editor.transport.looping.into());
         project.extra.insert("loopBegin".into(),self.editor.transport.loop_region.start().into());
         project.extra.insert("loopEnd".into(),self.editor.transport.loop_region.end().into());

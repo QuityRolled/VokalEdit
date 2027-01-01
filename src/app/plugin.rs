@@ -107,7 +107,7 @@ impl App {
                     snapshot.display_seconds_at(&self.editor.project.time, std::time::Instant::now()),
                 ).max(0));
                 #[cfg(not(target_os = "macos"))]
-                _ctx.request_repaint_after(std::time::Duration::from_millis(16));
+                crate::ui::frame_pacing::request_next_frame(_ctx);
             } else if self.host_was_playing {
                 self.editor.transport.sync_host(false, host_ticks);
             } else if self.is_host_transport_linked()
@@ -543,6 +543,7 @@ impl App {
         self.scripts.stop();
         self.language_detection = Default::default();
         self.editor = Editor::new(project);
+        self.on_project_loaded_utau();
         self.restore_transport_choices();
         self.synthesis.reset_project();
         self.rocoflex.clear();

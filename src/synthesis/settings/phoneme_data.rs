@@ -192,6 +192,30 @@ impl SynthesisSettings {
             PhonemeVersion::R3Ai2
         } else {version}
     }
+    /// UTAU banks use `oto.ini` aliases and never read a phoneme-data directory.
+    pub fn phoneme_data_required(entry: &VoiceCatalogEntry) -> bool {
+        entry.family != Some(VoiceFamily::Utau)
+    }
+
+    pub fn missing_phoneme_data(&self, entry: &VoiceCatalogEntry) -> bool {
+        Self::phoneme_data_required(entry) && self.phoneme_directory(entry).is_none()
+    }
+
+    /// Directory for the lyric frontend. Standard voices (including UTAU) do not
+    /// use it, so UTAU returns `None` without requiring phoneme data.
+    pub fn worker_dictionaries(
+        &self,
+        entry: &VoiceCatalogEntry,
+    ) -> Result<Option<PathBuf>, String> {
+        if !Self::phoneme_data_required(entry) {
+            return Ok(None);
+        }
+        self.phoneme_directory(entry)
+            .filter(|path| path.is_dir())
+            .map(Some)
+            .ok_or_else(|| crate::i18n::t("PHONEME_DATA_REQUIRED").to_owned())
+    }
+
     pub fn phoneme_directory(&self, entry: &VoiceCatalogEntry) -> Option<PathBuf> {
         let version = self.phoneme_version(entry)?;
         self.resolve_or_discover_phoneme_directory(version)
@@ -280,6 +304,30 @@ mod tests {
             Some(clf.as_path())
         );
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn utau_bank_is_ready_without_phoneme_data() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("vokaledit-utau-phoneme-{unique}"));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("oto.ini"), "a.wav=a,0,10,-10,20,5\n").unwrap();
+        let entry = crate::synthesis::voice::standard::StdVoice::load(&root)
+            .unwrap()
+            .catalog_entry();
+        let settings = SynthesisSettings::default();
+        assert_eq!(entry.family, Some(VoiceFamily::Utau));
+        assert!(entry.availability.is_loadable());
+        assert!(!SynthesisSettings::phoneme_data_required(&entry));
+        assert!(!settings.missing_phoneme_data(&entry));
+        assert_eq!(settings.worker_dictionaries(&entry), Ok(None));
+
+        // Other families still require a phoneme-data directory.
+        let mut other = entry.clone();
+        other.family = Some(VoiceFamily::R2Std);
+        assert!(SynthesisSettings::phoneme_data_required(&other));
+        assert!(settings.worker_dictionaries(&other).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 }

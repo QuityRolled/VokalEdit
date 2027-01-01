@@ -237,7 +237,9 @@ impl Editor {
                             .insert("evenSyllableDuration".into(), true.into());
                         updated = true;
                     }
-                    if note.attributes.remove("tNoteOffset").is_some() {
+                    if note.attributes.remove("tNoteOffset").is_some()
+                        || note.extra.remove("tNoteOffset").is_some()
+                    {
                         updated = true;
                     }
                     if note.attributes.remove("phonemes").is_some() {
@@ -269,7 +271,8 @@ impl Editor {
                         .get("detune")
                         .and_then(|v| v.as_f64())
                         .unwrap_or(0.0);
-                    if detune != 0.0 {
+                    let extracted_detune = note.attributes.remove("detune").is_some();
+                    if detune != 0.0 || extracted_detune {
                         note.extra.insert("detune".into(), 0.into());
                         changed += 1;
                     }
@@ -296,6 +299,7 @@ mod tests {
         n1.attributes.insert("evenSyllableDuration".into(), false.into());
         n1.attributes.insert("tNoteOffset".into(), 0.02.into());
         n1.extra.insert("detune".into(), 25.into());
+        n1.attributes.insert("detune".into(), 25.into());
 
         let mut n2 = Note::new(QUARTER, QUARTER, 62);
         n2.lyrics = "re".into();
@@ -338,6 +342,7 @@ mod tests {
 
         assert_eq!(editor.reset_detuned_notes(), 1);
         assert_eq!(editor.notes()[0].extra["detune"].as_i64(), Some(0));
+        assert!(!editor.notes()[0].attributes.contains_key("detune"));
 
         assert!(editor.reset_pitch() >= 1);
         assert!(!editor.notes()[0].attributes.contains_key("tF0Offset"));

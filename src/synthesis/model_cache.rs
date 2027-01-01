@@ -159,6 +159,15 @@ pub(crate) fn standard_renderer(descriptor: &VoiceDescriptor) -> Result<CachedSt
     Ok(renderer)
 }
 
+/// Drop every loaded standard renderer. The next worker reload opens the
+/// current bank files again (for example after the oto.ini editor saves).
+pub(crate) fn invalidate_standard_cache() {
+    let mut cache = standard_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *cache = ModelCache::new(DEFAULT_CAPACITY);
+}
+
 #[cfg(test)]
 pub fn clear_standard_cache() {
     if let Some(mut cache) = standard_cache().try_lock().ok() {

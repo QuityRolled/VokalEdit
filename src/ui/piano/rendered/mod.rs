@@ -8,7 +8,7 @@ mod waveform_flash;
 use std::{
     collections::HashMap,
     ops::Range,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use super::scene::SceneGroup;
@@ -41,7 +41,7 @@ pub fn waveforms(app: &App, ui: &Ui, canvas: Rect, groups: &[SceneGroup]) {
         }
     }
     if animating {
-        ui.ctx().request_repaint_after(Duration::from_millis(33));
+        crate::ui::frame_pacing::request_next_frame(ui.ctx());
     }
 }
 

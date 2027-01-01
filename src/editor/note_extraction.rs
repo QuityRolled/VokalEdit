@@ -240,6 +240,51 @@ mod tests {
     }
 
     #[test]
+    fn extracted_tuning_survives_save_and_open_and_undo_restores_flat() {
+        let mut editor = Editor::new(Project::default());
+        let tracks_before = editor.project.tracks.len();
+        let score = ExtractedScore {
+            notes: vec![ExtractedNote {
+                onset_seconds: 0.5,
+                duration_seconds: 0.4,
+                midi_pitch: 62,
+                detune_cents: 75,
+                lyric: "la".into(),
+                is_slur: false,
+            }],
+            pitch_curve_cents: vec![(0.5, 20.0), (0.7, -30.0), (0.9, 10.0)],
+            detected_language: ExtractLanguage::English,
+        };
+        editor.insert_extracted_notes(&score);
+        let bytes = crate::storage::encode_rvp_bytes(&editor.project).unwrap();
+        let loaded = crate::storage::decode_rvp_bytes(&bytes).unwrap().project;
+        let group = loaded
+            .library
+            .iter()
+            .find(|group| !group.notes.is_empty())
+            .expect("extracted group must survive save/open");
+        assert_eq!(group.notes[0].pitch, 62);
+        assert_eq!(
+            group.notes[0].attributes.get("detune").and_then(serde_json::Value::as_i64),
+            Some(75),
+            "tuner detune must survive save/open"
+        );
+        let curve = group.automation(&Parameter::Pitch).expect("pitch automation");
+        assert!(!curve.points.is_empty(), "tuner pitch curve must survive save/open");
+        assert!(curve.points.iter().any(|(_, value)| value.abs() > 1.0));
+
+        // Undo removes the extracted tuner notes and pitch curve as one edit.
+        assert!(editor.can_undo());
+        editor.undo();
+        assert_eq!(editor.project.tracks.len(), tracks_before);
+        assert!(editor
+            .project
+            .library
+            .iter()
+            .all(|group| group.automation(&Parameter::Pitch).is_none_or(|curve| curve.points.is_empty())));
+    }
+
+    #[test]
     fn live_preview_commits_notes_and_pitch_curve() {
         let mut editor = Editor::new(Project::default());
         let tracks_before = editor.project.tracks.len();

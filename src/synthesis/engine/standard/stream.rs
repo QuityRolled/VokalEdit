@@ -5,11 +5,13 @@ use std::{collections::BTreeMap,sync::Arc,ops::Range};
 
 pub enum StreamEvent {
     Stage(RenderStage),
+    Progress {done:usize,total:usize},
     Prepared {phones:PhonemeTrack,model:Range<i64>},
     Audio {audio:Arc<RenderedAudio>,visuals:Arc<RenderVisuals>},
 }
 pub(super) enum NativeEvent<'a> {
     Stage(RenderStage),
+    Progress {done:usize,total:usize},
     Prepared {origin:f64,rate:u32,hop:f64,phones:Vec<NativePhone>,errors:BTreeMap<u64,String>},
     Pitch(&'a [(f64,f64)]),
     Pcm {origin:f64,samples:&'a [f32]},
@@ -30,6 +32,7 @@ impl<'a> Sink<'a> {
     pub fn update(&mut self,event:NativeEvent<'_>)->Result<()> {
         match event {
             NativeEvent::Stage(stage)=>(self.emit)(StreamEvent::Stage(stage)),
+            NativeEvent::Progress{done,total}=>(self.emit)(StreamEvent::Progress{done,total}),
             NativeEvent::Prepared{origin,rate,hop,phones,errors}=>{
                 if self.origin.is_none() {
                     self.origin=Some(origin);self.rate=rate;self.hop=hop;

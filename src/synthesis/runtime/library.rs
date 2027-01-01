@@ -296,6 +296,65 @@ impl Runtime {
             self.rescan_voices();
         }
     }
+    pub fn set_utau_banks(
+        &mut self,
+        banks: Vec<crate::synthesis::voice::scan::UtauBankRecord>,
+        folders: Vec<PathBuf>,
+    ) {
+        let mut settings = self.library.settings.clone();
+        settings.utau_banks = banks;
+        settings.utau_scan_folders = folders;
+        if settings != self.library.settings && self.library.update(settings) {
+            self.rescan_voices();
+        }
+    }
+    pub fn set_utau_install_folder(&mut self, path: Option<PathBuf>) {
+        let mut settings = self.library.settings.clone();
+        settings.utau_install_folder = path;
+        if settings != self.library.settings {
+            let _ = self.library.update(settings);
+        }
+    }
+    pub fn remember_selected_voice(&mut self, selection: Option<VoiceSelection>) {
+        if self.library.settings.selected_voice == selection {
+            return;
+        }
+        let mut settings = self.library.settings.clone();
+        settings.selected_voice = selection;
+        let _ = self.library.update(settings);
+    }
+    pub fn set_utau_resampler_quality(&mut self, quality: crate::synthesis::settings::UtauResamplerQuality) {
+        if self.library.settings.utau_resampler_quality == quality {
+            return;
+        }
+        let mut settings = self.library.settings.clone();
+        settings.utau_resampler_quality = quality;
+        if self.library.update(settings) {
+            self.planner.experiments.utau_resampler_quality = quality;
+            self.request_serial = self.request_serial.wrapping_add(1);
+            self.last_revision = None;
+            self.export_owners.clear();
+            self.playback.clear();
+            for voice in self.voices.values_mut() {
+                if let Some(worker) = &voice.worker {
+                    worker.send(super::worker::Command::Reset);
+                }
+                voice.plan = Default::default();
+                voice.live = None;
+                voice.audio = None;
+                voice.owners.clear();
+                voice.failures.clear();
+                voice.stats = Default::default();
+                voice.progress = None;
+                voice.revision = self.request_serial;
+                if voice.ready {
+                    voice.error = None;
+                }
+            }
+            self.visuals.clear();
+            self.phonemes.clear();
+        }
+    }
     pub fn set_experiments(&mut self, experiments:crate::synthesis::experiments::ExperimentalSettings) {
         let mut settings=self.library.settings.clone();
         let reload=settings.experiments.phone_conversion!=experiments.phone_conversion

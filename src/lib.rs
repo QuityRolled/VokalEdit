@@ -1,3 +1,4 @@
+// © 2027-2028 QuityRolled
 #[allow(unused_extern_crates)]
 extern crate self as rynthvx;
 
@@ -73,3 +74,33 @@ pub fn run_android(app: winit::platform::android::activity::AndroidApp) {
     }
 }
 
+#[cfg(test)]
+mod copyright_tests {
+    #[test]
+    fn project_copyright_lines_are_current() {
+        let line = "© 2027-2028 QuityRolled";
+        for (name, text) in [
+            ("README.md", include_str!("../README.md")),
+            ("README.tr.md", include_str!("../README.tr.md")),
+            ("CHANGELOG.md", include_str!("../CHANGELOG.md")),
+            ("LICENSE", include_str!("../LICENSE")),
+            ("NOTICE", include_str!("../NOTICE")),
+            ("RELEASE_NOTES.md", include_str!("../RELEASE_NOTES.md")),
+            ("Cargo.toml", include_str!("../Cargo.toml")),
+            ("src/lib.rs", include_str!("lib.rs")),
+            ("src/main.rs", include_str!("main.rs")),
+        ] {
+            assert!(text.contains(line), "{name} must contain {line}");
+        }
+        let changelog = include_str!("../CHANGELOG.md");
+        let top = changelog.lines().take(8).collect::<Vec<_>>().join("\n");
+        assert!(top.contains(line), "copyright line must be at the top of CHANGELOG.md");
+        let cargo = include_str!("../Cargo.toml");
+        assert!(cargo.contains("authors = [\"QuityRolled\"]"));
+        assert!(!include_str!("../LICENSE").contains("Copyright (c) 2026"));
+        assert!(!include_str!("../NOTICE").contains("Copyright (c) 2026"));
+        assert!(changelog.contains("UTAU notes now render in parallel"));
+        assert!(changelog.contains("UTAU notaları artık mevcut nota grubu"));
+        assert!(!changelog.contains("@@YEAR@@"));
+    }
+}

@@ -8,6 +8,13 @@ pub enum Choice {
     Save,
 }
 
+/// Prompts must stay above the update window (and every other overlay).
+pub(crate) const PROMPT_ORDER: Order = Order::Debug;
+
+fn top_modal(id: Id) -> Modal {
+    Modal::new(id).area(Modal::default_area(id).order(PROMPT_ORDER))
+}
+
 pub(crate) fn form_frame() -> Frame {
     Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(24)
 }
@@ -106,7 +113,7 @@ pub(super) fn action_button(
 
 pub fn preset_name(ctx:&Context,id:&str,text:&mut String,focus:&mut bool)->Option<bool> {
     let mut answer=None;
-    let response=Modal::new(Id::new(id))
+    let response=top_modal(Id::new(id))
         .frame(Frame::new().fill(crate::ui::theme::SURFACE()).corner_radius(crate::ui::theme::PANEL_RADIUS).inner_margin(24))
         .show(ctx,|ui|{
             ui.set_width(340.);ui.spacing_mut().item_spacing.y=12.;
@@ -185,7 +192,7 @@ fn choices_inner(
 ) -> Option<usize> {
     let mut choice = None;
     let last_index = labels.len().saturating_sub(1);
-    let response = Modal::new(Id::new(id))
+    let response = top_modal(Id::new(id))
         .frame(prompt_frame())
         .show(ctx, |ui| {
             let font = prompt_button_font();
@@ -257,7 +264,7 @@ pub fn error(ctx: &Context, message: &str) -> bool {
 pub fn notice(ctx: &Context, title: &str, message: &str) -> bool {
     let message = crate::i18n::message(message);
     let mut accepted = false;
-    let response = Modal::new(Id::new("error"))
+    let response = top_modal(Id::new("error"))
         .frame(prompt_frame())
         .show(ctx, |ui| {
             let text =

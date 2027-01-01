@@ -2,7 +2,7 @@ fn draw_title_bar(
     ui: &mut egui::Ui,
     rect: Rect,
     title: &str,
-    logo: &egui::TextureHandle,
+    banner: &egui::TextureHandle,
     minimize: bool,
 ) -> (bool, bool) {
     let painter = ui.painter();
@@ -11,16 +11,17 @@ fn draw_title_bar(
         CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 },
         SURFACE,
     );
-    let logo_rect = Rect::from_min_size(rect.min + Vec2::new(20.0, 12.0), Vec2::splat(20.0));
+    let banner_size = Vec2::new(20.0 * 513.0 / 136.0, 20.0);
+    let banner_rect = Rect::from_min_size(rect.min + Vec2::new(20.0, 12.0), banner_size);
     painter.image(
-        logo.id(),
-        logo_rect,
+        banner.id(),
+        banner_rect,
         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
     draw_text(
         painter,
-        rect.min + Vec2::new(48.0, 14.0),
+        rect.min + Vec2::new(20.0 + banner_size.x + 12.0, 14.0),
         title,
         13.0,
         MUTED,
@@ -88,6 +89,12 @@ fn footer_bar(painter: &egui::Painter, rect: Rect) {
 }
 
 impl eframe::App for InstallerApp {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // The frameless installer draws its own rounded panel; keep the corners
+        // outside it fully transparent instead of a dark square.
+        [0.0; 4]
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
@@ -102,7 +109,7 @@ impl eframe::App for InstallerApp {
             _ => t(self.lang, "title.setup"),
         };
         let minimize = matches!(self.screen, Screen::Welcome | Screen::Folder | Screen::Installing | Screen::Finished);
-        let (min, close) = draw_title_bar(ui, rect, title, &self.logo, minimize);
+        let (min, close) = draw_title_bar(ui, rect, title, &self.banner, minimize);
         if min {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
@@ -133,7 +140,11 @@ impl InstallerApp {
         gradient_rect(painter, brand, Color32::from_rgb(0x1b, 0x23, 0x38), Color32::from_rgb(0x0e, 0x13, 0x20), false);
         painter.line_segment([brand.right_top(), brand.right_bottom()], Stroke::new(1.0, BORDER));
         painter.line_segment([brand.left_bottom(), brand.right_bottom()], Stroke::new(1.0, BORDER));
-        let banner_rect = Rect::from_min_size(brand.min + Vec2::new(28.0, 28.0), Vec2::new(184.0, 49.0));
+        let banner_w = 184.0;
+        let banner_rect = Rect::from_min_size(
+            brand.min + Vec2::new(28.0, 28.0),
+            Vec2::new(banner_w, banner_w * 136.0 / 513.0),
+        );
         painter.image(
             self.banner.id(),
             banner_rect,
@@ -332,8 +343,20 @@ impl InstallerApp {
     fn finished(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let x = rect.left() + 44.0;
         let width = 672.0;
-        let mut y = rect.top() + 44.0 + 46.0;
+        let mut y = rect.top() + 44.0 + 24.0;
         let painter = ui.painter().clone();
+        let banner_h = 34.0;
+        let banner_rect = Rect::from_min_size(
+            Pos2::new(x, y),
+            Vec2::new(banner_h * 513.0 / 136.0, banner_h),
+        );
+        painter.image(
+            self.banner.id(),
+            banner_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        y += banner_h + 16.0;
         let badge = Rect::from_min_size(Pos2::new(x, y), Vec2::splat(56.0));
         draw_badge(&painter, badge);
         draw_check(&painter, badge.center(), 15.0, ON_PRIMARY);
@@ -507,8 +530,20 @@ impl InstallerApp {
     fn uninstall_done(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let x = rect.left() + 44.0;
         let width = 672.0;
-        let mut y = rect.top() + 44.0 + 46.0;
+        let mut y = rect.top() + 44.0 + 24.0;
         let painter = ui.painter().clone();
+        let banner_h = 34.0;
+        let banner_rect = Rect::from_min_size(
+            Pos2::new(x, y),
+            Vec2::new(banner_h * 513.0 / 136.0, banner_h),
+        );
+        painter.image(
+            self.banner.id(),
+            banner_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        y += banner_h + 16.0;
         let badge = Rect::from_min_size(Pos2::new(x, y), Vec2::splat(56.0));
         draw_badge(&painter, badge);
         draw_check(&painter, badge.center(), 15.0, ON_PRIMARY);

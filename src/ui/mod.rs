@@ -1,5 +1,7 @@
 pub mod about;
 pub mod arrangement;
+pub(crate) mod branding;
+pub mod frame_pacing;
 pub(crate) mod status_bar;
 pub mod arrangement_tracks;
 pub mod chrome;
@@ -62,6 +64,8 @@ pub mod sv1_migration;
 pub mod state;
 pub mod synthesis;
 pub(crate) mod contextual_tooltips;
+pub(crate) mod utau_diagnostics;
+pub(crate) mod oto_editor;
 pub(crate) mod control_hints;
 pub mod tempo_input;
 pub mod theme;
@@ -78,6 +82,8 @@ pub mod voice_library;
 pub mod workspace;
 pub mod update_window;
 pub(crate) mod title_bar;
+pub mod window_shape;
+pub mod window_motion;
 
 use eframe::egui::*;
 

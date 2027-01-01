@@ -1,6 +1,8 @@
 [package]
 name = "vokaledit"
 version = "0.1.77"
+authors = ["QuityRolled"]
+copyright = "© 2027-2028 QuityRolled"
 description = "VokalEdit, a cross-platform singing-voice editor (fork of RynthVX)"
 edition = "2024"
 rust-version = "1.99"
@@ -78,6 +80,7 @@ serde-saphyr = { version = "3.1.0", default-features = false, features = ["seria
 
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "=30.0.1", default-features = false, features = ["dx12", "vulkan"] }
+raw-window-handle = "=0.6.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "=30.0.1", default-features = false, features = ["metal"] }

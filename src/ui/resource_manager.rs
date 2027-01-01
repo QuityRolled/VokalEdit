@@ -89,14 +89,8 @@ pub fn header(ui: &mut Ui, rect: Rect, close_label: &'static str) -> HeaderActio
     let mut action = HeaderAction { close: false, resources: false };
     bar.horizontal(|ui| {
         if rect.width() >= 420. {
-            let (logo, _) = ui.allocate_exact_size(Vec2::splat(27.), Sense::hover());
-            Icon::Brand.paint(ui, logo, TEXT());
-            ui.label(
-                RichText::new("VokalEdit")
-                    .font(section_title_font())
-                    .size(18.)
-                    .color(TEXT()),
-            );
+            ui.add(crate::ui::branding::image(24.0));
+            ui.add_space(10.0);
         }
         ui.label(
             RichText::new(crate::i18n::t("Product Manager"))

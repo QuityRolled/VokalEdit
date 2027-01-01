@@ -38,10 +38,7 @@ pub fn dialog(app: &mut App, ctx: &Context) {
 
 fn header(ui: &mut Ui) {
     ui.horizontal(|ui| {
-        ui.add(
-            Image::new(include_image!("../../assets/branding/vokaledit-banner.svg"))
-                .fit_to_exact_size(vec2(40.0 * 513.0 / 136.0, 40.0)),
-        );
+        ui.add(crate::ui::branding::image(40.0));
         ui.add_space(8.0);
         let version = ui.painter().layout_no_wrap(
             format!("v{}", env!("CARGO_PKG_VERSION")),

@@ -3,15 +3,22 @@ use serde::Deserialize;
 use crate::model::{Project,Track,InstrumentalTrack,AudioClip};
 mod data;
 mod native;
+mod uar;
+pub mod ustx_export;
 pub mod vocals;
 pub mod musicxml;
 
-pub const EXTENSIONS:&[&str]=&["svp","ixp","tlp","tlpx","vsqx","vpr","vsq","mid","midi","ust","ustx","ccs","xml","musicxml","mxl","s5p","dv","ppsf","tssln","ufdata","zip"];
+pub const EXTENSIONS:&[&str]=&["svp","ixp","tlp","tlpx","vsqx","vpr","vsq","mid","midi","ust","ustx","ccs","xml","musicxml","mxl","s5p","dv","ppsf","tssln","ufdata","zip","uar"];
 
 pub fn supports(path: &Path) -> bool {
     path.extension().is_some_and(|extension| {
         EXTENSIONS.iter().any(|candidate| extension.eq_ignore_ascii_case(candidate))
     })
+}
+
+/// Bilingual status note shown after opening a `.uar` project archive.
+pub fn uar_notice() -> &'static str {
+    uar::UAR_OPENED_NOTICE
 }
 
 pub fn is_midi(path: &Path) -> bool {
@@ -51,10 +58,33 @@ pub fn convert(path: &Path) -> Result<Imported, String> {
 }
 
 fn read_project(path: &Path, vocals_only: bool) -> Result<Imported, String> {
+    if path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| extension.eq_ignore_ascii_case("rar")) {
+        return Err(uar::RAR_UNSUPPORTED.into());
+    }
+    if uar::is_uar_path(path) {
+        let extracted = uar::extract(path)?;
+        let archive_name = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("Song");
+        let result = (|| {
+            let parsed = uar::parse_ust(&extracted, archive_name)?;
+            let mut project = data::project(parsed)?;
+            project.extra.insert("uar".into(), uar::metadata(&extracted, path));
+            Ok(Imported {
+                project,
+                assets: Vec::new(),
+                source: path.into(),
+                svp_source_version: None,
+                musicxml: false,
+            })
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_dir_all(&extracted.temp_dir);
+        }
+        return result;
+    }
     if !supports(path) {
         return Err("PROJECT_UNSUPPORTED_FORMAT".into());
     }
-    if crate::storage::ProjectFormat::from_path(path).is_some() {
+    if crate::storage::ProjectFormat::from_path(path).is_some_and(|format| format != crate::storage::ProjectFormat::Ustx) {
         let loaded = crate::storage::load_with_meta(path)?;
         return Ok(Imported {
             musicxml: false,

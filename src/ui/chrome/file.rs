@@ -91,9 +91,19 @@ fn export_menu(app: &mut App, ui: &mut Ui) {
                 }
             }
         });
-        let can_ust = app.can_export_current_group_ust();
-        if item(ui, crate::i18n::t("Export current group as UST..."), "", can_ust) {
-            app.export_current_group_ust();
-        }
+        let can_ust = app.can_export_project_ust();
+        ui.menu_button(crate::i18n::t("UST"), |ui| {
+            if item(ui, crate::i18n::t("UTF-8"), "", can_ust) {
+                app.export_project_ust(rynthvx::storage::ust_export::UstEncoding::Utf8);
+            }
+            if item(
+                ui,
+                crate::i18n::t("Shift-JIS (Classic UTAU)"),
+                "",
+                can_ust,
+            ) {
+                app.export_project_ust(rynthvx::storage::ust_export::UstEncoding::ShiftJis);
+            }
+        });
     });
 }

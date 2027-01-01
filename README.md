@@ -6,6 +6,8 @@
 
 # VokalEdit
 
+© 2027-2028 QuityRolled
+
 **Independent open-source vocal synth editor — Windows and Linux, written in Rust with egui.**
 
 [![Release](https://img.shields.io/github/v/release/QuityRolled/VokalEdit?label=release&color=FF7AB6&style=flat-square)](https://github.com/QuityRolled/VokalEdit/releases)

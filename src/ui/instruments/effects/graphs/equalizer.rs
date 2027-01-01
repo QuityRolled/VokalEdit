@@ -209,8 +209,7 @@ impl Equalizer {
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(spectrum_id, display));
                 if moving || analysis.is_some() {
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
+                    crate::ui::frame_pacing::request_next_frame(ui.ctx());
                 }
             }
         } else {

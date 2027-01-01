@@ -74,6 +74,14 @@ fn decode_text(bytes: &[u8]) -> Result<String, String> {
     // UST/VOCALOID files are often Windows-1252 or another single-byte encoding.
     Ok(bytes.iter().map(|&b| char::from_u32(b as u32).unwrap_or('?')).collect())
 }
+fn decode_ust_text(bytes: &[u8]) -> Result<String, String> {
+    let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Ok(text.to_string());
+    }
+    let (text, _, _) = encoding_rs::SHIFT_JIS.decode(bytes);
+    Ok(text.into_owned())
+}
 fn parse_single_bytes(ext: &str, bytes: &[u8], filename: &str, path: &Path, project_name: &str, vocals_only: bool) -> Result<(Value, Vec<Asset>, bool), String> {
     let e = ext.to_ascii_lowercase();
     match e.as_str() {

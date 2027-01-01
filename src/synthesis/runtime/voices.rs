@@ -345,6 +345,29 @@ impl Runtime {
         }
         self.stats.failed += self.binding_errors.len();
     }
+    /// Stops all active note group renders and withdraws unpublished partial audio.
+    pub fn cancel_render(&mut self) {
+        for voice in self.voices.values_mut() {
+            if let Some(worker) = &voice.worker {
+                worker.cancel_render();
+            }
+            voice.live = None;
+            voice.audio = None;
+            voice.owners.clear();
+            voice.progress = None;
+            voice.progress_owners.clear();
+            voice.progress_work.clear();
+            voice.waiting = false;
+            voice.stats.queued = 0;
+            voice.stats.running = 0;
+        }
+        self.stats = CacheStats::default();
+        self.progress = None;
+        self.aggregate_voices();
+        self.playback.clear();
+        self.refresh_playback();
+    }
+
     pub(super) fn clear_voices(&mut self) {
 
         if !self

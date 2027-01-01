@@ -31,10 +31,10 @@ impl LoadedProject {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ProjectFormat { Rvp, Svp, Ixp, Tlp, Tlpx }
+pub enum ProjectFormat { Rvp, Svp, Ixp, Tlp, Tlpx, Ustx }
 
 impl ProjectFormat {
-    pub const ALL: [Self; 5] = [Self::Rvp, Self::Svp, Self::Ixp, Self::Tlp, Self::Tlpx];
+    pub const ALL: [Self; 6] = [Self::Rvp, Self::Svp, Self::Ixp, Self::Tlp, Self::Tlpx, Self::Ustx];
 
     pub fn extension(self) -> &'static str {
         match self {
@@ -43,6 +43,7 @@ impl ProjectFormat {
             Self::Ixp => "ixp",
             Self::Tlp => "tlp",
             Self::Tlpx => "tlpx",
+            Self::Ustx => "ustx",
         }
     }
 
@@ -53,6 +54,7 @@ impl ProjectFormat {
             Self::Ixp => "Instrument X (*.ixp)",
             Self::Tlp => "TuneLab JSON (*.tlp)",
             Self::Tlpx => "TuneLab (*.tlpx)",
+            Self::Ustx => "OpenUtau (*.ustx)",
         }
     }
 
@@ -72,6 +74,10 @@ impl ProjectFormat {
     }
 
     pub fn omits_tracks(self, project: &Project) -> bool {
+        if self == Self::Ustx {
+            // USTX is a vocal export, not the working VokalEdit project.
+            return true;
+        }
         project.tracks.iter().any(|track| !native_export::includes_track(self, track))
     }
 }
@@ -100,6 +106,15 @@ pub fn load_with_meta(path: &Path) -> Result<LoadedProject, String> {
     }
     let bytes = fs::read(path).map_err(|e| e.to_string())?;
     let format = ProjectFormat::from_path(path).ok_or("PROJECT_UNSUPPORTED_FORMAT")?;
+    if format == ProjectFormat::Ustx {
+        let imported = crate::project_import::convert(path)?;
+        return Ok(LoadedProject {
+            project: imported.project,
+            format,
+            source_version: 0,
+            warnings: Vec::new(),
+        });
+    }
     decode_project(&bytes, path, format)
 }
 
@@ -137,7 +152,7 @@ fn decode_project(bytes: &[u8], path: &Path, format: ProjectFormat) -> Result<Lo
             for track in &mut project.tracks { track.rocoflex = None; }
             for dictionary in project.dictionaries.values_mut() { dictionary.model = None; }
         }
-        ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx => {}
+        ProjectFormat::Ixp|ProjectFormat::Tlp|ProjectFormat::Tlpx|ProjectFormat::Ustx => {}
     }
     normalize_pitch_curves(&mut project);
     let mut warnings = Vec::new();
@@ -227,6 +242,8 @@ fn encode_project_bytes(
     format: ProjectFormat,
 ) -> Result<Vec<u8>, String> {
     let mut ordered = project.clone();
+    // Temporary paths from an opened .uar archive are session-only metadata.
+    ordered.extra.remove("uar");
     normalize_pitch_curves(&mut ordered);
     native_export::prepare(&mut ordered, format);
     if format == ProjectFormat::Svp { phoneme_migration::for_export(&mut ordered)?; }
@@ -242,7 +259,7 @@ fn encode_project_bytes(
     }
     validate(&ordered)?;
     ordered.version = match format {
-        ProjectFormat::Rvp | ProjectFormat::Tlp | ProjectFormat::Tlpx => RVP_VERSION,
+        ProjectFormat::Rvp | ProjectFormat::Tlp | ProjectFormat::Tlpx | ProjectFormat::Ustx => RVP_VERSION,
         ProjectFormat::Svp => SVP_VERSION,
         ProjectFormat::Ixp => instrument::VERSION,
     };
@@ -254,7 +271,13 @@ fn encode_project_bytes(
     {
         group.notes.sort_by_key(|n| n.onset);
     }
-    let bytes = if matches!(format, ProjectFormat::Tlp | ProjectFormat::Tlpx) {
+    let bytes = if format == ProjectFormat::Ustx {
+        let name = base_path
+            .and_then(Path::file_stem)
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("Song");
+        crate::project_import::ustx_export::encode(&ordered, name)?.into_bytes()
+    } else if matches!(format, ProjectFormat::Tlp | ProjectFormat::Tlpx) {
         tunelab::encode(&ordered, format == ProjectFormat::Tlpx)?
     } else if format == ProjectFormat::Ixp {
         instrument::encode(&ordered)?

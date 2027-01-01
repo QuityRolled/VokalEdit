@@ -6,6 +6,8 @@
 
 # VokalEdit
 
+© 2027-2028 QuityRolled
+
 **Bağımsız açık kaynaklı vokal sentez editörü — Windows ve Linux için Rust ve egui ile yazıldı.**
 
 [![Sürüm](https://img.shields.io/github/v/release/QuityRolled/VokalEdit?label=s%C3%BCr%C3%BCm&color=FF7AB6&style=flat-square)](https://github.com/QuityRolled/VokalEdit/releases)

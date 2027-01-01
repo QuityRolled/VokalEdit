@@ -43,6 +43,11 @@ pub(super) fn run(mut inventory:VoiceInventory,commands:Receiver<Command>,events
                 let mirrors=super::state::equivalent_owners(&state.cache,owner);
                 match event {
                     E::Stage(stage)=>{let _=events.send(Event::Progress {revision:state.revision,owner,stage:stage.label().into()});},
+                    E::Progress {done,total}=>{
+                        if total>0 {
+                            let _=events.send(Event::Progress {revision:state.revision,owner,stage:crate::lformat!("UTAU notes {}/{}",done,total)});
+                        }
+                    },
                     E::Prepared {phones,model}=>{
                         super::publication::morph_input(&state.plan,&events,state.revision,&mirrors,None,Some(model.start));
                         if let Some(live)=&mut state.live {for &mirror in &mirrors {

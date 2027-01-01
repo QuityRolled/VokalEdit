@@ -304,7 +304,7 @@ mod tests {
         assert_eq!(classify_ext("m4a"), DropKind::Unsupported);
         assert_eq!(classify_ext("mid"), DropKind::Project);
         assert_eq!(classify_ext("midi"), DropKind::Project);
-        for extension in ["svp", "ixp", "tlp", "tlpx", "vsqx", "vpr", "ust", "musicxml", "mxl", "zip"] {
+        for extension in ["svp", "ixp", "tlp", "tlpx", "vsqx", "vpr", "ust", "musicxml", "mxl", "zip", "uar"] {
             assert_eq!(classify_ext(extension), DropKind::Project, "{extension}");
         }
         assert_eq!(classify_ext("rvp"), DropKind::ProjectOpen);

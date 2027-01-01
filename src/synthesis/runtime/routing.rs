@@ -115,9 +115,7 @@ impl Runtime {
                     && entry.family.is_some_and(|family| family.requires_identity()) {
                     Some(self.library.r2_vocoder_source()?.ok_or_else(|| crate::i18n::t("VOCODER_OVERRIDE_REQUIRED").to_owned())?)
                 } else { None };
-                let dictionaries = self.library.settings.phoneme_directory(entry)
-                    .filter(|p| p.is_dir())
-                    .ok_or(crate::i18n::t("PHONEME_DATA_REQUIRED"))?;
+                let dictionaries = self.library.settings.worker_dictionaries(entry)?;
                 worker::Worker::spawn(
                     entry.directory.clone(),
                     dictionaries,
@@ -211,6 +209,7 @@ impl Runtime {
             .collect();
         self.metronome.update(project);
         self.planner.experiments.settings=self.library.settings.experiments;
+        self.planner.experiments.utau_resampler_quality=self.library.settings.utau_resampler_quality;
         self.planner.experiments.sources=self.voices.keys().filter_map(|key| {
             let inventory=self.inventory(key)?;
             let config=inventory.configuration.as_ref()?;

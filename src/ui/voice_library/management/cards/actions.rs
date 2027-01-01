@@ -23,8 +23,7 @@ pub(super) fn primary(
         .synthesis
         .library
         .settings
-        .phoneme_directory(entry)
-        .is_none();
+        .missing_phoneme_data(entry);
     let label = crate::i18n::t("Load Voice");
     let enabled = stable
         && entry.availability.is_loadable()

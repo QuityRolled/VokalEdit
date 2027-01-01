@@ -21,7 +21,14 @@ pub(super) fn clip(output:NativeAudio,input:&OwnerInput,cancel:&AtomicBool,audio
     let stop=end.map_or(output.samples.len(),|end|((input.tempo.seconds_at(end)-output.origin)*rate).floor().clamp(0.0,output.samples.len()as f64)as usize);
     if first>=stop{return Err(VoiceError::new("STD output has no visible audio"));}
     let audio=if let Some(audio)=audio_override {audio} else {
-    let audio=RenderedAudio::new(output.rate,output.origin+first as f64/rate,ChannelLayout::Mono,output.samples[first..stop].to_vec()).map_err(|error|VoiceError::new(error.to_string()))?;
+    let (layout,data)=if let Some(stereo)=&output.stereo {
+        let start=first.checked_mul(2).unwrap_or(usize::MAX);
+        let end=stop.checked_mul(2).unwrap_or(usize::MAX);
+        (ChannelLayout::Stereo,stereo.get(start..end).unwrap_or(&[]).to_vec())
+    } else {
+        (ChannelLayout::Mono,output.samples[first..stop].to_vec())
+    };
+    let audio=RenderedAudio::new(output.rate,output.origin+first as f64/rate,layout,data).map_err(|error|VoiceError::new(error.to_string()))?;
 
     if audio.sample_rate()!=input.sample_rate {
         crate::synthesis::audio::conversion::convert_with_checkpoint(&audio,input.sample_rate,audio.layout(),checkpoint)

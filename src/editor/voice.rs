@@ -82,6 +82,31 @@ impl Editor {
         Ok(())
     }
 
+    /// Store the project UTAU bank folder on the selected track's references.
+    pub fn set_utau_bank_path(&mut self, path: Option<&std::path::Path>) {
+        let targets = self.track_edit_targets(self.track);
+        for track in self.project.tracks.iter_mut().filter(|track| {
+            targets.contains(&track.id) && !track.is_instrument() && !track.is_instrumental()
+        }) {
+            for reference in std::iter::once(&mut track.main_ref).chain(&mut track.groups) {
+                let Some(database) = reference.database.as_object_mut() else {
+                    continue;
+                };
+                match path {
+                    Some(path) => {
+                        database.insert(
+                            "utauBankPath".into(),
+                            path.to_string_lossy().into_owned().into(),
+                        );
+                    }
+                    None => {
+                        database.remove("utauBankPath");
+                    }
+                }
+            }
+        }
+    }
+
     pub fn set_voice_language(&mut self, language: Option<Language>) -> Result<(), String> {
         self.set_voice_language_choice(language, None)
     }
@@ -159,6 +184,7 @@ pub(super) fn write_singer(
     }
     let database = database.as_object_mut().expect("database object");
     database.remove("id");
+    database.remove("utauBankPath");
     let (name, version, backend) = match singer {
         Some((id, name, version, family)) => {
             database.insert("id".into(), id.into());

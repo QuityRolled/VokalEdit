@@ -39,14 +39,20 @@ pub(super) fn dialog_title(ui: &Ui, header: Rect, title: &str) {
     let font = FontId::new(18.0, crate::ui::theme::section_title_font().family);
     let text = painter.layout_no_wrap(title.to_owned(), font, crate::ui::theme::TEXT());
     let text_top = header.center().y - text.mesh_bounds.center().y;
-    let icon = Rect::from_center_size(
-        pos2(header.left() + 26.5, header.center().y),
-        Vec2::splat(17.0),
+    let banner_size = crate::ui::branding::size_for_height(20.0);
+    let banner = Rect::from_min_size(
+        pos2(header.left() + 24.0, header.center().y - banner_size.y * 0.5),
+        banner_size,
     );
-    crate::ui::icons::Icon::Settings.paint(ui, icon, crate::ui::theme::MUTED());
+    painter.image(
+        crate::ui::branding::texture(ui.ctx()).id(),
+        banner,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
     painter.galley(
         pos2(
-            header.left() + 43.0,
+            banner.right() + 12.0,
             text_top.round(),
         ),
         text,

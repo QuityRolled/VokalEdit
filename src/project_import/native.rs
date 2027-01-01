@@ -190,49 +190,265 @@ fn default_meter() -> Vec<Value> { vec![meter(0,4,4)] }
 fn default_tempo() -> Vec<Value> { vec![tempo(0,120.0)] }
 
 // ---------- UST ----------
+fn ust_number(value: &str) -> Option<f64> {
+    let value = value.trim();
+    if value.is_empty() || value.eq_ignore_ascii_case("null") { return None; }
+    value.parse::<f64>().ok().filter(|number| number.is_finite())
+}
+
+fn ust_list(value: &str) -> Vec<Option<f64>> {
+    value.split(',').map(ust_number).collect()
+}
+
+fn ust_ease(fraction: f64, mode: char) -> f64 {
+    let t = fraction.clamp(0.0, 1.0);
+    match mode {
+        's' => t,
+        'j' => 1.0 - (t * std::f64::consts::FRAC_PI_2).cos(),
+        'r' => (t * std::f64::consts::FRAC_PI_2).sin(),
+        _ => (1.0 - (t * std::f64::consts::PI).cos()) * 0.5,
+    }
+}
+
+/// Parse UST pitch bend data (Mode2 `PBS`/`PBW`/`PBY`/`PBM` or Mode1
+/// `PitchBend`) into points relative to the note start, in UST ticks (480 per
+/// quarter note) and semitone offsets from the note pitch.
+fn ust_pitch_points(fields: &BTreeMap<String, String>, bpm: f64) -> Option<Vec<(i64, f64)>> {
+    let ms_to_ticks = |ms: f64| -> i64 { (ms * bpm / 125.0).round() as i64 };
+    let mut mode2: Vec<(i64, f64)> = Vec::new();
+    let pbs = fields.get("PBS").map(|value| value.split([';', ',']).map(str::trim).collect::<Vec<_>>());
+    let widths: Vec<Option<f64>> = fields.get("PBW").map(|value| ust_list(value)).unwrap_or_default();
+    let shifts: Vec<Option<f64>> = fields.get("PBY").map(|value| ust_list(value)).unwrap_or_default();
+    let has_widths = widths.iter().any(Option::is_some);
+    let has_shifts = shifts.iter().any(Option::is_some);
+    if has_widths || has_shifts {
+        let start_ms = pbs.as_ref().and_then(|cells| cells.first()).and_then(|cell| ust_number(cell)).unwrap_or(0.0);
+        let start_shift = pbs.as_ref().and_then(|cells| cells.get(1)).and_then(|cell| ust_number(cell)).unwrap_or(0.0) / 10.0;
+        let mut ms = start_ms;
+        let mut points = vec![(ms_to_ticks(ms), start_shift)];
+        let modes: Vec<char> = fields.get("PBM").map(|value| {
+            value.split(',').map(|cell| cell.trim().chars().next().unwrap_or(' ')).collect()
+        }).unwrap_or_default();
+        let count = widths.len().max(shifts.len());
+        for index in 0..count {
+            let width = widths.get(index).and_then(|value| *value).unwrap_or(0.0);
+            let shift = shifts.get(index).and_then(|value| *value).unwrap_or(0.0) / 10.0;
+            ms += width;
+            let tick = ms_to_ticks(ms);
+            let mode = modes.get(index).copied().unwrap_or(' ');
+            let (last_tick, last_shift) = *points.last().unwrap();
+            if tick > last_tick && mode != ' ' && (shift - last_shift).abs() > 1e-9 {
+                let steps = ((tick - last_tick) / 5).max(1);
+                for step in 1..steps {
+                    let fraction = step as f64 / steps as f64;
+                    let eased = ust_ease(fraction, mode);
+                    points.push((last_tick + ((tick - last_tick) * step) / steps, last_shift + (shift - last_shift) * eased));
+                }
+            }
+            points.push((tick, shift));
+        }
+        mode2 = points;
+    }
+    let usable = |points: &[(i64, f64)]| {
+        points.len() >= 2 && points.iter().any(|(_, shift)| shift.abs() > 1e-9)
+    };
+    if usable(&mode2) {
+        return Some(dedupe_ust_pitch(mode2));
+    }
+    let mode1_value = fields.get("PitchBend").or_else(|| fields.get("Pitches")).or_else(|| fields.get("Piches"))?;
+    let start_tick = fields.get("PBStart").and_then(|value| ust_number(value)).unwrap_or(0.0).round() as i64;
+    let mode1: Vec<(i64, f64)> = ust_list(mode1_value).into_iter().enumerate().filter_map(|(index, value)| {
+        value.map(|cents| (start_tick + index as i64 * 5, cents / 100.0))
+    }).collect();
+    usable(&mode1).then(|| dedupe_ust_pitch(mode1))
+}
+
+fn dedupe_ust_pitch(points: Vec<(i64, f64)>) -> Vec<(i64, f64)> {
+    let mut sorted = points;
+    sorted.sort_by_key(|point| point.0);
+    let mut result: Vec<(i64, f64)> = Vec::with_capacity(sorted.len());
+    for (tick, shift) in sorted {
+        if let Some(last) = result.last_mut().filter(|last| last.0 == tick) {
+            last.1 = shift;
+        } else {
+            result.push((tick, shift));
+        }
+    }
+    result
+}
+
+fn ust_managed_key(key: &str) -> bool {
+    [
+        "Length", "Lyric", "NoteNum", "Tempo", "Flags", "PreUtterance",
+        "VoiceOverlap", "Prefix", "Suffix", "Volume", "Intensity", "Pan",
+        "Velocity", "Modulation", "Moduration",
+    ]
+    .iter()
+    .any(|known| key.eq_ignore_ascii_case(known))
+}
+
 fn parse_ust_text(text: &str, track_name: &str, name: &str) -> Value {
-    let mut bpm = 120.0f64; let mut project = String::new(); let mut notes = Vec::new(); let mut tempos = vec![];
+    let mut bpm = 120.0f64; let mut project = String::new(); let mut project_flags: Option<String> = None;
+    let mut notes = Vec::new(); let mut tempos = vec![];
     let mut section = String::new(); let mut fields: BTreeMap<String,String> = BTreeMap::new();
+    let mut raw_lines: Vec<String> = Vec::new();
     let mut pos = 0i64;
-    fn flush(section: &str, fields: &mut BTreeMap<String,String>, pos: &mut i64, notes: &mut Vec<Value>, tempos: &mut Vec<Value>) {
-        if section.eq_ignore_ascii_case("SETTING") { return; }
+    fn flush(section: &str, fields: &mut BTreeMap<String,String>, raw_lines: &mut Vec<String>, pos: &mut i64, notes: &mut Vec<Value>, tempos: &mut Vec<Value>, bpm: f64) {
+        if section.eq_ignore_ascii_case("SETTING") {
+            return;
+        }
         if let Some(len) = fields.get("Length").and_then(|v| v.trim().parse::<i64>().ok()) {
             let lyric = fields.get("Lyric").cloned().unwrap_or_else(|| "a".into());
             let key = fields.get("NoteNum").and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(60);
+            let note_tempo = fields.get("Tempo").and_then(|v| v.trim().parse::<f64>().ok()).filter(|t| *t > 0.0).unwrap_or(bpm);
             if let Some(t) = fields.get("Tempo").and_then(|v| v.trim().parse::<f64>().ok()) { if t > 0.0 { tempos.push(tempo(*pos, t)); } }
-            notes.push(note(key, *pos, *pos + len.max(1), &lyric, None)); *pos += len.max(1);
+            let is_rest = lyric.trim().eq_ignore_ascii_case("R");
+            if !is_rest {
+                let mut item = note(key, *pos, *pos + len.max(1), &lyric, None);
+                if let Some(pitch) = ust_pitch_points(fields, note_tempo) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("pitchBend".into(), json!(pitch));
+                    }
+                }
+                if let Some(flags) = fields.get("Flags").map(|value| value.trim()).filter(|value| !value.is_empty()) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("flags".into(), json!(flags));
+                    }
+                }
+                if let Some(value) = fields.get("PreUtterance").map(|value| value.trim()).and_then(ust_number) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("preutterance".into(), json!(value));
+                    }
+                }
+                if let Some(value) = fields.get("VoiceOverlap").map(|value| value.trim()).and_then(ust_number) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("voiceOverlap".into(), json!(value));
+                    }
+                }
+                if let Some(prefix) = fields.get("Prefix").map(|value| value.trim()).filter(|value| !value.is_empty()) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("prefix".into(), json!(prefix));
+                    }
+                }
+                if let Some(suffix) = fields.get("Suffix").map(|value| value.trim()).filter(|value| !value.is_empty()) {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("suffix".into(), json!(suffix));
+                    }
+                }
+                let volume = fields
+                    .get("Volume")
+                    .or_else(|| fields.get("Intensity"))
+                    .map(|value| value.trim())
+                    .and_then(ust_number);
+                let pan = fields.get("Pan").map(|value| value.trim()).and_then(ust_number);
+                let velocity = fields.get("Velocity").map(|value| value.trim()).and_then(ust_number);
+                let modulation = fields
+                    .get("Modulation")
+                    .or_else(|| fields.get("Moduration"))
+                    .map(|value| value.trim())
+                    .and_then(ust_number);
+                let envelope = fields
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("Envelope"))
+                    .map(|(_, value)| value.as_str())
+                    .and_then(crate::model::parse_utau_envelope);
+                if let Some(object) = item.as_object_mut() {
+                    if let Some(volume) = volume { object.insert("utauVolume".into(), json!(volume)); }
+                    if let Some(pan) = pan { object.insert("utauPan".into(), json!(pan)); }
+                    if let Some(velocity) = velocity { object.insert("utauVelocity".into(), json!(velocity)); }
+                    if let Some(modulation) = modulation { object.insert("utauModulation".into(), json!(modulation)); }
+                    if let Some(envelope) = envelope {
+                        if let Ok(value) = serde_json::to_value(envelope) {
+                            object.insert("utauEnvelope".into(), value.clone());
+                            object.insert("utauImportedEnvelope".into(), value);
+                        }
+                    }
+                }
+                let extra: Vec<String> = raw_lines
+                    .iter()
+                    .filter(|line| {
+                        !line
+                            .split_once('=')
+                            .is_some_and(|(key, _)| ust_managed_key(key.trim()))
+                    })
+                    .cloned()
+                    .collect();
+                if !extra.is_empty() {
+                    if let Some(object) = item.as_object_mut() {
+                        object.insert("utauRawLines".into(), json!(extra));
+                    }
+                }
+                notes.push(item);
+            }
+            *pos += len.max(1);
         }
         fields.clear();
+        raw_lines.clear();
     }
     for raw in text.lines() {
         let line = raw.trim().trim_start_matches('\u{feff}');
         if line.starts_with("[#") && line.ends_with(']') {
             let sec = &line[2..line.len()-1];
-            if section == "SETTING" || !fields.is_empty() { flush(&section, &mut fields, &mut pos, &mut notes, &mut tempos); }
+            if section == "SETTING" || !fields.is_empty() || !raw_lines.is_empty() { flush(&section, &mut fields, &mut raw_lines, &mut pos, &mut notes, &mut tempos, bpm); }
             if section == "SETTING" {
                 if let Some(t) = fields.get("Tempo").and_then(|v| v.trim().parse::<f64>().ok()) { if t > 0.0 { bpm = t; } }
                 if let Some(p) = fields.get("ProjectName") { if !p.trim().is_empty() { project = p.trim().into(); } }
+                if let Some(flags) = fields.get("Flags").map(|value| value.trim()).filter(|value| !value.is_empty()) {
+                    project_flags = Some(flags.to_owned());
+                }
                 fields.clear();
+                raw_lines.clear();
             }
             section = sec.to_string();
             continue;
         }
+        if line.is_empty() { continue; }
+        raw_lines.push(line.to_string());
         if let Some((k,v)) = line.split_once('=') { fields.insert(k.trim().to_string(), v.trim().to_string()); }
     }
-    if section == "SETTING" || !fields.is_empty() {
+    if section == "SETTING" || !fields.is_empty() || !raw_lines.is_empty() {
         if section == "SETTING" {
             if let Some(t) = fields.get("Tempo").and_then(|v| v.trim().parse::<f64>().ok()) { if t > 0.0 { bpm = t; } }
             if let Some(p) = fields.get("ProjectName") { if !p.trim().is_empty() { project = p.trim().into(); } }
-        } else { flush(&section, &mut fields, &mut pos, &mut notes, &mut tempos); }
+            if let Some(flags) = fields.get("Flags").map(|value| value.trim()).filter(|value| !value.is_empty()) {
+                project_flags = Some(flags.to_owned());
+            }
+        } else { flush(&section, &mut fields, &mut raw_lines, &mut pos, &mut notes, &mut tempos, bpm); }
     }
-    if tempos.is_empty() { tempos.push(tempo(0, bpm)); }
-    let pname = if project.is_empty() { name.to_string() } else { name.to_string() };
-    let _ = project;
-    document(&pname, vec![track(track_name, notes, None)], tempos, default_meter())
+    if tempos.is_empty() {
+        tempos.push(tempo(0, bpm));
+    } else {
+        if !tempos.iter().any(|item| item.get("tickPosition").and_then(Value::as_i64) == Some(0)) {
+            tempos.insert(0, tempo(0, bpm));
+        }
+        tempos.sort_by_key(|item| item.get("tickPosition").and_then(Value::as_i64).unwrap_or(0));
+        let mut deduped: Vec<Value> = Vec::new();
+        for item in tempos {
+            if let Some(last) = deduped.last_mut()
+                && last.get("tickPosition") == item.get("tickPosition")
+            {
+                *last = item;
+            } else {
+                deduped.push(item);
+            }
+        }
+        tempos = deduped;
+    }
+    let pname = if project.trim().is_empty() { name.to_string() } else { project.trim().to_string() };
+    let mut doc = document(&pname, vec![track(track_name, notes, None)], tempos, default_meter());
+    if let Some(flags) = project_flags {
+        if let Some(project) = doc.get_mut("project").and_then(Value::as_object_mut) {
+            project.insert("extra".into(), json!({"utauFlags": flags}));
+        }
+    }
+    doc
 }
 fn parse_ust(bytes: &[u8], filename: &str, name: &str) -> Result<Value, String> {
-    let text = decode_text(bytes)?;
+    let text = decode_ust_text(bytes)?;
     Ok(parse_ust_text(&text, filename, name))
+}
+pub(super) fn parse_ust_bytes(bytes: &[u8], filename: &str, name: &str) -> Result<Value, String> {
+    parse_ust(bytes, filename, name)
 }
 
 // ---------- USTX ----------

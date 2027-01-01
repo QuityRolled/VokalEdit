@@ -68,6 +68,13 @@ fn render_status_contents(app: &mut App, ui: &mut Ui) {
             ui.label(crate::i18n::message(progress));
         });
     }
+    if (app.synthesis.progress.is_some()
+        || app.synthesis.stats.running > 0
+        || app.synthesis.stats.queued > 0)
+        && ui.button(crate::i18n::t("Cancel Rendering")).clicked()
+    {
+        app.synthesis.cancel_render();
+    }
     let stats = app.synthesis.stats;
     ui.label(crate::lformat!(
         "{} groups completed · {} pending · {} failed",

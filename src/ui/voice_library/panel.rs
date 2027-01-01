@@ -12,6 +12,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
         selector::selected_card(app, ui);
+        utau_bank_warning(app, ui);
         weak(ui, crate::i18n::t("Version"));
         version(app, ui);
         weak(ui, crate::i18n::t("Preset"));
@@ -19,6 +20,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         status(app, ui);
     });
     section(ui, crate::i18n::t("Language"), |ui| language::show(app, ui));
+    if crate::ui::utau_diagnostics::available(app) {
+        section(ui, crate::i18n::t("UTAU Bank Info"), |ui| {
+            crate::ui::utau_diagnostics::bank_info(app, ui)
+        });
+    }
     section(ui, crate::i18n::t("Unison"), |ui| super::unison::show(app, ui));
     section(ui, crate::i18n::t("Vocal Mode"), |ui| vocal_modes::show(app, ui));
     section(ui, crate::i18n::t("Parameters"), |ui| super::parameters::show(app, ui));
@@ -84,6 +90,26 @@ fn version(app: &mut App, ui: &mut Ui) {
     });
     if let Some(selection)=choice {
         app.select_voice(selection);
+    }
+}
+
+fn utau_bank_warning(app: &mut App, ui: &mut Ui) {
+    let invalid = crate::synthesis::voice::scan::invalid_utau_bank_paths(&app.editor.project);
+    if invalid.is_empty() {
+        return;
+    }
+    for issue in &invalid {
+        ui.label(
+            RichText::new(crate::synthesis::voice::scan::invalid_bank_path_message(&issue.path))
+                .size(12.0)
+                .color(Color32::from_rgb(240, 192, 132)),
+        );
+    }
+    if ui
+        .button(crate::i18n::t("Select another UTAU bank..."))
+        .clicked()
+    {
+        app.resource_picker_requested = true;
     }
 }
 

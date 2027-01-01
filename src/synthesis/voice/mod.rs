@@ -34,6 +34,9 @@ pub(crate) mod speakers;
 mod stream;
 pub(crate) mod standard;
 pub(crate) mod utau;
+pub(crate) mod oto_editor;
+pub(crate) mod scan;
+pub(crate) mod utau_install;
 mod tensor;
 mod tree;
 

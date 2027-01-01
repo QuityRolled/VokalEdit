@@ -101,6 +101,6 @@ pub(super) fn render(renderer:&mut NativeRenderer,input:&OwnerInput,cancel:&Atom
         note_id:p.note_index.and_then(|i|identities.get(i).copied()),token_index:p.token_index.unwrap_or(0),symbol:p.symbol,
         start:p.start_seconds+offset,end:p.end_seconds+offset,strength:p.strength}).collect();
     let note_errors=result.note_failures.into_iter().filter_map(|error|identities.get(error.note_index).copied().map(|id|(id,error.message))).collect();
-    Ok(NativeAudio{samples:result.samples,rate:result.sample_rate,origin:result.origin_seconds+offset,
+    Ok(NativeAudio{samples:result.samples,stereo:None,rate:result.sample_rate,origin:result.origin_seconds+offset,
         pitch_origin:result.pitch_origin_seconds+offset,pitch_hop:result.pitch_hop_seconds,pitch,phones,note_errors})
 }

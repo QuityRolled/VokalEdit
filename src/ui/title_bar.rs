@@ -6,19 +6,15 @@
 
 use eframe::egui::{
     self, Align2, Color32, Context, CursorIcon, FontId, Id, Pos2, Rect, ResizeDirection, Sense,
-    Stroke, StrokeKind, TextureHandle, Ui, Vec2, ViewportCommand,
-};
-use std::{
-    sync::{Mutex, OnceLock},
+    Stroke, StrokeKind, Ui, Vec2, ViewportCommand,
 };
 
-use super::theme;
+use super::{branding, theme, window_motion};
 
 pub(crate) const HEIGHT: f32 = 30.0;
 const EDGE: f32 = 6.0;
 const CORNER: f32 = 12.0;
 const BUTTON_WIDTH: f32 = 46.0;
-const LOGO_PNG: &[u8] = include_bytes!("../../assets/branding/vokaledit-icon.png");
 const CLOSE_HOVER: Color32 = Color32::from_rgb(0xe8, 0x3a, 0x4f);
 
 /// True when the standalone main window draws its own title bar.
@@ -70,28 +66,6 @@ pub(crate) fn max_button_icon(maximized: bool) -> MaxButtonIcon {
     } else {
         MaxButtonIcon::Maximize
     }
-}
-
-fn logo(ctx: &Context) -> TextureHandle {
-    static CACHE: OnceLock<Mutex<Option<TextureHandle>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(None));
-    let mut guard = cache.lock().unwrap_or_else(|error| error.into_inner());
-    if guard.is_none() {
-        let texture = if let Ok(image) = image::load_from_memory(LOGO_PNG) {
-            let rgba = image.to_rgba8();
-            let size = [rgba.width() as usize, rgba.height() as usize];
-            let color = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-            ctx.load_texture("vokaledit-titlebar-logo", color, egui::TextureOptions::LINEAR)
-        } else {
-            ctx.load_texture(
-                "vokaledit-titlebar-logo",
-                egui::ColorImage::new([1, 1], vec![Color32::TRANSPARENT]),
-                egui::TextureOptions::LINEAR,
-            )
-        };
-        *guard = Some(texture);
-    }
-    guard.as_ref().expect("title bar logo texture").clone()
 }
 
 fn draw_minimize(painter: &egui::Painter, center: Pos2, color: Color32) {
@@ -179,14 +153,14 @@ pub(crate) fn show(
         [bar.left_bottom(), bar.right_bottom()],
         Stroke::new(1.0, theme::BORDER()),
     );
-    let logo_size = 18.0;
-    let logo_rect = Rect::from_center_size(
-        Pos2::new(bar.left() + 10.0 + logo_size * 0.5, bar.center().y),
-        Vec2::splat(logo_size),
+    let banner_size = branding::size_for_height(20.0);
+    let banner_rect = Rect::from_min_size(
+        Pos2::new(bar.left() + 10.0, bar.center().y - banner_size.y * 0.5),
+        banner_size,
     );
     painter.image(
-        logo(ctx).id(),
-        logo_rect,
+        branding::texture(ctx).id(),
+        banner_rect,
         Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
@@ -197,7 +171,7 @@ pub(crate) fn show(
     let max_rect = close_rect.translate(Vec2::new(-BUTTON_WIDTH, 0.0));
     let min_rect = max_rect.translate(Vec2::new(-BUTTON_WIDTH, 0.0));
     let title_rect = Rect::from_min_max(
-        Pos2::new(bar.left() + 36.0, bar.top()),
+        Pos2::new(banner_rect.right() + 12.0, bar.top()),
         Pos2::new(min_rect.left() - 8.0, bar.bottom()),
     );
     if title_rect.width() > 8.0 {
@@ -238,6 +212,7 @@ pub(crate) fn show(
         if drag.double_clicked() {
             action = Some(TitleBarAction::ToggleMaximize);
         } else if drag.dragged() && !maximized {
+            window_motion::note_gesture(ctx, window_motion::MotionKind::Move);
             ctx.send_viewport_cmd(ViewportCommand::StartDrag);
         }
     }
@@ -317,6 +292,7 @@ pub(crate) fn resize_handles(ui: &mut Ui, ctx: &Context, maximized: bool) {
         if response.is_pointer_button_down_on()
             && ui.input(|input| input.pointer.primary_pressed())
         {
+            window_motion::note_gesture(ctx, window_motion::MotionKind::Resize);
             ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
         }
     }
@@ -328,6 +304,7 @@ pub(crate) fn resize_handles(ui: &mut Ui, ctx: &Context, maximized: bool) {
         if response.is_pointer_button_down_on()
             && ui.input(|input| input.pointer.primary_pressed())
         {
+            window_motion::note_gesture(ctx, window_motion::MotionKind::Resize);
             ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
         }
     }

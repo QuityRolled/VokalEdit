@@ -6,6 +6,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 const END_SIGNATURE: u32 = 0x0605_4b50;
@@ -14,7 +15,7 @@ const ZIP64_LOCATOR_SIGNATURE: u32 = 0x0706_4b50;
 const CENTRAL_SIGNATURE: u32 = 0x0201_4b50;
 const LOCAL_SIGNATURE: u32 = 0x0403_4b50;
 
-pub(super) struct Entry {
+pub(crate) struct Entry {
     pub name: String,
     method: u16,
     crc: u32,
@@ -23,7 +24,7 @@ pub(super) struct Entry {
     local_offset: u64,
 }
 
-pub(super) struct Archive {
+pub(crate) struct Archive {
     path: PathBuf,
     file: File,
     pub entries: Vec<Entry>,
@@ -47,6 +48,21 @@ fn add_candidate(candidates: &mut Vec<(u64, u64)>, position: u64, prefix: u64, l
     if position < length && !candidates.contains(&(position, prefix)) {
         candidates.push((position, prefix));
     }
+}
+
+/// Decode a ZIP entry name. Entries with the UTF-8 flag set use UTF-8;
+/// entries without it fall back to Shift-JIS (CP932), which classic UTAU
+/// archives use for Japanese folder and sample names.
+fn decode_entry_name(bytes: &[u8], flags: u16) -> String {
+    let text = if flags & 0x800 != 0 {
+        String::from_utf8_lossy(bytes).into_owned()
+    } else if let Ok(text) = std::str::from_utf8(bytes) {
+        text.to_owned()
+    } else {
+        let (decoded, _, _) = encoding_rs::SHIFT_JIS.decode(bytes);
+        decoded.into_owned()
+    };
+    text.replace('\\', "/")
 }
 
 fn parse_directory(directory: &[u8], count: usize, prefix: u64, path: &Path) -> Result<Vec<Entry>, String> {
@@ -74,7 +90,7 @@ fn parse_directory(directory: &[u8], count: usize, prefix: u64, path: &Path) -> 
             return Err(format!("{} contains encrypted entries", path.display()));
         }
         entries.push(Entry {
-            name: String::from_utf8_lossy(name).into_owned().replace('\\', "/"),
+            name: decode_entry_name(name, flags),
             method: u16_at(directory, at + 10),
             crc: u32_at(directory, at + 16),
             compressed: compressed.into(),
@@ -87,7 +103,7 @@ fn parse_directory(directory: &[u8], count: usize, prefix: u64, path: &Path) -> 
 }
 
 impl Archive {
-    pub fn open(path: &Path) -> Result<Self, String> {
+    pub(crate) fn open(path: &Path) -> Result<Self, String> {
         let invalid = || format!("{} is not a valid package archive", path.display());
         let mut file = File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
         let length = file.metadata().map_err(|e| e.to_string())?.len();
@@ -172,11 +188,11 @@ impl Archive {
         Err(last_error)
     }
 
-    pub fn total_size(&self) -> u64 {
+    pub(crate) fn total_size(&self) -> u64 {
         self.entries.iter().map(|entry| entry.size).sum()
     }
 
-    pub fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
+    pub(crate) fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
         let index = self
             .entries
             .iter()
@@ -188,13 +204,124 @@ impl Archive {
     }
 
     /// Writes every file entry under `destination`, rejecting paths that would escape it.
-    pub fn extract_all(&mut self, destination: &Path) -> Result<(), String> {
+    pub(crate) fn extract_all(&mut self, destination: &Path) -> Result<(), String> {
         self.extract(destination, None, &mut |_, _| {})
+    }
+
+    /// Writes selected entries under `destination`. Each selection pairs an
+    /// entry index with the relative name to write. Returns `Ok(false)` when
+    /// `cancel` was set. Extraction stops with an error when the written bytes
+    /// would exceed `max_bytes`.
+    pub(crate) fn extract_selected(
+        &mut self,
+        destination: &Path,
+        selection: &[(usize, String)],
+        max_bytes: u64,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<bool, String> {
+        let total: u64 = selection
+            .iter()
+            .filter_map(|(index, _)| self.entries.get(*index).map(|entry| entry.size))
+            .sum();
+        if total > max_bytes {
+            return Err(format!(
+                "ZIP contents are too large: {total} bytes (limit {max_bytes} bytes)"
+            ));
+        }
+        let mut done = 0u64;
+        for (index, relative) in selection {
+            if cancel.load(Ordering::Acquire) {
+                return Ok(false);
+            }
+            let Some((name, method, compressed, crc, size, local_offset)) = self
+                .entries
+                .get(*index)
+                .map(|entry| {
+                    (
+                        entry.name.clone(),
+                        entry.method,
+                        entry.compressed,
+                        entry.crc,
+                        entry.size,
+                        entry.local_offset,
+                    )
+                })
+            else {
+                return Err(format!("ZIP entry index {index} is missing"));
+            };
+            let target = destination.join(safe_relative(relative)?);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+            }
+            let mut output = File::create(&target)
+                .map_err(|e| format!("Cannot write {}: {e}", target.display()))?;
+            let broken = || {
+                format!("Checksum mismatch or damaged data for package entry '{name}' in {}", self.path.display())
+            };
+            let mut header = [0; 30];
+            self.file
+                .seek(SeekFrom::Start(local_offset))
+                .map_err(|e| e.to_string())?;
+            self.file.read_exact(&mut header).map_err(|_| broken())?;
+            if u32_at(&header, 0) != LOCAL_SIGNATURE {
+                return Err(broken());
+            }
+            let skip = u64::from(u16_at(&header, 26)) + u64::from(u16_at(&header, 28));
+            self.file
+                .seek(SeekFrom::Current(skip as i64))
+                .map_err(|e| e.to_string())?;
+            let path = self.path.clone();
+            let broken = || {
+                format!("Checksum mismatch or damaged data for package entry '{name}' in {}", path.display())
+            };
+            let data = (&mut self.file).take(compressed);
+            let mut reader: Box<dyn Read + '_> = match method {
+                0 => Box::new(data),
+                8 => Box::new(DeflateDecoder::new(data)),
+                other => {
+                    return Err(format!("ZIP entry {name} uses unsupported compression {other}"));
+                }
+            };
+            let mut checksum = Crc::new();
+            let mut buffer = [0u8; 64 * 1024];
+            let mut written = 0u64;
+            loop {
+                if cancel.load(Ordering::Acquire) {
+                    return Ok(false);
+                }
+                let read = reader
+                    .read(&mut buffer)
+                    .map_err(|e| format!("Cannot unpack {name}: {e}"))?;
+                if read == 0 {
+                    break;
+                }
+                if written + read as u64 > size {
+                    return Err(broken());
+                }
+                done += read as u64;
+                if done > max_bytes {
+                    return Err(format!("ZIP contents are too large: limit {max_bytes} bytes"));
+                }
+                checksum.update(&buffer[..read]);
+                output
+                    .write_all(&buffer[..read])
+                    .map_err(|e| format!("Cannot write {}: {e}", target.display()))?;
+                written += read as u64;
+                progress(done, total.max(done));
+            }
+            output.flush().map_err(|e| e.to_string())?;
+            if written != size || checksum.sum() != crc {
+                return Err(broken());
+            }
+        }
+        Ok(true)
     }
 
     /// Extracts file entries under `destination`, optionally stripping a `prefix`.
     /// `progress` receives bytes written and total bytes expected.
-    pub fn extract(
+    pub(crate) fn extract(
         &mut self,
         destination: &Path,
         prefix: Option<&str>,

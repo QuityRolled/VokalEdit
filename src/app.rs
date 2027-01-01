@@ -13,6 +13,8 @@ mod project_import;
 mod project_drop;
 pub(crate) mod drop_import;
 mod project_save;
+mod utau_scan;
+pub(crate) mod utau_install;
 mod recovery;
 mod transport_preferences;
 mod voice;
@@ -80,6 +82,10 @@ pub struct App {
     pub first_run: Option<FirstRun>,
     pub instrument_mixer:bool,
     pub resource_picker_requested: bool,
+    pub utau_scan: Option<crate::synthesis::voice::scan::UtauScanJob>,
+    pub utau_install: Option<utau_install::UtauInstallJob>,
+    pub utau_install_prompt: Option<utau_install::UtauInstallPrompt>,
+    restore_remembered_utau: bool,
     pub unison_split: Option<ui::unison_split::Dialog>,
     pub instrument_rewrite:Option<ui::instruments::rewrite::Job>,
     pub rocoflex: ui::rocoflex::Integration,
@@ -138,6 +144,7 @@ pub struct App {
     pub missing_external_project: Option<PathBuf>,
     pub ara_bridge_dialog: bool,
     last_synced_plugin_revision: Option<u64>,
+    window_motion: ui::window_motion::WindowMotion,
 }
 impl App {
     pub(crate) fn egui_context(&self) -> &Context {
@@ -214,6 +221,75 @@ impl App {
             ui::status_bar::show(self, &mut status_ui);
         }
     }
+    /// Cheap skeleton shown only while the window is being moved or resized.
+    /// It uses flat theme fills and window geometry, with no text shaping,
+    /// layout, piano roll, waveform or analysis work.
+    fn draw_motion_skeleton(&self, ui: &Ui) {
+        let rect = ui.max_rect();
+        let painter = ui.painter();
+        painter.rect_filled(rect, 0.0, ui::theme::BACKGROUND());
+        let top = if ui::title_bar::enabled() && !self.host.is_plugin() {
+            let bar = Rect::from_min_size(rect.min, vec2(rect.width(), ui::title_bar::HEIGHT));
+            painter.rect_filled(bar, 0.0, ui::theme::SURFACE());
+            painter.line_segment(
+                [bar.left_bottom(), bar.right_bottom()],
+                Stroke::new(1.0, ui::theme::BORDER()),
+            );
+            bar.bottom()
+        } else {
+            rect.top()
+        };
+        let phone = ui::phone_mode(ui);
+        let menu_height = if phone { 44.0 } else { 27.0 };
+        let menu = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), menu_height));
+        painter.rect_filled(menu, 0.0, ui::theme::SURFACE());
+        if phone {
+            let transport = Rect::from_min_max(
+                pos2(rect.left(), rect.bottom() - 68.0),
+                rect.max,
+            );
+            painter.rect_filled(transport, 0.0, ui::theme::PANEL());
+            let work = Rect::from_min_max(
+                pos2(rect.left() + 2.0, menu.bottom() + 2.0),
+                pos2(rect.right() - 2.0, transport.top() - 2.0),
+            );
+            painter.rect_filled(work, 0.0, ui::theme::PANEL());
+            painter.rect_stroke(
+                work,
+                0.0,
+                Stroke::new(1.0, ui::theme::BORDER()),
+                StrokeKind::Inside,
+            );
+            return;
+        }
+        let transport = Rect::from_min_size(
+            pos2(rect.left(), menu.bottom()),
+            vec2(rect.width(), 44.0),
+        );
+        painter.rect_filled(transport, 0.0, ui::theme::SURFACE());
+        let status_height = if self.preferences.show_status_bar { 23.0 } else { 0.0 };
+        let status = Rect::from_min_max(
+            pos2(rect.left(), rect.bottom() - status_height),
+            rect.max,
+        );
+        if status_height > 0.0 {
+            painter.rect_filled(status, 0.0, ui::theme::SURFACE());
+        }
+        let work = Rect::from_min_max(
+            pos2(rect.left() + 5.0, transport.bottom()),
+            pos2(rect.right() - 5.0, status.top() - 4.0),
+        );
+        if work.is_positive() {
+            painter.rect_filled(work, 0.0, ui::theme::PANEL());
+            painter.rect_stroke(
+                work,
+                0.0,
+                Stroke::new(1.0, ui::theme::BORDER()),
+                StrokeKind::Inside,
+            );
+        }
+    }
+
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         path: Option<PathBuf>,
@@ -319,6 +395,10 @@ impl App {
             first_run: None,
             instrument_mixer:false,
             resource_picker_requested: false,
+            utau_scan: None,
+            utau_install: None,
+            utau_install_prompt: None,
+            restore_remembered_utau: false,
             unison_split: None,
             instrument_rewrite:None,
             rocoflex: ui::rocoflex::Integration::new(gpu),
@@ -377,6 +457,7 @@ impl App {
             missing_external_project: None,
             ara_bridge_dialog: false,
             last_synced_plugin_revision: None,
+            window_motion: Default::default(),
         };
         app.restore_transport_choices();
         app.sync_rendering_preferences(true);
@@ -396,6 +477,8 @@ impl App {
         }
         if let Some(path) = path {
             app.open_path(path);
+        } else {
+            app.prepare_restore_remembered_utau();
         }
         app
     }
@@ -426,7 +509,7 @@ impl App {
     pub fn open_path(&mut self, path: PathBuf) {
         self.stop_midi_recording(false);
         self.project_import=None;
-        if storage::ProjectFormat::from_path(&path).is_none() {
+        if storage::ProjectFormat::from_path(&path).is_none_or(|format| format == storage::ProjectFormat::Ustx) {
             let ctx = self.context.clone();
             if rynthvx::project_import::is_midi(&path) {
                 self.begin_midi_path(path, MidiImportMode::NewProject, &ctx);
@@ -620,6 +703,32 @@ impl App {
                 _=>{}
             }
         }
+        if let Some((folder, destination)) = self.utau_install_prompt_paths() {
+            let message = crate::lformat!(
+                "A bank folder named {} already exists in {}.\nOverwrite, rename, or cancel the installation.",
+                folder,
+                destination
+            );
+            match ui::prompt::choices(
+                ctx,
+                "utau-zip-duplicate",
+                crate::i18n::t("UTAU bank already exists"),
+                &message,
+                [
+                    crate::i18n::t("Cancel"),
+                    crate::i18n::t("Rename"),
+                    crate::i18n::t("Overwrite"),
+                ],
+                false,
+            ) {
+                Some(0) => self.resolve_utau_install_prompt(utau_install::DuplicateChoice::Cancel),
+                Some(1) => self.resolve_utau_install_prompt(utau_install::DuplicateChoice::Rename),
+                Some(2) => {
+                    self.resolve_utau_install_prompt(utau_install::DuplicateChoice::Overwrite)
+                }
+                _ => {}
+            }
+        }
         if self.confirm_clear_cache {
             match ui::prompt::confirm(
                 ctx,
@@ -656,12 +765,14 @@ impl App {
             ui::settings::show(self, ctx);
         }
         ui::resource_manager::dialogs(self, ctx);
+        ui::oto_editor::dialog(self, ctx);
         ui::instruments::mixer_dialog(self,ctx);
         ui::presets::dialog(self,ctx);
     }
 }
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        ui::frame_pacing::install(ui.ctx(), frame);
         self.view.sync_timeline_bounds(&self.editor);
         self.render_ui(ui);
     }
@@ -698,8 +809,15 @@ impl App {
     }
 
     pub fn render_ui(&mut self, ui: &mut Ui) {
-        ui::theme::set_accent(ui, self.editor.current_track().is_instrument());
         let ctx = ui.ctx().clone();
+        let geometry = ui::window_motion::Geometry::measure(&ctx, ui.max_rect().size());
+        self.window_motion.observe(
+            Instant::now(),
+            geometry,
+            ctx.input(|input| input.pointer.any_down()),
+            ui::window_motion::take_gesture(&ctx),
+        );
+        ui::theme::set_accent(ui, self.editor.current_track().is_instrument());
         self.poll_plugin_host(&ctx);
         self.poll_open_dialog();
         self.poll_agent_bridge(&ctx);
@@ -725,6 +843,9 @@ impl App {
         self.poll_project_import(&ctx);
         self.poll_vocal_export();
         self.poll_library_install();
+        self.poll_utau_scan();
+        self.poll_utau_install();
+        self.poll_restore_remembered_utau();
         self.poll_first_run();
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -758,8 +879,17 @@ impl App {
         let transport_position = self.editor.transport.position;
         let was_recording = self.recording.active();
         ui::scripts::poll(self,&ctx);
+        if self.window_motion.is_active() {
+            // Live window move/resize: skip the full editor layout, text
+            // shaping, piano roll, waveforms and analysis layers. Draw a cheap
+            // skeleton and keep the frame cadence at the monitor refresh rate.
+            // The gesture-end frame returns here as a normal full redraw.
+            self.draw_motion_skeleton(ui);
+            ui::frame_pacing::request_next_frame(&ctx);
+            return;
+        }
         if self.editor.transport.playing {
-            ctx.request_repaint_after(Duration::from_millis(16));
+            ui::frame_pacing::request_next_frame(&ctx);
         }
         ui::transport::shortcuts(self, &ctx);
         if self.pending.is_none()

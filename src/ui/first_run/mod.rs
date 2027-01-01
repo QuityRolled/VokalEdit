@@ -179,9 +179,9 @@ fn nav(ui: &mut Ui, step: Step, reached: Step, busy: bool) -> Option<Step> {
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.horizontal(|ui| {
         ui.add_space(18.0);
-        ui.label(RichText::new(t("VokalEdit setup")).strong().color(TEXT()));
+        ui.add(crate::ui::branding::image(22.0));
     });
-    ui.add_space(10.0);
+    ui.add_space(12.0);
     let accent = accent(ui);
     let mut clicked = None;
     for item in Step::ALL {

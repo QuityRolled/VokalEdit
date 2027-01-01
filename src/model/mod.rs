@@ -12,6 +12,7 @@ mod retakes;
 mod time;
 mod track_color;
 mod track_type;
+mod utau_note;
 mod vocal_modes;
 mod vietnamese;
 
@@ -28,6 +29,7 @@ pub use project::*;
 pub use retakes::*;
 pub use time::*;
 pub use track_color::*;
+pub use utau_note::*;
 pub use vocal_modes::*;
 pub use vietnamese::*;
 

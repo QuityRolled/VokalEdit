@@ -12,7 +12,7 @@ pub use removal::{Product, library_roots};
 mod models;
 mod package;
 pub mod apps;
-mod zip;
+pub(crate) mod zip;
 
 pub use folders::{Kind, folder, models_root, phonemes_folder, phonemes_root, pronunciation_models_root, room_pack, root, voices_root};
 pub use package::{BundledModel, InstallProgress, VoicebankInspection, inspect_voicebank};

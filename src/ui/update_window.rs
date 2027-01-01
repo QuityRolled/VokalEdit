@@ -6,7 +6,7 @@ use crate::{
     i18n::{language, t},
     updater::{progress_percent, Phase},
 };
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use std::{
     sync::{Arc, Mutex, OnceLock},
     time::Instant,
@@ -22,13 +22,16 @@ const PRIMARY: Color32 = Color32::from_rgb(0xff, 0x7a, 0xb6);
 const ACCENT: Color32 = Color32::from_rgb(0xff, 0x9f, 0x5a);
 const ON_PRIMARY: Color32 = Color32::from_rgb(0x1a, 0x20, 0x33);
 const TRACK: Color32 = Color32::from_rgb(0x23, 0x2c, 0x45);
-const LOGO_PNG: &[u8] = include_bytes!("../../assets/branding/vokaledit-icon.png");
 const BANNER_PNG: &[u8] = include_bytes!("../../assets/branding/vokaledit-banner.png");
 const WIDTH: f32 = 560.0;
 const TITLE_H: f32 = 44.0;
+/// Above Settings (Foreground) but below prompts, which use [`crate::ui::prompt::PROMPT_ORDER`].
+pub(crate) const WINDOW_ORDER: egui::Order = egui::Order::Tooltip;
+const WINDOW_ID: &str = "update-window";
+const POSITION_ID: &str = "update-window-position";
+const TITLE_DRAG_ID: &str = "update-window-title-drag";
 
 struct Textures {
-    logo: Arc<egui::TextureHandle>,
     banner: Arc<egui::TextureHandle>,
 }
 
@@ -38,13 +41,11 @@ fn textures(ctx: &egui::Context) -> Textures {
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
         *guard = Some(Textures {
-            logo: Arc::new(load_texture(ctx, "update-logo", LOGO_PNG)),
             banner: Arc::new(load_texture(ctx, "update-banner", BANNER_PNG)),
         });
     }
     let textures = guard.as_ref().unwrap();
     Textures {
-        logo: Arc::clone(&textures.logo),
         banner: Arc::clone(&textures.banner),
     }
 }
@@ -257,10 +258,19 @@ fn button(
     enabled && response.clicked()
 }
 
+fn clamp_position(pos: Pos2, bounds: Rect, size: Vec2) -> Pos2 {
+    let max_x = (bounds.right() - size.x).max(bounds.left());
+    let max_y = (bounds.bottom() - size.y).max(bounds.top());
+    Pos2::new(
+        pos.x.clamp(bounds.left(), max_x),
+        pos.y.clamp(bounds.top(), max_y),
+    )
+}
+
 fn draw_title_bar(
     ui: &mut egui::Ui,
     rect: Rect,
-    logo: &egui::TextureHandle,
+    banner: &egui::TextureHandle,
     show_close: bool,
     close_hover: &mut bool,
 ) -> bool {
@@ -270,17 +280,32 @@ fn draw_title_bar(
         CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 },
         SURFACE,
     );
-    let logo_rect = Rect::from_min_size(rect.min + Vec2::new(20.0, 12.0), Vec2::splat(20.0));
+    let drag_rect = if show_close {
+        Rect::from_min_max(
+            rect.min,
+            Pos2::new(rect.right() - 44.0, rect.top() + TITLE_H),
+        )
+    } else {
+        Rect::from_min_size(rect.min, Vec2::new(rect.width(), TITLE_H))
+    };
+    let drag = ui.interact(drag_rect, egui::Id::new(TITLE_DRAG_ID), Sense::click_and_drag());
+    let cursor = if drag.dragged() { CursorIcon::Grabbing } else { CursorIcon::Grab };
+    let _ = drag.on_hover_cursor(cursor);
+    let banner_size = Vec2::new(20.0 * 513.0 / 136.0, 20.0);
+    let banner_rect = Rect::from_min_size(
+        rect.min + Vec2::new(20.0, 12.0),
+        banner_size,
+    );
     painter.image(
-        logo.id(),
-        logo_rect,
+        banner.id(),
+        banner_rect,
         Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
         Color32::WHITE,
     );
     painter.text(
-        rect.min + Vec2::new(48.0, 14.0),
+        rect.min + Vec2::new(20.0 + banner_size.x + 12.0, 14.0),
         Align2::LEFT_TOP,
-        t("VokalEdit updates"),
+        t("Updates"),
         FontId::proportional(13.0),
         MUTED,
     );
@@ -632,13 +657,37 @@ pub fn show(ctx: &egui::Context) {
     {
         action = Some(Action::Dismiss);
     }
+    let bounds = ctx.content_rect();
+    let size = Vec2::new(WIDTH, height);
+    let position_id = egui::Id::new(POSITION_ID);
+    let centered = Pos2::new(
+        bounds.center().x - WIDTH * 0.5,
+        bounds.center().y - height * 0.5,
+    );
+    let mut pos = ctx
+        .data(|data| data.get_temp::<Pos2>(position_id))
+        .unwrap_or(centered);
+    // Apply the title-bar drag from the previous frame before placing the window.
+    if let Some(response) = ctx.read_response(egui::Id::new(TITLE_DRAG_ID))
+        && response.dragged()
+    {
+        let delta = ctx.input(|input| input.pointer.delta());
+        if delta != Vec2::ZERO {
+            pos += delta;
+        }
+    }
+    pos = clamp_position(pos, bounds, size);
+    ctx.data_mut(|data| data.insert_temp(position_id, pos));
     egui::Window::new(t("VokalEdit updates"))
-        .order(egui::Order::Tooltip)
+        .id(egui::Id::new(WINDOW_ID))
+        .order(WINDOW_ORDER)
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
+        .movable(false)
         .fixed_size([WIDTH, height])
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+        .current_pos(pos)
+        .constrain_to(bounds)
         .frame(
             egui::Frame::new()
                 .fill(BG)
@@ -651,7 +700,7 @@ pub fn show(ctx: &egui::Context) {
             ui.set_max_size(Vec2::new(WIDTH, height));
             let rect = ui.max_rect();
             let mut close_hover = false;
-            if draw_title_bar(ui, rect, &textures.logo, show_close, &mut close_hover) {
+            if draw_title_bar(ui, rect, &textures.banner, show_close, &mut close_hover) {
                 action = Some(Action::Dismiss);
             }
             let painter = ui.painter().clone();
@@ -668,7 +717,7 @@ pub fn show(ctx: &egui::Context) {
                 } => {
                     // Branding banner above the heading, same asset as the installer.
                     let banner_w = 160.0;
-                    let banner_h = 44.0;
+                    let banner_h = banner_w * 136.0 / 513.0;
                     let banner_rect = Rect::from_min_size(
                         Pos2::new(x, rect.top() + 58.0),
                         Vec2::new(banner_w, banner_h),
@@ -1051,6 +1100,30 @@ VokalEdit, RynthVX (MIT) projesinin bir çatalıdır. LICENSE ve NOTICE dosyalar
         let mut frame = ctx.run_ui(Default::default(), |_| {});
         frame.textures_delta.clear();
         ctx.fonts_mut(|fonts| layout_notes(fonts, body, 468.0))
+    }
+
+    #[test]
+    fn position_stays_inside_screen() {
+        let bounds = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 700.0));
+        let size = Vec2::new(WIDTH, 372.0);
+        assert_eq!(clamp_position(Pos2::new(-100.0, -50.0), bounds, size), Pos2::new(0.0, 0.0));
+        assert_eq!(
+            clamp_position(Pos2::new(900.0, 650.0), bounds, size),
+            Pos2::new(440.0, 328.0)
+        );
+        let inside = Pos2::new(120.0, 80.0);
+        assert_eq!(clamp_position(inside, bounds, size), inside);
+        let small = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0));
+        assert_eq!(
+            clamp_position(Pos2::new(50.0, 20.0), small, size),
+            Pos2::new(0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn window_sits_above_settings_and_below_prompts() {
+        assert!(WINDOW_ORDER > egui::Order::Foreground);
+        assert!(crate::ui::prompt::PROMPT_ORDER > WINDOW_ORDER);
     }
 
     #[test]
