@@ -66,6 +66,7 @@ fn run()->Result<(),String> {
             use rynthvx::synthesis::engine::standard::StreamEvent as E;
             match event {
                 E::Stage(stage)=>{stage_times.push(serde_json::json!({"stage":format!("{stage:?}"),"at":begin.elapsed().as_secs_f64()}));},
+                E::Progress{..}=>{},
                 E::Prepared{..}=>{phones_ready.get_or_insert(begin.elapsed().as_secs_f64());},
                 E::Audio{audio,..}=>{
                     first_pcm.get_or_insert(begin.elapsed().as_secs_f64());chunks+=1;
