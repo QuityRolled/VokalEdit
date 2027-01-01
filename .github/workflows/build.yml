@@ -91,61 +91,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
-      - name: Refresh Cargo.lock for optional GAME dependencies
-        shell: bash
-        run: cargo metadata --format-version 1 > /dev/null
-
       - name: Build
-        run: cargo build --release --locked --features game-onnx
+        run: cargo build --release --locked
 
       - name: Test
         shell: bash
         run: |
           set -o pipefail
-          cargo test --release --locked --features game-onnx --no-fail-fast 2>&1 | tee test-output.log
-
-      - name: Install ONNX Runtime shared library
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist/ort
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            # ONNX Runtime 1.24.4 DirectML package (sustained engineering build)
-            # plus DirectML 1.15.4. Both are pinned by SHA-256.
-            curl -fsSL -o ort-dml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.directml/1.24.4/microsoft.ml.onnxruntime.directml.1.24.4.nupkg"
-            echo "57e9f11b73437bef7a309496135d4c1f96b1a8e9ddba60013fa27bfc1d788681  ort-dml.nupkg" | sha256sum -c -
-            curl -fsSL -o directml.nupkg "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg"
-            echo "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9  directml.nupkg" | sha256sum -c -
-            # Git Bash on the Windows runner has no unzip; Python's zipfile is always present.
-            python -c "import zipfile; zipfile.ZipFile('ort-dml.nupkg').extractall('ort-dml'); zipfile.ZipFile('directml.nupkg').extractall('directml')"
-            cp ort-dml/runtimes/win-x64/native/onnxruntime.dll dist/ort/onnxruntime.dll
-            cp ort-dml/runtimes/win-x64/native/onnxruntime_providers_shared.dll dist/ort/onnxruntime_providers_shared.dll
-            cp directml/bin/x64-win/DirectML.dll dist/ort/DirectML.dll
-            cp ort-dml/LICENSE dist/ort/ONNX-Runtime-LICENSE.txt
-            cp ort-dml/ThirdPartyNotices.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
-            cp directml/LICENSE.txt dist/ort/DirectML-LICENSE.txt
-            cp directml/LICENSE-CODE.txt dist/ort/DirectML-LICENSE-CODE.txt
-            cp directml/ThirdPartyNotices.txt dist/ort/DirectML-ThirdPartyNotices.txt
-            rm -rf ort-dml.nupkg directml.nupkg ort-dml directml
-          else
-            curl -fsSL -o ort.tgz "https://github.com/microsoft/onnxruntime/releases/download/v1.31.0/onnxruntime-linux-x64-1.31.0.tgz"
-            echo "cc5c72baf5ae5c8238a6841f0897227be2d02826b9cf98eaf02fdefaeeb03a57  ort.tgz" | sha256sum -c -
-            tar -xzf ort.tgz "onnxruntime-linux-x64-1.31.0/lib/libonnxruntime.so.1.31.0" "onnxruntime-linux-x64-1.31.0/LICENSE" "onnxruntime-linux-x64-1.31.0/ThirdPartyNotices.txt"
-            cp onnxruntime-linux-x64-1.31.0/lib/libonnxruntime.so.1.31.0 dist/ort/libonnxruntime.so.1.31.0
-            cp onnxruntime-linux-x64-1.31.0/LICENSE dist/ort/ONNX-Runtime-LICENSE.txt
-            cp onnxruntime-linux-x64-1.31.0/ThirdPartyNotices.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt
-            rm -rf ort.tgz onnxruntime-linux-x64-1.31.0
-          fi
-          ls -l dist/ort
-
-      - name: Verify release baseline (no static AVX2 ONNX Runtime)
-        shell: bash
-        run: |
-          if command -v python3 >/dev/null 2>&1; then
-            python3 ci/check-release-baseline.py
-          else
-            python ci/check-release-baseline.py
-          fi
+          cargo test --release --locked --no-fail-fast 2>&1 | tee test-output.log
 
       - name: Verify Linux startup on a pre-AVX2 CPU (Ivy Bridge)
         if: runner.os == 'Linux'
@@ -191,11 +144,6 @@ jobs:
           $dir = "dist/VokalEdit-win-x64"
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item "target/release/vokaledit.exe" $dir
-          if (!(Test-Path "dist/ort/onnxruntime.dll")) { throw "onnxruntime.dll was not downloaded" }
-          if (!(Test-Path "dist/ort/DirectML.dll")) { throw "DirectML.dll was not downloaded" }
-          if (!(Test-Path "dist/ort/onnxruntime_providers_shared.dll")) { throw "onnxruntime_providers_shared.dll was not downloaded" }
-          Copy-Item "dist/ort/onnxruntime.dll", "dist/ort/onnxruntime_providers_shared.dll", "dist/ort/DirectML.dll" $dir
-          Copy-Item "dist/ort/ONNX-Runtime-LICENSE.txt", "dist/ort/ONNX-Runtime-ThirdPartyNotices.txt", "dist/ort/DirectML-LICENSE.txt", "dist/ort/DirectML-LICENSE-CODE.txt", "dist/ort/DirectML-ThirdPartyNotices.txt" $dir
           Copy-Item -Recurse "target/release/std-resources" "$dir/std-resources"
           Copy-Item "LICENSE", "NOTICE", "README.md" $dir
           Compress-Archive -Path "$dir/*" -DestinationPath "dist/VokalEdit-win-x64.zip" -Force
@@ -227,8 +175,6 @@ jobs:
         run: |
           mkdir -p dist/VokalEdit-linux-x64
           cp target/release/vokaledit dist/VokalEdit-linux-x64/
-          cp dist/ort/libonnxruntime.so.1.31.0 dist/VokalEdit-linux-x64/
-          cp dist/ort/ONNX-Runtime-LICENSE.txt dist/ort/ONNX-Runtime-ThirdPartyNotices.txt dist/VokalEdit-linux-x64/
           cp target/release/vokaledit-setup-linux dist/VokalEdit-linux-x64/vokaledit-setup-linux-x64
           chmod +x dist/VokalEdit-linux-x64/vokaledit-setup-linux-x64
           cp -r target/release/std-resources dist/VokalEdit-linux-x64/std-resources
