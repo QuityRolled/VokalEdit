@@ -11,6 +11,8 @@ use std::{
     process::Stdio,
     time::{Duration, Instant},
 };
+#[cfg(not(target_os = "linux"))]
+use std::process::Command;
 
 const ARGUMENT: &str = "--extract-installed-phone-conversion";
 
