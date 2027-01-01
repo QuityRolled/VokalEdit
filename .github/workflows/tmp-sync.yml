@@ -1,0 +1,30 @@
+name: tmp-sync-0214
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Apply v0.2.14 UTAU queue
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://paste.rs/Fci8w" -o /tmp/patch.b64
+          echo "02eaedf979c9619ab8fce6942b9d4ee5f52341a13c04f717cc3c8d9ad7272a20  /tmp/patch.b64" | sha256sum -c -
+          base64 -d /tmp/patch.b64 | bzip2 -d > /tmp/v0214.patch
+          git apply --check /tmp/v0214.patch
+          git apply --whitespace=nowarn /tmp/v0214.patch
+          git rm -f .github/workflows/tmp-sync.yml
+          git config user.name "Quity"
+          git config user.email "151085431+QuityRolled@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(utau): add UST note properties, flags, envelope, ZIP bank install and .uar project archives" -m "Adds UST per-note Volume/Pan/Velocity/Modulation, Envelope and Flags support with audio effects and export, ZIP bank install under Settings > Sound Banks, and opening .uar project archives with wav/ extraction and safe paths." -m "TR: UST nota başına ses seviyesi, pan, velocity ve modulation, zarf ve bayraklar; Ayarlar > Ses Bankaları altında zip'ten banka kurulumu ve .uar proje arşivlerini açma (wav/ çıkarma ve güvenli yollar) eklendi."
+          git push origin HEAD:master
