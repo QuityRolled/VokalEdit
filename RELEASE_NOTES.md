@@ -45,19 +45,9 @@
 
 - Window dragging and resizing now draw a cheap skeleton frame that skips the piano roll, waveforms, analysis layers, text shaping and full layout until the gesture ends, then the content is redrawn once. Interactive redraws follow the monitor refresh rate (for example 200 Hz) instead of fixed 30/60 Hz timers, and playback resumes cleanly after the gesture.
 
-### Fixed: GAME GPU extraction no longer fails with DirectML out-of-memory on Large models
+### Fixed: Offline STD renderer handles stream progress events
 
-- Root cause: ONNX Runtime's DirectML graph fusion compiles the encoder graph into one fused DirectML graph before the first MatMul runs. On an 8 GB Polaris card such as the Radeon RX 580, the fused graph's workspace allocation can exceed the available GPU memory and returns HRESULT `0x8007000E` (`E_OUTOFMEMORY`) on `/encoder/layers.0/attn/attn/MatMul`. The 345 MB Large model weights fit; the fused DirectML workspace is what fails. The old runtime path had no recovery after a session was loaded, so one GPU OOM ended the extraction immediately.
-- DirectML graph fusion is now disabled for every GAME DirectML session with `ep.dml.disable_graph_fusion=1`, set before the DirectML execution provider is registered. Memory pattern stays off and execution stays sequential as DirectML requires. This is the known workaround for fused-graph `8007000E` errors.
-- Runtime recovery is bounded and never loops. If DirectML still returns `8007000E`, `E_OUTOFMEMORY`, "Not enough memory resources", or another out-of-memory text:
-  1. GAME retries once on the GPU with low-memory settings: graph fusion off, `ep.dml.disable_memory_arena=1`, `session.disable_prepacking=1`, and the CPU fallback EP arena disabled. Memory pattern remains off and execution remains sequential.
-  2. If the low-memory GPU retry still runs out of memory and the CPU supports AVX2, FMA and BMI2, GAME retries once on the CPU and shows the short notice "GPU ran out of memory, so GAME switched to the CPU for this run."
-  3. If the CPU cannot run GAME (for example Ivy Bridge i5-3470), GAME stops with a clear message instead of the raw ONNX Runtime exception: "GPU ran out of memory (0x8007000E) · Large model; try the Medium model or Compute = CPU", followed by the SynthV audio2score guidance on CPUs without AVX2. Medium and Small models get their own smaller-model suggestion, and a Small-model OOM suggests closing other GPU apps.
-  - DirectML session load failures now also try the low-memory GPU profile once before falling back to an AVX2 CPU or returning the clear OOM message.
-- The model selector shows a short warning when the Large model is selected with DirectML GPU compute: "On 8 GB GPUs the Large model may run out of memory; choose Medium if GPU extraction fails." GPU + Large can still be selected; the warning only points to the fallback path. The warning and the new runtime fallback notice are translated in `assets/locales/tr-tr.txt`.
-- Memory planning estimate: a pure helper estimates GPU peak memory from the model archive size for fused and unfused graphs, and unit tests cover the Small < Medium < Large ordering, the 8 GB budget crossing for the fused Large graph, and the unfused estimates. This is a conservative planning heuristic, not a measured GPU profile.
-- Tests: OOM error classification (`0x8007000E`, `E_OUTOFMEMORY`, "Not enough memory resources..."), one-retry fallback decisions for AVX2 and non-AVX2 CPUs, clear message text, DirectML session config entries for standard and low-memory profiles, and the model-size memory estimate. `cargo test --offline --lib --features game-onnx` passes (397 tests); `cargo test --offline --lib` passes (390 tests). Existing Small/Medium GPU selection, CPU selection, SynthV fallback, engine comparison, synthesis/vocoder queue and Turkish phoneme paths were not changed.
-- Limitation: the real Radeon RX 580, Windows DirectML runtime and GAME model files are not available in this headless build environment, so actual Large, Medium and Small GPU runs could not be executed here. The session option values are verified by unit tests against the ONNX Runtime 1.24.4 DirectML config keys.
+- The offline `rynthvx-std` renderer now handles stream progress events from the standard engine, so release builds of all binaries compile and run.
 
 ## Türkçe
 
@@ -104,19 +94,9 @@
 
 - Pencere sürükleme ve boyutlandırma artık ucuz bir iskelet karesi çiziyor; hareket sırasında piano roll, dalga formları, ölçüm katmanları, metin şekillendirme ve tam yerleşim atlanıyor, hareket bitince içerik bir kez yeniden çiziliyor. Etkileşimli yeniden çizimler sabit 30/60 Hz zamanlayıcılar yerine monitörün yenileme hızını (örneğin 200 Hz) izliyor ve hareket sonrası oynatma düzgün devam ediyor.
 
-### Düzeltme: GAME GPU çıkarımı Büyük modelde DirectML bellek hatasıyla artık düşmüyor
+### Düzeltme: Çevrimdışı STD renderer akış ilerleme olaylarını işliyor
 
-- Kök neden: ONNX Runtime'ın DirectML graph fusion özelliği, ilk MatMul çalışmadan önce encoder grafiğini tek bir birleşik DirectML grafiğine derliyor. Radeon RX 580 gibi 8 GB Polaris kartlarda birleşik grafiğin çalışma alanı ayırması kullanılabilir GPU belleğini aşabiliyor ve `/encoder/layers.0/attn/attn/MatMul` düğümünde `0x8007000E` (`E_OUTOFMEMORY`) döndürüyor. 345 MB'lık Büyük model ağırlıkları sığıyor; sığmayan şey birleşik DirectML çalışma alanı. Eski çalışma anı yolunda oturum yüklendikten sonra düşüş yoktu; tek bir GPU OOM çıkarımı hemen bitiriyordu.
-- GAME DirectML oturumlarında `ep.dml.disable_graph_fusion=1` artık her zaman açık ve DirectML sağlayıcısı kaydedilmeden önce ayarlanıyor. Bellek deseni kapalı, çalıştırma sıralı kalıyor (DirectML'in istediği gibi). Bu, birleşik grafiklerdeki `8007000E` hatasının bilinen çözümü.
-- Çalışma anı kurtarma sınırlı ve döngüsüz. DirectML yine `8007000E`, `E_OUTOFMEMORY`, "Not enough memory resources" veya benzeri bir bellek yetersizliği metni döndürürse:
-  1. GAME GPU'da bir kez daha düşük bellek ayarlarıyla dener: graph fusion kapalı, `ep.dml.disable_memory_arena=1`, `session.disable_prepacking=1` ve CPU yedek sağlayıcısının arena'sı kapalı. Bellek deseni kapalı, çalıştırma sıralı kalır.
-  2. Düşük bellekli GPU tekrarı da OOM verirse ve CPU AVX2, FMA, BMI2 destekliyorsa GAME CPU'da bir kez daha dener ve kısa bilgiyi gösterir: "GPU belleği yetmedi; GAME bu çalıştırmada CPU'ya geçti."
-  3. CPU GAME çalıştıramıyorsa (örneğin Ivy Bridge i5-3470), ham ONNX Runtime istisnası yerine net mesajla durur: "GPU belleği yetmedi (0x8007000E) · Büyük model; Orta modeli dene veya Compute = CPU"; AVX2 olmayan CPU'larda ardından SynthV audio2score yönlendirmesi gelir. Orta ve Küçük modeller için daha küçük model önerisi, Küçük modelde OOM için diğer GPU uygulamalarını kapatma önerisi vardır.
-  - DirectML oturum yükleme hataları da artık AVX2 CPU'ya düşmeden veya net OOM mesajı dönmeden önce düşük bellekli GPU profilini bir kez dener.
-- Model seçici, DirectML GPU ile Büyük model seçilince kısa bir uyarı gösterir: "8 GB ekran kartlarında Büyük modelde bellek yetmeyebilir; GPU'da hata olursa Orta modeli seç." GPU + Büyük seçili kalabilir; uyarı yalnızca yedek yolu gösterir. Uyarı ve yeni çalışma anı bilgisi `assets/locales/tr-tr.txt` içinde çevrildi.
-- Bellek planlama tahmini: saf bir yardımcı, birleşik ve birleşiksiz grafikler için model arşiv boyutundan GPU tepe bellek tahmini yapar; birim testleri Küçük < Orta < Büyük sıralamasını, birleşik Büyük grafiğin 8 GB bütçesini aşmasını ve birleşiksiz tahminleri kapsar. Bu ölçülmüş bir GPU profili değil, temkinli bir planlama kestirmesidir.
-- Testler: OOM hata sınıflandırma (`0x8007000E`, `E_OUTOFMEMORY`, "Not enough memory resources..."), AVX2'li ve AVX2'siz CPU'lar için tekrar/düşüş kararları, net mesaj metni, standart ve düşük bellek profillerinin DirectML oturum ayar satırları ve model boyuna göre bellek tahmini. `cargo test --offline --lib --features game-onnx` geçer (397 test); `cargo test --offline --lib` geçer (390 test). Mevcut Küçük/Orta GPU seçimi, CPU seçimi, SynthV düşüşü, motor karşılaştırması, sentez/vocoder kuyruğu ve Türkçe fonem yolları değiştirilmedi.
-- Sınırlama: Gerçek Radeon RX 580, Windows DirectML çalışma zamanı ve GAME model dosyaları bu başsız derleme ortamında yok; bu yüzden Büyük, Orta ve Küçük modellerin gerçek GPU çalıştırmaları burada yapılamadı. Oturum ayar değerleri ONNX Runtime 1.24.4 DirectML ayar anahtarlarına karşı birim testleriyle doğrulandı.
+- Çevrimdışı `rynthvx-std` aracı standart motordan gelen akış ilerleme olaylarını artık işliyor; böylece tüm ikili dosyaların sürüm derlemeleri derlenip çalışıyor.
 
 ---
 © 2027-2028 QuityRolled
