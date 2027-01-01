@@ -18,7 +18,7 @@ use std::{
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct UtauBankRecord {
+pub struct UtauBankRecord {
     pub name: String,
     pub path: PathBuf,
     pub bank_type: UtauBankType,
@@ -42,7 +42,7 @@ impl UtauBankRecord {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct UtauScanProgress {
+pub struct UtauScanProgress {
     pub inspected_dirs: usize,
     pub banks_found: usize,
     pub skipped: usize,
@@ -50,14 +50,14 @@ pub(crate) struct UtauScanProgress {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct UtauScanResult {
+pub struct UtauScanResult {
     pub banks: Vec<UtauBankRecord>,
     pub skipped: usize,
     pub cancelled: bool,
     pub inspected_dirs: usize,
 }
 
-pub(crate) struct UtauScanJob {
+pub struct UtauScanJob {
     pub roots: Vec<PathBuf>,
     pub cancel: Arc<AtomicBool>,
     pub progress: Arc<Mutex<UtauScanProgress>>,
@@ -183,6 +183,7 @@ pub(crate) fn merge_bank_records(
 }
 
 /// Replace all records that live under `root` with a fresh scan result.
+#[allow(dead_code)]
 pub(crate) fn replace_scanned_records(
     existing: &mut Vec<UtauBankRecord>,
     root: &Path,

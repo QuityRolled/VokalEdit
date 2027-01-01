@@ -39,6 +39,7 @@ pub(crate) struct OtoRow {
 }
 
 impl OtoRow {
+    #[allow(dead_code)]
     pub(crate) fn empty() -> Self {
         Self {
             filename: String::new(),

@@ -562,6 +562,7 @@ enum Screen {
     Available {
         version: String,
         writable: bool,
+        #[allow(dead_code)]
         asset_name: String,
         asset_size: u64,
         notes: String,

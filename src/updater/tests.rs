@@ -1,4 +1,3 @@
-use super::*;
 use super::apply::{apply_staged_directory, apply_staged_directory_impl};
 use super::state::{download_allowed_on_check, load_update_settings, save_update_settings, UpdateSettings};
 use std::sync::atomic::AtomicBool;

@@ -86,6 +86,7 @@ fn next_work_root() -> PathBuf {
 }
 
 impl State {
+    #[allow(dead_code)]
     pub fn phase(&self) -> &Phase {
         &self.phase
     }

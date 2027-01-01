@@ -206,33 +206,12 @@ impl Audio2ScoreModel {
     }
 
     fn load_assets(dnni_path: &Path, bin_path: &Path) -> Result<Self, String> {
-        let started = std::time::Instant::now();
-        let read_started = std::time::Instant::now();
         let bytes = fs::read(dnni_path)
             .map_err(|e| format!("Cannot read {}: {e}", dnni_path.display()))?;
-        let read_ms = read_started.elapsed().as_secs_f64() * 1000.0;
-        let parse_started = std::time::Instant::now();
         let tree = PreparedTree::prepare_embedded(&bytes)
             .map_err(|e| format!("Failed to parse audio2score.dnni: {e}"))?;
         let trie = IntervalTrie::load(bin_path)?;
-        let model = Self::from_tree(tree, trie)?;
-        crate::logging::log(
-            "audio2score",
-            &format!(
-                "model loaded: dnni={} ({} bytes), bin={} | read={read_ms:.0} ms parse={:.0} ms total={:.0} ms | pool_factor={} frame_step={}s stft={}/{}/{}",
-                dnni_path.display(),
-                bytes.len(),
-                bin_path.display(),
-                parse_started.elapsed().as_secs_f64() * 1000.0,
-                started.elapsed().as_secs_f64() * 1000.0,
-                model.pool_factor,
-                model.frame_step_seconds,
-                model.stft_fft_size,
-                model.stft_hop_size,
-                model.stft_win_size
-            ),
-        );
-        Ok(model)
+        Self::from_tree(tree, trie)
     }
 
     fn from_tree(tree: PreparedTree, trie: IntervalTrie) -> Result<Self, String> {
@@ -352,22 +331,6 @@ impl Audio2ScoreModel {
             .affine(self.mel_projection)
             .map_err(voice_err)?
             .execute_batch(mag_513, out_72, 1)
-            .map_err(|e| format!("Mel projection failed: {e}"))
-    }
-
-    /// Projects many `[513]` magnitude spectra to `[72]` mel features at once.
-    /// The batch is large enough for the GPU engine (or the parallel CPU path)
-    /// while single frames stay on the scalar CPU path.
-    pub fn project_mel_batch(
-        &self,
-        mags_513: &[f32],
-        out_72: &mut [f32],
-        frames: usize,
-    ) -> Result<(), String> {
-        self.tree
-            .affine(self.mel_projection)
-            .map_err(voice_err)?
-            .execute_batch(mags_513, out_72, frames)
             .map_err(|e| format!("Mel projection failed: {e}"))
     }
 
@@ -546,8 +509,6 @@ impl Audio2ScoreModel {
         total_5ms_frames: usize,
         segments: &[(usize, usize, bool)],
         lang_index: usize,
-        cancel: Option<&std::sync::atomic::AtomicBool>,
-        progress: Option<&(dyn Fn(f32) + Sync)>,
     ) -> Result<Vec<Vec<String>>, String> {
         if segments.is_empty() || total_5ms_frames == 0 {
             return Ok(Vec::new());
@@ -585,30 +546,8 @@ impl Audio2ScoreModel {
         const PRUNE_MARGIN: f32 = 4.0;
         let mut beams = vec![PhonemeBeam::initial(gru.new_state())];
         let mut rt = ModelRuntime::new(&self.tree);
-        // Hard safety limits: the search must always end, even if the phone head
-        // never gives the blank token enough probability to win by itself.
-        let max_steps = segments
-            .len()
-            .saturating_mul(MAX_PHONES_PER_INTERVAL + 3)
-            .saturating_add(64);
-        let mut steps = 0usize;
-        let mut capped_intervals: Vec<usize> = Vec::new();
 
         loop {
-            if cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
-                return Err("Note extraction cancelled".into());
-            }
-            if steps >= max_steps {
-                crate::logging::log(
-                    "audio2score",
-                    &format!(
-                        "lyrics: decode step limit {max_steps} reached | intervals={} phones_per_interval_limit={MAX_PHONES_PER_INTERVAL}",
-                        segments.len()
-                    ),
-                );
-                break;
-            }
-            steps += 1;
             let mut next_beams = Vec::new();
             let mut still_active = false;
 
@@ -617,11 +556,7 @@ impl Audio2ScoreModel {
                     next_beams.push(beam.clone());
                     continue;
                 }
-                let candidates = limit_beam_candidates(
-                    &beam.history,
-                    collect_beam_candidates(beam, PRUNE_MARGIN),
-                    &mut capped_intervals,
-                );
+                let candidates = collect_beam_candidates(beam, PRUNE_MARGIN);
                 for chosen_id in candidates {
                     let mut branched = beam.clone();
                     let active = step_phoneme_beam(
@@ -642,38 +577,9 @@ impl Audio2ScoreModel {
             next_beams.sort_by(|a, b| b.max_total.total_cmp(&a.max_total));
             next_beams.truncate(BEAM_WIDTH);
             beams = next_beams;
-            if let Some(callback) = progress {
-                let reached = beams
-                    .iter()
-                    .map(|beam| {
-                        if beam.done {
-                            return segments.len();
-                        }
-                        match beam.history.last() {
-                            None => 0,
-                            Some(&(iv, id)) => {
-                                if id == PHONEME_BLANK_ID { iv + 1 } else { iv }
-                            }
-                        }
-                    })
-                    .max()
-                    .unwrap_or(0)
-                    .min(segments.len());
-                callback(reached as f32 / segments.len() as f32);
-            }
             if !still_active {
                 break;
             }
-        }
-        if !capped_intervals.is_empty() {
-            crate::logging::log(
-                "audio2score",
-                &format!(
-                    "lyrics: blank forced after {MAX_PHONES_PER_INTERVAL} phones | intervals={} capped={}",
-                    segments.len(),
-                    capped_intervals.len()
-                ),
-            );
         }
 
         let mut results = vec![Vec::new(); segments.len()];
@@ -707,36 +613,6 @@ impl Audio2ScoreModel {
 }
 
 const PHONEME_BLANK_ID: usize = 0x6b;
-/// Maximum phones a beam may emit for one note interval before it must end the note.
-const MAX_PHONES_PER_INTERVAL: usize = 8;
-
-/// Number of consecutive decoder history entries that belong to the newest interval.
-fn phones_in_current_interval(history: &[(usize, usize)]) -> usize {
-    let Some(&(last_iv, _)) = history.last() else {
-        return 0;
-    };
-    history.iter().rev().take_while(|&&(iv, _)| iv == last_iv).count()
-}
-
-/// Forces the blank (end of note) token once a beam used its phone budget for the
-/// current interval. Without this, a beam whose blank probability is below the pruning
-/// margin could emit phones forever and the whole run would never finish.
-fn limit_beam_candidates(
-    history: &[(usize, usize)],
-    mut candidates: Vec<usize>,
-    capped_intervals: &mut Vec<usize>,
-) -> Vec<usize> {
-    if phones_in_current_interval(history) >= MAX_PHONES_PER_INTERVAL {
-        if let Some(&(iv, _)) = history.last() {
-            if !capped_intervals.contains(&iv) {
-                capped_intervals.push(iv);
-            }
-        }
-        candidates.clear();
-        candidates.push(PHONEME_BLANK_ID);
-    }
-    candidates
-}
 
 struct PhoneMasks {
     lang_mask: Vec<f32>,
@@ -963,85 +839,6 @@ fn step_phoneme_beam(
     Ok(true)
 }
 
-fn asset_candidates() -> Vec<(String, PathBuf)> {
-    let mut dirs: Vec<(String, PathBuf)> = Vec::new();
-    let mut push = |source: &str, dir: PathBuf| {
-        if !dir.as_os_str().is_empty() {
-            dirs.push((source.to_string(), dir));
-        }
-    };
-    for name in ["VOKALEDIT_AUDIO2SCORE_DIR", "RYNTHV_AUDIO2SCORE_DIR"] {
-        if let Some(value) = std::env::var_os(name) {
-            for path in std::env::split_paths(&value) {
-                push(name, path.clone());
-                push(name, path.join("audio2score"));
-            }
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            push("exe dir", parent.to_path_buf());
-            push("exe dir/models", parent.join("models"));
-            push("exe dir/audio2score", parent.join("audio2score"));
-            if let Some(grand) = parent.parent() {
-                push("exe parent", grand.to_path_buf());
-                push("exe parent/models", grand.join("models"));
-            }
-        }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        push("cwd", cwd.clone());
-        push("cwd/models", cwd.join("models"));
-        push("cwd/audio2score", cwd.join("audio2score"));
-    }
-    if let Ok(root) = crate::platform::config_directory() {
-        push("config/models", root.join("models"));
-        push("config/audio2score", root.join("audio2score"));
-    }
-    if let Ok(root) = crate::platform::settings_directory() {
-        push("settings/models", root.join("models"));
-        push("settings/audio2score", root.join("audio2score"));
-    }
-    if let Some(root) = crate::platform::android_models_directory() {
-        push("android models", root);
-    }
-    for dir in [
-        r"C:\Program Files\Synthesizer V Studio 2 Pro",
-        r"C:\Program Files\Synthesizer V Studio Pro",
-        r"C:\Program Files\Dreamtonics\Synthesizer V Studio 2 Pro",
-        r"C:\Program Files\Dreamtonics\Synthesizer V Studio Pro",
-    ] {
-        push("Synthesizer V Studio", PathBuf::from(dir));
-    }
-    dirs
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn phone_limit_forces_blank_after_budget() {
-        let mut capped = Vec::new();
-        let mut history: Vec<(usize, usize)> = Vec::new();
-        for phone in 0..MAX_PHONES_PER_INTERVAL - 1 {
-            history.push((3, phone + 1));
-            let candidates = limit_beam_candidates(&history, vec![PHONEME_BLANK_ID, 5, 7], &mut capped);
-            assert_eq!(candidates, vec![PHONEME_BLANK_ID, 5, 7]);
-            assert!(capped.is_empty());
-        }
-        history.push((3, 9));
-        let candidates = limit_beam_candidates(&history, vec![5, 7], &mut capped);
-        assert_eq!(candidates, vec![PHONEME_BLANK_ID]);
-        assert_eq!(capped, vec![3]);
-        // A new interval starts with a fresh budget.
-        history.push((4, 1));
-        let candidates = limit_beam_candidates(&history, vec![5, 7], &mut capped);
-        assert_eq!(candidates, vec![5, 7]);
-        assert_eq!(phones_in_current_interval(&history), 1);
-    }
-}
-
 fn assets_in(directory: &Path) -> Option<(PathBuf, PathBuf)> {
     let dnni = directory.join("audio2score.dnni");
     let bin = directory.join("audio2score-b.bin");
@@ -1057,37 +854,23 @@ fn locate_assets(directory: Option<&Path>) -> Result<(PathBuf, PathBuf), String>
             )
         });
     }
-    let mut seen = std::collections::BTreeSet::new();
-    let mut log = String::new();
-    for (source, dir) in asset_candidates() {
-        let key = dir.to_string_lossy().to_ascii_lowercase();
-        if !seen.insert(key) {
-            continue;
+    let mut dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent() {
+            dirs.push(parent.to_path_buf());
+            if let Some(grand) = parent.parent() {
+                dirs.push(grand.to_path_buf());
+            }
         }
-        let dnni = dir.join("audio2score.dnni");
-        let bin = dir.join("audio2score-b.bin");
-        let dnni_ok = dnni.is_file();
-        let bin_ok = bin.is_file();
-        log.push_str(&format!(
-            "search [{source}]: audio2score.dnni={} audio2score-b.bin={}\n",
-            if dnni_ok { "found" } else { "missing" },
-            if bin_ok { "found" } else { "missing" },
-        ));
-        if dnni_ok && bin_ok {
-            log.push_str(&format!(
-                "found model files: {} and {}",
-                dnni.display(),
-                bin.display()
-            ));
-            crate::logging::log("audio2score", &log);
-            return Ok((dnni, bin));
-        }
+    dirs.extend(crate::platform::resource_directories());
+    #[cfg(windows)]
+    {
+        dirs.push(PathBuf::from(r"C:\Program Files\Synthesizer V Studio 2 Pro"));
+        dirs.push(PathBuf::from(r"C:\Program Files\Synthesizer V Studio Pro"));
     }
-    log.push_str(
-        "Audio2Score model files were not found. Choose the folder containing audio2score.dnni and audio2score-b.bin, or set VOKALEDIT_AUDIO2SCORE_DIR.",
-    );
-    crate::logging::log("audio2score", &log);
-    Err("Audio2Score model files were not found. Choose the folder containing audio2score.dnni and audio2score-b.bin, or set VOKALEDIT_AUDIO2SCORE_DIR.".into())
+    dirs.iter().find_map(|dir| assets_in(dir)).ok_or_else(|| {
+        "Audio2Score model files were not found. Choose the folder containing audio2score.dnni and audio2score-b.bin.".into()
+    })
 }
 
 fn voice_err(e: VoiceError) -> String {

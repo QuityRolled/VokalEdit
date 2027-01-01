@@ -58,6 +58,7 @@ pub fn available() -> bool {
 }
 
 /// Whether the configured shared duration folder has any `.dnni` model.
+#[allow(dead_code)]
 pub(crate) fn has_shared_files() -> bool {
     directory().is_ok_and(|root| model_files(&root).is_ok_and(|files| !files.is_empty()))
 }

@@ -90,6 +90,7 @@ fn main() -> eframe::Result {
     {
         gpu.instance_descriptor.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
     }
+    #[allow(unused_mut)]
     let mut viewport = eframe::egui::ViewportBuilder::default().with_icon(
         eframe::icon_data::from_png_bytes(include_bytes!(
             "../assets/branding/vokaledit-icon.png"

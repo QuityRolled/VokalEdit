@@ -76,6 +76,7 @@ fn migration_targets() -> Result<(PathBuf, Vec<PathBuf>), String> {
     let root = config_root()?;
     let target = root.join(DATA_DIR_NAME);
 
+    #[allow(unused_mut)]
     let mut bases = vec![root];
     #[cfg(windows)]
     if let Some(local) = std::env::var_os("LOCALAPPDATA")

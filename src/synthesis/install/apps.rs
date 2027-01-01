@@ -16,6 +16,7 @@ const STUDIO_PHONEMES: &str = "clf-data";
 const ROOM_PACK: &str = "rooms.drirpack";
 
 /// Installation folder names of the official editions VokalEdit reads from.
+#[allow(dead_code)]
 const OFFICIAL_INSTALLS: &[(&str, Family)] = &[
     ("Synthesizer V Studio 2 Pro", Family::Studio2),
     ("Synthesizer V Studio Pro", Family::Studio1),
@@ -173,6 +174,7 @@ fn program_folders() -> Vec<PathBuf> {
     folders
 }
 
+#[allow(dead_code)]
 fn family(install: &Path) -> Option<Family> {
     let name = install.file_name()?.to_str()?;
     let (_, family) = OFFICIAL_INSTALLS.iter().find(|(official, _)| *official == name)?;

@@ -53,6 +53,7 @@ impl Voice {
         self.release_requested = true;
     }
 
+    #[allow(dead_code)]
     pub fn prune_partials(&mut self) {
         let mut index = 0;
         while index < self.count {

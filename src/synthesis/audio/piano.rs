@@ -2,7 +2,9 @@ pub(crate) mod preset;
 pub(crate) mod score;
 pub(crate) mod voice;
 
-use score::{RATE, oscillator};
+use score::oscillator;
+#[cfg(test)]
+use score::RATE;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},

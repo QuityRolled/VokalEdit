@@ -841,7 +841,8 @@ impl Backend {
         (cache.hits, cache.misses)
     }
 
-    pub(super) fn render(
+    #[allow(dead_code)]
+pub(super) fn render(
         &mut self,
         input: &OwnerInput,
         cancel: &AtomicBool,
@@ -851,6 +852,7 @@ impl Backend {
     }
 }
 
+#[allow(dead_code)]
 pub(super) fn render(
     bank: &UtauBank,
     input: &OwnerInput,

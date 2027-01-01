@@ -1,6 +1,6 @@
 //! Small pieces shared by the setup pages.
 
-use crate::ui::theme::{ACCENT, BORDER, BUTTON, CONTROL_RADIUS, DIVIDER, MUTED, ON_PRIMARY, PANEL_RADIUS, SURFACE_2, TEXT};
+use crate::ui::theme::{ACCENT, BORDER, BUTTON, CONTROL_RADIUS, DIVIDER, MUTED, PANEL_RADIUS, SURFACE_2, TEXT};
 use eframe::egui::*;
 
 pub const WARNING: Color32 = Color32::from_rgb(240, 192, 132);

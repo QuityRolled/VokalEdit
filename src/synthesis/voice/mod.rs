@@ -78,10 +78,12 @@ impl VoiceError {
         self.session_decryption_exhausted
     }
 
+    #[allow(dead_code)]
     pub(crate) fn decryption_exhausted() -> Self {
         Self { message: "Could not decrypt the selected session: all automatic decryption methods failed.".into(), session_decryption_exhausted: true }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn with_context(mut self, context: &str) -> Self {
         self.message = format!("{context}: {}", self.message);
         self

@@ -56,6 +56,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     #[cfg(feature="synth-profile")]
     let profile=rynthvx::synthesis::profiling::finish();
     audio::save_wav(&wav,&result.audio)?;
+    #[allow(unused_mut)]
     let mut report=json!({"scope":"Actual original production engine, explicit invocation duration operand, no GUI/model/session writes",
         "complete":complete,"experimental_capabilities":input.experiments.settings,"prepare_ms":prepared_ms,
         "first_pcm_ms":first_pcm_ms,"first_pcm_at_seconds":first_pcm_at,"last_pcm_end_seconds":last_pcm_end,

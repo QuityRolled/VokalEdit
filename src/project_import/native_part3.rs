@@ -49,7 +49,7 @@ fn parse_ppsf(entries: &[ZipEntry], name: &str) -> Result<Value, String> {
 }
 
 // ---------- native wrapper for binary DV / TSSLN ----------
-fn wrap_parse(bytes: &[u8], magic: &[u8], name: &str) -> Result<Option<Value>, String> {
+fn wrap_parse(bytes: &[u8], magic: &[u8], _name: &str) -> Result<Option<Value>, String> {
     if bytes.starts_with(magic) {
         let data: Value = serde_json::from_slice(&bytes[magic.len()..]).map_err(|e| format!("Invalid VokalEdit binary project: {e}"))?;
         return Ok(Some(data));

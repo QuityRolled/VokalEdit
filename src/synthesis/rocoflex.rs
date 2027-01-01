@@ -38,6 +38,7 @@ struct Capabilities {
 }
 
 pub fn background_command(executable: &Path) -> Command {
+    #[allow(unused_mut)]
     let mut command = command(executable);
     #[cfg(windows)]
     {
@@ -48,6 +49,7 @@ pub fn background_command(executable: &Path) -> Command {
 }
 
 pub fn command(executable: &Path) -> Command {
+    #[allow(unused_mut)]
     let mut command = Command::new(executable);
     #[cfg(windows)]
     {

@@ -15,8 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::synthesis::settings::UtauResamplerQuality;
 
 use super::{
-    Result, VoiceAvailability, VoiceCatalogEntry, VoiceConfiguration, VoiceError, VoiceFamily,
-    VoiceRevision,
+    Result, VoiceCatalogEntry, VoiceConfiguration, VoiceError, VoiceFamily,
     standard::{StdResources, StdVoice},
 };
 
@@ -25,6 +24,7 @@ pub(crate) struct OtoEntry {
     pub filename: String,
     pub alias: String,
     pub offset_ms: f64,
+    #[allow(dead_code)]
     pub consonant_ms: f64,
     pub cutoff_ms: f64,
     pub preutterance_ms: f64,
@@ -56,7 +56,7 @@ pub(crate) struct UtauBankInfo {
 
 /// Alias layout of a UTAU bank, detected from oto.ini aliases.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum UtauBankType {
+pub enum UtauBankType {
     Cv,
     Vcv,
     Cvvc,
@@ -89,6 +89,7 @@ pub(crate) struct ResolvedUtauNote {
     pub alias: String,
     pub filename: String,
     pub offset_ms: f64,
+    #[allow(dead_code)]
     pub consonant_ms: f64,
     pub cutoff_ms: f64,
     pub preutterance_ms: f64,
@@ -450,6 +451,7 @@ fn find_optional(root: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+#[allow(dead_code)]
 fn read_optional(root: &Path, name: &str) -> Option<Vec<u8>> {
     find_optional(root, name).and_then(|path| std::fs::read(path).ok())
 }
@@ -849,6 +851,7 @@ impl UtauBank {
     /// Build a read-only render diagnosis for one note. This never changes
     /// render state and uses the same alias resolution and sample decoding as
     /// the UTAU renderer.
+    #[allow(dead_code)]
     pub(crate) fn diagnose_note(
         &self,
         lyric: &str,

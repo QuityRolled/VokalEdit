@@ -29,6 +29,7 @@ pub(super) fn duration(args:&[OsString])->Result<(),Box<dyn std::error::Error>> 
         let source=|s:Option<score::PhoneSource>|s.map(|s|json!({"note_id":s.note_id,"phone_index":s.phone_index}));
         let rows=phones.0.iter().map(|p|json!({"token":p.token,"start":p.start_seconds,"end":p.end_seconds,"source":source(p.source),"activity":p.boundary_strength,"position":p.boundary_position})).collect::<Vec<_>>();
         let sources=phrase.phone_sources.iter().map(|r|r.iter().map(|&s|source(s)).collect::<Vec<_>>()).collect::<Vec<_>>();
+        #[allow(unused_mut)]
         let mut row=json!({"owner":request.owner,"note_count":request.input.notes.len(),"start_seconds":phrase.start_seconds,"records":phrase.records,"source_note_ids":phrase.source_note_ids,"phone_sources":sources,"phones":rows,"duration":result,"runtime_ms":started.elapsed().as_secs_f64()*1000.0});
         #[cfg(feature="acoustic-diagnostic")]
         {row["duration_trace"]=serde_json::to_value(trace.finish()?)?;}

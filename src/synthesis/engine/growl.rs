@@ -17,7 +17,7 @@ use crate::synthesis::{
     voice::{Result, VoiceError},
 };
 use rustfft::{FftPlanner, num_complex::Complex};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 const CONTROL_BLOCK: usize = 32;
 const STFT_SIZE: usize = 2048;

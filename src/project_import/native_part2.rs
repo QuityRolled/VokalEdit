@@ -118,7 +118,7 @@ fn parse_ccs(bytes: &[u8], name: &str) -> Result<Value, String> {
     let mut tracks = Vec::new(); let mut tempos = Vec::new(); let mut meters = Vec::new();
     let mut base: Option<i64> = None;
     // find first note clock to normalize pre-measure
-    let mut all_notes: Vec<(&Xml, i64)> = Vec::new(); let mut score_refs: Vec<&Xml> = Vec::new();
+    let mut all_notes: Vec<(&Xml, i64)> = Vec::new(); 
     let mut unit_refs: Vec<(&Xml, &Xml)> = Vec::new();
     for u in &units {
         if let Some(song) = u.child("Song") {

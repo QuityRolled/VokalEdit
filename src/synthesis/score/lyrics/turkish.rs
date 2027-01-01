@@ -18,6 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[allow(dead_code)]
 pub(super) const PHONEME_NAMES: [&str; 45] = [
     "a.", "b.", "c.", "C.", "d.", "e.", "E.", "f.", "g.", "h.", "I.", "i.", "j.", "k.",
     "l.", "m.", "n.", "ng.", "o.", "O.", "p.", "r.", "rr.", "s.", "S.", "t.", "th.",
@@ -266,6 +267,7 @@ fn aliases(name: &str) -> &'static [&'static str] {
     }
 }
 
+#[allow(dead_code)]
 impl Table {
     fn from_entries(entries: impl IntoIterator<Item = Entry>) -> Self {
         let mut table = Self::default();
@@ -560,6 +562,7 @@ fn edit_distance(left: &str, right: &str) -> usize {
 
 /// Turkish table state for one frontend. The table belongs to the selected
 /// bank language so no token is written into the source code.
+#[allow(dead_code)]
 pub(super) struct Turkish {
     table: Table,
     target: Language,
@@ -614,6 +617,7 @@ fn load_table(directory: &Path, target: Language, catalog: &PhonemeCatalog) -> T
     table
 }
 
+#[allow(dead_code)]
 impl Turkish {
     pub(super) fn load(directory: &Path, target: Language, catalog: &PhonemeCatalog) -> Self {
         Self {

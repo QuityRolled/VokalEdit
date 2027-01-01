@@ -8,7 +8,7 @@ use crate::synthesis::voice::{Result, VoiceError};
 use std::{
     io::{Read, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 

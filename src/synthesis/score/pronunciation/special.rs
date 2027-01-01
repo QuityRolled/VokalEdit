@@ -79,10 +79,12 @@ pub(super) fn distribute(notes: &[&NoteInput], rows: &mut [ResolvedNote],
 pub(in crate::synthesis::score) type RowCheck<'a> = &'a mut dyn FnMut(&mut ResolvedNote) -> Result<()>;
 pub(in crate::synthesis::score) type VowelCheck<'a> = &'a dyn Fn(&Phone, crate::model::Language) -> Result<bool>;
 
+#[allow(dead_code)]
 pub(in crate::synthesis::score) fn distribute_with(notes: &[&NoteInput], rows: &mut [ResolvedNote], default_language: crate::model::Language, validate_row: RowCheck, is_vowel: VowelCheck) -> Result<()> {
     distribute_with_tails(notes, rows, None, default_language, validate_row, is_vowel)
 }
 
+#[allow(unused_assignments)]
 fn distribute_with_tails(notes: &[&NoteInput], rows: &mut [ResolvedNote],
     mut automatic_tails: Option<&mut std::collections::BTreeMap<usize, ResolvedNote>>,
     default_language: crate::model::Language, validate_row: RowCheck, is_vowel: VowelCheck) -> Result<()> {

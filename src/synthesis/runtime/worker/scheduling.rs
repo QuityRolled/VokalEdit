@@ -30,15 +30,18 @@ impl WorkState<'_, '_> {
     /// Picks the next owner to advance while skipping owners whose vocoder
     /// cannot make progress right now. Returns `None` when every remaining
     /// work item is excluded, so the caller can park on a blocking wait.
+    #[allow(dead_code)]
     pub fn next_work_excluding(&self, excluded: &BTreeSet<OwnerId>) -> Option<(OwnerId, f64)> {
         let allow_preparation = self.preparation_limit == 0 || self.preparing.len() < self.preparation_limit;
         self.next_work_with_preparation_excluding(allow_preparation, Some(excluded))
     }
 
+    #[allow(dead_code)]
     pub fn next_work_with_preparation(&self, allow_preparation: bool) -> Option<(OwnerId, f64)> {
         self.next_work_with_preparation_excluding(allow_preparation, None)
     }
 
+    #[allow(dead_code)]
     fn next_work_with_preparation_excluding(
         &self, allow_preparation: bool, excluded: Option<&BTreeSet<OwnerId>>,
     ) -> Option<(OwnerId, f64)> {

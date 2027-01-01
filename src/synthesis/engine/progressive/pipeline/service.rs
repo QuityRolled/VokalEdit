@@ -29,6 +29,7 @@ pub(super) struct OpenRequest {
     pub compatible_dispatch: bool,
     pub native_dds: bool,
     pub seeds: Option<Arc<[u64]>>,
+    #[allow(dead_code)]
     pub zero_gru_weights: bool,
     pub cancellation: Cancellation,
     pub progress: diagnostics::Progress,
@@ -140,7 +141,7 @@ impl ServiceState {
 /// Shared vocoder worker for one loaded voice. One thread owns every stream
 /// and processes one batch at a time; jobs from all note groups wait in a
 /// round-robin queue so a group with many batches cannot starve the rest.
-pub(super) struct VocoderService {
+pub(crate) struct VocoderService {
     sender: Sender<Request>,
     state: Arc<ServiceState>,
     worker: Mutex<Option<JoinHandle<()>>>,
@@ -190,7 +191,7 @@ impl VocoderService {
         self.state.next_pipeline.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub fn send(&self, request: Request) -> Result<()> {
+    pub(super) fn send(&self, request: Request) -> Result<()> {
         if let Some(error) = self.failure() {
             return Err(VoiceError::new(error));
         }

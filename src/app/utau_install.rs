@@ -14,13 +14,13 @@ use std::{
     thread,
 };
 
-pub(crate) struct UtauInstallJob {
+pub struct UtauInstallJob {
     pub cancel: Arc<AtomicBool>,
     pub progress: Arc<Mutex<UtauInstallProgress>>,
     pub receiver: mpsc::Receiver<Result<BankInstallOutcome, String>>,
 }
 
-pub(crate) struct UtauInstallPrompt {
+pub struct UtauInstallPrompt {
     pub plan: BankZipPlan,
     pub destination: PathBuf,
 }

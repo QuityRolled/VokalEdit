@@ -25,6 +25,7 @@ pub fn take_migration_notice() -> Option<String> {
 pub const DATA_DIR_NAME: &str = "VokalEdit";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)]
 pub(crate) enum DataPlatform {
     Windows,
     Linux,

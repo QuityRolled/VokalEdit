@@ -9,8 +9,10 @@
 use eframe::egui;
 
 /// Corner radius in logical points. Matches the in-app panels (12 px).
+#[allow(dead_code)]
 const CORNER_RADIUS: f32 = 12.0;
 
+#[allow(dead_code)]
 pub(crate) fn corner_radius(pixels_per_point: f32) -> i32 {
     (CORNER_RADIUS * pixels_per_point).round().clamp(1.0, 64.0) as i32
 }

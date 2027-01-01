@@ -23,6 +23,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     let prepared_members=rynthvx::synthesis::unison::diagnostic_members(&voice,&phrase,&seating)?;
     let conditions=(0..seating.count).map(|index| {
         let member=phrase.unison.member_phrase(&phrase,seating.first+index)?;
+        #[allow(unused_mut)]
         let mut condition=json!({"local_index":index,"seat_index":seating.first+index,
             "speaker":seating.speakers[seating.first+index],"note_seeds":member.retake_seeds});
         #[cfg(feature="acoustic-diagnostic")]
@@ -40,6 +41,7 @@ pub(super) fn run(args:&[OsString])->Result<(),Box<dyn std::error::Error>> {
     let rms=(samples.iter().map(|&v|f64::from(v).powi(2)).sum::<f64>()/samples.len() as f64).sqrt();
     let features=if voice.family==VoiceFamily::Sv2 {Some(result.state.prepared.sv2_features()?)} else {None};
     let pitch=&result.visuals.pitch;
+    #[allow(unused_mut)]
     let mut report=json!({"scope":"Production owner ensemble, original weights; native audio equality is not assumed", "core_reference":"2.3.0tp1",
         "member_vocal_modes":voice.member_vocal_modes.as_ref(),
         "phonemes":result.visuals.phonemes.0.iter().map(|p|json!({"token":p.token,"start_seconds":p.start_seconds,

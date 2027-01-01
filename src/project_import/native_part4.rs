@@ -1,5 +1,6 @@
 fn voice_of(t: &Value) -> String { sval(t, "voicebank") }
 
+#[allow(unused_assignments)]
 pub fn export_vocals(doc: &Value, format: &str) -> Result<Vec<u8>, String> {
     let (proj, tracks, tempos, meters) = parts(doc);
     let name = { let n = sval(proj, "name"); if n.is_empty() { "Song".into() } else { n } };

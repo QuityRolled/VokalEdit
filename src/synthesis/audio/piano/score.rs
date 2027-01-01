@@ -46,6 +46,7 @@ impl Default for ControlPoint {
 pub(crate) struct PianoNote {
     pub track_id: u64,
     /// Target pitch in MIDI semitones at the note start.
+    #[allow(dead_code)]
     pub pitch: f64,
     pub start: usize,
     pub end: usize,

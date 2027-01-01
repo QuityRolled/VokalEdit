@@ -6,6 +6,7 @@
 //! argument parser.
 
 #![allow(clippy::too_many_arguments)]
+#![allow(dead_code)]
 
 include!("installer/part1.rs");
 include!("installer/part2.rs");

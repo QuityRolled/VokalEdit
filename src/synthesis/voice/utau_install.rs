@@ -22,14 +22,14 @@ const MAX_ENTRIES: usize = 50_000;
 
 /// What to do when the destination already has a folder with the bank name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DuplicateChoice {
+pub enum DuplicateChoice {
     Overwrite,
     Rename,
     Cancel,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct BankZipPlan {
+pub struct BankZipPlan {
     pub path: PathBuf,
     pub folder_name: String,
     /// Entry index and the relative path to write inside the bank folder.
@@ -38,13 +38,13 @@ pub(crate) struct BankZipPlan {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct UtauInstallProgress {
+pub struct UtauInstallProgress {
     pub done: u64,
     pub total: u64,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum BankInstallOutcome {
+pub enum BankInstallOutcome {
     Installed(UtauBankRecord),
     Cancelled,
 }
@@ -70,6 +70,7 @@ fn has_rar_signature(path: &Path) -> bool {
         && (magic.starts_with(b"Rar!\x1a\x07") || magic == *b"UAR\x00\x00\x00\x00")
 }
 
+#[allow(dead_code)]
 fn has_zip_signature(path: &Path) -> bool {
     let Ok(mut file) = fs::File::open(path) else {
         return false;
@@ -79,6 +80,7 @@ fn has_zip_signature(path: &Path) -> bool {
 }
 
 /// True when `path` is a ZIP archive that could hold a UTAU bank.
+#[allow(dead_code)]
 pub(crate) fn is_zip_file(path: &Path) -> bool {
     path.is_file() && !unsupported_extension(path) && has_zip_signature(path)
 }

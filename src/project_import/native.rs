@@ -1,10 +1,12 @@
 //! Native project converters. No external process or runtime is used.
-use super::{Asset, Imported};
-use crate::model::{Project, QUARTER};
+use super::Asset;
+use crate::model::QUARTER;
+#[cfg(test)]
+use crate::model::Project;
 use crate::midi;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const MAX_FILE: usize = 256 * 1024 * 1024;
@@ -18,6 +20,7 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 fn tick(blick: i64) -> i64 { (blick as f64 * 480.0 / QUARTER as f64).round() as i64 }
 fn ext(path: &Path) -> String { path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase() }
 fn stem(path: &Path) -> String { path.file_name().and_then(|n| n.to_str()).unwrap_or("Song").rsplit_once('.').map(|x| x.0).unwrap_or("Song").to_string() }
+#[allow(dead_code)]
 fn blick(t: i64) -> i64 { t.saturating_mul(QUARTER / 480) }
 
 // ---------- zip ----------

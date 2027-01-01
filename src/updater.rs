@@ -6,7 +6,6 @@
 //! helper waits for the editor to exit, replaces only the application files with
 //! backup and rollback, and relaunches the editor. User data is never touched.
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
@@ -19,10 +18,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use std::sync::{
-    atomic::{AtomicU64, Ordering},
-    Mutex, OnceLock,
-};
+use std::sync::atomic::Ordering;
 
 const RELEASES_URL: &str = "https://api.github.com/repos/QuityRolled/VokalEdit/releases/latest";
 const USER_AGENT: &str = "VokalEdit-Updater";
