@@ -453,4 +453,4 @@ mod state;
 mod tests;
 
 pub use apply::{parse_apply_update_args, run_apply_update, ApplyUpdateArgs};
-pub use state::{auto_update_enabled, cancel_download, current, dismiss, request_check, request_manual_check, set_auto_update, start_auto_check, start_download};
+pub use state::{auto_update_enabled, cancel_download, current, dismiss, request_check, request_manual_check, set_auto_update, start_auto_check, start_download, start_restart_apply};

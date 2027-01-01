@@ -419,6 +419,9 @@ fn plan_note(
     let sample = bank
         .sample(&oto.filename)
         .map_err(|error| error.to_string())?;
+    if sample.silent {
+        return Err(format!("UTAU sample is silent: {}", oto.filename));
+    }
     let total = sample.samples.len() as f64 / f64::from(sample.rate);
     let source_start = (oto.offset_ms.max(0.0) / 1000.0).min(total);
     let source_end = if oto.cutoff_ms < 0.0 {
@@ -907,26 +910,20 @@ fn render_with_bank(
         }
     }
     if plans.is_empty() {
-        let coverage = input
-            .coverage()
-            .ok_or_else(|| VoiceError::new("No notes to synthesize"))?;
-        let origin = input.tempo.seconds_at(coverage.start).max(0.0);
-        let end = input.tempo.seconds_at(coverage.end);
-        let count = ((end - origin) * f64::from(output_rate)).ceil().max(1.0) as usize;
-        if count > 64 * 1024 * 1024 {
-            return Err(VoiceError::new("UTAU audio range is too long"));
-        }
-        return Ok(NativeAudio {
-            samples: vec![0.0; count],
-            stereo: None,
-            rate: output_rate,
-            origin,
-            pitch_origin: origin,
-            pitch_hop: 0.005,
-            pitch: Vec::new(),
-            phones: Vec::new(),
-            note_errors: errors,
-        });
+        let detail = errors
+            .values()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "no audible notes".to_owned());
+        let message = if errors.len() > 1 {
+            format!(
+                "UTAU render produced no audio: {detail} ({} notes failed)",
+                errors.len()
+            )
+        } else {
+            format!("UTAU render produced no audio: {detail}")
+        };
+        return Err(VoiceError::new(message));
     }
     let origin = plans
         .iter()
@@ -938,13 +935,35 @@ fn render_with_bank(
         .map(|plan| plan.end)
         .fold(f64::NEG_INFINITY, f64::max);
     let count = ((end - origin) * f64::from(output_rate)).ceil() as usize;
-    if count == 0 || count > 64 * 1024 * 1024 {
-        return Err(VoiceError::new("UTAU audio range is too long or empty"));
+    if count == 0 {
+        return Err(VoiceError::new("UTAU render produced 0 samples"));
+    }
+    if count > 64 * 1024 * 1024 {
+        return Err(VoiceError::new("UTAU audio range is too long"));
     }
     for plan in &mut plans {
         let out_begin = ((plan.play_start - origin) * f64::from(output_rate)).round();
         let out_end = ((plan.end - origin) * f64::from(output_rate)).round();
         plan.out_count = (out_end - out_begin).max(0.0) as usize;
+    }
+    let mut usable = Vec::with_capacity(plans.len());
+    for plan in plans.drain(..) {
+        if plan.out_count == 0 {
+            errors.insert(plan.note_id, "UTAU note produced 0 samples".to_owned());
+        } else {
+            usable.push(plan);
+        }
+    }
+    let mut plans = usable;
+    if plans.is_empty() {
+        let detail = errors
+            .values()
+            .next()
+            .cloned()
+            .unwrap_or_else(|| "no audible notes".to_owned());
+        return Err(VoiceError::new(format!(
+            "UTAU render produced no audio: {detail}"
+        )));
     }
     let fingerprint = bank_fingerprint(bank);
     cache
@@ -1045,6 +1064,12 @@ fn render_with_bank(
     {
         return Err(VoiceError::new("UTAU render produced nonfinite samples"));
     }
+    let peak = samples.iter().map(|sample| sample.abs()).fold(0.0_f32, f32::max);
+    if peak <= 1e-6 {
+        return Err(VoiceError::new(
+            "UTAU render produced silent output (0 audible samples)",
+        ));
+    }
     Ok(NativeAudio {
         samples,
         stereo,
@@ -1090,6 +1115,13 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let audio = RenderedAudio::new(rate, 0.0, ChannelLayout::Mono, samples).unwrap();
+        save_wav(path, &audio).unwrap();
+    }
+
+    fn write_silence(path: &std::path::Path, seconds: f32) {
+        let rate = 44_100u32;
+        let count = (rate as f32 * seconds) as usize;
+        let audio = RenderedAudio::new(rate, 0.0, ChannelLayout::Mono, vec![0.0; count]).unwrap();
         save_wav(path, &audio).unwrap();
     }
 
@@ -1370,13 +1402,15 @@ mod tests {
     }
 
     #[test]
-    fn missing_alias_returns_note_error_instead_of_crashing() {
+    fn missing_alias_returns_error_instead_of_silent_success() {
         let dir = bank("missing", "a.wav=a,0,10,-10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
-        let clip = renderer
+        let error = renderer
             .render(&owner("no_such_alias", None, 0.2), &AtomicBool::new(false))
-            .unwrap();
-        assert!(clip.visuals.phonemes.0.iter().any(|phone| phone.error.is_some()));
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("no audio"), "unexpected error: {error}");
+        assert!(error.contains("alias not found"), "unexpected error: {error}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1669,9 +1703,9 @@ mod tests {
             .unwrap();
         assert!(selected.audio.samples().iter().any(|sample| sample.abs() > 0.05));
         let plain = renderer
-            .render(&owner("çok", None, 0.3), &AtomicBool::new(false))
-            .unwrap();
-        assert!(plain.visuals.phonemes.0.iter().any(|phone| phone.error.is_some()));
+            .render(&owner("çok", None, 0.3), &AtomicBool::new(false));
+        assert!(plain.is_err(), "missing alias must not be reported as success");
+        assert!(plain.unwrap_err().to_string().contains("alias not found"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1889,8 +1923,9 @@ a.wav=か,10,0,-100,0,0\n",
         silent.notes[0]
             .attributes
             .insert("utauVolume".into(), serde_json::json!(0));
-        let silent = renderer.render(&silent, &AtomicBool::new(false)).unwrap();
-        assert!(silent.audio.samples().iter().all(|sample| *sample == 0.0));
+        let silent = renderer.render(&silent, &AtomicBool::new(false));
+        assert!(silent.is_err(), "volume 0 must not produce a successful silent render");
+        assert!(silent.unwrap_err().to_string().contains("silent output"));
 
         let mut left = owner("a", None, 0.4);
         left.notes[0]
@@ -2078,12 +2113,48 @@ a.wav=か,10,0,-100,0,0\n",
             "utauEnvelope".into(),
             serde_json::to_value(envelope).unwrap(),
         );
-        let silent = renderer.render(&input, &AtomicBool::new(false)).unwrap();
-        assert!(
-            silent.audio.samples().iter().all(|sample| *sample == 0.0),
-            "v5=0 must silence the note"
-        );
+        let silent = renderer.render(&input, &AtomicBool::new(false));
+        assert!(silent.is_err(), "v5=0 silent output must be reported as an error");
+        assert!(silent.unwrap_err().to_string().contains("silent output"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn romaji_default_lyric_resolves_japanese_kana_alias_and_produces_audio() {
+        let dir = bank("romaji-kana", "a.wav=ら,0,10,-10,20,5\n");
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        let input = owner("la", Some("japanese"), 0.4);
+        let clip = renderer.render(&input, &AtomicBool::new(false)).unwrap();
+        assert!(
+            clip.audio.samples().iter().any(|sample| sample.abs() > 0.05),
+            "valid Japanese bank must produce audible audio for default 'la' lyric"
+        );
+        assert!(!clip.audio.samples().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_alias_and_silent_sample_are_errors_not_silent_success() {
+        let dir = bank("missing-alias", "a.wav=a,0,10,-10,20,5\n");
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        let error = renderer
+            .render(&owner("missing", None, 0.4), &AtomicBool::new(false))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("no audio"), "error should say no audio: {error}");
+        assert!(error.contains("alias not found"), "error should name alias lookup: {error}");
+
+        let silent_dir = temp_dir("silent-sample");
+        write_silence(&silent_dir.join("s.wav"), 2.0);
+        std::fs::write(silent_dir.join("oto.ini"), "s.wav=sa,0,10,-10,20,5\n").unwrap();
+        let mut silent_renderer = StandardRenderer::open(&silent_dir).unwrap();
+        let error = silent_renderer
+            .render(&owner("sa", None, 0.4), &AtomicBool::new(false))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("sample is silent"), "error should name silent sample: {error}");
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(silent_dir);
     }
 
     #[test]

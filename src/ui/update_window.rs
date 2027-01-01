@@ -550,6 +550,7 @@ fn draw_notes(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Dismiss,
     UpdateNow,
@@ -583,8 +584,15 @@ enum Screen {
     Error(String),
 }
 
+fn close_action(screen: &Screen) -> Action {
+    match screen {
+        Screen::Downloading { .. } => Action::Cancel,
+        _ => Action::Dismiss,
+    }
+}
+
 /// Shows the update window for the current updater phase.
-pub fn show(ctx: &egui::Context) {
+pub fn show(ctx: &egui::Context, app: &mut crate::app::App) {
     let (phase, _busy) = crate::updater::current();
     let screen = match &phase {
         Phase::Available {
@@ -645,18 +653,13 @@ pub fn show(ctx: &egui::Context) {
         Screen::Error(_) => 360.0,
         Screen::UpToDate { .. } => 300.0,
     };
-    let show_close = matches!(
-        &screen,
-        Screen::Available { .. } | Screen::UpToDate { .. } | Screen::Error(_)
-    );
     let textures = textures(ctx);
     let mut action: Option<Action> = None;
-    if show_close
-        && ctx.input_mut(|input| {
-            input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-        })
-    {
-        action = Some(Action::Dismiss);
+    let close = close_action(&screen);
+    if ctx.input_mut(|input| {
+        input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+    }) {
+        action = Some(close);
     }
     let bounds = ctx.content_rect();
     let size = Vec2::new(WIDTH, height);
@@ -701,8 +704,8 @@ pub fn show(ctx: &egui::Context) {
             ui.set_max_size(Vec2::new(WIDTH, height));
             let rect = ui.max_rect();
             let mut close_hover = false;
-            if draw_title_bar(ui, rect, &textures.banner, show_close, &mut close_hover) {
-                action = Some(Action::Dismiss);
+            if draw_title_bar(ui, rect, &textures.banner, true, &mut close_hover) {
+                action = Some(close);
             }
             let painter = ui.painter().clone();
             let x = rect.left() + 32.0;
@@ -1034,11 +1037,7 @@ pub fn show(ctx: &egui::Context) {
         Some(Action::Dismiss) => crate::updater::dismiss(),
         Some(Action::UpdateNow) => crate::updater::start_download(),
         Some(Action::Cancel) => crate::updater::cancel_download(),
-        Some(Action::Restart) => {
-            // The apply helper waits for this process to exit, then replaces
-            // the files and relaunches VokalEdit.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        Some(Action::Restart) => app.request_update_restart(ctx),
         Some(Action::Retry) => crate::updater::request_manual_check(),
         None => {}
     }
@@ -1125,6 +1124,20 @@ VokalEdit, RynthVX (MIT) projesinin bir çatalıdır. LICENSE ve NOTICE dosyalar
     fn window_sits_above_settings_and_below_prompts() {
         assert!(WINDOW_ORDER > egui::Order::Foreground);
         assert!(crate::ui::prompt::PROMPT_ORDER > WINDOW_ORDER);
+    }
+
+    #[test]
+    fn ready_and_downloading_windows_can_be_closed_with_x_or_escape() {
+        let ready = Screen::Ready { version: "1.0.0".into() };
+        assert_eq!(close_action(&ready), Action::Dismiss);
+        let downloading = Screen::Downloading {
+            version: "1.0.0".into(),
+            asset_name: "VokalEdit-win-x64.zip".into(),
+            downloaded: 0,
+            total: 100,
+            started: Instant::now(),
+        };
+        assert_eq!(close_action(&downloading), Action::Cancel);
     }
 
     #[test]

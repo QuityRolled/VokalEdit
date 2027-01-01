@@ -170,7 +170,7 @@ pub(crate) fn standard(voice: &StdVoice) -> Result<String> {
             }
         }
         StdResources::Utau { bank } => {
-            hash.update(b"utau-single-sample-v2");
+            hash.update(b"utau-single-sample-v3");
             resource(&mut hash, &bank.root)?;
         }
     }

@@ -10,7 +10,7 @@ impl eframe::App for UpdateWindowApp {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, frame: &mut eframe::Frame) {
         ui::window_shape::apply(ui.ctx(), frame);
         self.0.ui(ui, frame);
-        ui::update_window::show(ui.ctx());
+        ui::update_window::show(ui.ctx(), &mut self.0);
     }
 
     fn on_exit(&mut self) {

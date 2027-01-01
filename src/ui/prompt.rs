@@ -257,6 +257,18 @@ fn choices_inner(
     }
     choice
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_prompt_sits_above_update_window() {
+        assert_eq!(PROMPT_ORDER, Order::Debug);
+        assert!(PROMPT_ORDER > crate::ui::update_window::WINDOW_ORDER);
+        assert!(crate::ui::update_window::WINDOW_ORDER > Order::Foreground);
+    }
+}
+
 pub fn error(ctx: &Context, message: &str) -> bool {
     notice(ctx, crate::i18n::t("Operation Failed"), message)
 }

@@ -574,7 +574,12 @@ fn decode_text(bytes: &[u8]) -> String {
 }
 
 fn normalize_alias(alias: &str) -> String {
-    alias.trim().to_lowercase()
+    alias
+        .trim()
+        .chars()
+        .map(normalize_kana)
+        .collect::<String>()
+        .to_lowercase()
 }
 
 fn is_bare_vowel(token: &str) -> bool {
@@ -1392,10 +1397,58 @@ fn kana_romaji(ch: char) -> Option<&'static str> {
         .find_map(|(kana, romaji)| (*kana == ch).then_some(*romaji))
 }
 
+const YOON_ROMAJI: &[(&str, &str)] = &[
+    ("きゃ", "kya"), ("きゅ", "kyu"), ("きょ", "kyo"),
+    ("しゃ", "sha"), ("しゅ", "shu"), ("しょ", "sho"),
+    ("ちゃ", "cha"), ("ちゅ", "chu"), ("ちょ", "cho"),
+    ("にゃ", "nya"), ("にゅ", "nyu"), ("にょ", "nyo"),
+    ("ひゃ", "hya"), ("ひゅ", "hyu"), ("ひょ", "hyo"),
+    ("みゃ", "mya"), ("みゅ", "myu"), ("みょ", "myo"),
+    ("りゃ", "rya"), ("りゅ", "ryu"), ("りょ", "ryo"),
+    ("ぎゃ", "gya"), ("ぎゅ", "gyu"), ("ぎょ", "gyo"),
+    ("じゃ", "ja"), ("じゅ", "ju"), ("じょ", "jo"),
+    ("びゃ", "bya"), ("びゅ", "byu"), ("びょ", "byo"),
+    ("ぴゃ", "pya"), ("ぴゅ", "pyu"), ("ぴょ", "pyo"),
+];
+
+fn canonical_romaji(romaji: &str) -> String {
+    let romaji = romaji.trim().to_lowercase();
+    if let Some(rest) = romaji.strip_prefix('l') {
+        return format!("r{rest}");
+    }
+    match romaji.as_str() {
+        "si" => "shi".into(),
+        "zi" => "ji".into(),
+        "ti" => "chi".into(),
+        "tu" => "tsu".into(),
+        "hu" => "fu".into(),
+        "di" => "ji".into(),
+        "du" => "zu".into(),
+        "wo" => "o".into(),
+        _ => romaji,
+    }
+}
+
 fn romaji_to_kana(romaji: &str) -> Option<String> {
+    let canonical = canonical_romaji(romaji);
     KANA_ROMAJI
         .iter()
-        .find_map(|(kana, value)| (*value == romaji && *kana != 'ん').then(|| kana.to_string()))
+        .find_map(|(kana, value)| (*value == canonical).then(|| kana.to_string()))
+        .or_else(|| {
+            YOON_ROMAJI
+                .iter()
+                .find_map(|(kana, value)| (*value == canonical).then(|| (*kana).to_string()))
+        })
+}
+
+fn romaji_variants(romaji: &str) -> Vec<String> {
+    let original = romaji.trim().to_lowercase();
+    let canonical = canonical_romaji(&original);
+    if canonical == original {
+        vec![original]
+    } else {
+        vec![original, canonical]
+    }
 }
 
 fn parse_romaji_mora(text: &str) -> Option<MoraInfo> {
@@ -1543,11 +1596,13 @@ fn mora_info(lyric: &str, phonemes: &str) -> Option<MoraInfo> {
         push(text.clone());
     }
     if !info.romaji.is_empty() {
-        push(info.romaji.clone());
-        if !contains_kana(&info.romaji)
-            && let Some(kana) = romaji_to_kana(&info.romaji)
-        {
-            push(kana);
+        for variant in romaji_variants(&info.romaji) {
+            push(variant.clone());
+            if !contains_kana(&variant)
+                && let Some(kana) = romaji_to_kana(&variant)
+            {
+                push(kana);
+            }
         }
     }
     info.forms = forms;
@@ -1584,6 +1639,11 @@ pub(crate) fn alias_candidates(lyric: &str, phonemes: &str, turkish: bool) -> Ve
     }
     push(lyric.to_owned());
     push(lyric.trim().replace(char::is_whitespace, "_"));
+    if let Some(info) = mora_info(lyric, phonemes) {
+        for form in info.forms {
+            push(form);
+        }
+    }
     if turkish
         && let Ok(syllables) = crate::synthesis::score::lyrics::turkish::resolve(lyric)
     {

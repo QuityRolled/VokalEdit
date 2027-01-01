@@ -57,6 +57,12 @@ pub enum FileAction {
     Close,
     OpenPath(PathBuf),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UpdateRestartStep {
+    SavePrompt,
+    DiscardWarning,
+}
 pub struct App {
     pub recording: Recording,
     pub editor: Editor,
@@ -124,6 +130,7 @@ pub struct App {
     pub fill_lyrics: Option<ui::fill_lyrics::FillLyrics>,
     pub modify_dialog: Option<ui::modify_dialogs::ModifyDialog>,
     pub pending: Option<FileAction>,
+    pending_update_restart: Option<UpdateRestartStep>,
     pub confirm_clear_cache: bool,
     pub allow_close: bool,
     pub status: String,
@@ -436,6 +443,7 @@ impl App {
             fill_lyrics: None,
             modify_dialog: None,
             pending: None,
+            pending_update_restart: None,
             confirm_clear_cache: false,
             allow_close: false,
             status: String::new(),
@@ -548,6 +556,38 @@ impl App {
             self.pending = Some(action);
         } else {
             self.perform_file(action, ctx);
+        }
+    }
+
+    /// Called by the update window when the user presses Restart. Dirty projects
+    /// are routed through the save prompt before the process is allowed to exit.
+    pub(crate) fn request_update_restart(&mut self, ctx: &Context) {
+        self.stop_midi_recording(false);
+        ui::piano::cancel_audition(self);
+        ui::tempo_input::finish(self);
+        self.time_edit = None;
+        self.seek_measure = None;
+        self.commit_lyric();
+        self.fill_lyrics = None;
+        self.modify_dialog = None;
+        self.editor.finish();
+        if self.editor.dirty() {
+            self.pending_update_restart = Some(UpdateRestartStep::SavePrompt);
+        } else {
+            self.perform_update_restart(ctx);
+        }
+    }
+
+    fn perform_update_restart(&mut self, ctx: &Context) {
+        self.pending_update_restart = None;
+        if let Err(error) = crate::updater::start_restart_apply() {
+            crate::logging::log("updater", &format!("could not restart for update: {error}"));
+            return;
+        }
+        self.allow_close = true;
+        self.persist_layout();
+        if !self.host.is_plugin() {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
     }
     fn perform_file(&mut self, action: FileAction, ctx: &Context) {
@@ -699,6 +739,54 @@ impl App {
                 Some(ui::prompt::Choice::Discard)=>{self.pending=None;self.perform_file(action,ctx);}
                 Some(ui::prompt::Choice::Cancel)=>{self.pending=None;}
                 _=>{}
+            }
+        }
+        if let Some(step) = self.pending_update_restart {
+            match step {
+                UpdateRestartStep::SavePrompt => {
+                    match ui::prompt::choices(
+                        ctx,
+                        "update-restart-save",
+                        crate::i18n::t("Restart and update"),
+                        crate::i18n::t("You have unsaved changes. Save the project before restarting?"),
+                        [
+                            crate::i18n::t("CANCEL"),
+                            crate::i18n::t("Continue without saving"),
+                            crate::i18n::t("Save"),
+                        ],
+                        true,
+                    ) {
+                        Some(0) => self.pending_update_restart = None,
+                        Some(1) => {
+                            self.pending_update_restart = Some(UpdateRestartStep::DiscardWarning)
+                        }
+                        Some(2) => {
+                            if self.save_project(false) {
+                                self.perform_update_restart(ctx);
+                            } else {
+                                self.pending_update_restart = None;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                UpdateRestartStep::DiscardWarning => {
+                    match ui::prompt::confirm(
+                        ctx,
+                        "update-restart-discard",
+                        crate::i18n::t("Continue without saving?"),
+                        crate::i18n::t(
+                            "Unsaved changes will be lost if you restart now. Continue without saving?",
+                        ),
+                        crate::i18n::t("CANCEL"),
+                        crate::i18n::t("Continue without saving"),
+                        true,
+                    ) {
+                        Some(true) => self.perform_update_restart(ctx),
+                        Some(false) => self.pending_update_restart = None,
+                        None => {}
+                    }
+                }
             }
         }
         if let Some((folder, destination)) = self.utau_install_prompt_paths() {
@@ -890,6 +978,7 @@ impl App {
         }
         ui::transport::shortcuts(self, &ctx);
         if self.pending.is_none()
+            && self.pending_update_restart.is_none()
             && self.dropped_project.is_none()
             && !self.rocoflex.owns_keyboard(&ctx)
             && self.error.is_none()

@@ -370,24 +370,22 @@ impl State {
             }
             Ok(Done::Ready { version, archive }) => {
                 let root = archive.parent().map(Path::to_path_buf).or(work_root);
-                let launched = target
-                    .as_deref()
-                    .zip(root.as_deref())
-                    .ok_or_else(|| "missing update paths".to_string())
-                    .and_then(|(target, root)| super::apply::spawn_apply_update(root, target));
-                match launched {
-                    Ok(()) => {
+                match (target, root) {
+                    (Some(target), Some(root)) => {
                         crate::logging::log(
                             "updater",
-                            &format!("update v{version} downloaded; helper will apply it after exit"),
+                            &format!("update v{version} downloaded; waiting for restart"),
                         );
+                        self.work_root = Some(root);
+                        self.target = Some(target);
                         self.phase = Phase::Ready { version };
                     }
-                    Err(error) => {
-                        crate::logging::log("updater", &format!("could not start update helper: {error}"));
+                    (_, root) => {
                         if let Some(root) = root {
                             let _ = fs::remove_dir_all(root);
                         }
+                        let error = "missing update paths".to_string();
+                        crate::logging::log("updater", &format!("could not prepare update helper: {error}"));
                         self.phase = if manual {
                             Phase::Error(error)
                         } else {
@@ -545,16 +543,63 @@ pub fn cancel_download() {
     crate::logging::log("updater", "update download cancelled");
 }
 
-/// Closes the prompt, up-to-date or error window without changing the setting.
+/// Closes the prompt, ready, up-to-date or error window without changing the setting.
 pub fn dismiss() {
     let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
     if matches!(
         state.phase,
-        Phase::Available { .. } | Phase::UpToDate { .. } | Phase::Error(_) | Phase::Idle
+        Phase::Available { .. }
+            | Phase::Ready { .. }
+            | Phase::UpToDate { .. }
+            | Phase::Error(_)
+            | Phase::Idle
     ) {
         state.phase = Phase::Idle;
         state.pending = None;
         state.cancel = None;
+        if let Some(root) = state.work_root.take() {
+            let _ = fs::remove_dir_all(root);
+        }
+        state.target = None;
+    }
+}
+
+/// Starts the helper that replaces the app files and relaunches VokalEdit.
+/// Called only after the user confirms Restart and any unsaved-project prompt
+/// has been resolved, so a cancelled save never closes the editor.
+pub fn start_restart_apply() -> Result<(), String> {
+    let mut state = state().lock().unwrap_or_else(|error| error.into_inner());
+    if !matches!(state.phase, Phase::Ready { .. }) {
+        return Err("Update is not ready to install".into());
+    }
+    let root = state.work_root.clone().ok_or_else(|| "missing update folder".to_string());
+    let target = state.target.clone().ok_or_else(|| "missing install folder".to_string());
+    let (root, target) = match (root, target) {
+        (Ok(root), Ok(target)) => (root, target),
+        (root, target) => {
+            let error = root.err().or_else(|| target.err()).unwrap_or_else(|| "missing update paths".into());
+            if let Some(path) = state.work_root.take() {
+                let _ = fs::remove_dir_all(path);
+            }
+            state.target = None;
+            state.phase = Phase::Error(error.clone());
+            return Err(error);
+        }
+    };
+    match super::apply::spawn_apply_update(&root, &target) {
+        Ok(()) => {
+            crate::logging::log("updater", "update helper started; closing editor for restart");
+            Ok(())
+        }
+        Err(error) => {
+            crate::logging::log("updater", &format!("could not start update helper: {error}"));
+            if let Some(root) = state.work_root.take() {
+                let _ = fs::remove_dir_all(root);
+            }
+            state.target = None;
+            state.phase = Phase::Error(error.clone());
+            Err(error)
+        }
     }
 }
 
