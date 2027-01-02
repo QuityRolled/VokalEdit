@@ -5,8 +5,8 @@
 //! folder; the package copy replaces an older model with the same file name.
 
 use super::{
-    Installed, InstallOptions, Kind, copy_dir, copy_dir_progress, file_name, folders, place, staged,
-    zip::Archive,
+    InstallOptions, Installed, Kind, copy_dir_progress, file_name, folders, place, staged,
+    write_error, zip::Archive,
 };
 use crate::synthesis::{
     settings::SynthesisSettings,
@@ -1007,9 +1007,21 @@ fn merge_voicebank(
             incoming_marker.display()
         ));
     };
-    if existing.database_id != incoming.database_id
-        || !existing.display_name.eq_ignore_ascii_case(&incoming.display_name)
+    let same_bank = if existing.family == Some(crate::synthesis::voice::VoiceFamily::Utau)
+        && incoming.family == Some(crate::synthesis::voice::VoiceFamily::Utau)
     {
+        // UTAU database IDs are derived from the folder path, so the staging
+        // folder and the installed folder never share an ID.
+        existing
+            .display_name
+            .eq_ignore_ascii_case(&incoming.display_name)
+    } else {
+        existing.database_id == incoming.database_id
+            && existing
+                .display_name
+                .eq_ignore_ascii_case(&incoming.display_name)
+    };
+    if !same_bank {
         let existing_marker = voice_marker(target).unwrap_or_else(|| target.to_owned());
         let incoming_marker = voice_marker(voice).unwrap_or_else(|| voice.to_owned());
         return Err(crate::lformat!(
@@ -1025,54 +1037,55 @@ fn merge_voicebank(
         ));
     }
 
-    let scratch = folders::staging()?;
-    let merged = scratch.join("merged");
-    let backup = scratch.join("previous");
-    let result = (|| -> Result<Vec<String>, String> {
-        copy_dir(target, &merged).map_err(|error| {
-            crate::lformat!("Cannot read existing voicebank {} while updating {}: {error}", target.display(), name)
-        })?;
-        let incoming_files = relative_files(voice)?;
-        let mut added = 0usize;
-        let mut updated = 0usize;
-        for relative in &incoming_files {
-            let source = voice.join(relative);
-            let destination = merged.join(relative);
-            let existed = destination.exists();
-            if let Some(parent) = destination.parent() {
-                fs::create_dir_all(parent).map_err(|error| {
-                    crate::lformat!("Cannot create {}: {error}", parent.display())
-                })?;
-            }
-            let changed = !existed || files_differ(&source, &destination)?;
+    // Merge in place: overwriting files in the existing folder avoids moving
+    // the target folder aside (which fails with Access Denied on Windows when
+    // any file inside it is open or locked by another program).
+    let incoming_files = relative_files(voice)?;
+    let mut added = 0usize;
+    let mut updated = 0usize;
+    for relative in &incoming_files {
+        let source = voice.join(relative);
+        let destination = target.join(relative);
+        let existed = destination.exists();
+        if let Some(parent) = destination.parent()
+            && !parent.exists()
+        {
+            fs::create_dir_all(parent).map_err(|error| {
+                write_error(
+                    &format!("Cannot create {}", parent.display()),
+                    parent,
+                    &error,
+                )
+            })?;
+        }
+        let changed = !existed || files_differ(&source, &destination)?;
+        if changed {
+            fs::copy(&source, &destination).map_err(|error| {
+                write_error(
+                    &format!(
+                        "Cannot copy {} to {}",
+                        source.display(),
+                        destination.display()
+                    ),
+                    &destination,
+                    &error,
+                )
+            })?;
+        }
+        if existed {
             if changed {
-                fs::copy(&source, &destination).map_err(|error| {
-                    crate::lformat!("Cannot copy {} to {}: {error}", source.display(), destination.display())
-                })?;
+                updated += 1;
             }
-            if existed {
-                if changed { updated += 1; }
-            } else {
-                added += 1;
-            }
+        } else {
+            added += 1;
         }
-        fs::rename(target, &backup).map_err(|error| {
-            crate::lformat!("Cannot move {} aside for update: {error}", target.display())
-        })?;
-        if let Err(error) = fs::rename(&merged, target) {
-            let _ = fs::rename(&backup, target);
-            return Err(crate::lformat!("Cannot replace {} with the merged voicebank: {error}", target.display()));
-        }
-        let _ = fs::remove_dir_all(&backup);
-        Ok(vec![crate::lformat!(
-            "Merged update into existing voicebank at {} ({} added, {} updated, other files kept).",
-            target.display(),
-            added,
-            updated
-        )])
-    })();
-    let _ = fs::remove_dir_all(&scratch);
-    result
+    }
+    Ok(vec![crate::lformat!(
+        "Merged update into existing voicebank at {} ({} added, {} updated, other files kept).",
+        target.display(),
+        added,
+        updated
+    )])
 }
 
 fn relative_files(root: &Path) -> Result<Vec<PathBuf>, String> {
@@ -1096,8 +1109,10 @@ fn relative_files(root: &Path) -> Result<Vec<PathBuf>, String> {
 
 fn files_differ(left: &Path, right: &Path) -> Result<bool, String> {
     use std::io::Read as _;
-    let mut left_file = fs::File::open(left).map_err(|error| format!("Cannot read {}: {error}", left.display()))?;
-    let mut right_file = fs::File::open(right).map_err(|error| format!("Cannot read {}: {error}", right.display()))?;
+    let mut left_file = fs::File::open(left)
+        .map_err(|error| write_error(&format!("Cannot read {}", left.display()), left, &error))?;
+    let mut right_file = fs::File::open(right)
+        .map_err(|error| write_error(&format!("Cannot read {}", right.display()), right, &error))?;
     if left_file.metadata().ok().map(|metadata| metadata.len())
         != right_file.metadata().ok().map(|metadata| metadata.len())
     {
@@ -1106,8 +1121,12 @@ fn files_differ(left: &Path, right: &Path) -> Result<bool, String> {
     let mut left_buffer = [0u8; 64 * 1024];
     let mut right_buffer = [0u8; 64 * 1024];
     loop {
-        let left_read = left_file.read(&mut left_buffer).map_err(|error| format!("Cannot read {}: {error}", left.display()))?;
-        let right_read = right_file.read(&mut right_buffer).map_err(|error| format!("Cannot read {}: {error}", right.display()))?;
+        let left_read = left_file.read(&mut left_buffer).map_err(|error| {
+            write_error(&format!("Cannot read {}", left.display()), left, &error)
+        })?;
+        let right_read = right_file.read(&mut right_buffer).map_err(|error| {
+            write_error(&format!("Cannot read {}", right.display()), right, &error)
+        })?;
         if left_read != right_read || left_buffer[..left_read] != right_buffer[..right_read] {
             return Ok(true);
         }

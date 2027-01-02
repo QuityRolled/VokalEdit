@@ -296,7 +296,11 @@ impl Runtime {
             })
     }
     pub fn has_audio(&self) -> bool {
-        self.voices.values().any(|v| v.audio.is_some()) || !self.recordings.layers.is_empty() || self.piano.is_some()
+        self.voices
+            .values()
+            .any(|v| v.audio.is_some() && v.audio_audible)
+            || !self.recordings.layers.is_empty()
+            || self.piano.is_some()
     }
     pub fn is_synthesizing(&self) -> bool {
         self.effects.busy()

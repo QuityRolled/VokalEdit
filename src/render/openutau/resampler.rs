@@ -39,6 +39,8 @@ pub struct WorldlineRequest<'a> {
     pub source_rate: u32,
     pub source_start: f64,
     pub source_end: f64,
+    /// Start of the sustained vowel region, looped when the note is longer than the sample.
+    pub loop_start: f64,
     pub output_rate: u32,
     pub out_count: usize,
     /// Target MIDI pitch for each output frame (C4 = 60).
@@ -146,10 +148,29 @@ fn estimate_source_f0(samples: &[f32], start: usize, end: usize, rate: u32) -> O
     best.map(|(_, f0)| f0)
 }
 
+fn looped_sample(
+    source: &[f32],
+    position: f64,
+    source_start: usize,
+    source_end: usize,
+    loop_start: usize,
+) -> f32 {
+    if position < source_start as f64 || position > source_end as f64 {
+        if position > source_end as f64 {
+            let span = source_end.saturating_sub(loop_start).max(1) as f64;
+            let wrapped = loop_start as f64 + (position - source_end as f64) % span;
+            return sample_range(source, wrapped, source_start, source_end);
+        }
+        return 0.0;
+    }
+    sample_range(source, position, source_start, source_end)
+}
+
 fn fallback_resample(
     source: &[f32],
     source_start: usize,
     source_end: usize,
+    loop_start: usize,
     source_rate: u32,
     output_rate: u32,
     out_count: usize,
@@ -158,9 +179,10 @@ fn fallback_resample(
     let mut out = vec![0.0_f32; out_count];
     let mut position = source_start as f64;
     let rate_ratio = f64::from(source_rate) / f64::from(output_rate);
+    let span = source_end.saturating_sub(loop_start).max(1) as f64;
     for (index, slot) in out.iter_mut().enumerate() {
         if position >= source_end as f64 {
-            break;
+            position = loop_start as f64 + (position - source_end as f64) % span;
         }
         let midi = target_midi.get(index).copied().unwrap_or(60.0);
         let ratio = if midi.is_finite() {
@@ -168,7 +190,7 @@ fn fallback_resample(
         } else {
             1.0
         };
-        *slot = sample_range(source, position, source_start, source_end);
+        *slot = looped_sample(source, position, source_start, source_end, loop_start);
         position += rate_ratio * ratio;
     }
     out
@@ -194,6 +216,10 @@ pub fn render(request: &WorldlineRequest<'_>) -> Result<Vec<f32>, String> {
     if end.saturating_sub(start) < 2 {
         return Ok(vec![0.0; request.out_count]);
     }
+    let loop_start = ((request.loop_start.max(request.source_start) * f64::from(source_rate))
+        .round() as usize)
+        .clamp(start, end.saturating_sub(1));
+    let loop_span = end.saturating_sub(loop_start).max(1) as f64;
 
     let mut params = request.params;
     if !params.gender.is_finite() { params.gender = 0.5; }
@@ -221,8 +247,8 @@ pub fn render(request: &WorldlineRequest<'_>) -> Result<Vec<f32>, String> {
             let max_grains = request.out_count.saturating_mul(4).max(64);
             let mut grains = 0usize;
             while out_center < request.out_count as f64 && grains < max_grains {
-                if source_center >= end.saturating_sub(1) as f64 {
-                    break;
+                while source_center >= end as f64 {
+                    source_center = loop_start as f64 + (source_center - end as f64) % loop_span;
                 }
                 let midi = target_midi(out_center.max(0.0) as usize);
                 let ratio = 2.0_f64.powf((midi - 60.0) / 12.0).clamp(1.0 / 16.0, 16.0);
@@ -262,7 +288,7 @@ pub fn render(request: &WorldlineRequest<'_>) -> Result<Vec<f32>, String> {
                         continue;
                     }
                     let source_index = source_mark + k as f64 * source_step;
-                    let value = sample_range(request.source, source_index, start, end);
+                    let value = looped_sample(request.source, source_index, start, end, loop_start);
                     let w = window as f32;
                     sum[out_index as usize] += value * w;
                     weight[out_index as usize] += w;
@@ -283,6 +309,7 @@ pub fn render(request: &WorldlineRequest<'_>) -> Result<Vec<f32>, String> {
             request.source,
             start,
             end,
+            loop_start,
             source_rate,
             output_rate,
             request.out_count,
@@ -393,6 +420,7 @@ mod tests {
             source_rate: 44_100,
             source_start: 0.0,
             source_end: 1.0,
+            loop_start: 0.0,
             output_rate: 44_100,
             out_count,
             target_midi: &target_midi,
@@ -422,6 +450,7 @@ mod tests {
             source_rate: 44_100,
             source_start: 0.0,
             source_end: 1.0,
+            loop_start: 0.0,
             output_rate: 44_100,
             out_count,
             target_midi: &target_midi,
@@ -445,6 +474,7 @@ mod tests {
             source_rate: 44_100,
             source_start: 0.0,
             source_end: 1.0,
+            loop_start: 0.0,
             output_rate: 44_100,
             out_count: 1000,
             target_midi: &target_midi,

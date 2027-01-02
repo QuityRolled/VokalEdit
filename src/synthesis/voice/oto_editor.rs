@@ -328,15 +328,8 @@ pub(crate) fn validate_rows(root: &Path, rows: &[OtoRow]) -> Vec<Vec<OtoIssue>> 
         };
         let numeric_ok = row.offset_ms.is_finite() && row.cutoff_ms.is_finite();
         if numeric_ok && total > 0.0 {
-            let start = (row.offset_ms.max(0.0) / 1000.0).min(total);
-            let end = if row.cutoff_ms < 0.0 {
-                (total + row.cutoff_ms / 1000.0).clamp(0.0, total)
-            } else if row.cutoff_ms > 0.0 {
-                (row.cutoff_ms / 1000.0).clamp(0.0, total)
-            } else {
-                total
-            };
-            if end - start <= 1.0 / 48_000.0 {
+            let (start, end) = super::utau::oto_range_seconds(row.offset_ms, row.cutoff_ms, total);
+            if end <= start + 1.0 / 48_000.0 {
                 issues[index].push(OtoIssue::EmptyRange);
             }
         }

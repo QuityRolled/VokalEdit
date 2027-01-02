@@ -1,5 +1,10 @@
 use serde::Serialize;
-use std::{fs::File, io::Read, path::PathBuf, sync::Arc};
+use std::{
+    fs::File,
+    io::{Cursor, Read},
+    path::PathBuf,
+    sync::Arc,
+};
 
 const MAX_ARTWORK_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -71,24 +76,26 @@ impl<'de> serde::Deserialize<'de> for VoiceArtwork {
 
 impl VoiceArtwork {
     pub fn from_file(path: PathBuf) -> super::Result<Self> {
-        let mut file = File::open(&path)?;
+        let file = File::open(&path)?;
         let metadata = file.metadata()?;
         if !metadata.is_file() || metadata.len() > MAX_ARTWORK_BYTES {
             return Err(super::super::VoiceError::new(
                 "The voice image exceeds the file size limit",
             ));
         }
-        let mut header = [0; PNG_HEADER_BYTES];
-        file.read_exact(&mut header)?;
-        validate_png(&header)?;
-        let mut bytes = header.to_vec();
-        file.take(MAX_ARTWORK_BYTES + 1 - header.len() as u64)
-            .read_to_end(&mut bytes)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_ARTWORK_BYTES + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MAX_ARTWORK_BYTES {
             return Err(super::super::VoiceError::new(
                 "The voice image exceeds the file size limit",
             ));
         }
+        let bytes = if bytes.starts_with(b"BM") {
+            bmp_to_png(&bytes)?
+        } else {
+            validate_png(&bytes)?;
+            bytes
+        };
         let uri = format!(
             "bytes://voice-artwork/{:032x}.png",
             xxhash_rust::xxh3::xxh3_128(&bytes)
@@ -116,6 +123,43 @@ impl VoiceArtwork {
             bytes: bytes.into(),
         })
     }
+}
+
+fn bmp_to_png(bytes: &[u8]) -> super::Result<Vec<u8>> {
+    let image =
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Bmp).map_err(|error| {
+            super::super::VoiceError::new(format!(
+                "The voice image has an invalid BMP header: {error}"
+            ))
+        })?;
+    let width = image.width();
+    let height = image.height();
+    if width == 0
+        || height == 0
+        || width > 8192
+        || height > 16384
+        || u64::from(width) * u64::from(height) > 32_000_000
+    {
+        return Err(super::super::VoiceError::new(
+            "The voice image dimensions are invalid or exceed the limit",
+        ));
+    }
+    let mut png = Vec::new();
+    let mut cursor = Cursor::new(&mut png);
+    image
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| {
+            super::super::VoiceError::new(format!(
+                "The voice BMP image could not be converted: {error}"
+            ))
+        })?;
+    if png.len() as u64 > MAX_ARTWORK_BYTES {
+        return Err(super::super::VoiceError::new(
+            "The voice image exceeds the file size limit",
+        ));
+    }
+    validate_png(&png)?;
+    Ok(png)
 }
 
 fn validate_png(bytes: &[u8]) -> super::Result<()> {

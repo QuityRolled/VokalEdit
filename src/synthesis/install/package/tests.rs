@@ -620,3 +620,134 @@ fn installs_extracted_utau_folder_and_catalog_detects_it() {
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(source.parent().unwrap());
 }
+
+#[test]
+fn reinstall_merges_into_existing_utau_folder_and_overwrites_files() {
+    let root = temp_dir("utau-merge-root");
+    let _guard = super::super::folders::test_root(&root);
+    let source = temp_dir("utau-merge-source").join("UTAU Test");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("oto.ini"), "a.wav=a,0,10,10,20,5\n").unwrap();
+    fs::write(source.join("a.wav"), b"old audio").unwrap();
+    let first =
+        crate::synthesis::install::install_many(&source, InstallOptions::default(), &mut |_| {});
+    let installed = first[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(installed.name, "UTAU Test");
+    let target = root.join("Voices").join("UTAU").join("UTAU Test");
+    fs::write(target.join("keep-me.txt"), b"kept").unwrap();
+
+    fs::write(
+        source.join("oto.ini"),
+        "a.wav=a,0,10,10,20,5\nla.wav=ら,0,10,10,20,5\n",
+    )
+    .unwrap();
+    fs::write(source.join("a.wav"), b"new audio").unwrap();
+    fs::write(source.join("added.txt"), b"added").unwrap();
+    let second =
+        crate::synthesis::install::install_many(&source, InstallOptions::default(), &mut |_| {});
+    let installed = second[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        installed
+            .messages
+            .iter()
+            .any(|message| message.contains("Merged update")),
+        "expected merge message: {:?}",
+        installed.messages
+    );
+    assert_eq!(fs::read(target.join("a.wav")).unwrap(), b"new audio");
+    let oto = fs::read_to_string(target.join("oto.ini")).unwrap();
+    assert!(oto.contains("la.wav=ら"), "{oto}");
+    assert_eq!(fs::read(target.join("added.txt")).unwrap(), b"added");
+    assert_eq!(fs::read(target.join("keep-me.txt")).unwrap(), b"kept");
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(source.parent().unwrap());
+}
+
+#[test]
+fn installs_utau_zip_and_reinstalls_merging_over_existing_folder() {
+    let root = temp_dir("utau-zip-merge-root");
+    let _guard = super::super::folders::test_root(&root);
+    let first_oto = "a.wav=あ,0,10,10,20,5\n";
+    let bytes = zip_bytes(&[
+        ("足立レイver3.5.0/oto.ini", first_oto.as_bytes()),
+        ("足立レイver3.5.0/a.wav", b"old audio"),
+        ("足立レイver3.5.0/character.txt", b"image=Rei.bmp\n"),
+    ]);
+    let path = temp_file("utau-zip-merge.zip", &bytes);
+    let first =
+        crate::synthesis::install::install_many(&path, InstallOptions::default(), &mut |_| {});
+    let installed = first[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(installed.name, "足立レイver3.5");
+    assert_eq!(installed.kind, Kind::UtauVoice);
+    let target = root.join("Voices").join("UTAU").join("足立レイver3.5");
+    fs::write(target.join("keep-me.txt"), b"kept").unwrap();
+
+    let updated = zip_bytes(&[
+        (
+            "足立レイver3.5.0/oto.ini",
+            "a.wav=あ,0,10,10,20,5\nら.wav=ら,0,10,10,20,5\n".as_bytes(),
+        ),
+        ("足立レイver3.5.0/a.wav", b"new audio"),
+        ("足立レイver3.5.0/character.txt", b"image=Rei.bmp\n"),
+    ]);
+    let path = temp_file("utau-zip-merge-updated.zip", &updated);
+    let second =
+        crate::synthesis::install::install_many(&path, InstallOptions::default(), &mut |_| {});
+    let installed = second[0].as_ref().unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        installed
+            .messages
+            .iter()
+            .any(|message| message.contains("Merged update")),
+        "{:?}",
+        installed.messages
+    );
+    assert_eq!(fs::read(target.join("a.wav")).unwrap(), b"new audio");
+    let oto = fs::read_to_string(target.join("oto.ini")).unwrap();
+    assert!(oto.contains("ら.wav=ら"), "{oto}");
+    assert_eq!(fs::read(target.join("keep-me.txt")).unwrap(), b"kept");
+    let _ = fs::remove_file(path);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn locked_file_install_error_is_bilingual() {
+    let error = crate::synthesis::install::write_error(
+        "Cannot copy a.wav to target/a.wav",
+        Path::new("target/a.wav"),
+        &std::io::Error::new(std::io::ErrorKind::PermissionDenied, "Access is denied"),
+    );
+    assert!(
+        error.contains("file is in use by another program"),
+        "{error}"
+    );
+    assert!(
+        error.contains("dosya başka bir program tarafından kullanılıyor"),
+        "{error}"
+    );
+    assert!(error.contains("target/a.wav"), "{error}");
+}
+
+#[test]
+fn malformed_optional_translations_do_not_create_scan_notices() {
+    let root = temp_dir("silent-translations");
+    fs::write(root.join("oto.ini"), "a.wav=あ,0,10,10,20,5\n").unwrap();
+    fs::write(root.join("a.wav"), b"RIFF").unwrap();
+    fs::create_dir_all(root.join("translations")).unwrap();
+    fs::write(
+        root.join("translations").join("en-us.txt"),
+        "\"unterminated\nnot a quote\n",
+    )
+    .unwrap();
+    let catalog = crate::synthesis::voice::VoiceCatalog::scan(&root).unwrap();
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .all(|warning| !warning.contains("Optional voice translations")),
+        "translations must be skipped silently: {:?}",
+        catalog.warnings
+    );
+    assert_eq!(catalog.entries.len(), 1);
+    let _ = fs::remove_dir_all(&root);
+}

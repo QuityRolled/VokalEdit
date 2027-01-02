@@ -558,6 +558,8 @@ pub(crate) struct UtauBank {
     prefix_map: Option<PrefixMap>,
     samples: Arc<Mutex<BTreeMap<String, Option<Arc<DecodedSample>>>>>,
     info: UtauBankInfo,
+    icon_path: Option<PathBuf>,
+    portrait_path: Option<PathBuf>,
 }
 
 pub(crate) fn is_bank(path: &Path) -> bool {
@@ -713,6 +715,84 @@ pub(crate) fn parse_oto(bytes: &[u8]) -> BTreeMap<String, OtoEntry> {
     entries
 }
 
+/// Resolve one `oto.ini` source range in seconds.
+///
+/// UTAU/OpenUtau semantics: a negative cutoff ends `|cutoff|` ms after the
+/// offset; a positive cutoff trims that many ms from the end of the file.
+pub(crate) fn oto_range_seconds(offset_ms: f64, cutoff_ms: f64, total: f64) -> (f64, f64) {
+    let offset_ms = offset_ms.max(0.0);
+    let start = (offset_ms / 1000.0).clamp(0.0, total);
+    let end = if cutoff_ms < 0.0 {
+        (offset_ms - cutoff_ms) / 1000.0
+    } else if cutoff_ms > 0.0 {
+        total - cutoff_ms / 1000.0
+    } else {
+        total
+    };
+    (start, end.clamp(0.0, total))
+}
+
+fn safe_bank_file(root: &Path, value: &str) -> Option<PathBuf> {
+    let value = value.trim().trim_matches('"').trim();
+    if value.is_empty() {
+        return None;
+    }
+    let relative = Path::new(value);
+    if !safe_relative(relative) || relative.is_absolute() {
+        return None;
+    }
+    let path = root.join(relative);
+    path.is_file().then_some(path)
+}
+
+/// Read `character.txt` (Shift-JIS) and `character.yaml` (UTF-8) artwork paths.
+fn bank_artwork(root: &Path, icon_field: &mut Option<String>, portrait_field: &mut Option<String>) {
+    if let Ok(bytes) = std::fs::read(root.join("character.txt"))
+        && bytes.len() <= MAX_CONFIG_BYTES
+    {
+        let text = decode_text(&bytes);
+        for line in text.lines() {
+            let Some((key, value)) = line.trim().split_once('=') else {
+                continue;
+            };
+            let key = key.trim().to_ascii_lowercase();
+            let value = value.trim().trim_matches('"').trim();
+            if value.is_empty() {
+                continue;
+            }
+            if matches!(key.as_str(), "image" | "icon") && icon_field.is_none() {
+                *icon_field = Some(value.to_owned());
+            } else if key == "portrait" && portrait_field.is_none() {
+                *portrait_field = Some(value.to_owned());
+            }
+        }
+    }
+    if let Ok(bytes) = std::fs::read(root.join("character.yaml"))
+        && bytes.len() <= MAX_CONFIG_BYTES
+    {
+        let text = decode_text(&bytes);
+        for line in text.lines() {
+            let line = line.trim().trim_start_matches('\u{feff}');
+            if line.is_empty() || line.starts_with('#') || line.starts_with('-') {
+                continue;
+            }
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let key = key.trim().to_ascii_lowercase();
+            let value = value.trim().trim_matches('"').trim_matches('\'').trim();
+            if value.is_empty() {
+                continue;
+            }
+            if matches!(key.as_str(), "portrait" | "image") && portrait_field.is_none() {
+                *portrait_field = Some(value.to_owned());
+            } else if key == "icon" && icon_field.is_none() {
+                *icon_field = Some(value.to_owned());
+            }
+        }
+    }
+}
+
 impl UtauBank {
     pub(crate) fn load(root: &Path) -> Result<Self> {
         if !is_bank(root) {
@@ -781,6 +861,27 @@ impl UtauBank {
             bank_type: detect_bank_type(&aliases),
             languages: detected_languages(&aliases, presamp.as_ref()),
         };
+        let mut icon_field = None;
+        let mut portrait_field = None;
+        bank_artwork(&root, &mut icon_field, &mut portrait_field);
+        let icon_path = icon_field
+            .as_deref()
+            .and_then(|value| safe_bank_file(&root, value))
+            .or_else(|| {
+                ["character.bmp", "icon.bmp"]
+                    .into_iter()
+                    .map(|name| root.join(name))
+                    .find(|path| path.is_file())
+            });
+        let portrait_path = portrait_field
+            .as_deref()
+            .and_then(|value| safe_bank_file(&root, value))
+            .or_else(|| {
+                ["character.png", "portrait.png"]
+                    .into_iter()
+                    .map(|name| root.join(name))
+                    .find(|path| path.is_file())
+            });
         Ok(Self {
             name,
             root,
@@ -789,11 +890,17 @@ impl UtauBank {
             prefix_map,
             samples: Arc::new(Mutex::new(BTreeMap::new())),
             info,
+            icon_path,
+            portrait_path,
         })
     }
 
     pub(crate) fn info(&self) -> &UtauBankInfo {
         &self.info
+    }
+
+    pub(crate) fn artwork_paths(&self) -> (Option<PathBuf>, Option<PathBuf>) {
+        (self.icon_path.clone(), self.portrait_path.clone())
     }
 
     /// Resolve the oto.ini entry plus prefix/suffix affixes for one note.
@@ -911,16 +1018,9 @@ impl UtauBank {
                             warnings.push(UtauDiagnosisWarning::SampleSilent);
                         }
                         let total = sample.samples.len() as f64 / f64::from(sample.rate);
-                        let source_start = (oto.offset_ms.max(0.0) / 1000.0).min(total);
-                        let source_end = if oto.cutoff_ms < 0.0 {
-                            total + oto.cutoff_ms / 1000.0
-                        } else if oto.cutoff_ms > 0.0 {
-                            oto.cutoff_ms / 1000.0
-                        } else {
-                            total
-                        }
-                        .clamp(source_start, total);
-                        if source_end - source_start <= 1.0 / f64::from(sample.rate) {
+                        let (source_start, source_end) =
+                            oto_range_seconds(oto.offset_ms, oto.cutoff_ms, total);
+                        if source_end <= source_start + 1.0 / f64::from(sample.rate) {
                             warnings.push(UtauDiagnosisWarning::RangeEmpty);
                         }
                     }
@@ -1622,8 +1722,53 @@ fn vcv_prefix(previous: Option<&MoraInfo>) -> Option<String> {
     None
 }
 
-/// Alias candidates for one note. Turkish spelling is converted only when the
-/// note or voice language is explicitly Turkish.
+fn contains_turkish_letters(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(
+            ch,
+            'ç' | 'ğ' | 'ı' | 'İ' | 'ö' | 'ş' | 'ü' | 'Ç' | 'Ğ' | 'Ö' | 'Ş' | 'Ü'
+        )
+    })
+}
+
+/// Lyric spellings that can map to a UTAU alias: the raw text, romaji/kana
+/// variants, and Turkish syllable spellings. Used by both renderers.
+pub(crate) fn lyric_forms(lyric: &str, phonemes: &str, turkish: bool) -> Vec<String> {
+    let mut forms = Vec::new();
+    let mut push = |form: String| {
+        let form = form.trim().to_lowercase();
+        if !form.is_empty() && !forms.contains(&form) {
+            forms.push(form);
+        }
+    };
+    push(lyric.to_owned());
+    push(lyric.trim().replace(char::is_whitespace, "_"));
+    if let Some(info) = mora_info(lyric, phonemes) {
+        for form in info.forms {
+            push(form);
+        }
+    }
+    if turkish || contains_turkish_letters(lyric) {
+        if let Ok(syllables) = crate::synthesis::score::lyrics::turkish::resolve(lyric) {
+            for syllable in syllables {
+                let mapped = syllable
+                    .iter()
+                    .map(|name| turkish_fragment(name))
+                    .collect::<String>();
+                push(mapped);
+                let names = syllable
+                    .iter()
+                    .map(|name| name.trim_end_matches('.'))
+                    .collect::<String>();
+                push(names);
+            }
+        }
+    }
+    forms
+}
+
+/// Alias candidates for one note. Romaji and Turkish spellings are mapped to
+/// both romaji and kana alias candidates regardless of the selected language.
 pub(crate) fn alias_candidates(lyric: &str, phonemes: &str, turkish: bool) -> Vec<String> {
     let mut candidates = Vec::new();
     let mut push = |value: String| {
@@ -1637,28 +1782,8 @@ pub(crate) fn alias_candidates(lyric: &str, phonemes: &str, turkish: bool) -> Ve
             push(token.to_owned());
         }
     }
-    push(lyric.to_owned());
-    push(lyric.trim().replace(char::is_whitespace, "_"));
-    if let Some(info) = mora_info(lyric, phonemes) {
-        for form in info.forms {
-            push(form);
-        }
-    }
-    if turkish
-        && let Ok(syllables) = crate::synthesis::score::lyrics::turkish::resolve(lyric)
-    {
-        for syllable in syllables {
-            let mapped = syllable
-                .iter()
-                .map(|name| turkish_fragment(name))
-                .collect::<String>();
-            push(mapped);
-            let names = syllable
-                .iter()
-                .map(|name| name.trim_end_matches('.'))
-                .collect::<String>();
-            push(names);
-        }
+    for form in lyric_forms(lyric, phonemes, turkish) {
+        push(form);
     }
     candidates
 }
@@ -1695,7 +1820,13 @@ pub(crate) fn catalog_entry(path: &Path) -> Result<Option<(VoiceCatalogEntry, Ve
     let Some(voice) = load_voice(path)? else {
         return Ok(None);
     };
-    Ok(Some((voice.catalog_entry(), Vec::new())))
+    let mut entry = voice.catalog_entry();
+    if let StdResources::Utau { bank } = &voice.resources {
+        let (icon, portrait) = bank.artwork_paths();
+        entry.icon = icon.and_then(|path| super::VoiceArtwork::from_file(path).ok());
+        entry.portrait = portrait.and_then(|path| super::VoiceArtwork::from_file(path).ok());
+    }
+    Ok(Some((entry, Vec::new())))
 }
 
 
@@ -1926,7 +2057,7 @@ mod tests {
     fn sample_decode_is_cached_as_shared_float_buffer() {
         let root = temp_bank("sample-cache");
         write_tone(&root.join("a.wav"), 0.3);
-        std::fs::write(root.join("oto.ini"), "a.wav=あ,0,10,-20,15,5\n").unwrap();
+        std::fs::write(root.join("oto.ini"), "a.wav=あ,0,10,20,15,5\n").unwrap();
         let bank = UtauBank::load(&root).unwrap();
         let first = bank.sample("a.wav").unwrap();
         let second = bank.sample("a.wav").unwrap();
@@ -1943,7 +2074,7 @@ mod tests {
         write_tone(&root.join("nested").join("b.wav"), 0.3);
         std::fs::write(
             root.join("oto.ini"),
-            "a.wav=あ,0,10,-20,15,5\nnested/b.wav=弱いあ,0,10,-20,15,5\n",
+            "a.wav=あ,0,10,20,15,5\nnested/b.wav=弱いあ,0,10,-20,15,5\n",
         )
         .unwrap();
         std::fs::write(root.join("presamp.ini"), "[alias]\nあ=あ\n").unwrap();
@@ -1968,7 +2099,7 @@ mod tests {
     fn diagnosis_resolves_alias_file_flags_and_warns_for_missing_alias() {
         let root = temp_bank("diagnosis");
         write_tone(&root.join("a.wav"), 0.3);
-        std::fs::write(root.join("oto.ini"), "a.wav=あ,0,10,-20,15,5\n").unwrap();
+        std::fs::write(root.join("oto.ini"), "a.wav=あ,0,10,20,15,5\n").unwrap();
         let bank = UtauBank::load(&root).unwrap();
         assert!(!bank.info().multi_sample);
         assert!(!bank.info().presamp_ini);
@@ -1999,7 +2130,7 @@ mod tests {
         std::fs::write(root.join("broken.wav"), b"not a wav file").unwrap();
         std::fs::write(
             root.join("oto.ini"),
-            "tone.wav=tone,0,10,-20,15,5\nmissing.wav=missing,0,10,-20,15,5\nsilent.wav=silent,0,10,-20,15,5\nbroken.wav=broken,0,10,-20,15,5\ntone.wav=empty,500,0,200,15,5\n",
+            "tone.wav=tone,0,10,20,15,5\nmissing.wav=missing,0,10,20,15,5\nsilent.wav=silent,0,10,20,15,5\nbroken.wav=broken,0,10,20,15,5\ntone.wav=empty,500,0,200,15,5\n",
         )
         .unwrap();
         let bank = UtauBank::load(&root).unwrap();
@@ -2196,5 +2327,104 @@ merhaba.wav=merhaba,0,0,0,15,0\n",
         assert_eq!(resolved.alias, "merhaba");
         assert_eq!(resolved.filename, "merhaba.wav");
         let _ = std::fs::remove_dir_all(&vcv);
+    }
+
+    #[test]
+    fn oto_cutoff_uses_utau_offset_and_end_semantics() {
+        let (start, end) = oto_range_seconds(0.0, 75.179, 0.6);
+        assert!((start - 0.0).abs() < 1e-9);
+        assert!((end - (0.6 - 0.075179)).abs() < 1e-9);
+        let (start, end) = oto_range_seconds(100.0, -250.0, 2.0);
+        assert!((start - 0.1).abs() < 1e-9);
+        assert!((end - 0.35).abs() < 1e-9);
+        let (_, end) = oto_range_seconds(0.0, 0.0, 0.6);
+        assert!((end - 0.6).abs() < 1e-9);
+    }
+
+    #[test]
+    fn romaji_lyrics_resolve_kana_aliases_in_the_bank_aliases() {
+        for lyric in ["la", "li", "lu", "le", "lo", "ra", "ri", "ru", "re", "ro"] {
+            let expected = match lyric {
+                "la" | "ra" => "ら",
+                "li" | "ri" => "り",
+                "lu" | "ru" => "る",
+                "le" | "re" => "れ",
+                _ => "ろ",
+            };
+            let candidates = alias_candidates(lyric, "", false);
+            assert!(
+                candidates.iter().any(|candidate| candidate == expected),
+                "{lyric} candidates did not include {expected}: {candidates:?}"
+            );
+        }
+        assert!(alias_candidates("çok", "", false).contains(&"chok".to_owned()));
+        let forms = alias_candidates("güzel", "", false);
+        assert!(forms.contains(&"gyu".to_owned()), "{forms:?}");
+        assert!(forms.contains(&"zel".to_owned()), "{forms:?}");
+    }
+
+    #[test]
+    fn utau_catalog_reads_shift_jis_character_txt_and_yaml_artwork() {
+        let root = temp_bank("artwork");
+        write_tone(&root.join("a.wav"), 0.3);
+        std::fs::write(root.join("oto.ini"), "a.wav=ら,0,10,20,15,5\n").unwrap();
+        let mut icon = Vec::new();
+        let bitmap = image::RgbImage::from_fn(100, 100, |x, y| {
+            image::Rgb([(x * 2) as u8, (y * 2) as u8, 128])
+        });
+        image::DynamicImage::ImageRgb8(bitmap)
+            .write_to(
+                &mut std::io::Cursor::new(&mut icon),
+                image::ImageFormat::Bmp,
+            )
+            .unwrap();
+        std::fs::write(root.join("Rei.bmp"), &icon).unwrap();
+        let mut portrait = Vec::new();
+        let image = image::RgbaImage::from_fn(200, 300, |x, y| {
+            image::Rgba([(x % 255) as u8, (y % 255) as u8, 200, 255])
+        });
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(
+                &mut std::io::Cursor::new(&mut portrait),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        std::fs::write(root.join("Adachi Rei.png"), &portrait).unwrap();
+        let (text, _, errors) = encoding_rs::SHIFT_JIS.encode("name=足立レイ\nimage=Rei.bmp\n");
+        assert!(!errors);
+        std::fs::write(root.join("character.txt"), text.as_ref()).unwrap();
+        std::fs::write(
+            root.join("character.yaml"),
+            "portrait: Adachi Rei.png\ndefault_phonemizer: JapanesePresampPhonemizer\n",
+        )
+        .unwrap();
+
+        let bank = UtauBank::load(&root).unwrap();
+        let (icon_path, portrait_path) = bank.artwork_paths();
+        assert_eq!(icon_path.as_deref(), Some(root.join("Rei.bmp").as_path()));
+        assert_eq!(
+            portrait_path.as_deref(),
+            Some(root.join("Adachi Rei.png").as_path())
+        );
+        let (entry, _) = catalog_entry(&root).unwrap().unwrap();
+        let icon = entry.icon.expect("BMP icon artwork must be loaded");
+        let portrait = entry.portrait.expect("PNG portrait artwork must be loaded");
+        let png_size = |artwork: &crate::synthesis::voice::VoiceArtwork| match artwork {
+            crate::synthesis::voice::VoiceArtwork::File { bytes, uri, .. } => {
+                assert!(
+                    bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    "artwork must be encoded as PNG"
+                );
+                assert!(uri.ends_with(".png"));
+                (
+                    u32::from_be_bytes(bytes[16..20].try_into().unwrap()),
+                    u32::from_be_bytes(bytes[20..24].try_into().unwrap()),
+                )
+            }
+            _ => panic!("expected file artwork"),
+        };
+        assert_eq!(png_size(&icon), (100, 100));
+        assert_eq!(png_size(&portrait), (200, 300));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

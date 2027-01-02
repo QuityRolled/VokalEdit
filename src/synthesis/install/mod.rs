@@ -119,15 +119,83 @@ fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// Moves a fully assembled `source` into place at `target`, refusing to overwrite.
+/// Bilingual message for an install write failure. A locked file is reported
+/// clearly in Turkish and English instead of a generic OS permission error.
+pub(crate) fn write_error(action: &str, path: &Path, error: &std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        format!(
+            "{action}: the file is in use by another program or access was denied ({error}). / {}: dosya başka bir program tarafından kullanılıyor veya erişim reddedildi ({error}).",
+            path.display()
+        )
+    } else {
+        format!("{action}: {error}")
+    }
+}
+
+/// Copies files from `source` into `target`, creating folders and replacing
+/// files with the same relative path while keeping unrelated existing files.
+pub(crate) fn merge_tree(source: &Path, target: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(target)
+        .map_err(|e| write_error(&format!("Cannot create {}", target.display()), target, &e))?;
+    for entry in std::fs::read_dir(source)
+        .map_err(|e| write_error(&format!("Cannot read {}", source.display()), source, &e))?
+    {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let destination = target.join(entry.file_name());
+        let kind = entry.file_type().map_err(|e| e.to_string())?;
+        if kind.is_dir() {
+            merge_tree(&path, &destination)?;
+        } else {
+            if let Some(parent) = destination.parent()
+                && !parent.exists()
+            {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    write_error(&format!("Cannot create {}", parent.display()), parent, &e)
+                })?;
+            }
+            std::fs::copy(&path, &destination).map_err(|e| {
+                write_error(
+                    &format!(
+                        "Cannot copy {} to {}",
+                        path.display(),
+                        destination.display()
+                    ),
+                    &destination,
+                    &e,
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Moves a fully assembled `source` into place at `target`. If `target`
+/// already exists (or appears during the move) the files are merged and
+/// overwritten instead of failing on a folder rename.
 fn place(source: &Path, target: &Path, name: &str) -> Result<(), String> {
-    if target.exists() {
-        return Err(crate::lformat!("{} is already installed at {}.", name, target.display()));
-    }
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| write_error(&format!("Cannot create {}", parent.display()), parent, &e))?;
     }
-    std::fs::rename(source, target).map_err(|e| format!("Cannot move {} into the library at {}: {e}", name, target.display()))
+    if target.exists() {
+        return merge_tree(source, target);
+    }
+    match std::fs::rename(source, target) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied && target.exists() => {
+            merge_tree(source, target)
+        }
+        Err(error) => Err(write_error(
+            &format!(
+                "Cannot move {} into the library at {}",
+                name,
+                target.display()
+            ),
+            target,
+            &error,
+        )),
+    }
 }
 
 /// Runs `assemble` in a staging folder, removing it afterwards whatever the outcome.
@@ -169,8 +237,17 @@ fn copy_dir_inner(
         } else {
             let path = entry.path();
             let size = entry.metadata().map(|metadata| metadata.len()).unwrap_or(0);
-            std::fs::copy(&path, &destination)
-                .map_err(|e| format!("Cannot copy {} to {}: {e}", path.display(), destination.display()))?;
+            std::fs::copy(&path, &destination).map_err(|e| {
+                write_error(
+                    &format!(
+                        "Cannot copy {} to {}",
+                        path.display(),
+                        destination.display()
+                    ),
+                    &destination,
+                    &e,
+                )
+            })?;
             *done += size;
             progress(*done, total.max(*done));
         }

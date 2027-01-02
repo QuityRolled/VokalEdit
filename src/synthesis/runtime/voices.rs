@@ -48,6 +48,7 @@ pub(super) struct VoiceSlot {
     pub warnings: Vec<String>,
     pub live: Option<BTreeMap<u64, Arc<LiveAudio>>>,
     pub audio: Option<Arc<RenderedAudio>>,
+    pub audio_audible: bool,
     pub owners: Vec<PublishedOwner>,
     pub last_worker_diagnostics: Option<serde_json::Value>,
 }
@@ -77,11 +78,19 @@ impl VoiceSlot {
             warnings: Vec::new(),
             live: None,
             audio: None,
+            audio_audible: false,
             owners: Vec::new(),
             last_worker_diagnostics: None,
         }
     }
 }
+pub(super) fn audio_is_audible(audio: &RenderedAudio) -> bool {
+    audio
+        .samples()
+        .iter()
+        .any(|sample| sample.is_finite() && sample.abs() > 1e-5)
+}
+
 fn progress_line(
     owners: &BTreeMap<crate::synthesis::plan::OwnerId, String>,
     work: &BTreeMap<crate::synthesis::plan::OwnerId, f64>,
@@ -228,6 +237,7 @@ impl Runtime {
                 owners,
                 visuals,
             } if revision == v.revision => {
+                v.audio_audible = audio.as_deref().is_some_and(audio_is_audible);
                 v.audio = audio;
                 v.owners = owners;
                 updates.owners = true;

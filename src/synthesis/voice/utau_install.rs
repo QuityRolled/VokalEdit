@@ -9,6 +9,7 @@
 use super::scan::{load_bank_record, UtauBankRecord};
 use super::utau::UtauBank;
 use crate::synthesis::install::zip::Archive;
+use crate::synthesis::install::{merge_tree, write_error};
 use std::{
     fs,
     io::Read,
@@ -319,25 +320,27 @@ pub(crate) fn extract_zip_bank_with_limit(
         // Confirm the extracted folder is a readable bank before moving it in.
         UtauBank::load(&staging)
             .map_err(|error| format!("The extracted UTAU bank is not valid: {error}"))?;
-        let mut backup = None;
         if target.exists() {
-            let backup_path = destination.join(format!(".utau-install-backup-{token}"));
-            fs::rename(&target, &backup_path).map_err(|error| {
-                format!("Cannot move {} aside: {error}", target.display())
-            })?;
-            backup = Some(backup_path);
-        }
-        if let Err(error) = fs::rename(&staging, &target) {
-            if let Some(backup_path) = &backup {
-                let _ = fs::rename(backup_path, &target);
+            // Overwrite existing files and keep unrelated files instead of
+            // renaming the old folder aside (Access Denied on Windows when a
+            // file inside it is open).
+            merge_tree(&staging, &target)?;
+        } else {
+            match fs::rename(&staging, &target) {
+                Ok(()) => {}
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::PermissionDenied && target.exists() =>
+                {
+                    merge_tree(&staging, &target)?;
+                }
+                Err(error) => {
+                    return Err(write_error(
+                        &format!("Cannot move the bank into {}", target.display()),
+                        &target,
+                        &error,
+                    ));
+                }
             }
-            return Err(format!(
-                "Cannot move the bank into {}: {error}",
-                target.display()
-            ));
-        }
-        if let Some(backup_path) = backup {
-            let _ = fs::remove_dir_all(backup_path);
         }
         progress(UtauInstallProgress { done: total, total });
         let record = load_bank_record(&target)?;
@@ -584,7 +587,9 @@ mod tests {
         assert_eq!(record.path.file_name().unwrap(), "Bank (3)");
         assert!(destination.join("Bank").join("old.txt").is_file());
 
-        // Overwrite replaces the old folder.
+        // Overwrite merges into the existing folder: package files replace
+        // older copies while unrelated files are kept.
+        fs::write(destination.join("Bank").join("oto.ini"), b"old oto").unwrap();
         let outcome = extract_zip_bank(
             &plan,
             &destination,
@@ -594,8 +599,12 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(outcome, BankInstallOutcome::Installed(_)));
-        assert!(!destination.join("Bank").join("old.txt").exists());
+        assert!(destination.join("Bank").join("old.txt").is_file());
         assert!(destination.join("Bank").join("oto.ini").is_file());
+        assert_ne!(
+            fs::read(destination.join("Bank").join("oto.ini")).unwrap(),
+            b"old oto"
+        );
         assert!(target_exists(&destination, "Bank"));
         let _ = fs::remove_dir_all(&dir);
     }

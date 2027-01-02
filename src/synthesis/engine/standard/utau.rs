@@ -28,6 +28,7 @@ struct NotePlan {
     play_start: f64,
     source_start: f64,
     source_end: f64,
+    consonant_seconds: f64,
     step: f64,
     overlap_seconds: f64,
     /// User pitch curves converted to `(seconds, semitone delta from midi)` points.
@@ -408,9 +409,15 @@ fn plan_note(
         .filter(|pitch| (0..=127).contains(pitch))
         .ok_or_else(|| "UTAU note pitch exceeds MIDI range".to_owned())?;
     let turkish = selected_language(input, note)
-        .is_some_and(|language| language.eq_ignore_ascii_case("turkish"));
+        .is_some_and(|language| language.eq_ignore_ascii_case("turkish"))
+        || note.lyrics.chars().any(|ch| {
+            matches!(
+                ch,
+                'ç' | 'ğ' | 'ı' | 'İ' | 'ö' | 'ş' | 'ü' | 'Ç' | 'Ğ' | 'Ö' | 'Ş' | 'Ü'
+            )
+        });
     let mut candidates = alias_candidates(&note.lyrics, &note.phonemes, turkish);
-    if input.experiments.openutau_utau_renderer && !turkish {
+    if input.experiments.openutau_utau_renderer {
         let extra = crate::render::openutau::phonemizer::alias_candidates(
             &note.lyrics,
             &note.phonemes,
@@ -425,10 +432,11 @@ fn plan_note(
         }
         candidates = merged;
     }
+    let lyric = note.lyrics.trim();
     let Some(oto) = bank.resolve_note(&candidates, midi, context) else {
         return Err(format!(
-            "UTAU alias not found for lyric '{}'",
-            note.lyrics.trim()
+            "UTAU alias not found for lyric '{lyric}' in bank '{}' / '{lyric}' liriği için '{}' bankasında UTAU alias bulunamadı",
+            bank.name, bank.name
         ));
     };
     let sample = bank
@@ -438,18 +446,12 @@ fn plan_note(
         return Err(format!("UTAU sample is silent: {}", oto.filename));
     }
     let total = sample.samples.len() as f64 / f64::from(sample.rate);
-    let source_start = (oto.offset_ms.max(0.0) / 1000.0).min(total);
-    let source_end = if oto.cutoff_ms < 0.0 {
-        total + oto.cutoff_ms / 1000.0
-    } else if oto.cutoff_ms > 0.0 {
-        oto.cutoff_ms / 1000.0
-    } else {
-        total
-    }
-    .clamp(source_start, total);
+    let (source_start, source_end) =
+        crate::synthesis::voice::utau::oto_range_seconds(oto.offset_ms, oto.cutoff_ms, total);
     if source_end - source_start <= 1.0 / f64::from(sample.rate) {
         return Err("UTAU oto.ini range selects no audio".into());
     }
+    let consonant_seconds = oto.consonant_ms.max(0.0) / 1000.0;
     let preutterance = oto.preutterance_ms.max(0.0) / 1000.0;
     let play_start = start - preutterance;
     let overlap_seconds = oto.overlap_ms.max(0.0) / 1000.0;
@@ -543,6 +545,7 @@ fn plan_note(
         play_start,
         source_start,
         source_end,
+        consonant_seconds,
         step,
         overlap_seconds,
         pitch_curves,
@@ -714,6 +717,7 @@ fn note_cache_key(
     plan.overlap_seconds.to_bits().hash(&mut hasher);
     plan.source_start.to_bits().hash(&mut hasher);
     plan.source_end.to_bits().hash(&mut hasher);
+    plan.consonant_seconds.to_bits().hash(&mut hasher);
     plan.out_count.hash(&mut hasher);
     // Flat notes can reuse their rendered sample at any onset. Curves and the
     // tuner sample absolute time, so include the timing in the key for them.
@@ -749,8 +753,22 @@ fn render_note_pcm(
 ) -> Result<Arc<[f32]>> {
     let out_count = plan.out_count;
     let mut local = vec![0.0_f32; out_count];
-    let source_first = plan.source_start * f64::from(plan.sample.rate);
-    let source_last = plan.source_end * f64::from(plan.sample.rate);
+    let source_rate_f64 = f64::from(plan.sample.rate);
+    let source_first = plan.source_start * source_rate_f64;
+    let source_last = plan.source_end * source_rate_f64;
+    let source_span = (source_last - source_first).max(0.0);
+    let consonant_samples = plan.consonant_seconds * source_rate_f64;
+    let min_loop = (source_span * 0.5).min(0.010 * source_rate_f64);
+    let loop_start = (source_first + consonant_samples)
+        .min((source_last - min_loop).max(source_first))
+        .clamp(source_first, source_last.max(source_first));
+    let loop_span = (source_last - loop_start).max(0.0);
+    let loop_fade = if loop_span > 2.0 {
+        (loop_span * 0.25).min(0.012 * source_rate_f64).max(0.0)
+    } else {
+        0.0
+    };
+    let loop_advance = (loop_span - loop_fade).max(1.0);
     let voice = &plan.sample.samples;
     let output_rate_f64 = f64::from(output_rate);
     let fade_frames = if plan.hard_start {
@@ -786,6 +804,7 @@ fn render_note_pcm(
             source_rate: plan.sample.rate,
             source_start: plan.source_start,
             source_end: plan.source_end,
+            loop_start: loop_start / source_rate_f64,
             output_rate,
             out_count: playback_frames,
             target_midi: &target_midi,
@@ -817,8 +836,8 @@ fn render_note_pcm(
                 return Err(cancelled_error());
             }
         }
-        if openutau_voice.is_none() && position >= source_last {
-            break;
+        if openutau_voice.is_none() && loop_span > 1.0 && position >= source_last {
+            position = loop_start + loop_fade + (position - source_last) % loop_advance;
         }
         let step = if plan.pitch_curves.is_empty() && plan.tuner_curve.is_none() {
             plan.step
@@ -857,7 +876,21 @@ fn render_note_pcm(
         }
         let mut value = match &openutau_voice {
             Some(raw) => raw[index],
-            None => resample(voice, position, step, quality),
+            None => {
+                if loop_span > 1.0
+                    && loop_fade > 0.0
+                    && position >= source_last - loop_fade
+                    && position < source_last
+                {
+                    let offset = position - (source_last - loop_fade);
+                    let weight = (offset / loop_fade) as f32;
+                    let tail = resample(voice, position, step, quality);
+                    let head = resample(voice, loop_start + offset, step, quality);
+                    tail * (1.0 - weight) + head * weight
+                } else {
+                    resample(voice, position, step, quality)
+                }
+            }
         } * gain;
         if (plan.breath_seconds > 0.0 && elapsed < plan.breath_seconds) || plan.breath_noise > 0.0 {
             noise_state = noise_state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -978,14 +1011,18 @@ fn render_with_bank(
             .next()
             .cloned()
             .unwrap_or_else(|| "no audible notes".to_owned());
-        let message = if errors.len() > 1 {
+        let failed = if errors.len() == 1 {
+            "1 note failed / 1 nota başarısız".to_owned()
+        } else {
             format!(
-                "UTAU render produced no audio: {detail} ({} notes failed)",
+                "{} notes failed / {} nota başarısız",
+                errors.len(),
                 errors.len()
             )
-        } else {
-            format!("UTAU render produced no audio: {detail}")
         };
+        let message = format!(
+            "UTAU render produced no audio / UTAU render ses üretmedi: {detail} ({failed})"
+        );
         return Err(VoiceError::new(message));
     }
     let origin = plans
@@ -1025,7 +1062,7 @@ fn render_with_bank(
             .cloned()
             .unwrap_or_else(|| "no audible notes".to_owned());
         return Err(VoiceError::new(format!(
-            "UTAU render produced no audio: {detail}"
+            "UTAU render produced no audio / UTAU render ses üretmedi: {detail}"
         )));
     }
     let fingerprint = bank_fingerprint(bank);
@@ -1290,7 +1327,7 @@ mod tests {
 
     #[test]
     fn renders_single_sample_with_linear_resampler_and_note_pitch() {
-        let dir = bank("render", "a.wav=a,0,10,-10,20,5\n");
+        let dir = bank("render", "a.wav=a,0,10,10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let clip = renderer
             .render(&owner("a", None, 0.4), &AtomicBool::new(false))
@@ -1319,7 +1356,7 @@ mod tests {
 
     #[test]
     fn tuner_pitch_and_detune_apply_to_utau_render() {
-        let dir = bank("tuner-pitch", "a.wav=a,0,0,-10,0,0\n");
+        let dir = bank("tuner-pitch", "a.wav=a,0,0,10,0,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let base = owner("a", None, 0.8);
         let base_samples = renderer
@@ -1367,7 +1404,7 @@ mod tests {
 
     #[test]
     fn user_pitch_curve_overrides_tuner_and_clearing_returns_flat() {
-        let dir = bank("tuner-priority", "a.wav=a,0,0,-10,0,0\n");
+        let dir = bank("tuner-priority", "a.wav=a,0,0,10,0,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let base = owner("a", None, 0.8);
         let base_samples = renderer
@@ -1426,7 +1463,7 @@ mod tests {
     fn resampler_quality_changes_render_output_and_cache_key() {
         let dir = temp_dir("quality");
         write_sine(&dir.join("a.wav"), 8000.0, 2.0);
-        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,0,-10,0,0\n").unwrap();
+        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,0,10,0,0\n").unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let mut fast = owner("a", None, 0.4);
         fast.experiments.utau_resampler_quality = UtauResamplerQuality::Fast;
@@ -1466,7 +1503,7 @@ mod tests {
 
     #[test]
     fn missing_alias_returns_error_instead_of_silent_success() {
-        let dir = bank("missing", "a.wav=a,0,10,-10,20,5\n");
+        let dir = bank("missing", "a.wav=a,0,10,10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let error = renderer
             .render(&owner("no_such_alias", None, 0.2), &AtomicBool::new(false))
@@ -1479,7 +1516,7 @@ mod tests {
 
     #[test]
     fn utau_flags_change_render_output_and_unknown_flags_are_ignored() {
-        let dir = bank("flags", "a.wav=a,0,10,-10,20,0\n");
+        let dir = bank("flags", "a.wav=a,0,10,10,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let base = renderer
             .render(&owner("a", None, 0.4), &AtomicBool::new(false))
@@ -1538,7 +1575,7 @@ mod tests {
 
     #[test]
     fn utau_flags_f_and_l_change_pitch_and_length_with_clamping() {
-        let dir = bank("f-l-flags", "a.wav=a,0,10,-10,20,0\n");
+        let dir = bank("f-l-flags", "a.wav=a,0,10,10,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let render_flag = |renderer: &mut StandardRenderer, value: &str| {
             let mut input = owner("a", None, 0.4);
@@ -1598,7 +1635,7 @@ mod tests {
 
     #[test]
     fn utau_project_flags_apply_when_note_flags_are_empty_and_note_overrides() {
-        let dir = bank("project-flags", "a.wav=a,0,10,-10,20,0\n");
+        let dir = bank("project-flags", "a.wav=a,0,10,10,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let base = renderer
             .render(&owner("a", None, 0.4), &AtomicBool::new(false))
@@ -1636,7 +1673,7 @@ mod tests {
     fn utau_cache_key_includes_flags_per_note() {
         let dir = bank(
             "flags-cache",
-            "a.wav=a,0,10,-20,20,0\nb.wav=b,0,10,-20,20,0\n",
+            "a.wav=a,0,10,20,20,0\nb.wav=b,0,10,20,20,0\n",
         );
         std::fs::copy(dir.join("a.wav"), dir.join("b.wav")).unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
@@ -1685,7 +1722,7 @@ mod tests {
 
     #[test]
     fn renders_pitch_bend_curve_into_sample_pitch() {
-        let dir = bank("pitch-bend", "a.wav=a,0,10,-10,20,0\n");
+        let dir = bank("pitch-bend", "a.wav=a,0,10,10,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let mut input = owner("a", None, 0.8);
         let duration = input.notes[0].duration;
@@ -1721,12 +1758,12 @@ mod tests {
     fn uses_oto_overlap_fade_in_and_preutterance_start() {
         let dir = temp_dir("overlap");
         write_sine(&dir.join("a.wav"), 1000.0, 2.0);
-        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,10,-10,100,0\n").unwrap();
+        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,10,10,100,0\n").unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let mut input = owner("a", None, 0.4);
         input.notes[0].onset = LocalBlick(crate::model::QUARTER);
         let no_overlap = renderer.render(&input, &AtomicBool::new(false)).unwrap();
-        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,10,-10,100,100\n").unwrap();
+        std::fs::write(dir.join("oto.ini"), "a.wav=a,0,10,10,100,100\n").unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let overlap = renderer.render(&input, &AtomicBool::new(false)).unwrap();
         let rate = f64::from(no_overlap.audio.sample_rate());
@@ -1756,19 +1793,31 @@ mod tests {
     }
 
     #[test]
-    fn turkish_alias_adapter_runs_only_when_turkish_is_selected() {
-        assert!(!alias_candidates("çok", "", false).contains(&"chok".to_owned()));
+    fn turkish_lyrics_map_to_bank_aliases_with_or_without_turkish_selected() {
+        assert!(alias_candidates("çok", "", false).contains(&"chok".to_owned()));
         assert!(alias_candidates("çok", "", true).contains(&"chok".to_owned()));
-        let dir = bank("turkish", "a.wav=chok,0,10,-10,20,5\n");
+        let dir = bank("turkish", "a.wav=chok,0,10,10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let selected = renderer
             .render(&owner("çok", Some("turkish"), 0.3), &AtomicBool::new(false))
             .unwrap();
-        assert!(selected.audio.samples().iter().any(|sample| sample.abs() > 0.05));
+        assert!(
+            selected
+                .audio
+                .samples()
+                .iter()
+                .any(|sample| sample.abs() > 0.05)
+        );
         let plain = renderer
-            .render(&owner("çok", None, 0.3), &AtomicBool::new(false));
-        assert!(plain.is_err(), "missing alias must not be reported as success");
-        assert!(plain.unwrap_err().to_string().contains("alias not found"));
+            .render(&owner("çok", None, 0.3), &AtomicBool::new(false))
+            .unwrap();
+        assert!(
+            plain
+                .audio
+                .samples()
+                .iter()
+                .any(|sample| sample.abs() > 0.05)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1776,11 +1825,11 @@ mod tests {
     fn render_plan_uses_vcv_context_and_cvvc_vc_range() {
         let vcv_dir = bank(
             "vcv-plan",
-            "a.wav=- か,0,0,-10,0,0\n\
-a.wav=a か,0,0,-10,0,0\n\
-a.wav=i か,0,0,-10,0,0\n\
-a.wav=n か,0,0,-10,0,0\n\
-a.wav=か,0,0,-10,0,0\n",
+            "a.wav=- か,0,0,10,0,0\n\
+a.wav=a か,0,0,10,0,0\n\
+a.wav=i か,0,0,10,0,0\n\
+a.wav=n か,0,0,10,0,0\n\
+a.wav=か,0,0,10,0,0\n",
         );
         let vcv_bank = UtauBank::load(&vcv_dir).unwrap();
         let input = owner("か", None, 0.4);
@@ -1799,10 +1848,10 @@ a.wav=か,0,0,-10,0,0\n",
 
         let cvvc_dir = bank(
             "cvvc-plan",
-            "a.wav=k a,10,0,-100,0,0\n\
-a.wav=s a,10,0,-100,0,0\n\
-a.wav=a s,100,0,-250,0,0\n\
-a.wav=か,10,0,-100,0,0\n",
+            "a.wav=k a,10,0,100,0,0\n\
+a.wav=s a,10,0,100,0,0\n\
+a.wav=a s,100,0,250,0,0\n\
+a.wav=か,10,0,100,0,0\n",
         );
         let cvvc_bank = UtauBank::load(&cvvc_dir).unwrap();
         let input = owner("か", None, 0.4);
@@ -1816,7 +1865,7 @@ a.wav=か,10,0,-100,0,0\n",
         let plan = plan_note(&cvvc_bank, &input, &input.notes[0], 48_000, &context).unwrap();
         assert_eq!(plan.alias, "k a");
         assert!((plan.source_start - 0.1).abs() < 1e-9);
-        // Sample is 2 seconds; cutoff -250 ms trims the end to 1.75 s.
+        // Sample is 2 seconds; positive cutoff 250 ms trims the end to 1.75 s.
         assert!((plan.source_end - 1.75).abs() < 1e-9);
         let _ = std::fs::remove_dir_all(cvvc_dir);
     }
@@ -1842,7 +1891,7 @@ a.wav=か,10,0,-100,0,0\n",
     fn parallel_render_preserves_note_order_and_matches_fresh_output() {
         let dir = bank(
             "parallel-order",
-            "a.wav=a,0,10,-20,20,5\nb.wav=b,0,10,-20,20,5\nc.wav=c,0,10,-20,20,5\n",
+            "a.wav=a,0,10,20,20,5\nb.wav=b,0,10,20,20,5\nc.wav=c,0,10,20,20,5\n",
         );
         for name in ["b.wav", "c.wav"] {
             std::fs::copy(dir.join("a.wav"), dir.join(name)).unwrap();
@@ -1864,10 +1913,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn note_cache_hits_reuses_unchanged_notes_and_invalidates() {
-        let dir = bank(
-            "note-cache",
-            "a.wav=a,0,10,-20,20,5\nb.wav=b,0,10,-20,20,5\n",
-        );
+        let dir = bank("note-cache", "a.wav=a,0,10,20,20,5\nb.wav=b,0,10,20,20,5\n");
         std::fs::copy(dir.join("a.wav"), dir.join("b.wav")).unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let q = crate::model::QUARTER as i64;
@@ -1913,7 +1959,7 @@ a.wav=か,10,0,-100,0,0\n",
         // oto.ini content change clears the cache too.
         std::fs::write(
             dir.join("oto.ini"),
-            "a.wav=a,10,10,-30,20,5\nb.wav=b,0,10,-20,20,5\n",
+            "a.wav=a,10,10,30,20,5\nb.wav=b,0,10,20,20,5\n",
         )
         .unwrap();
         let _ = renderer.render(&changed, &AtomicBool::new(false)).unwrap();
@@ -1925,7 +1971,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_cancel_stops_render_and_emits_no_audio() {
-        let dir = bank("cancel-long", "a.wav=a,0,0,-10,0,0\n");
+        let dir = bank("cancel-long", "a.wav=a,0,0,10,0,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let input = notes_owner(&[("a", 0, 60, 3.0)]);
         let cancel = AtomicBool::new(false);
@@ -1952,7 +1998,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_volume_scales_audio_and_pan_places_stereo_channels() {
-        let dir = bank("volume-pan", "a.wav=a,0,10,-20,20,0\n");
+        let dir = bank("volume-pan", "a.wav=a,0,10,20,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let base = renderer
             .render(&owner("a", None, 0.4), &AtomicBool::new(false))
@@ -2016,7 +2062,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_velocity_changes_level_and_attack_and_clamps_to_range() {
-        let dir = bank("velocity", "a.wav=a,0,10,-20,20,0\n");
+        let dir = bank("velocity", "a.wav=a,0,10,20,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let render = |renderer: &mut StandardRenderer, velocity: f64| {
             let mut input = owner("a", None, 0.4);
@@ -2090,7 +2136,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_modulation_scales_pitch_curve_and_zero_removes_vibrato() {
-        let dir = bank("modulation", "a.wav=a,0,10,-20,20,0\n");
+        let dir = bank("modulation", "a.wav=a,0,10,20,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let pitch_range = |clip: &crate::synthesis::rendered::RenderedClip| {
             let values = &clip.visuals.pitch.values;
@@ -2137,7 +2183,7 @@ a.wav=か,10,0,-100,0,0\n",
     fn utau_cache_key_includes_velocity_and_modulation_per_note() {
         let dir = bank(
             "velocity-mod-cache",
-            "a.wav=a,0,10,-20,20,0\nb.wav=b,0,10,-20,20,0\n",
+            "a.wav=a,0,10,20,20,0\nb.wav=b,0,10,20,20,0\n",
         );
         std::fs::copy(dir.join("a.wav"), dir.join("b.wav")).unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
@@ -2167,7 +2213,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_envelope_v5_zero_silences_note() {
-        let dir = bank("envelope-silence", "a.wav=a,0,10,-20,20,0\n");
+        let dir = bank("envelope-silence", "a.wav=a,0,10,20,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let mut envelope = crate::model::UtauEnvelope::default();
         envelope.v5 = 0.0;
@@ -2184,7 +2230,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn romaji_default_lyric_resolves_japanese_kana_alias_and_produces_audio() {
-        let dir = bank("romaji-kana", "a.wav=ら,0,10,-10,20,5\n");
+        let dir = bank("romaji-kana", "a.wav=ら,0,10,10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let input = owner("la", Some("japanese"), 0.4);
         let clip = renderer.render(&input, &AtomicBool::new(false)).unwrap();
@@ -2198,7 +2244,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn missing_alias_and_silent_sample_are_errors_not_silent_success() {
-        let dir = bank("missing-alias", "a.wav=a,0,10,-10,20,5\n");
+        let dir = bank("missing-alias", "a.wav=a,0,10,10,20,5\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let error = renderer
             .render(&owner("missing", None, 0.4), &AtomicBool::new(false))
@@ -2209,7 +2255,7 @@ a.wav=か,10,0,-100,0,0\n",
 
         let silent_dir = temp_dir("silent-sample");
         write_silence(&silent_dir.join("s.wav"), 2.0);
-        std::fs::write(silent_dir.join("oto.ini"), "s.wav=sa,0,10,-10,20,5\n").unwrap();
+        std::fs::write(silent_dir.join("oto.ini"), "s.wav=sa,0,10,10,20,5\n").unwrap();
         let mut silent_renderer = StandardRenderer::open(&silent_dir).unwrap();
         let error = silent_renderer
             .render(&owner("sa", None, 0.4), &AtomicBool::new(false))
@@ -2222,7 +2268,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn utau_envelope_scales_audio_and_composes_with_velocity() {
-        let dir = bank("envelope-level", "a.wav=a,0,10,-20,20,0\n");
+        let dir = bank("envelope-level", "a.wav=a,0,10,20,20,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let body_peak = |clip: &crate::synthesis::rendered::RenderedClip| {
             let samples = clip.audio.samples();
@@ -2279,7 +2325,7 @@ a.wav=か,10,0,-100,0,0\n",
     fn utau_cache_key_includes_envelope_per_note() {
         let dir = bank(
             "envelope-cache",
-            "a.wav=a,0,10,-20,20,0\nb.wav=b,0,10,-20,20,0\n",
+            "a.wav=a,0,10,20,20,0\nb.wav=b,0,10,20,20,0\n",
         );
         std::fs::copy(dir.join("a.wav"), dir.join("b.wav")).unwrap();
         let mut renderer = StandardRenderer::open(&dir).unwrap();
@@ -2307,7 +2353,7 @@ a.wav=か,10,0,-100,0,0\n",
 
     #[test]
     fn openutau_renderer_is_opt_in_and_keeps_turkish_lyrics_working() {
-        let dir = bank("openutau-option", "a.wav=a,0,0,-10,0,0\n");
+        let dir = bank("openutau-option", "a.wav=a,0,0,10,0,0\n");
         let mut renderer = StandardRenderer::open(&dir).unwrap();
         let mut classic = owner("a", Some("turkish"), 0.4);
         assert!(!classic.experiments.openutau_utau_renderer, "new path must stay off by default");
@@ -2332,5 +2378,374 @@ a.wav=か,10,0,-100,0,0\n",
         let candidates = crate::synthesis::voice::utau::alias_candidates("a", "", true);
         assert!(candidates.iter().any(|candidate| candidate == "a"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        if samples.is_empty() {
+            return 0.0;
+        }
+        (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+    }
+
+    #[test]
+    fn romaji_and_turkish_aliases_work_in_both_renderers() {
+        let oto = "\
+            ら.wav=ら,0,10,10,20,5\n\
+            り.wav=り,0,10,10,20,5\n\
+            る.wav=る,0,10,10,20,5\n\
+            れ.wav=れ,0,10,10,20,5\n\
+            ろ.wav=ろ,0,10,10,20,5\n\
+            ち.wav=chok,0,10,10,20,5\n";
+        let dir = bank("alias-both", oto);
+        for name in ["ら", "り", "る", "れ", "ろ", "ち"] {
+            std::fs::copy(dir.join("a.wav"), dir.join(format!("{name}.wav"))).unwrap();
+        }
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        for openutau in [false, true] {
+            for lyric in [
+                "la", "li", "lu", "le", "lo", "ra", "ri", "ru", "re", "ro", "çok",
+            ] {
+                let mut input = owner(lyric, Some("japanese"), 0.3);
+                input.experiments.openutau_utau_renderer = openutau;
+                let clip = renderer
+                    .render(&input, &AtomicBool::new(false))
+                    .unwrap_or_else(|error| panic!("openutau={openutau} lyric={lyric}: {error}"));
+                assert!(
+                    clip.audio
+                        .samples()
+                        .iter()
+                        .any(|sample| sample.abs() > 0.05),
+                    "openutau={openutau} lyric={lyric} should be audible"
+                );
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn missing_alias_error_is_bilingual_and_names_lyric_count_and_bank() {
+        let dir = bank("missing-bilingual", "a.wav=あ,0,10,10,20,5\n");
+        let bank_name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        let q = crate::model::QUARTER as i64;
+        let input = notes_owner(&[
+            ("な", 0, 60, 0.2),
+            ("な", q / 2, 62, 0.2),
+            ("な", q, 64, 0.2),
+        ]);
+        let error = renderer
+            .render(&input, &AtomicBool::new(false))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("alias not found"), "{error}");
+        assert!(error.contains("bulunamadı"), "{error}");
+        assert!(error.contains("な"), "{error}");
+        assert!(error.contains(&bank_name), "{error}");
+        assert!(error.contains("3 notes failed"), "{error}");
+        assert!(error.contains("3 nota başarısız"), "{error}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn short_sample_sustains_to_note_end_in_both_renderers_with_positive_cutoff() {
+        let dir = temp_dir("sustain");
+        write_sine(&dir.join("a.wav"), 440.0, 0.62);
+        std::fs::write(dir.join("oto.ini"), "a.wav=ら,0,40,75,20,10\n").unwrap();
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        for openutau in [false, true] {
+            let mut short = owner("la", Some("japanese"), 0.25);
+            short.experiments.openutau_utau_renderer = openutau;
+            let short_clip = renderer.render(&short, &AtomicBool::new(false)).unwrap();
+            assert!(
+                short_clip
+                    .audio
+                    .samples()
+                    .iter()
+                    .any(|sample| sample.abs() > 0.05)
+            );
+            let mut long = owner("la", Some("japanese"), 1.6);
+            long.experiments.openutau_utau_renderer = openutau;
+            let long_clip = renderer.render(&long, &AtomicBool::new(false)).unwrap();
+            let samples = long_clip.audio.samples();
+            assert!(samples.len() > short_clip.audio.samples().len());
+            let tail = &samples[samples.len() * 3 / 4..];
+            assert!(
+                rms(tail) > 0.03,
+                "openutau={openutau}: long note must sound through its final quarter, rms={}",
+                rms(tail)
+            );
+            let early = &samples[samples.len() / 4..samples.len() / 2];
+            assert!(
+                rms(early) > 0.03,
+                "openutau={openutau}: long note must sound in the middle, rms={}",
+                rms(early)
+            );
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn tiny_bmp(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbImage::from_fn(width, height, |x, y| {
+            image::Rgb([(x % 255) as u8, (y % 255) as u8, 160])
+        });
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgb8(image)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Bmp,
+            )
+            .unwrap();
+        bytes
+    }
+
+    fn tiny_png(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbaImage::from_fn(width, height, |x, y| {
+            image::Rgba([(x % 255) as u8, (y % 255) as u8, 200, 255])
+        });
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    fn stored_zip(entries: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+        let mut output = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in entries {
+            let offset = output.len() as u32;
+            let mut crc = flate2::Crc::new();
+            crc.update(data);
+            let sum = crc.sum();
+            output.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            output.extend_from_slice(&20u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(&sum.to_le_bytes());
+            output.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            output.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            output.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            output.extend_from_slice(&0u16.to_le_bytes());
+            output.extend_from_slice(name);
+            output.extend_from_slice(data);
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&sum.to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name);
+        }
+        let central_offset = output.len() as u32;
+        let central_size = central.len() as u32;
+        output.extend_from_slice(&central);
+        output.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        output.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        output.extend_from_slice(&central_size.to_le_bytes());
+        output.extend_from_slice(&central_offset.to_le_bytes());
+        output.extend_from_slice(&0u16.to_le_bytes());
+        output
+    }
+
+    fn wav_bytes(hz: f32, seconds: f32) -> Vec<u8> {
+        let dir = temp_dir("wav-bytes");
+        let path = dir.join("x.wav");
+        write_sine(&path, hz, seconds);
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        bytes
+    }
+
+    fn adachi_like_zip(path: &std::path::Path) {
+        let prefix = "足立レイver3.5.0/";
+        let name = |relative: &str| {
+            encoding_rs::SHIFT_JIS
+                .encode(&format!("{prefix}{relative}"))
+                .0
+                .into_owned()
+        };
+        let oto = encoding_rs::SHIFT_JIS
+            .encode(
+                "a.wav=,0.0,37.363,75.179,0.0,0.0\n\
+                 ら.wav=,0.0,111.581,77.709,51.465,22.914\n",
+            )
+            .0
+            .into_owned();
+        let mut entries: Vec<(Vec<u8>, Vec<u8>)> = vec![
+            (name("$read"), b"read".to_vec()),
+            (name("desktop.ini"), b"[.ShellClassInfo]\r\n".to_vec()),
+            (name("oto.ini"), oto),
+            (name("a.wav"), wav_bytes(440.0, 0.6007)),
+            (name("ら.wav"), wav_bytes(660.0, 0.6645)),
+            (name("Rei.bmp"), tiny_bmp(100, 100)),
+            (name("Adachi Rei.png"), tiny_png(200, 300)),
+            (
+                name("character.txt"),
+                encoding_rs::SHIFT_JIS
+                    .encode("name=足立レイ\nimage=Rei.bmp\n")
+                    .0
+                    .into_owned(),
+            ),
+            (
+                name("character.yaml"),
+                b"portrait: Adachi Rei.png\ndefault_phonemizer: JapanesePresampPhonemizer\n"
+                    .to_vec(),
+            ),
+            (
+                name("サンプル(sample)/oto.ini"),
+                b"a.wav=,0,0,0,0,0\n".to_vec(),
+            ),
+            (name("サンプル(sample)/a.wav"), wav_bytes(440.0, 0.3)),
+        ];
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
+        std::fs::write(path, stored_zip(&entries)).unwrap();
+    }
+
+    fn assert_four_la_notes_render_and_sustain(installed: &std::path::Path) {
+        let (entry, _) = crate::synthesis::voice::utau::catalog_entry(installed)
+            .unwrap()
+            .unwrap();
+        assert!(entry.icon.is_some(), "character.txt BMP icon must be shown");
+        assert!(
+            entry.portrait.is_some(),
+            "character.yaml PNG portrait must be shown"
+        );
+        let mut renderer = StandardRenderer::open(installed).unwrap();
+        let q = crate::model::QUARTER as i64;
+        let notes = notes_owner(&[
+            ("la", 0, 60, 0.25),
+            ("la", q / 2, 60, 0.4),
+            ("la", q, 60, 0.8),
+            ("la", q * 2, 60, 1.4),
+        ]);
+        for openutau in [false, true] {
+            let mut input = notes.clone();
+            input.experiments.openutau_utau_renderer = openutau;
+            let clip = renderer
+                .render(&input, &AtomicBool::new(false))
+                .unwrap_or_else(|error| panic!("4 notes openutau={openutau}: {error}"));
+            assert!(
+                clip.audio
+                    .samples()
+                    .iter()
+                    .any(|sample| sample.abs() > 0.05),
+                "4 notes openutau={openutau} must be audible"
+            );
+            let mut long = owner("la", Some("japanese"), 1.5);
+            long.experiments.openutau_utau_renderer = openutau;
+            let clip = renderer
+                .render(&long, &AtomicBool::new(false))
+                .unwrap_or_else(|error| panic!("long note openutau={openutau}: {error}"));
+            let samples = clip.audio.samples();
+            let tail = &samples[samples.len() * 3 / 4..];
+            assert!(
+                rms(tail) > 0.02,
+                "openutau={openutau}: long note must sound to its end, rms={}",
+                rms(tail)
+            );
+        }
+    }
+
+    #[test]
+    fn adachi_like_zip_installs_with_artwork_and_renders_four_la_notes() {
+        let dir = temp_dir("adachi-like");
+        let zip = dir.join("足立レイver3.5.0.zip");
+        adachi_like_zip(&zip);
+        let plan = crate::synthesis::voice::utau_install::inspect_zip(&zip).unwrap();
+        assert_eq!(plan.folder_name, "足立レイver3.5.0");
+        let destination = dir.join("installed");
+        let cancel = AtomicBool::new(false);
+        let outcome = crate::synthesis::voice::utau_install::extract_zip_bank(
+            &plan,
+            &destination,
+            crate::synthesis::voice::utau_install::DuplicateChoice::Overwrite,
+            &cancel,
+            &mut |_| {},
+        )
+        .unwrap();
+        let crate::synthesis::voice::utau_install::BankInstallOutcome::Installed(record) = outcome
+        else {
+            panic!("expected install");
+        };
+        let installed = destination.join("足立レイver3.5.0");
+        assert_eq!(record.name, "足立レイver3.5.0");
+        assert!(installed.join("character.txt").is_file());
+        assert!(installed.join("character.yaml").is_file());
+        assert!(installed.join("Rei.bmp").is_file());
+        assert!(installed.join("Adachi Rei.png").is_file());
+        assert_four_la_notes_render_and_sustain(&installed);
+
+        // Installing again over the existing folder must merge and overwrite.
+        std::fs::write(installed.join("keep-me.txt"), b"kept").unwrap();
+        let again = crate::synthesis::voice::utau_install::extract_zip_bank(
+            &plan,
+            &destination,
+            crate::synthesis::voice::utau_install::DuplicateChoice::Overwrite,
+            &cancel,
+            &mut |_| {},
+        )
+        .unwrap_or_else(|error| panic!("reinstall over existing folder failed: {error}"));
+        assert!(matches!(
+            again,
+            crate::synthesis::voice::utau_install::BankInstallOutcome::Installed(_)
+        ));
+        assert_eq!(
+            std::fs::read(installed.join("keep-me.txt")).unwrap(),
+            b"kept"
+        );
+        assert!(installed.join("oto.ini").is_file());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn real_adachi_bank_zip_renders_four_la_notes_when_available() {
+        let path = std::env::var_os("VOKALEDIT_REAL_UTAU_ZIP")
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                let path = std::path::PathBuf::from("/tmp/adachi.zip");
+                path.is_file().then_some(path)
+            });
+        let Some(path) = path.filter(|path| path.is_file()) else {
+            eprintln!(
+                "real Adachi bank zip is not available; synthetic Adachi-like test covers this structure"
+            );
+            return;
+        };
+        let plan = crate::synthesis::voice::utau_install::inspect_zip(&path).unwrap();
+        let destination = temp_dir("real-adachi-install");
+        let cancel = AtomicBool::new(false);
+        let outcome = crate::synthesis::voice::utau_install::extract_zip_bank(
+            &plan,
+            &destination,
+            crate::synthesis::voice::utau_install::DuplicateChoice::Overwrite,
+            &cancel,
+            &mut |_| {},
+        )
+        .unwrap();
+        let crate::synthesis::voice::utau_install::BankInstallOutcome::Installed(record) = outcome
+        else {
+            panic!("expected real bank install");
+        };
+        assert_four_la_notes_render_and_sustain(&record.path);
+        let _ = std::fs::remove_dir_all(destination);
     }
 }

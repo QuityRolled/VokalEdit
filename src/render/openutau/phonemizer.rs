@@ -165,7 +165,8 @@ const ROMAJI_KANA: &[(&str, &str)] = &[
     ("ma", "ま"), ("mi", "み"), ("mu", "む"), ("me", "め"), ("mo", "も"),
     ("ya", "や"), ("yu", "ゆ"), ("yo", "よ"),
     ("ra", "ら"), ("ri", "り"), ("ru", "る"), ("re", "れ"), ("ro", "ろ"),
-    ("wa", "わ"), ("wo", "を"), ("n", "ん"),
+    ("la", "ら"), ("li", "り"), ("lu", "る"), ("le", "れ"), ("lo", "ろ"),
+    ("wa", "わ"), ("wi", "うぃ"), ("we", "うぇ"), ("wo", "を"), ("n", "ん"),
     ("ga", "が"), ("gi", "ぎ"), ("gu", "ぐ"), ("ge", "げ"), ("go", "ご"),
     ("za", "ざ"), ("ji", "じ"), ("zi", "じ"), ("zu", "ず"), ("ze", "ぜ"), ("zo", "ぞ"),
     ("da", "だ"), ("de", "で"), ("do", "ど"),
@@ -288,35 +289,104 @@ pub fn alias_candidates(
             out.push(value);
         }
     };
-    if !hint.is_empty() {
-        push(hint.to_owned());
-    }
-    let current = if hint.is_empty() { lyric } else { hint };
-    if previous_lyric.is_none() {
-        push(format!("- {current}"));
-        push(current.to_owned());
-    } else {
-        push(format!("* {current}"));
-        push(current.to_owned());
-        push(format!("- {current}"));
-        if let Some(previous) = previous_lyric
-            && let Some(vowel) = vowel_of_last(previous)
-        {
-            push(format!("{vowel} {current}"));
+    let source = if hint.is_empty() { lyric } else { hint };
+    let mut forms = crate::synthesis::voice::utau::lyric_forms(source, "", looks_turkish(source));
+    for form in forms.clone() {
+        if let Some(kana) = romaji_line_to_kana(&form) {
+            if !forms.contains(&kana) {
+                forms.push(kana);
+            }
         }
     }
-    if let Some(next) = next_lyric
-        && let Some(vowel) = vowel_of_last(lyric)
-    {
-        let next = next.trim();
-        if let Some(consonant) = consonant_of(next) {
-            let vc = format!("{vowel} {consonant}");
-            push(vc);
-            if let Some(sub) = substitute(consonant) {
-                push(format!("{vowel} {sub}"));
+    if !hint.is_empty() {
+        push(hint.to_owned());
+        if let Some(kana) = romaji_line_to_kana(hint) {
+            push(kana);
+        }
+    }
+    let current_forms = if hint.is_empty() {
+        forms.clone()
+    } else {
+        {
+            let mut hint_forms = vec![hint.to_owned()];
+            if let Some(kana) = romaji_line_to_kana(hint) {
+                hint_forms.push(kana);
             }
-        } else if let Some(consonant) = next.chars().next().and_then(|_| consonant_of(next)) {
-            push(format!("{vowel} {consonant}"));
+            hint_forms
+        }
+    };
+    let previous_vowels: Vec<&'static str> = previous_lyric
+        .map(|previous| {
+            let mut previous_forms =
+                crate::synthesis::voice::utau::lyric_forms(previous, "", looks_turkish(previous));
+            for form in previous_forms.clone() {
+                if let Some(kana) = romaji_line_to_kana(&form) {
+                    if !previous_forms.contains(&kana) {
+                        previous_forms.push(kana);
+                    }
+                }
+            }
+            previous_forms
+                .into_iter()
+                .filter_map(|form| vowel_of_last(&form))
+                .fold(Vec::new(), |mut values, vowel| {
+                    if !values.contains(&vowel) {
+                        values.push(vowel);
+                    }
+                    values
+                })
+        })
+        .unwrap_or_default();
+    if previous_lyric.is_none() {
+        for current in &current_forms {
+            push(format!("- {current}"));
+            push(current.clone());
+        }
+    } else {
+        for current in &current_forms {
+            push(format!("* {current}"));
+            push(current.clone());
+            push(format!("- {current}"));
+            for &vowel in &previous_vowels {
+                push(format!("{vowel} {current}"));
+            }
+        }
+    }
+    if let Some(next) = next_lyric {
+        let next = next.trim();
+        let mut next_forms =
+            crate::synthesis::voice::utau::lyric_forms(next, "", looks_turkish(next));
+        for form in next_forms.clone() {
+            if let Some(kana) = romaji_line_to_kana(&form) {
+                if !next_forms.contains(&kana) {
+                    next_forms.push(kana);
+                }
+            }
+        }
+        let mut next_consonants: Vec<&'static str> = Vec::new();
+        for form in &next_forms {
+            if let Some(consonant) = consonant_of(form)
+                && !next_consonants.contains(&consonant)
+            {
+                next_consonants.push(consonant);
+            }
+        }
+        let vowels: Vec<&'static str> = current_forms
+            .iter()
+            .filter_map(|form| vowel_of_last(form))
+            .fold(Vec::new(), |mut values, vowel| {
+                if !values.contains(&vowel) {
+                    values.push(vowel);
+                }
+                values
+            });
+        for vowel in vowels {
+            for &consonant in &next_consonants {
+                push(format!("{vowel} {consonant}"));
+                if let Some(sub) = substitute(consonant) {
+                    push(format!("{vowel} {sub}"));
+                }
+            }
         }
     }
     out
@@ -457,6 +527,20 @@ mod tests {
         assert_eq!(romaji_line_to_kana("konnichiwa").as_deref(), Some("こんにちわ"));
         assert_eq!(romaji_line_to_kana("gakkou").as_deref(), Some("がっこう"));
         assert_eq!(romaji_line_to_kana("shi").as_deref(), Some("し"));
+        for (romaji, kana) in [
+            ("la", "ら"),
+            ("li", "り"),
+            ("lu", "る"),
+            ("le", "れ"),
+            ("lo", "ろ"),
+            ("ra", "ら"),
+            ("ri", "り"),
+            ("ru", "る"),
+            ("re", "れ"),
+            ("ro", "ろ"),
+        ] {
+            assert_eq!(romaji_to_kana(romaji).as_deref(), Some(kana), "{romaji}");
+        }
     }
 
     #[test]

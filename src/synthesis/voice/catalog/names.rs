@@ -10,18 +10,6 @@ const ROOTS: usize = 512;
 const LINES: usize = 16384;
 const TEXT_BYTES: usize = 4096;
 
-struct Diagnostics<'a> { warnings: &'a mut Vec<String>, count: usize }
-impl Diagnostics<'_> {
-    fn push(&mut self, path: &Path, reason: &str) {
-        if self.count < 32 {
-            self.warnings.push(format!("Optional voice translations {}: {reason}", path.display()));
-        } else if self.count == 32 {
-            self.warnings.push("Further optional voice translation warnings were omitted".into());
-        }
-        self.count += 1;
-    }
-}
-
 pub(super) fn localize(selected: &Path, catalog: &mut VoiceCatalog) {
     let targets: BTreeSet<String> = catalog.entries.iter().flat_map(|entry|
         [&entry.display_name, &entry.vendor]).filter(|s| !s.trim().is_empty()).cloned().collect();
@@ -29,7 +17,6 @@ pub(super) fn localize(selected: &Path, catalog: &mut VoiceCatalog) {
     let selected = if selected.is_dir() { selected } else { selected.parent().unwrap_or(selected) };
     let mut cache: BTreeMap<PathBuf, Translations> = BTreeMap::new();
     let mut remaining = SCAN_BYTES;
-    let mut diagnostics = Diagnostics { warnings: &mut catalog.warnings, count: 0 };
     for entry in &mut catalog.entries {
         let bank = if entry.directory.is_dir() { entry.directory.as_path() }
             else { entry.directory.parent().unwrap_or(&entry.directory) };
@@ -45,10 +32,9 @@ pub(super) fn localize(selected: &Path, catalog: &mut VoiceCatalog) {
         for root in roots {
             if !cache.contains_key(&root) {
                 if cache.len() >= ROOTS {
-                    diagnostics.push(&root, "source-directory scan limit reached");
                     continue;
                 }
-                let translations = load(&root, &targets, &mut remaining, &mut diagnostics);
+                let translations = load(&root, &targets, &mut remaining);
                 cache.insert(root.clone(), translations);
             }
             for (culture, values) in &cache[&root] {
@@ -63,8 +49,7 @@ pub(super) fn localize(selected: &Path, catalog: &mut VoiceCatalog) {
     }
 }
 
-fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64,
-    diagnostics: &mut Diagnostics<'_>) -> Translations {
+fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64) -> Translations {
     let mut result = Translations::new();
     let directory = root.join("translations");
     if !directory.is_dir() {
@@ -76,40 +61,54 @@ fn load(root: &Path, targets: &BTreeSet<String>, remaining: &mut u64,
         let file = match File::open(&path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(_) => { diagnostics.push(&path, "file could not be opened"); continue; }
+            Err(_) => continue,
         };
         let limit = FILE_BYTES.min(*remaining);
         let mut bytes = Vec::new();
         if file.take(limit + 1).read_to_end(&mut bytes).is_err() {
             *remaining = remaining.saturating_sub(bytes.len() as u64);
-            diagnostics.push(&path, "file could not be read");
             continue;
         }
         *remaining = remaining.saturating_sub(bytes.len() as u64);
         if bytes.len() as u64 > limit {
-            diagnostics.push(&path, "file or total scan byte limit exceeded");
             continue;
         }
-        let Ok(text) = std::str::from_utf8(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes)) else {
-            diagnostics.push(&path, "file is not UTF-8"); continue;
+        let Ok(text) =
+            std::str::from_utf8(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
+        else {
+            continue;
         };
         let mut values = BTreeMap::new();
-        let mut malformed = false;
         for (i, line) in text.lines().enumerate() {
-            if i >= LINES { malformed = true; break; }
+            if i >= LINES {
+                break;
+            }
             let line = line.trim();
-            if !line.starts_with('"') { continue; }
-            if line.len() > TEXT_BYTES * 4 { malformed = true; continue; }
-            let Some((key, value)) = crate::i18n::pair(line) else { malformed = true; continue; };
-            if key.trim().is_empty() || value.trim().is_empty() { continue; }
-            if key.len() > TEXT_BYTES || value.len() > TEXT_BYTES { malformed = true; continue; }
+            if !line.starts_with('"') {
+                continue;
+            }
+            if line.len() > TEXT_BYTES * 4 {
+                continue;
+            }
+            let Some((key, value)) = crate::i18n::pair(line) else {
+                continue;
+            };
+            if key.trim().is_empty() || value.trim().is_empty() {
+                continue;
+            }
+            if key.len() > TEXT_BYTES || value.len() > TEXT_BYTES {
+                continue;
+            }
             // Match ordinal keys; a later declaration in the same source file
             // wins, as in the existing VoiceNames reader. Retain relevant names
             // only, not the editor's complete interface translation catalogue.
-            if targets.contains(&key) { values.insert(key, value); }
+            if targets.contains(&key) {
+                values.insert(key, value);
+            }
         }
-        if malformed { diagnostics.push(&path, "malformed or over-limit entries were ignored"); }
-        if !values.is_empty() { result.insert(culture.to_owned(), values); }
+        if !values.is_empty() {
+            result.insert(culture.to_owned(), values);
+        }
     }
     result
 }
