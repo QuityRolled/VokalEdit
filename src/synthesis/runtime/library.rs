@@ -387,34 +387,6 @@ impl Runtime {
             self.phonemes.clear();
         }
     }
-    pub fn set_rich_turkish_japanese(&mut self, enabled: bool) {
-        if crate::synthesis::score::rich_turkish_japanese() == enabled {
-            return;
-        }
-        crate::synthesis::score::set_rich_turkish_japanese(enabled);
-        self.request_serial = self.request_serial.wrapping_add(1);
-        self.last_revision = None;
-        self.export_owners.clear();
-        self.playback.clear();
-        for voice in self.voices.values_mut() {
-            if let Some(worker) = &voice.worker {
-                worker.send(super::worker::Command::Reset);
-            }
-            voice.plan = Default::default();
-            voice.live = None;
-            voice.audio = None;
-            voice.owners.clear();
-            voice.failures.clear();
-            voice.stats = Default::default();
-            voice.progress = None;
-            voice.revision = self.request_serial;
-            if voice.ready {
-                voice.error = None;
-            }
-        }
-        self.visuals.clear();
-        self.phonemes.clear();
-    }
     pub fn set_experiments(&mut self, experiments:crate::synthesis::experiments::ExperimentalSettings) {
         let mut settings=self.library.settings.clone();
         let reload=settings.experiments.phone_conversion!=experiments.phone_conversion

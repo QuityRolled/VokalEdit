@@ -23,7 +23,6 @@ mod voice_options;
 mod render_input;
 
 pub use lyrics::LyricFrontend;
-pub(crate) use lyrics::turkish::{rich_turkish_japanese, set_rich_turkish_japanese};
 pub use pronunciation::special::spelling as dictionary_spelling;
 pub(crate) use lyrics::StandardLexicon;
 pub use owner::{prepare_owner, prepare_owner_for_voice};

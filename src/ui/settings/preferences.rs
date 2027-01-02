@@ -39,9 +39,6 @@ pub struct Preferences {
     pub contextual_tooltips: bool,
     pub snap_graph_points: bool,
     pub auto_pronunciation_adjustments: bool,
-    /// Fuller Turkish pronunciation on Japanese banks (I for ı, full vowels,
-    /// longer vowel time). Off restores the exact older behavior.
-    pub rich_turkish_japanese: bool,
     pub graph_coordinate_entry: bool,
     pub lane_note_automation_paste: bool,
     pub r2_compatibility_tip_seen: bool,
@@ -141,7 +138,6 @@ impl Default for Preferences {
             contextual_tooltips: true,
             snap_graph_points: false,
             auto_pronunciation_adjustments: false,
-            rich_turkish_japanese: true,
             graph_coordinate_entry: false,
             lane_note_automation_paste: false,
             r2_compatibility_tip_seen: false,
@@ -327,7 +323,6 @@ impl Preferences {
     pub fn apply(&self, ctx: &Context) {
         crate::synthesis::gpu::configure(self.compute_device.clone());
         crate::synthesis::tuning::configure(self.power_mode, self.render_mode, self.gpu_tile_profile);
-        crate::synthesis::score::set_rich_turkish_japanese(self.rich_turkish_japanese);
         crate::i18n::set_language(self.language);
         // Android phones need a larger base scale for finger-sized controls.
         let scale = if cfg!(target_os = "android") { self.zoom.max(1.15) } else { self.zoom };

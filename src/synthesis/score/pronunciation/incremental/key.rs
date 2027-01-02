@@ -13,7 +13,6 @@ impl Settings {
 #[derive(PartialEq)]
 pub(super) struct Key {
     notes:Vec<Note>,links:Vec<bool>,settings:Settings,inherited:Language,start:usize,len:usize,
-    rich_turkish_japanese:bool,
 }
 #[derive(PartialEq)]
 struct Note {
@@ -39,7 +38,6 @@ impl Key {
                 dialect:crate::model::VietnameseDialect::of(&note.attributes)}
         }).collect();
         let links=notes.windows(2).map(|pair|pair[0].onset.0.checked_add(pair[0].duration)==Some(pair[1].onset.0)).collect();
-        Self {notes:rows,links,settings,inherited,start,len,
-            rich_turkish_japanese:crate::synthesis::score::rich_turkish_japanese()}
+        Self {notes:rows,links,settings,inherited,start,len}
     }
 }

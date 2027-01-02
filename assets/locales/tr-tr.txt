@@ -2932,5 +2932,3 @@ language: Türkçe
 "UTAU bank installation failed: worker stopped." = "UTAU bankası kurulumu başarısız: iş parçacığı durdu."
 "OpenUtau renderer (experimental)" = "OpenUtau motoru (deneysel)"
 "Use the OpenUtau-derived Japanese phonemizer and formant-preserving Worldline-style resampler for UTAU banks. Off keeps the classic UTAU renderer unchanged." = "UTAU bankaları için OpenUtau'dan uyarlanan Japon fonemizeri ve formant koruyan Worldline benzeri yeniden örnekleyici kullanılır. Kapalıyken klasik UTAU motoru değişmeden kalır."
-"Fuller Turkish on Japanese banks" = "Japon bankalarında dolgun Türkçe"
-"Use I for ı, a full vowel for ü and the bank's o for ö, and leave more of each note to the vowel. Off keeps the earlier Turkish conversion unchanged." = "ı için I, ü için tam bir ünlü ve ö için bankanın o sesini kullanır; her notada ünlüye daha çok süre bırakır. Kapalıyken önceki Türkçe dönüşümü değişmeden kalır."
