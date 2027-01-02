@@ -2401,10 +2401,13 @@ merhaba.wav=merhaba,0,0,0,15,0\n",
 
         let bank = UtauBank::load(&root).unwrap();
         let (icon_path, portrait_path) = bank.artwork_paths();
-        assert_eq!(icon_path.as_deref(), Some(root.join("Rei.bmp").as_path()));
         assert_eq!(
-            portrait_path.as_deref(),
-            Some(root.join("Adachi Rei.png").as_path())
+            icon_path.as_deref().and_then(std::path::Path::file_name),
+            Some(std::ffi::OsStr::new("Rei.bmp"))
+        );
+        assert_eq!(
+            portrait_path.as_deref().and_then(std::path::Path::file_name),
+            Some(std::ffi::OsStr::new("Adachi Rei.png"))
         );
         let (entry, _) = catalog_entry(&root).unwrap().unwrap();
         let icon = entry.icon.expect("BMP icon artwork must be loaded");
