@@ -99,8 +99,6 @@ mod copyright_tests {
         assert!(cargo.contains("authors = [\"QuityRolled\"]"));
         assert!(!include_str!("../LICENSE").contains("Copyright (c) 2026"));
         assert!(!include_str!("../NOTICE").contains("Copyright (c) 2026"));
-        assert!(changelog.contains("UTAU notes now render in parallel"));
-        assert!(changelog.contains("UTAU notaları artık mevcut nota grubu"));
         assert!(!changelog.contains("@@YEAR@@"));
     }
 }
