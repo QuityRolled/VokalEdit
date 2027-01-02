@@ -2,7 +2,7 @@ use super::LyricFrontend;
 use crate::{model::Language,synthesis::voice::{Result,VoiceError}};
 use std::collections::HashMap;
 
-type Key=(Language,String,bool,bool);
+type Key=(Language,String,bool,bool,bool);
 #[derive(Default)]
 pub(super) struct LexicalCache {
     entries:HashMap<Key,Result<Vec<Vec<String>>>>,
@@ -13,7 +13,7 @@ pub(super) struct LexicalCache {
 impl LyricFrontend {
     pub(super) fn cached_lexical(&self,language:Language,lyrics:&str,regional:bool,coda_l:bool,
         derive:impl FnOnce()->Result<Vec<Vec<String>>>)->Result<Vec<Vec<String>>> {
-        let key=(language,lyrics.to_owned(),regional,coda_l);
+        let key=(language,lyrics.to_owned(),regional,coda_l,crate::synthesis::score::rich_turkish_japanese());
         let mut cache=self.lexical_cache.lock().map_err(|_|VoiceError::new("Pronunciation cache unavailable"))?;
         if let Some(result)=cache.entries.get(&key).cloned() {cache.hits+=1;return result}
         let result=derive();

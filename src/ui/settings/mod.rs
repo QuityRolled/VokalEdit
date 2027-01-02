@@ -219,6 +219,9 @@ pub fn show(app: &mut App, ctx: &Context) {
     ctx.data_mut(|data| data.insert_temp(id, page));
     if app.preferences != before {
         app.preferences.apply(ctx);
+        if app.preferences.rich_turkish_japanese != before.rich_turkish_japanese {
+            app.synthesis.set_rich_turkish_japanese(app.preferences.rich_turkish_japanese);
+        }
         let limit_or_location_changed = app.preferences.render_cache_max_gb
             != before.render_cache_max_gb
             || app.preferences.render_cache_location != before.render_cache_location;

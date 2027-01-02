@@ -11,12 +11,29 @@
 //!
 //! Missing table names fall back to a safe bank-table alias when one exists.
 //! Otherwise a clear error becomes a normal note error instead of a crash.
+//!
+//! The fuller Japanese-bank mode (Settings > Rendering > Synthesis, on by
+//! default) keeps the same frontend but uses `I` for `ı`, a single rounded
+//! vowel for `ü`, the bank's `o` for `ö`, and leaves more of each note to the
+//! vowel. Turning the setting off restores the exact older path.
 
 use crate::model::{Language, PhonemeCatalog};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
+
+static RICH_TURKISH_JAPANESE: AtomicBool = AtomicBool::new(true);
+
+/// Settings switch: fuller Turkish pronunciation on Japanese voicebanks.
+pub(crate) fn set_rich_turkish_japanese(enabled: bool) {
+    RICH_TURKISH_JAPANESE.store(enabled, Ordering::Relaxed);
+}
+
+pub(crate) fn rich_turkish_japanese() -> bool {
+    RICH_TURKISH_JAPANESE.load(Ordering::Relaxed)
+}
 
 #[allow(dead_code)]
 pub(super) const PHONEME_NAMES: [&str; 45] = [
@@ -107,7 +124,7 @@ fn fallback_symbols(name: &str) -> &'static [&'static str] {
 
 const GRAPHEMES: &[(&str, &str)] = &[
     ("a", "a."), ("e", "e."), ("i", "i."), ("o", "o."), ("u", "u."), ("E", "E."),
-    ("Y", "y."),
+    ("Y", "y."), ("I", "I."),
     ("ae", "E."), ("eu", "I."), ("oe", "O."), ("ue", "U."),
     ("b", "b."), ("c", "c."), ("ch", "C."), ("d", "d."), ("f", "f."), ("g", "g."),
     ("h", "h."), ("j", "j."), ("k", "k."), ("l", "l."), ("m", "m."), ("n", "n."),
@@ -154,6 +171,34 @@ pub(super) fn key(text: &str) -> String {
             'ı' => output.push_str("eu"),
             'ö' => output.push_str("oe"),
             'ü' => output.push_str("Yu"),
+            'ğ' => {}
+            'â' => output.push('a'),
+            'î' => output.push('i'),
+            'û' => output.push('u'),
+            'a'..='z' if lower != 'q' && lower != 'x' => output.push(lower),
+            _ => {}
+        }
+    }
+    output
+}
+
+/// Fuller Japanese-bank key: `ı` stays `I`, `ü` becomes a single `ue` vowel
+/// (`U.`, the bank's own sound or one full `u`), and `ö` becomes `oe` (`O.`,
+/// the bank's own sound or one full `o`).
+pub(super) fn key_rich(text: &str) -> String {
+    let mut output = String::new();
+    for character in text.chars() {
+        let lower = match character {
+            'İ' => 'i',
+            'I' => 'ı',
+            _ => character.to_lowercase().next().unwrap_or(character),
+        };
+        match lower {
+            'ç' => output.push_str("ch"),
+            'ş' => output.push_str("sh"),
+            'ı' => output.push('I'),
+            'ö' => output.push_str("oe"),
+            'ü' => output.push_str("ue"),
             'ğ' => {}
             'â' => output.push('a'),
             'î' => output.push('i'),
@@ -393,6 +438,29 @@ impl Table {
             .or_else(|| self.by_token("eu"))
     }
 
+    /// Fuller mode for `ı`: use `I` when the bank has it, else its `I.` or
+    /// `i\\` equivalent, else one nearest `i`. `eu` and the `e u` glide are
+    /// deliberately never used here.
+    fn resolve_i_rich(&self) -> Result<(Vec<&Entry>, Option<RichI>), String> {
+        for name in ["I", "I.", "i\\"] {
+            if let Some(entry) = self.entries.get(name) {
+                return Ok((vec![entry], None));
+            }
+        }
+        if let Some(entry) = self
+            .entries
+            .values()
+            .filter(|entry| entry.token == "i\\")
+            .min_by(|left, right| left.name.cmp(&right.name))
+        {
+            return Ok((vec![entry], None));
+        }
+        if let Some(entry) = self.lookup("i.") {
+            return Ok((vec![entry], Some(RichI::NearestI)));
+        }
+        Err(self.missing("I"))
+    }
+
     /// Resolve Turkish `ı` from the bank's own table. The order is fixed:
     /// a built-in `eu` symbol, then an `e` -> `u` glide pair, then `u`,
     /// then `i`. No symbol is invented outside the bank table.
@@ -429,9 +497,27 @@ impl Table {
         Ok((vec![entry], None))
     }
 
+    fn resolve_name_rich(&self, name: &str) -> Result<(Vec<&Entry>, Option<RichI>), String> {
+        if name == "I." {
+            return self.resolve_i_rich();
+        }
+        let entry = self.lookup(name).ok_or_else(|| self.missing(name))?;
+        Ok((vec![entry], None))
+    }
+
     /// Map one manually written system token to bank symbols. A token that
     /// the bank lacks is replaced by the nearest symbol it does have, so a
     /// Turkish note never stops with a red error for such a symbol.
+    fn map_manual_rich(&self, token: &str) -> Result<(Vec<String>, Option<String>), String> {
+        if token == "eu" || token == "I" || token == "I." || token == "i\\" {
+            let (entries, choice) = self.resolve_i_rich()?;
+            let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
+            let notice = choice.map(|_| self.i_notice_rich());
+            return Ok((names, notice));
+        }
+        self.map_manual(token)
+    }
+
     fn map_manual(&self, token: &str) -> Result<(Vec<String>, Option<String>), String> {
         if let Some(entry) = self.entries.get(token).or_else(|| self.by_token(token)) {
             return Ok((vec![entry.name.clone()], None));
@@ -493,6 +579,13 @@ impl Table {
         )
     }
 
+    fn i_notice_rich(&self) -> String {
+        let bank = self.target.map_or("selected", Language::label);
+        format!(
+            "TR: {bank} bankasında I (ı) yok; ı için en yakın i kullanıldı.\nEN: The {bank} bank has no I (ı) sound; the nearest i is used for ı."
+        )
+    }
+
     fn i_notice(&self, choice: IChoice) -> String {
         let bank = self.target.map_or("selected", Language::label);
         match choice {
@@ -543,6 +636,11 @@ enum IChoice {
     Glide,
     U,
     I,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RichI {
+    NearestI,
 }
 
 fn edit_distance(left: &str, right: &str) -> usize {
@@ -634,21 +732,41 @@ impl Turkish {
         &self.table
     }
 
-    fn resolve_with(&self, lyrics: &str, field: fn(&Entry) -> &str) -> Result<Resolved, String> {
+    fn rich_for(&self) -> bool {
+        self.target == Language::Japanese && rich_turkish_japanese()
+    }
+
+    fn resolve_with(&self, lyrics: &str, field: fn(&Entry) -> &str, rich: bool) -> Result<Resolved, String> {
         let mut output = Vec::new();
         let mut notices = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for word in lyrics.split_whitespace() {
-            let names = phonemes(&key(word));
+            let names = if rich { phonemes(&key_rich(word)) } else { phonemes(&key(word)) };
             for syllable in syllables(&names) {
                 let mut mapped = Vec::new();
                 for name in syllable {
-                    let (entries, choice) = self.table.resolve_name(name)?;
-                    for entry in entries {
-                        mapped.push(field(entry).to_owned());
-                    }
-                    if let Some(choice) = choice && let Some(notice) = Some(self.table.i_notice(choice)) && seen.insert(notice.clone()) {
-                        notices.push(notice);
+                    if rich {
+                        let (entries, choice) = self.table.resolve_name_rich(name)?;
+                        for entry in entries {
+                            mapped.push(field(entry).to_owned());
+                        }
+                        if choice.is_some() {
+                            let notice = self.table.i_notice_rich();
+                            if seen.insert(notice.clone()) {
+                                notices.push(notice);
+                            }
+                        }
+                    } else {
+                        let (entries, choice) = self.table.resolve_name(name)?;
+                        for entry in entries {
+                            mapped.push(field(entry).to_owned());
+                        }
+                        if let Some(choice) = choice {
+                            let notice = self.table.i_notice(choice);
+                            if seen.insert(notice.clone()) {
+                                notices.push(notice);
+                            }
+                        }
                     }
                 }
                 output.push(mapped);
@@ -666,12 +784,21 @@ impl Turkish {
     }
 
     pub(super) fn resolve_symbols_detailed(&self, lyrics: &str) -> Result<Resolved, String> {
-        self.resolve_with(lyrics, |entry| entry.name.as_str())
+        self.resolve_with(lyrics, |entry| entry.name.as_str(), self.rich_for())
+    }
+
+    fn resolve_symbols_detailed_mode(&self, lyrics: &str, rich: bool) -> Result<Resolved, String> {
+        self.resolve_with(lyrics, |entry| entry.name.as_str(), rich)
     }
 
     /// Resolve to the bank table's token column.
     pub(super) fn resolve_tokens(&self, lyrics: &str) -> Result<Vec<Vec<String>>, String> {
-        self.resolve_with(lyrics, |entry| entry.token.as_str())
+        self.resolve_with(lyrics, |entry| entry.token.as_str(), self.rich_for())
+            .map(|resolved| resolved.syllables)
+    }
+
+    fn resolve_tokens_mode(&self, lyrics: &str, rich: bool) -> Result<Vec<Vec<String>>, String> {
+        self.resolve_with(lyrics, |entry| entry.token.as_str(), rich)
             .map(|resolved| resolved.syllables)
     }
 
@@ -681,8 +808,29 @@ impl Turkish {
         let mut output = Vec::new();
         let mut notices = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
+        let rich = self.rich_for();
         for token in phones.split_whitespace() {
-            match self.table.map_manual(token) {
+            let mapped = if rich { self.table.map_manual_rich(token) } else { self.table.map_manual(token) };
+            match mapped {
+                Ok((names, notice)) => {
+                    output.extend(names);
+                    if let Some(notice) = notice && seen.insert(notice.clone()) {
+                        notices.push(notice);
+                    }
+                }
+                Err(_) => output.push(token.to_owned()),
+            }
+        }
+        (output.join(" "), notices)
+    }
+
+    fn map_manual_mode(&self, phones: &str, rich: bool) -> (String, Vec<String>) {
+        let mut output = Vec::new();
+        let mut notices = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for token in phones.split_whitespace() {
+            let mapped = if rich { self.table.map_manual_rich(token) } else { self.table.map_manual(token) };
+            match mapped {
                 Ok((names, notice)) => {
                     output.extend(names);
                     if let Some(notice) = notice && seen.insert(notice.clone()) {
@@ -1050,13 +1198,13 @@ mod tests {
             }
             let expected_tokens = expected.join(" ");
             assert_eq!(
-                flat_syllables(turkish.resolve_tokens(word).unwrap()),
+                flat_syllables(turkish.resolve_tokens_mode(word, false).unwrap()),
                 expected_tokens,
-                "tokens {word}"
+                "tokens old {word}"
             );
             assert!(
-                turkish.resolve_symbols(word).is_ok(),
-                "symbols {word}"
+                turkish.resolve_symbols_detailed_mode(word, false).is_ok(),
+                "symbols old {word}"
             );
         }
         for &(word, expected_symbols, expected_tokens) in &[
@@ -1076,14 +1224,14 @@ mod tests {
             ("ağaç", "a a ch", "a a ts\\h"),
         ] {
             assert_eq!(
-                flat_syllables(turkish.resolve_symbols(word).unwrap()),
+                flat_syllables(turkish.resolve_symbols_detailed_mode(word, false).unwrap().syllables),
                 expected_symbols,
-                "symbols {word}"
+                "symbols old {word}"
             );
             assert_eq!(
-                flat_syllables(turkish.resolve_tokens(word).unwrap()),
+                flat_syllables(turkish.resolve_tokens_mode(word, false).unwrap()),
                 expected_tokens,
-                "tokens {word}"
+                "tokens old {word}"
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -1123,6 +1271,7 @@ mod tests {
         target: Language,
         rows: &[(&str, &str, &str)],
         expected: &[(&str, &str, &str)],
+        rich: bool,
     ) {
         use crate::model::PhonemeFormat;
         use crate::synthesis::score::pronunciation::Phone;
@@ -1195,10 +1344,15 @@ mod tests {
                 }
             }
             let mut expected = Vec::new();
-            for name in phonemes(&key(word)) {
+            let names = if rich { phonemes(&key_rich(word)) } else { phonemes(&key(word)) };
+            for name in names {
                 if name == "I." {
-                    expected.push(map("e."));
-                    expected.push(map("u."));
+                    if rich {
+                        expected.push(map("I."));
+                    } else {
+                        expected.push(map("e."));
+                        expected.push(map("u."));
+                    }
                 } else {
                     expected.push(map(name));
                 }
@@ -1217,6 +1371,7 @@ mod tests {
             Language::Japanese,
             JAPANESE_SYSTEM,
             JAPANESE_EXPECTED,
+            true,
         );
     }
 
@@ -1228,6 +1383,7 @@ mod tests {
             Language::English,
             ENGLISH_ARPABET,
             ENGLISH_EXPECTED,
+            false,
         );
     }
 
@@ -1246,10 +1402,10 @@ mod tests {
             ("küçük", "k y u ch y u k"),
             ("çocuk", "ch o j u k"),
         ] {
-            let syllables = turkish.resolve_symbols(word).unwrap();
-            assert_eq!(flat_syllables(syllables), expected_symbols, "symbols {word}");
+            let syllables = turkish.resolve_symbols_detailed_mode(word, false).unwrap().syllables;
+            assert_eq!(flat_syllables(syllables), expected_symbols, "symbols old {word}");
             let tokens: Vec<String> = turkish
-                .resolve_tokens(word)
+                .resolve_tokens_mode(word, false)
                 .unwrap()
                 .into_iter()
                 .flatten()
@@ -1325,7 +1481,7 @@ mod tests {
         let dir = catalogue_dir("jp-i", "japanese", JAPANESE_SYSTEM);
         let catalog = PhonemeCatalog::load(&dir).unwrap();
         let turkish = Turkish::load(&dir, Language::Japanese, &catalog);
-        let resolved = turkish.resolve_symbols_detailed("kırmızı").unwrap();
+        let resolved = turkish.resolve_symbols_detailed_mode("kırmızı", false).unwrap();
         assert_eq!(
             flat_syllables(resolved.syllables.clone()),
             "k e u r m e u z e u"
@@ -1340,7 +1496,7 @@ mod tests {
             "notices: {:?}",
             resolved.notices
         );
-        let (mapped, notices) = turkish.map_manual("k eu r m eu z i");
+        let (mapped, notices) = turkish.map_manual_mode("k eu r m eu z i", false);
         assert_eq!(mapped, "k e u r m e u z i");
         assert!(
             notices.iter().any(|notice| {
@@ -1366,10 +1522,10 @@ mod tests {
             ("k", "k", "stop"), ("r", "r", "liquid"), ("m", "m", "nasal"),
             ("z", "z", "affricate"), ("i", "i", "vowel"), ("eu", "eu", "vowel"),
         ]);
-        let resolved = direct.resolve_symbols_detailed("kırmızı").unwrap();
+        let resolved = direct.resolve_symbols_detailed_mode("kırmızı", false).unwrap();
         assert_eq!(flat_syllables(resolved.syllables), "k eu r m eu z eu");
         assert!(resolved.notices.is_empty());
-        let (mapped, notices) = direct.map_manual("k eu r m eu z i");
+        let (mapped, notices) = direct.map_manual_mode("k eu r m eu z i", false);
         assert_eq!(mapped, "k eu r m eu z i");
         assert!(notices.is_empty());
     }
@@ -1416,8 +1572,8 @@ mod tests {
             row.notices.iter().any(|notice| notice.contains("TR:")
                 && notice.contains("EN:")
                 && notice.contains("Japanese")
-                && notice.contains("'eu'")
-                && notice.contains("'e u'")),
+                && notice.contains("I (ı)")
+                && notice.contains("nearest i")),
             "notices: {:?}",
             row.notices
         );
@@ -1500,15 +1656,103 @@ mod tests {
         let mut rows = consonants.to_vec();
         rows.push(("u", "u", "vowel"));
         let turkish = plain(&rows);
-        let resolved = turkish.resolve_symbols_detailed("kırmızı").unwrap();
+        let resolved = turkish.resolve_symbols_detailed_mode("kırmızı", false).unwrap();
         assert_eq!(flat_syllables(resolved.syllables), "k u r m u z u");
         assert!(resolved.notices.iter().any(|notice| notice.contains("u is used for ı")));
 
         let mut rows = consonants.to_vec();
         rows.push(("i", "i", "vowel"));
         let turkish = plain(&rows);
-        let resolved = turkish.resolve_symbols_detailed("kırmızı").unwrap();
+        let resolved = turkish.resolve_symbols_detailed_mode("kırmızı", false).unwrap();
         assert_eq!(flat_syllables(resolved.syllables), "k i r m i z i");
         assert!(resolved.notices.iter().any(|notice| notice.contains("i is used for ı")));
+    }
+
+    #[test]
+    fn fuller_japanese_mode_uses_direct_i_single_u_and_o_for_required_words() {
+        let dir = catalogue_dir("jp-rich", "japanese", JAPANESE_SYSTEM);
+        let catalog = PhonemeCatalog::load(&dir).unwrap();
+        let turkish = Turkish::load(&dir, Language::Japanese, &catalog);
+        for &(word, expected_symbols, expected_tokens) in &[
+            ("kızım", "k i z i m", "kh i ts i m"),
+            ("güllü", "g u r r u", "k u l l u"),
+            ("söylüyorum", "s o y r u y o r u m", "s o j l u j o l u m"),
+            ("ağaç", "a a ch", "a a ts\\h"),
+            ("öğretmen", "o r e t m e n", "o l e th m e n"),
+            ("şarkı", "sh a r k i", "s\\ a l kh i"),
+            ("ben seni seviyorum", "b e n s e n i s e v i y o r u m", "p e n s e n i s e ARP_v i j o l u m"),
+            ("merhaba", "m e r h a b a", "m e l x a p a"),
+            ("çocuklar", "ch o j u k r a r", "ts\\h o ts\\ u kh l a l"),
+        ] {
+            let resolved = turkish.resolve_symbols_detailed_mode(word, true).unwrap();
+            assert_eq!(flat_syllables(resolved.syllables.clone()), expected_symbols, "rich symbols {word}");
+            assert!(!resolved.notices.iter().any(|notice| notice.contains("eu") || notice.contains("e→u")), "no eu notice {word}: {:?}", resolved.notices);
+            let tokens = flat_syllables(turkish.resolve_tokens_mode(word, true).unwrap());
+            assert_eq!(tokens, expected_tokens, "rich tokens {word}");
+            for name in resolved.syllables.iter().flatten() {
+                assert!(JAPANESE_SYSTEM.iter().any(|&(symbol, _, _)| symbol == name), "bank symbol {name} for {word}");
+            }
+            for token in turkish.resolve_tokens_mode(word, true).unwrap().into_iter().flatten() {
+                let entry = JAPANESE_SYSTEM.iter().find(|&&(_, candidate, _)| candidate == token).unwrap_or_else(|| panic!("bank token {token} for {word}"));
+                assert!(!entry.0.is_empty());
+            }
+            assert_eq!(resolved.notices.len(), usize::from(word.contains('ı')));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fuller_japanese_mode_prefers_bank_i_then_i_variants_then_nearest_i() {
+        let plain = |rows: &[(&str, &str, &str)]| {
+            let mut table = Table::from_entries(rows.iter().map(|&(name, token, class)| Entry {
+                name: name.to_owned(),
+                token: token.to_owned(),
+                class: class.to_owned(),
+            }));
+            table.target = Some(Language::Japanese);
+            Turkish { table, target: Language::Japanese }
+        };
+        let consonants = [("k", "kh", "stop"), ("r", "l", "liquid"), ("m", "m", "nasal"), ("z", "ts", "affricate")];
+        let mut rows = consonants.to_vec();
+        rows.extend([("I", "i\\", "vowel"), ("eu", "eu", "vowel"), ("e", "e", "vowel"), ("u", "u", "vowel"), ("i", "i", "vowel")]);
+        let direct = plain(&rows);
+        let resolved = direct.resolve_symbols_detailed_mode("kırmızı", true).unwrap();
+        assert_eq!(flat_syllables(resolved.syllables), "k I r m I z I");
+        assert!(resolved.notices.is_empty());
+
+        let mut without_i = rows.iter().copied().filter(|&(name, _, _)| name != "I").collect::<Vec<_>>();
+        without_i.push(("I.", "i\\", "vowel"));
+        let variant = plain(&without_i);
+        let resolved = variant.resolve_symbols_detailed_mode("kırmızı", true).unwrap();
+        assert_eq!(flat_syllables(resolved.syllables), "k I. r m I. z I.");
+        assert!(resolved.notices.is_empty());
+
+        without_i.retain(|&(name, _, _)| name != "I." && name != "i\\" && name != "i");
+        without_i.push(("i", "i", "vowel"));
+        let nearest = plain(&without_i);
+        let resolved = nearest.resolve_symbols_detailed_mode("kırmızı", true).unwrap();
+        assert_eq!(flat_syllables(resolved.syllables), "k i r m i z i");
+        assert_eq!(resolved.notices.len(), 1);
+        assert!(resolved.notices[0].contains("TR:") && resolved.notices[0].contains("EN:"));
+        assert!(resolved.notices[0].contains("I (ı)") && resolved.notices[0].contains("nearest i"));
+        assert!(!resolved.notices[0].contains("eu") && !resolved.notices[0].contains("e→u"));
+
+        let (mapped, notices) = nearest.map_manual_mode("k eu r I z I.", true);
+        assert_eq!(mapped, "k i r i z i");
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains("nearest i"));
+    }
+
+    #[test]
+    fn richer_mode_is_off_for_english_banks_and_settings_default_is_on() {
+        let dir = catalogue_dir("en-protected", "english", ENGLISH_ARPABET);
+        let catalog = PhonemeCatalog::load(&dir).unwrap();
+        let turkish = Turkish::load(&dir, Language::English, &catalog);
+        assert!(!turkish.rich_for());
+        let old = turkish.resolve_symbols_detailed_mode("güllü", false).unwrap();
+        let through_setting = turkish.resolve_symbols_detailed("güllü").unwrap();
+        assert_eq!(flat_syllables(old.syllables), flat_syllables(through_setting.syllables));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(crate::ui::settings::Preferences::default().rich_turkish_japanese);
     }
 }

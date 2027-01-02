@@ -69,6 +69,7 @@ struct KeyPayload<'a> {
     track_default_options: &'a Extra,
     track_options: &'a Extra,
     auto_pronunciation_adjustments: bool,
+    rich_turkish_japanese: bool,
     dictionary: Option<&'a PronunciationDictionary>,
     tempo_origin: f64,
     tempo_points: Vec<(i64, f64)>,
@@ -206,6 +207,7 @@ pub(crate) fn cache_key(voice_tag: Option<&str>, input: &OwnerInput) -> Option<u
         track_default_options: &input.voice.track_default_options,
         track_options: &input.voice.track_options,
         auto_pronunciation_adjustments: input.voice.auto_pronunciation_adjustments,
+        rich_turkish_japanese: crate::synthesis::score::rich_turkish_japanese(),
         dictionary: input.voice.dictionary.as_ref(),
         tempo_origin: input.tempo.origin_seconds,
         tempo_points: input

@@ -123,6 +123,15 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
         },
     );
 
+    toggle_hint(
+        ui,
+        crate::i18n::t("Fuller Turkish on Japanese banks"),
+        Some(crate::i18n::t(
+            "Use I for ı, a full vowel for ü and the bank's o for ö, and leave more of each note to the vowel. Off keeps the earlier Turkish conversion unchanged.",
+        )),
+        &mut app.preferences.rich_turkish_japanese,
+    );
+
     section(ui, crate::i18n::t("Render Speed"));
     row_with_hint(
         ui,

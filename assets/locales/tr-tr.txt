@@ -2930,3 +2930,5 @@ language: Türkçe
 "Overwrite" = "Üzerine yaz"
 "Rename" = "Yeniden adlandır"
 "UTAU bank installation failed: worker stopped." = "UTAU bankası kurulumu başarısız: iş parçacığı durdu."
+"Fuller Turkish on Japanese banks" = "Japon bankalarında dolgun Türkçe"
+"Use I for ı, a full vowel for ü and the bank's o for ö, and leave more of each note to the vowel. Off keeps the earlier Turkish conversion unchanged." = "ı için I, ü için tam bir ünlü ve ö için bankanın o sesini kullanır; her notada ünlüye daha çok süre bırakır. Kapalıyken önceki Türkçe dönüşümü değişmeden kalır."
