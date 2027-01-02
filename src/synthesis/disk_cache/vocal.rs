@@ -51,6 +51,7 @@ struct KeyPayload<'a> {
     rnni_models: Vec<(String, String, u64, Option<u128>)>,
     voice_tag: &'a str,
     utau_resampler_quality: crate::synthesis::settings::UtauResamplerQuality,
+    openutau_utau_renderer: bool,
     experiments: KeyExperiments<'a>,
     content_offset: i64,
     visible_begin: i64,
@@ -166,6 +167,7 @@ pub(crate) fn cache_key(voice_tag: Option<&str>, input: &OwnerInput) -> Option<u
         rnni_models: crate::synthesis::advanced_dictionary::cache_identity(input),
         voice_tag,
         utau_resampler_quality: input.experiments.utau_resampler_quality,
+        openutau_utau_renderer: input.experiments.openutau_utau_renderer,
         experiments: KeyExperiments {
             settings: input.experiments.settings,
             sources: input

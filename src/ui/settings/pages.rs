@@ -123,6 +123,20 @@ pub(super) fn rendering(app: &mut App, ui: &mut Ui) {
         },
     );
 
+    let openutau_enabled = app.synthesis.library.settings.openutau_utau_renderer;
+    let mut openutau_toggle = openutau_enabled;
+    toggle_hint(
+        ui,
+        crate::i18n::t("OpenUtau renderer (experimental)"),
+        Some(crate::i18n::t(
+            "Use the OpenUtau-derived Japanese phonemizer and formant-preserving Worldline-style resampler for UTAU banks. Off keeps the classic UTAU renderer unchanged.",
+        )),
+        &mut openutau_toggle,
+    );
+    if openutau_toggle != openutau_enabled {
+        app.synthesis.set_openutau_utau_renderer(openutau_toggle);
+    }
+
     toggle_hint(
         ui,
         crate::i18n::t("Fuller Turkish on Japanese banks"),

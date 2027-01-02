@@ -409,7 +409,22 @@ fn plan_note(
         .ok_or_else(|| "UTAU note pitch exceeds MIDI range".to_owned())?;
     let turkish = selected_language(input, note)
         .is_some_and(|language| language.eq_ignore_ascii_case("turkish"));
-    let candidates = alias_candidates(&note.lyrics, &note.phonemes, turkish);
+    let mut candidates = alias_candidates(&note.lyrics, &note.phonemes, turkish);
+    if input.experiments.openutau_utau_renderer && !turkish {
+        let extra = crate::render::openutau::phonemizer::alias_candidates(
+            &note.lyrics,
+            &note.phonemes,
+            context.previous_lyric,
+            context.next_lyric,
+        );
+        let mut merged = extra;
+        for candidate in candidates {
+            if !merged.contains(&candidate) {
+                merged.push(candidate);
+            }
+        }
+        candidates = merged;
+    }
     let Some(oto) = bank.resolve_note(&candidates, midi, context) else {
         return Err(format!(
             "UTAU alias not found for lyric '{}'",
@@ -565,6 +580,7 @@ struct NoteCache {
     bytes: usize,
     fingerprint: u64,
     quality: Option<UtauResamplerQuality>,
+    openutau: Option<bool>,
     hits: usize,
     misses: usize,
 }
@@ -577,18 +593,20 @@ impl NoteCache {
             bytes: 0,
             fingerprint: 0,
             quality: None,
+            openutau: None,
             hits: 0,
             misses: 0,
         }
     }
 
-    fn invalidate_if_needed(&mut self, fingerprint: u64, quality: UtauResamplerQuality) {
-        if self.fingerprint != fingerprint || self.quality != Some(quality) {
+    fn invalidate_if_needed(&mut self, fingerprint: u64, quality: UtauResamplerQuality, openutau: bool) {
+        if self.fingerprint != fingerprint || self.quality != Some(quality) || self.openutau != Some(openutau) {
             self.entries.clear();
             self.order.clear();
             self.bytes = 0;
             self.fingerprint = fingerprint;
             self.quality = Some(quality);
+            self.openutau = Some(openutau);
         }
     }
 
@@ -649,11 +667,13 @@ fn note_cache_key(
     plan: &NotePlan,
     output_rate: u32,
     quality: UtauResamplerQuality,
+    openutau: bool,
     fingerprint: u64,
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
     fingerprint.hash(&mut hasher);
     (matches!(quality, UtauResamplerQuality::Fast) as u8).hash(&mut hasher);
+    openutau.hash(&mut hasher);
     output_rate.hash(&mut hasher);
     plan.alias.hash(&mut hasher);
     plan.flags_raw.hash(&mut hasher);
@@ -723,6 +743,7 @@ fn render_note_pcm(
     plan: &NotePlan,
     output_rate: u32,
     quality: UtauResamplerQuality,
+    openutau: bool,
     cancel: &AtomicBool,
     seed: u64,
 ) -> Result<Arc<[f32]>> {
@@ -740,6 +761,44 @@ fn render_note_pcm(
     };
     let silence_frames = (plan.silence_seconds * output_rate_f64).round().max(0.0) as usize;
     let playback_frames = out_count.saturating_sub(silence_frames);
+    let openutau_voice = if openutau {
+        let mut target_midi = Vec::with_capacity(playback_frames);
+        for index in 0..playback_frames {
+            let seconds = plan.play_start + index as f64 / output_rate_f64;
+            // The OpenUtau path applies the `g` flag as a formant shift instead
+            // of a pitch shift, so remove it from the target pitch curve.
+            target_midi.push(f64::from(plan.midi) + plan.pitch_delta(seconds) - plan.gender_shift);
+        }
+        let breath_amount = (f64::from(plan.breath_noise) / 0.08).clamp(0.0, 1.0);
+        let breathiness = if plan.breath_seconds > 0.0 {
+            (0.75 + 0.25 * breath_amount) as f32
+        } else {
+            (0.5 + 0.5 * breath_amount) as f32
+        };
+        let params = crate::render::openutau::resampler::WorldlineParams {
+            gender: (0.5 + plan.gender_shift / 2.0).clamp(0.0, 1.0) as f32,
+            tension: (0.5 + 0.5 * f64::from(plan.attack_boost.clamp(-0.5, 1.0))).clamp(0.0, 1.0) as f32,
+            breathiness: breathiness.clamp(0.0, 1.0),
+            voicing: 1.0,
+        };
+        let request = crate::render::openutau::resampler::WorldlineRequest {
+            source: &plan.sample.samples,
+            source_rate: plan.sample.rate,
+            source_start: plan.source_start,
+            source_end: plan.source_end,
+            output_rate,
+            out_count: playback_frames,
+            target_midi: &target_midi,
+            params,
+            seed,
+        };
+        Some(
+            crate::render::openutau::resampler::render(&request)
+                .map_err(|error| VoiceError::new(format!("OpenUtau render failed: {error}")))?,
+        )
+    } else {
+        None
+    };
     let envelope_duration = playback_frames as f64 / output_rate_f64;
     let release_frames = if silence_frames > 0 {
         playback_frames.min((output_rate_f64 * 0.005).round().max(1.0) as usize)
@@ -758,7 +817,7 @@ fn render_note_pcm(
                 return Err(cancelled_error());
             }
         }
-        if position >= source_last {
+        if openutau_voice.is_none() && position >= source_last {
             break;
         }
         let step = if plan.pitch_curves.is_empty() && plan.tuner_curve.is_none() {
@@ -796,7 +855,10 @@ fn render_note_pcm(
             let remaining = (playback_frames - index) as f32 / release_frames as f32;
             gain *= remaining.clamp(0.0, 1.0);
         }
-        let mut value = resample(voice, position, step, quality) * gain;
+        let mut value = match &openutau_voice {
+            Some(raw) => raw[index],
+            None => resample(voice, position, step, quality),
+        } * gain;
         if (plan.breath_seconds > 0.0 && elapsed < plan.breath_seconds) || plan.breath_noise > 0.0 {
             noise_state = noise_state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             let white = (noise_state >> 40) as f32 / 8_388_608.0 - 1.0;
@@ -875,6 +937,7 @@ fn render_with_bank(
 ) -> Result<NativeAudio> {
     let output_rate = input.sample_rate.max(1);
     let quality = input.experiments.utau_resampler_quality;
+    let openutau = input.experiments.openutau_utau_renderer;
     let mut plans = Vec::new();
     let mut errors = std::collections::BTreeMap::new();
     let mut ordered: Vec<&crate::synthesis::plan::NoteInput> = input.notes.iter().collect();
@@ -969,7 +1032,7 @@ fn render_with_bank(
     cache
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .invalidate_if_needed(fingerprint, quality);
+        .invalidate_if_needed(fingerprint, quality, openutau);
     let total = plans.len();
     let done = AtomicUsize::new(0);
     emit(super::stream::NativeEvent::Stage(RenderStage::Timbre))?;
@@ -994,7 +1057,7 @@ fn render_with_bank(
                 return Err(cancelled_error());
             }
             progress(RenderStage::Timbre)?;
-            let key = note_cache_key(plan, output_rate, quality, fingerprint);
+            let key = note_cache_key(plan, output_rate, quality, openutau, fingerprint);
             let cached = cache
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -1002,7 +1065,7 @@ fn render_with_bank(
             let samples = match cached {
                 Some(samples) => samples,
                 None => {
-                    let samples = render_note_pcm(plan, output_rate, quality, cancel, key)?;
+                    let samples = render_note_pcm(plan, output_rate, quality, openutau, cancel, key)?;
                     cache
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -2239,6 +2302,35 @@ a.wav=か,10,0,-100,0,0\n",
         let _ = renderer.render(&changed, &AtomicBool::new(false)).unwrap();
         let (hits, misses) = renderer.utau_cache_stats().unwrap();
         assert_eq!((hits, misses), (3, 3), "envelope change must re-render only note 2");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn openutau_renderer_is_opt_in_and_keeps_turkish_lyrics_working() {
+        let dir = bank("openutau-option", "a.wav=a,0,0,-10,0,0\n");
+        let mut renderer = StandardRenderer::open(&dir).unwrap();
+        let mut classic = owner("a", Some("turkish"), 0.4);
+        assert!(!classic.experiments.openutau_utau_renderer, "new path must stay off by default");
+        let baseline = renderer
+            .render(&classic, &AtomicBool::new(false))
+            .unwrap();
+        assert!(baseline.audio.samples().iter().any(|value| value.abs() > 0.05));
+
+        classic.experiments.openutau_utau_renderer = true;
+        let rendered = renderer
+            .render(&classic, &AtomicBool::new(false))
+            .unwrap();
+        let samples = rendered.audio.samples();
+        assert!(samples.len() > 5_000);
+        assert!(samples.iter().any(|value| value.abs() > 0.05), "OpenUtau renderer should keep note audible");
+        assert!(samples.iter().all(|value| value.is_finite()), "OpenUtau renderer must not emit NaN");
+        let hz = peak_hz(samples, f64::from(rendered.audio.sample_rate()));
+        assert!((hz - 1000.0).abs() < 120.0, "OpenUtau pitch frequency was {hz} Hz");
+        assert_ne!(baseline.audio.samples(), samples, "turning the option on should use the new renderer");
+
+        // Turkish lyric candidate conversion stays on the existing path.
+        let candidates = crate::synthesis::voice::utau::alias_candidates("a", "", true);
+        assert!(candidates.iter().any(|candidate| candidate == "a"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

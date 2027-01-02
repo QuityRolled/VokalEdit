@@ -355,6 +355,38 @@ impl Runtime {
             self.phonemes.clear();
         }
     }
+    pub fn set_openutau_utau_renderer(&mut self, enabled: bool) {
+        if self.library.settings.openutau_utau_renderer == enabled {
+            return;
+        }
+        let mut settings = self.library.settings.clone();
+        settings.openutau_utau_renderer = enabled;
+        if self.library.update(settings) {
+            self.planner.experiments.openutau_utau_renderer = enabled;
+            self.request_serial = self.request_serial.wrapping_add(1);
+            self.last_revision = None;
+            self.export_owners.clear();
+            self.playback.clear();
+            for voice in self.voices.values_mut() {
+                if let Some(worker) = &voice.worker {
+                    worker.send(super::worker::Command::Reset);
+                }
+                voice.plan = Default::default();
+                voice.live = None;
+                voice.audio = None;
+                voice.owners.clear();
+                voice.failures.clear();
+                voice.stats = Default::default();
+                voice.progress = None;
+                voice.revision = self.request_serial;
+                if voice.ready {
+                    voice.error = None;
+                }
+            }
+            self.visuals.clear();
+            self.phonemes.clear();
+        }
+    }
     pub fn set_rich_turkish_japanese(&mut self, enabled: bool) {
         if crate::synthesis::score::rich_turkish_japanese() == enabled {
             return;

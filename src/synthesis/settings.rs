@@ -56,6 +56,10 @@ pub struct SynthesisSettings {
     pub experiments: super::experiments::ExperimentalSettings,
     #[serde(default)]
     pub utau_resampler_quality: UtauResamplerQuality,
+    /// Use the OpenUtau-derived phonemizer / Worldline-style resampler for
+    /// UTAU banks. Off keeps the classic UTAU path; default is off.
+    #[serde(default)]
+    pub openutau_utau_renderer: bool,
     /// UTAU banks found by the Sound Banks scanner. Kept between launches so
     /// the list is not scanned again on startup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -114,6 +118,7 @@ impl Default for SynthesisSettings {
             instruments: Default::default(),
             experiments: Default::default(),
             utau_resampler_quality: UtauResamplerQuality::HighQuality,
+            openutau_utau_renderer: false,
             utau_banks: Vec::new(),
             utau_scan_folders: Vec::new(),
             utau_install_folder: None,

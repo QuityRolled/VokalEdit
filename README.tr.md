@@ -90,7 +90,7 @@ Gerekli tüm dosyalar arşivin içindedir. Rust veya Visual Studio kurmanız ger
 
 Hata bildirimleri, düzeltmeler, çeviriler ve öneriler issue ve pull request yoluyla memnuniyetle karşılanır. Değişiklikleri dar tutun ve pull request açmadan önce derlemeyi deneyin. İngilizce ve Türkçe metni eşit tutun.
 
-VokalEdit MIT lisansıyla yayınlanır; ayrıntılar için LICENSE ve NOTICE dosyalarına bakın.
+VokalEdit MIT lisansıyla yayınlanır; ayrıntılar için LICENSE ve NOTICE dosyalarına bakın. İsteğe bağlı OpenUtau'dan alınan (MIT) UTAU motoru OpenUtau (MIT), Copyright (c) 2014 StAkira temel alır; tam bildirim için NOTICE dosyasına bakın.
 
 VokalEdit, özgün RynthVX projesinin bir çatalıdır. Temel için ItsPoofy'ye ve RynthVX katkıcılarına çok teşekkürler. RynthVX çatal bildirimi ve NOTICE dosyası bu deponun parçası olarak kalır.
 

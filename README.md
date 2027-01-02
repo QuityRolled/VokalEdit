@@ -90,7 +90,7 @@ All required files are inside the archive. You do not need to install Rust or Vi
 
 Bug reports, fixes, translations and feature ideas are welcome through issues and pull requests. Keep changes focused and try the build before you open a pull request. Keep English and Turkish text in sync.
 
-VokalEdit is released under the MIT licence; see LICENSE and NOTICE for details.
+VokalEdit is released under the MIT licence; see LICENSE and NOTICE for details. The optional OpenUtau-derived UTAU renderer is based on OpenUtau (MIT), Copyright (c) 2014 StAkira; see NOTICE for the full notice.
 
 VokalEdit is a fork of the original RynthVX project. Many thanks to ItsPoofy and the RynthVX contributors for the foundation. The RynthVX fork notice and the NOTICE file stay part of this repository.
 

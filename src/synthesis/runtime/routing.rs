@@ -210,6 +210,7 @@ impl Runtime {
         self.metronome.update(project);
         self.planner.experiments.settings=self.library.settings.experiments;
         self.planner.experiments.utau_resampler_quality=self.library.settings.utau_resampler_quality;
+        self.planner.experiments.openutau_utau_renderer=self.library.settings.openutau_utau_renderer;
         self.planner.experiments.sources=self.voices.keys().filter_map(|key| {
             let inventory=self.inventory(key)?;
             let config=inventory.configuration.as_ref()?;

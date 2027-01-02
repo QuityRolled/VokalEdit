@@ -16,6 +16,7 @@ pub mod model;
 pub mod platform;
 pub mod plugin;
 pub mod project_import;
+pub mod render;
 pub mod scripting;
 pub mod settings_store;
 pub mod storage;
