@@ -4,6 +4,7 @@ use crate::model::{Project,Track,InstrumentalTrack,AudioClip};
 mod data;
 mod native;
 mod uar;
+mod ustx;
 pub mod ustx_export;
 pub mod vocals;
 pub mod musicxml;

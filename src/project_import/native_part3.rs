@@ -87,7 +87,7 @@ fn parse_single_bytes(ext: &str, bytes: &[u8], filename: &str, path: &Path, proj
     match e.as_str() {
         "ufdata" => Ok((serde_json::from_slice(bytes).map_err(|e| format!("Invalid UFData project: {e}"))?, Vec::new(), false)),
         "ust" => Ok((parse_ust(bytes, filename, project_name)?, Vec::new(), false)),
-        "ustx" => Ok((parse_ustx(bytes, project_name)?, Vec::new(), false)),
+        "ustx" => Ok((super::ustx::parse_ustx(bytes, project_name)?, Vec::new(), false)),
         "vsqx" => Ok((parse_vsqx(bytes, project_name)?, Vec::new(), false)),
         "vsq" | "mid" | "midi" => {
             if bytes.windows(8).any(|w| w == b"DM:0000:") || bytes.windows(13).any(|w| w == b"VOCALOID MIDI") {
